@@ -1,8 +1,12 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 const synastryInviteMessageLead = '我邀请你一起合盘。';
 final _inviteId = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
 final _inviteToken = RegExp(r'^[A-Za-z0-9_-]{43}$');
+
+bool get supportsSynastryInvitations =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 class SynastryInviteLink {
   const SynastryInviteLink.direct(this.value) : external = false;
@@ -93,6 +97,8 @@ enum SynastryInviteState {
 
 enum SynastryInviteRole { owner, recipient, applicant, visitor }
 
+typedef SynastryInviteIdentity = ({String id, bool guest});
+
 class SynastryInvitation {
   SynastryInvitation(Map<String, Object?> json)
     : id = json['id'] as String?,
@@ -176,11 +182,12 @@ class SynastryInviteBindings {
   const SynastryInviteBindings({
     required this.gateway,
     required this.sessionChanges,
-    required this.memberId,
+    required this.currentIdentity,
     required this.loadFollowing,
     required this.loadArchives,
     required this.sendDirect,
     this.openSignIn,
+    this.openGuest,
     this.openAiSettings,
     this.externalOrigin,
     this.shareExternal,
@@ -188,12 +195,13 @@ class SynastryInviteBindings {
 
   final SynastryInviteGateway gateway;
   final Listenable sessionChanges;
-  final String? Function() memberId;
+  final SynastryInviteIdentity? Function() currentIdentity;
   final Future<SynastryInviteContacts> Function(String? cursor) loadFollowing;
   final Future<List<SynastryInviteArchive>> Function() loadArchives;
   final Future<void> Function(String recipient, String body, String nonce)
   sendDirect;
   final Future<void> Function(BuildContext context)? openSignIn;
+  final Future<void> Function(BuildContext context)? openGuest;
   final Future<void> Function(BuildContext context)? openAiSettings;
   final Uri? externalOrigin;
   final Future<void> Function(Uri link)? shareExternal;

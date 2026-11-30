@@ -466,19 +466,19 @@ class _SynastryPageState extends State<SynastryPage> {
                         icon: const Icon(Icons.play_arrow_rounded, size: 21),
                         label: const UiText('开始合盘'),
                       ),
-                      if (widget.inviteBindings case final invitations?)
+                      if (supportsSynastryInvitations && widget.inviteBindings != null)
                         Wrap(
                           alignment: WrapAlignment.center,
                           spacing: 8,
                           children: [
                             OutlinedButton.icon(
                               onPressed: () =>
-                                  _openInvitations(invitations, compose: true),
+                                  _openInvitations(widget.inviteBindings!, compose: true),
                               icon: const Icon(Icons.person_add_alt_1_outlined),
                               label: const UiText('邀请合盘'),
                             ),
                             TextButton(
-                              onPressed: () => _openInvitations(invitations),
+                              onPressed: () => _openInvitations(widget.inviteBindings!),
                               child: const UiText('邀请记录'),
                             ),
                           ],

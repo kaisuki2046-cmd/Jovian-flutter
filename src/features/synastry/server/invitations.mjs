@@ -47,42 +47,43 @@ export function createInviteDirectory({ baseUrl, key, transport = fetch }) {
   };
 }
 
-export async function handleInvitations(request, response, url, send, { service, readPermission, internalKey }) {
+export async function handleInvitations(request, url, send, { service, readPermission, internalKey }) {
   if (!service || !readPermission) return send(503, { error: 'invites_unavailable' });
-  if (request.method === 'OPTIONS') {
-    response.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Account-Session, X-Synastry-Member' });
-    return response.end();
-  }
   const [part, action, ...extra] = url.pathname.slice(root.length + 1).split('/');
   try {
-    if (part === 'internal' && action === 'account-deleted' && !extra.length && request.method === 'POST') {
+    if (part === 'internal' && ['account-deleted', 'guest-ended'].includes(action) && !extra.length && request.method === 'POST') {
       const provided = Buffer.from(request.headers.authorization ?? '');
       const secret = Buffer.from('Bearer ' + (internalKey ?? ''));
       if (!internalKey || request.headers.origin || provided.length !== secret.length
           || !timingSafeEqual(provided, secret)) throw new InvitationError(403, 'invite_internal_only');
-      service.accountDeleted((await readJson(request)).member);
+      const body = await readJson(request);
+      if (action === 'guest-ended') service.guestEnded(body.guest);
+      else service.accountDeleted(body.member);
       return send(200, {});
     }
+    if (request.headers.origin || request.method === 'OPTIONS') throw new InvitationError(403, 'invite_android_required');
+    if (typeof request.headers['x-account-session'] !== 'string') throw new InvitationError(401, 'account_session_required');
     const { identity } = await readPermission(request.headers, purpose);
-    if (identity.kind !== 'member') throw new InvitationError(401, 'account_session_required');
     const actor = identity.id;
-    if (request.headers['x-synastry-member'] !== actor) throw new InvitationError(401, 'account_changed');
+    const guest = identity.kind === 'guest';
+    if (request.headers['x-synastry-actor'] !== identity.kind + ':' + actor) throw new InvitationError(401, 'account_changed');
     if (request.method === 'GET' && !action && !extra.length) {
       const value = part
-        ? await service.access(actor, { id: part }, 'detail', null, { withReport: url.searchParams.get('stateOnly') !== '1' })
-        : await service.list(actor, url.searchParams.get('cursor'));
+        ? await service.access(actor, { id: part }, 'detail', null, { guest, withReport: url.searchParams.get('stateOnly') !== '1' })
+        : await service.list(actor, url.searchParams.get('cursor'), { guest });
       return send(200, value);
     }
     if (request.method === 'POST' && !extra.length) {
-      if (!part) return send(201, await service.create(actor, await readJson(request)));
+      if (!part) {
+        if (guest) throw new InvitationError(403, 'invite_members_only');
+        return send(201, await service.create(actor, await readJson(request)));
+      }
       if (part === 'link' && ['detail', 'claim', 'decline'].includes(action)) {
-        const { token, stateOnly } = await readJson(request);
-        const native = !request.headers.origin && typeof request.headers['x-account-session'] === 'string';
-        return send(200, await service.access(actor, { token }, action, null, { native, withReport: stateOnly !== true }));
+        const { token, stateOnly, ...fields } = await readJson(request);
+        return send(200, await service.access(actor, { token }, action, fields, { guest, withReport: stateOnly !== true }));
       }
       if (actions.has(action)) {
-        return send(200, await service.access(actor, { id: part }, action, await readJson(request)));
+        return send(200, await service.access(actor, { id: part }, action, await readJson(request), { guest }));
       }
     }
     return send(404, { error: 'invite_not_found' });

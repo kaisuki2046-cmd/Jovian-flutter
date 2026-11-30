@@ -1,12 +1,30 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../destiny/destiny.dart' show BirthProfileEditor;
 import '../synastry.dart';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const target = '00000000-0000-4000-8000-000000000002';
 const token = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
+final inviteUri = Uri.parse('https://example.test/invites/synastry/$token');
+const sampleBirth = BirthProfile(
+  date: BirthDate(1990, 6, 9),
+  time: BirthTime(hour: 9, minute: 20),
+  place: BirthPlace(
+    id: 'sample',
+    name: '杭州市',
+    countryCode: 'CN',
+    country: '中国',
+    region: '浙江省',
+    city: '杭州市',
+    latitude: 30.27,
+    longitude: 120.15,
+    timeZone: 'Asia/Shanghai',
+  ),
+  gender: BirthGender.female,
+);
 
 class TestInvites implements SynastryInviteGateway {
   String state = 'pending';
@@ -18,6 +36,7 @@ class TestInvites implements SynastryInviteGateway {
   final actions = <SynastryInviteAction>[];
   final sessions = ValueNotifier<String?>('member');
   final sent = <String>[];
+  final shared = <Uri>[];
 
   SynastryInvitation get item => SynastryInvitation({
     'id': id,
@@ -25,7 +44,10 @@ class TestInvites implements SynastryInviteGateway {
     'role': role,
     'channel': external ? 'external' : 'direct',
     'ownChart': role == 'owner',
+    'aiAvailable': true,
     'directRecipient': role == 'owner' ? target : null,
+    if (external && role == 'owner' && state == 'pending')
+      'link': inviteUri.toString(),
     if (external && role == 'owner' && state == 'pending')
       'applicants': [
         {'id': id, 'name': '申请人甲'},
@@ -44,7 +66,13 @@ class TestInvites implements SynastryInviteGateway {
   SynastryInviteBindings get bindings => SynastryInviteBindings(
     gateway: this,
     sessionChanges: sessions,
-    memberId: () => sessions.value,
+    currentIdentity: () {
+      final identity = sessions.value;
+      return identity == null
+          ? null
+          : (id: identity, guest: identity == 'guest');
+    },
+    openGuest: (_) async => sessions.value = 'guest',
     loadArchives: () async => [
       if (hasArchive)
         const SynastryInviteArchive(
@@ -58,7 +86,7 @@ class TestInvites implements SynastryInviteGateway {
     sendDirect: (recipient, body, nonce) async =>
         sent.addAll([recipient, body, nonce]),
     externalOrigin: Uri.parse('https://example.test'),
-    shareExternal: (_) async {},
+    shareExternal: (uri) async => shared.add(uri),
   );
 
   @override
@@ -92,6 +120,7 @@ class TestInvites implements SynastryInviteGateway {
     Future<void> cancel,
   ) async {
     created = body;
+    external = body['channel'] == 'external';
     role = 'owner';
     return item;
   }
@@ -203,7 +232,7 @@ void main() {
     },
   );
 
-  testWidgets('external links show the platform-specific claim path', (
+  testWidgets('an Android member can apply from the external link', (
     tester,
   ) async {
     final api = TestInvites()
@@ -214,15 +243,110 @@ void main() {
       api,
       link: const SynastryInviteLink.external(token),
     );
-    if (kIsWeb) {
-      expect(find.textContaining('请在 Android 版木星环'), findsOneWidget);
-      expect(find.text('提交接受申请'), findsNothing);
-    } else {
-      await tester.tap(find.text('提交接受申请'));
+    await tester.tap(find.text('提交接受申请'));
+    await tester.pumpAndSettle();
+    expect(find.text('已提交申请，等待发起方确认'), findsOneWidget);
+    expect(api.actions, [SynastryInviteAction.claim]);
+  });
+
+  testWidgets(
+    'guest stays on the link and confirms a nickname, chart and AI retention separately',
+    (tester) async {
+      final api = TestInvites()
+        ..external = true
+        ..role = 'visitor'
+        ..sessions.value = null;
+      await showInvites(
+        tester,
+        api,
+        link: const SynastryInviteLink.external(token),
+        calculate: (_, _) async => {
+          'birthContext': {'unshared': true},
+          'bazi': {'status': 'complete', 'luckContext': 'unshared'},
+          'ziwei': {'status': 'complete'},
+          'western': {'status': 'complete'},
+        },
+      );
+      await tester.tap(find.text('以游客身份参与'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('填写昵称和出生资料'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, ' 受邀游客 ');
+      tester
+          .widget<BirthProfileEditor>(find.byType(BirthProfileEditor))
+          .onSubmit(sampleBirth);
+      await tester.pumpAndSettle();
+      expect(api.actions, isEmpty);
+      expect(find.text('确认本次命盘用途'), findsOneWidget);
+      await tester.tap(find.text('确认并提交申请'));
+      await tester.pumpAndSettle();
+      expect(api.lastFields, {
+        'nickname': '受邀游客',
+        'chart': {
+          'type': 'manual',
+          'chart': {
+            'bazi': {'status': 'complete'},
+            'ziwei': {'status': 'complete'},
+            'western': {'status': 'complete'},
+          },
+          'consent': true,
+        },
+      });
       expect(find.text('已提交申请，等待发起方确认'), findsOneWidget);
-      expect(api.actions, [SynastryInviteAction.claim]);
-    }
+      api.role = 'recipient';
+      api.state = 'active';
+      await tester.tap(find.byTooltip('刷新'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认本次合盘 AI 授权'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('会话结束后，发起方仍可查看'), findsOneWidget);
+      await tester.tap(find.text('同意本次 AI 处理'));
+      await tester.pumpAndSettle();
+      expect(api.lastFields, {'consent': true, 'retainForOwner': true});
+    },
+  );
+
+  testWidgets(
+    'creating an Android external invite passes its HTTPS URL to the share sheet',
+    (tester) async {
+      final api = TestInvites();
+      await showInvites(tester, api, compose: true);
+      await tester.tap(find.text('分享站外链接'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择命盘或填写出生资料'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('我的完整盘'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('预览邀请'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('创建并分享'));
+      await tester.pumpAndSettle();
+      expect(api.created?['channel'], 'external');
+      expect(api.shared, [inviteUri]);
+    },
+  );
+
+  testWidgets('public preview offers the Android download and open actions', (
+    tester,
+  ) async {
+    final install = Uri.parse('https://example.test/download');
+    final opened = <Uri>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SynastryInviteLanding(
+          invite: inviteUri,
+          install: install,
+          openApp: (uri) async => opened.add(uri),
+          openInstall: (uri) async => opened.add(uri),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开木星环'));
+    await tester.tap(find.text('下载木星环'));
+    expect(opened, [inviteUri, install]);
+    expect(find.text('填写昵称和出生资料'), findsNothing);
   });
 
   testWidgets('owner previews the selected applicant before confirming', (

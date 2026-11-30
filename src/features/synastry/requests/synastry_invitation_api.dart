@@ -4,13 +4,13 @@ import '../model/synastry_invitation.dart';
 class SynastryInvitationApi implements SynastryInviteGateway {
   const SynastryInvitationApi(
     this._http, {
-    required this.memberId,
-    this.readNativeSession,
+    required this.currentIdentity,
+    required this.readNativeSession,
   });
 
   final JsonHttpClient _http;
-  final String? Function() memberId;
-  final Future<String?> Function()? readNativeSession;
+  final SynastryInviteIdentity? Function() currentIdentity;
+  final Future<String?> Function() readNativeSession;
 
   Future<Map<String, Object?>> _request(
     List<String> path,
@@ -18,12 +18,9 @@ class SynastryInvitationApi implements SynastryInviteGateway {
     Map<String, Object?>? body,
     Map<String, String>? query,
   }) async {
-    final member = memberId();
-    final readSession = readNativeSession;
-    final token = readSession == null ? null : await readSession();
-    if (member == null ||
-        member != memberId() ||
-        (readSession != null && token == null)) {
+    final identity = currentIdentity();
+    final token = await readNativeSession();
+    if (identity == null || identity != currentIdentity() || token == null) {
       throw const JsonRequestError('account_session_required');
     }
     final result = await _http.request(
@@ -31,12 +28,13 @@ class SynastryInvitationApi implements SynastryInviteGateway {
       body: body,
       query: query,
       headers: {
-        'X-Synastry-Member': member,
-        if (token != null) 'X-Account-Session': token,
+        'X-Synastry-Actor':
+            '${identity.guest ? 'guest' : 'member'}:${identity.id}',
+        'X-Account-Session': token,
       },
       cancel: cancel,
     );
-    if (member != memberId()) {
+    if (identity != currentIdentity()) {
       throw const JsonRequestError('account_changed');
     }
     return result;
@@ -94,7 +92,11 @@ class SynastryInvitationApi implements SynastryInviteGateway {
     Future<void> cancel,
   ) async => SynastryInvitation(
     await (link.external
-        ? _request(['link', action.name], cancel, body: {'token': link.value})
+        ? _request(
+            ['link', action.name],
+            cancel,
+            body: {...fields, 'token': link.value},
+          )
         : _request([link.value, action.name], cancel, body: fields)),
   );
 }

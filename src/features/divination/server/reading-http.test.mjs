@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { generateGuideFollowUp } from './combined-report.mjs';
 import { createReadingServer } from './http.mjs';
+import { generateProReport } from './pro-report.mjs';
 import { createReadingTaskService } from './reading-tasks.mjs';
 import { maxReportBodyBytes } from '../../../shared/content-limits.mjs';
 
@@ -49,6 +51,136 @@ async function call(server, path, { data, token, status = 200, headers = {} } = 
 async function start(server, method) {
   return call(server, '', { status: 201, data: { method, question, focus } });
 }
+
+async function startGuide(server) {
+  const { proof } = await call(server, '/understand', { data: { question, requireModel: true } });
+  return call(server, '', {
+    status: 201, data: { method: 'combined', profile: 'three-methods-v1', question, focus, proof, automatic: true },
+  });
+}
+
+function reportFixture() {
+  const section = count => [
+    ...Array.from({ length: count - 1 }, () => ({ text: '先核对预算。', detail: '问清维修前能检查哪些零件。' })),
+    { text: '综述 · 比较维修与更换的费用。' },
+  ];
+  return { tarot: section(4), meihua: section(3), liuyao: section(3) };
+}
+
+function modelResponse(content) {
+  return new Response(JSON.stringify({
+    choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }],
+  }));
+}
+
+test('cloud output is moderated before the first report or follow-ups are written', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'jovian-report-review-'));
+  const path = join(directory, 'readings.sqlite');
+  let server;
+  t.after(async () => {
+    await server?.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const unsafe = '把准备下注的金额分成十份，最多只拿一份作为娱乐上限。';
+  let reportCalls = 0;
+  let followCalls = 0;
+  const log = t.mock.method(console, 'warn', () => {});
+  const options = {
+    understand: async () => ({ focus, clarification: '', source: 'model' }),
+    generatePro: (task, signal) => generateProReport(task, {
+      apiKey: 'fixture', signal, transport: async () => {
+        const result = reportFixture();
+        reportCalls++;
+        if (reportCalls === 1) result.meihua[0].detail = unsafe;
+        if (reportCalls === 2) result.meihua[2].text = unsafe;
+        return modelResponse(result);
+      },
+    }),
+    generateFollowUp: (task, followQuestion, signal) => generateGuideFollowUp(task, followQuestion, {
+      apiKey: 'fixture', signal, provider: 'deepseek', model: 'deepseek-flash',
+      transport: async () => {
+        followCalls++;
+        return modelResponse({
+          schema_version: 'followup.v1', answer: followCalls === 3 ? unsafe : '不要自行停药，请联系医生。',
+          actions: followCalls === 2 ? [unsafe] : ['先核对书面报价。'], evidence_ids: [],
+        });
+      },
+    }),
+  };
+  server = await startServer(path, options);
+  const { token, task } = await startGuide(server);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.deepEqual(await call(server, '/report', { token, data: {}, status: 422 }),
+      { error: 'report_blocked_by_policy' });
+    const chart = await call(server, '', { token });
+    assert.equal(chart.chartHash, task.chartHash);
+    assert.equal(chart.proReport, undefined);
+    assert.equal(chart.proReportIssue, 'report_blocked_by_policy');
+    assert.equal(reportCalls, attempt + 1, 'read and moderation must not generate again');
+  }
+  await server.close();
+  server = undefined;
+  server = await startServer(path, options);
+  const restored = await call(server, '', { token });
+  assert.equal(reportCalls, 2);
+  assert.equal(restored.proReportIssue, 'report_blocked_by_policy');
+  const safe = await call(server, '/report', { token, data: {} });
+  assert.deepEqual(safe.proReport, reportFixture());
+  assert.equal(safe.proReportIssue, undefined);
+  assert.equal(safe.chartHash, task.chartHash);
+
+  const first = await call(server, '/follow-up', { token, data: { step: 0, question: '怎么确认维修报价？' } });
+  assert.equal(first.followUps[0].report.answer, '不要自行停药，请联系医生。');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.deepEqual(await call(server, '/follow-up', {
+      token, data: { step: 1, question: '还有哪些支出要核对？' }, status: 422,
+    }), { error: 'report_blocked_by_policy' });
+    const retained = await call(server, '', { token });
+    assert.deepEqual(retained.proReport, safe.proReport);
+    assert.deepEqual(retained.followUps, first.followUps);
+  }
+  const second = await call(server, '/follow-up', { token, data: { step: 1, question: '要不要比较配件？' } });
+  assert.equal(second.followUps.length, 2);
+  assert.equal(followCalls, 4);
+  assert.equal(reportCalls, 3);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args[1].field),
+    ['meihua[0].detail', 'meihua[2].text', 'nextSteps[0]', 'answer']);
+  assert.ok(log.mock.calls.every(({ arguments: args }) => args[1].ruleId === 'OUT-03' &&
+    args[1].version && args[1].requestId));
+  assert.ok(!JSON.stringify(log.mock.calls.map(({ arguments: args }) => args)).includes(unsafe));
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    assert.ok(db.prepare('SELECT payload FROM tarot_sessions').all().every(({ payload }) => !payload.includes(unsafe)));
+  } finally {
+    db.close();
+  }
+});
+
+test('a failed audit returns its own error, leaves the chart, and allows manual retry', async (t) => {
+  let broken = true;
+  const server = await startServer(':memory:', {
+    understand: async () => ({ focus, clarification: '', source: 'model' }),
+    generatePro: async () => reportFixture(),
+    auditOutput() {
+      if (broken) throw new Error('private fixture text');
+      return { allowed: true };
+    },
+  });
+  t.after(() => server.close());
+  const log = t.mock.method(console, 'warn', () => {});
+  const { token, task } = await startGuide(server);
+  assert.deepEqual(await call(server, '/report', { token, data: {}, status: 503 }),
+    { error: 'moderation_unavailable' });
+  const chart = await call(server, '', { token });
+  assert.equal(chart.chartHash, task.chartHash);
+  assert.equal(chart.proReport, undefined);
+  assert.equal(chart.proReportIssue, 'moderation_unavailable');
+  assert.ok(!JSON.stringify(log.mock.calls.map(({ arguments: args }) => args)).includes('private fixture text'));
+  broken = false;
+  const retry = await call(server, '/report', { token, data: {} });
+  assert.deepEqual(retry.proReport, reportFixture());
+  assert.equal(retry.proReportIssue, undefined);
+});
 
 test('HTTP validation, request boundaries, local clarification and provider fallback', async () => {
   let calls = 0;

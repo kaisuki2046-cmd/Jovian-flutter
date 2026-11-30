@@ -1,5 +1,6 @@
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { auditReportOutput, reportPolicyVersion } from '../../compliance/moderation/report-policy.mjs';
 import { canReadQuestion, isSensitiveQuestion, understandLocally, validateMessage, maxMessageLength } from '../control/preview.ts';
 import { castCalendar } from '../control/cast-calendar.mjs';
 import { readJingfang, readLiuYao, rollLiuYaoLine } from '../control/liuyao.mjs';
@@ -7,7 +8,7 @@ import { readMeihua, readMeihuaClicks, readMeihuaNumbers, validClickTime, validM
 import { cutPoints, cutTarotDeck, prepareFullTarotDeck, shuffleTarotDeck } from '../control/tarot-session.ts';
 import { selectTarotSlot } from '../control/tarot.ts';
 import { automaticGuideRules, automaticMeihuaSource, clickMeihuaSource, combinedRules, guideRules, guideVersion, maxFollowUps, meihuaInputSource, readingMethods, ruleVersions } from '../model/reading.ts';
-import { parseSavedProReport } from '../model/pro-report.ts';
+import { parseSavedProReport, proMethods } from '../model/pro-report.ts';
 import profile from '../data/rule_profiles/v1.json' with { type: 'json' };
 import { createTarotKnowledge } from './tarot-knowledge.mjs';
 import { composeReading, retrieveIChingEvidence, tarotEvidence } from './reading-reports.mjs';
@@ -17,6 +18,8 @@ import { ModelOutputError } from './structured-model.mjs';
 import { installReadingOwners, readingOwnerKey } from './task-ownership.mjs';
 
 const taskLifetime = 24 * 60 * 60 * 1000;
+const blockedReport = 'report_blocked_by_policy';
+const unavailableModeration = 'moderation_unavailable';
 
 export class ReadingTaskError extends Error {
   constructor(status, code) {
@@ -36,6 +39,25 @@ function savedProReport(task) {
   catch { return undefined; }
 }
 
+function proReportFields(report) {
+  return proMethods.flatMap((method) => {
+    const section = report[method];
+    if (typeof section === 'string') return [{ path: method, text: section }];
+    return section.flatMap(({ text, detail }, index) => [
+      { path: `${method}[${index}].text`, text },
+      ...(detail === undefined ? [] : [{ path: `${method}[${index}].detail`, text: detail }]),
+    ]);
+  });
+}
+
+function followUpFields({ answer, explanation, nextSteps }) {
+  return [
+    { path: 'answer', text: answer },
+    ...(explanation === undefined ? [] : [{ path: 'explanation', text: explanation }]),
+    ...nextSteps.map((text, index) => ({ path: `nextSteps[${index}]`, text })),
+  ];
+}
+
 function snapshot(task) {
   const shared = {
     method: task.method, ruleVersion: task.ruleVersion, resolvedAt: task.resolvedAt, evidence: task.evidence ?? [],
@@ -52,7 +74,8 @@ function snapshot(task) {
       ...(task.ruleVersion === guideVersion ? { castStartedAt: task.castStartedAt, castResult: task.castResult,
         ...(task.tarotFirst ? { tarotFirst: true } : {}),
         ...(task.automatic ? { automatic: true } : { cardEvents: task.cardEvents }), chartHash: task.chartHash,
-        proReport: savedProReport(task) } : {}),
+        proReport: savedProReport(task),
+        ...(task.proReportIssue && { proReportIssue: task.proReportIssue }) } : {}),
     };
   }
   if (task.method === 'liuyao') return { ...shared, tosses: task.tosses, result: task.result };
@@ -91,7 +114,7 @@ function upgradeLegacy(task) {
 }
 
 export function createReadingTaskService(path, {
-  understand, generateFollowUp, generatePro,
+  understand, generateFollowUp, generatePro, auditOutput = auditReportOutput,
   random = () => randomInt(2 ** 32) / 2 ** 32, now = Date.now,
 } = {}) {
   const db = new DatabaseSync(path);
@@ -137,6 +160,22 @@ export function createReadingTaskService(path, {
       db.exec('ROLLBACK');
       throw failure;
     }
+  }
+
+  function moderateOutput(stage, getFields) {
+    const version = reportPolicyVersion;
+    let decision;
+    try {
+      decision = auditOutput(getFields());
+      if (typeof decision?.allowed !== 'boolean') throw new TypeError('Invalid report audit decision');
+    } catch {
+      console.warn('Report moderation:', { stage, version, requestId: randomUUID() });
+      throw new ReadingTaskError(503, unavailableModeration);
+    }
+    if (decision.allowed) return;
+    const { ruleId, path: field } = decision;
+    console.warn('Report moderation:', { stage, ruleId, field, version, requestId: randomUUID() });
+    throw new ReadingTaskError(422, blockedReport);
   }
 
   function readQuestion(input) {
@@ -443,16 +482,21 @@ export function createReadingTaskService(path, {
       let result;
       try {
         result = await generatePro(task, AbortSignal.timeout(timeout));
+        moderateOutput('first_report', () => proReportFields(result));
       } catch (error) {
+        const issue = error instanceof ReadingTaskError && [blockedReport, unavailableModeration].includes(error.message)
+          ? error.message : undefined;
+        change(key, (current) => {
+          if (current.proStartedAt !== task.proStartedAt) return false;
+          delete current.proStartedAt;
+          if (issue) current.proReportIssue = issue;
+          return true;
+        });
+        if (issue) throw error;
         const timedOut = error?.name === 'TimeoutError';
         const invalid = error instanceof ModelOutputError;
         const detail = invalid || /^Provider HTTP \d{3}$/.test(error?.message ?? '') ? error.message : 'Provider connection failed';
         console.warn('Pro report:', timedOut ? 'Provider timed out' : detail);
-        change(key, (current) => {
-          if (current.proStartedAt !== task.proStartedAt) return false;
-          delete current.proStartedAt;
-          return true;
-        });
         throw timedOut ? new ReadingTaskError(504, 'pro_model_timeout')
           : invalid ? new ReadingTaskError(502, 'pro_model_invalid_output')
           : new ReadingTaskError(503, 'pro_model_unavailable');
@@ -462,6 +506,7 @@ export function createReadingTaskService(path, {
         current.proReport = result;
         current.proReportVersion = proPromptVersion;
         delete current.proStartedAt;
+        delete current.proReportIssue;
         return true;
       }));
     })();
@@ -492,6 +537,7 @@ export function createReadingTaskService(path, {
       } catch {
         throw new ReadingTaskError(503, 'report_model_unavailable');
       }
+      moderateOutput('follow_up', () => followUpFields(report));
       return snapshot(change(key, (task) => {
         if (task.followUps[step]?.question === question) return false;
         if (step !== task.followUps.length || task.chartHash !== current.chartHash) {

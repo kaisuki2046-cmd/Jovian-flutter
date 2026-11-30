@@ -70,6 +70,11 @@ export function createSummaryServer({ complete, databasePath = ':memory:', catal
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify(value));
     };
+    if (isInvitationRoute(request.url.split('?')[0])) {
+      return handleInvitations(request, new URL(request.url, 'http://localhost'), send, {
+        service: invitations, readPermission, internalKey: invitationOptions?.internalKey,
+      });
+    }
     const origin = request.headers.origin;
     if (origin) {
       if (!allowedOrigins.includes(origin) && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/u.test(origin)) {
@@ -78,11 +83,6 @@ export function createSummaryServer({ complete, databasePath = ':memory:', catal
       response.setHeader('Access-Control-Allow-Origin', origin);
       response.setHeader('Access-Control-Allow-Credentials', 'true');
       response.setHeader('Vary', 'Origin');
-    }
-    if (isInvitationRoute(request.url.split('?')[0])) {
-      return handleInvitations(request, response, new URL(request.url, 'http://localhost'), send, {
-        service: invitations, readPermission, internalKey: invitationOptions?.internalKey,
-      });
     }
     if (request.url === '/health' && request.method === 'GET') return send(200, { configured: Boolean(complete) });
     if (request.url !== route) return send(404, { error: 'Unknown route.' });

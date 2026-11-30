@@ -6,7 +6,7 @@ import { createInvitations } from '../control/invitations.mjs';
 import { openInvitationStore } from '../storage/invitations.mjs';
 import { handleInvitations } from './invitations.mjs';
 
-const [owner, recipient, forwarded] = [1, 2, 3].map((i) => '00000000-0000-4000-8000-00000000000' + i);
+const [owner, recipient, forwarded, visitor] = [1, 2, 3, 4].map((i) => '00000000-0000-4000-8000-00000000000' + i);
 const internalKey = 'test-internal-service-key-for-synastry-2026';
 const archiveId = 'a'.repeat(64);
 const reply = {
@@ -38,14 +38,17 @@ async function setup(t, run = async () => reply) {
   const members = new Map([owner, recipient, forwarded].map((id, index) =>
     [id, { id, exists: true, eligible: true, aiAllowed: true, displayName: ['甲', '乙', '丙'][index] }]));
   let now = 1760000000000;
+  members.set(visitor, { id: visitor, exists: true, eligible: true, aiAllowed: true, expiresAt: now + 60 * 60 * 1000 });
   let calls = 0;
   const store = openInvitationStore();
   const service = createInvitations({
     store, clock: () => now, externalBase: 'https://invites.example.test',
     tokenKey: 'test-invitation-public-token-signing-key-2026',
     directory: async ({ members: wanted, relationship }) => ({
-      members: wanted.map(({ id, archive: reference }) => ({
-        ...members.get(id),
+      members: wanted.map(({ id, kind, archive: reference }) => ({
+        ...((id === visitor) !== (kind === 'guest') ? { exists: false, eligible: false, aiAllowed: false }
+          : members.get(id)),
+        id,
         ...(id === owner && reference?.archiveId === archiveId && {
           archive: { archiveId, snapshotId: archiveId, chart: testChart() },
         }),
@@ -66,19 +69,19 @@ async function setup(t, run = async () => reply) {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         ...(actor && (web ? { cookie: actor, origin: 'http://localhost:8000' } : { 'x-account-session': actor })),
-        ...(expected && { 'x-synastry-member': expected }),
+        ...(expected && { 'x-synastry-actor': (expected === visitor ? 'guest:' : 'member:') + expected }),
         ...(key && { authorization: 'Bearer ' + key }),
         ...(body !== undefined && { 'content-type': 'application/json' }),
       },
     });
-    return handleInvitations(input, {}, new URL(base + path), (status, value) => ({
+    return handleInvitations(input, new URL(base + path), (status, value) => ({
       status, value: JSON.parse(JSON.stringify(value)),
     }), {
       service, internalKey,
       readPermission: async (headers) => {
         const id = headers['x-account-session'] ?? headers.cookie;
-        if (!members.get(id)?.exists) throw new ModelPermissionError(401);
-        return { identity: { kind: 'member', id }, allowed: members.get(id).aiAllowed };
+        if (!members.get(id)?.exists || members.get(id).expiresAt <= now) throw new ModelPermissionError(401);
+        return { identity: { kind: id === visitor ? 'guest' : 'member', id }, allowed: members.get(id).aiAllowed };
       },
     });
   }
@@ -94,6 +97,92 @@ async function ready(request, id) {
   assert.fail('Expected ready invitation');
 }
 
+const guestApplication = () => ({ nickname: '游客乙', chart: manual() });
+
+async function prepareGuest(request) {
+  const invite = (await request(owner, '', { channel: 'external', chart: manual() })).value;
+  const token = new URL(invite.link).pathname.split('/').at(-1);
+  const path = '/' + invite.id;
+  assert.equal((await request(visitor, '/link/claim', { token, ...guestApplication() })).value.role, 'applicant');
+  const applied = (await request(owner, path)).value;
+  assert.deepEqual(applied.applicants, [{ id: visitor, name: '游客乙' }]);
+  assert.equal(applied.otherChart, false);
+  assert.equal((await request(owner, path + '/approve', { candidate: visitor })).value.otherChart, true);
+  assert.equal((await request(owner, path + '/authorize', { consent: true })).value.ownAi, true);
+  assert.equal((await request(visitor, path + '/authorize', { consent: true })).status, 428);
+  assert.equal((await request(visitor, path + '/authorize', { consent: true, retainForOwner: true })).value.ownAi, true);
+  return { id: invite.id, path, token };
+}
+
+test('guest application requires a nickname and chart and cannot create or enter a direct invite', async (t) => {
+  const { request, store } = await setup(t);
+  const direct = (await request(owner, '', { channel: 'direct', recipient, chart: manual() })).value;
+  assert.equal((await request(visitor, '/' + direct.id)).status, 404);
+  assert.equal((await request(visitor, '', { channel: 'external', chart: manual() })).status, 403);
+  const invite = (await request(owner, '', { channel: 'external', chart: manual() })).value;
+  const token = new URL(invite.link).pathname.split('/').at(-1);
+  assert.equal((await request(visitor, '/link/claim', { token, chart: manual() })).value.error,
+    'invite_guest_nickname_required');
+  assert.equal((await request(visitor, '/link/claim', { token, nickname: '游客乙', chart: archive })).value.error,
+    'complete_chart_required');
+  assert.equal((await request(visitor, '/link/claim', {
+    token, nickname: '游客乙', chart: { ...manual(), consent: false },
+  })).value.error, 'chart_consent_required');
+  assert.equal((await request(visitor, '/link/claim', { token, ...guestApplication() })).status, 200);
+  assert.equal((await request(recipient, '/link/claim', { token })).status, 200);
+  assert.equal((await request(owner, '/' + invite.id + '/approve', { candidate: recipient })).status, 200);
+  assert.equal(store.read(invite.id).guestClaims, undefined);
+  assert.equal((await request(visitor, '/link/detail', { token })).value.state, 'closed');
+});
+
+test('guest may revoke while live and owner keeps a separate completed report after guest expiry', async (t) => {
+  const { request, advance, store } = await setup(t);
+  const first = await prepareGuest(request);
+  await request(owner, first.path + '/generate', {});
+  await ready(request, first.id);
+  assert.equal((await request(visitor, first.path + '/revoke', {})).value.state, 'revoked');
+  const revoked = (await request(owner, first.path)).value;
+  assert.equal(revoked.report, undefined);
+  assert.equal(revoked.basis, undefined);
+
+  const second = await prepareGuest(request);
+  await request(owner, second.path + '/generate', {});
+  await ready(request, second.id);
+  assert.deepEqual((await request(visitor, second.path)).value.report, reply.report);
+  assert.deepEqual((await request(visitor)).value.items.map(({ id }) => id).sort(), [first.id, second.id].sort());
+  advance(60 * 60 * 1000);
+  assert.equal((await request(visitor, second.path)).status, 401);
+  assert.equal((await request(visitor, second.path + '/revoke', {})).status, 401);
+  assert.deepEqual((await request(owner, second.path)).value.report, reply.report);
+  assert.deepEqual((await request(owner, second.path)).value.basis, reply.basis);
+  assert.equal((await request(null, '/internal/guest-ended', { guest: visitor }, { key: internalKey })).status, 200);
+  assert.equal(store.read(second.id).state, 'ready');
+});
+
+test('guest session ending before publication closes the invite and aborts generation', async (t) => {
+  let begin;
+  let finish;
+  const started = new Promise((resolve) => { begin = resolve; });
+  const delayed = new Promise((resolve) => { finish = resolve; });
+  const { request, members, store } = await setup(t, async (signal) => {
+    begin(signal);
+    await delayed;
+    return reply;
+  });
+  const invite = await prepareGuest(request);
+  await request(owner, invite.path + '/generate', {});
+  const signal = await started;
+  assert.equal((await request(null, '/internal/guest-ended', { guest: visitor })).status, 403);
+  members.get(visitor).exists = false;
+  assert.equal((await request(null, '/internal/guest-ended', { guest: visitor }, { key: internalKey })).status, 200);
+  assert.equal(signal.aborted, true);
+  finish();
+  const closed = (await request(owner, invite.path)).value;
+  assert.equal(closed.state, 'closed');
+  assert.equal(closed.report, undefined);
+  assert.equal(store.read(invite.id).charts, undefined);
+});
+
 test('direct invite binds the followed member and shares one authorized report', async (t) => {
   const app = await setup(t);
   const { request } = app;
@@ -108,8 +197,9 @@ test('direct invite binds the followed member and shares one authorized report',
   assert.equal(creation.value.link, undefined);
   const path = '/' + id;
   assert.equal((await request(forwarded, path + '/accept', {})).status, 404);
-  assert.equal((await request(recipient, path + '/accept', {}, { web: true, expected: owner })).value.error, 'account_changed');
-  assert.equal((await request(recipient, path + '/accept', {}, { web: true })).value.state, 'active');
+  assert.equal((await request(recipient, path + '/accept', {}, { expected: owner })).value.error, 'account_changed');
+  assert.equal((await request(recipient, path + '/accept', {}, { web: true })).status, 403);
+  assert.equal((await request(recipient, path + '/accept', {})).value.state, 'active');
   assert.equal((await request(recipient, path + '/chart', {
     ...manual(), consent: false,
   })).value.error, 'chart_consent_required');

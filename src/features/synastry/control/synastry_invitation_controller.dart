@@ -12,7 +12,7 @@ enum InviteScreen { records, compose, detail }
 String inviteError(Object error) {
   final code = error is JsonRequestError ? error.code : null;
   return switch (code) {
-    'account_session_required' || 'account_changed' => '账号会话已失效，请重新登录。',
+    'account_session_required' || 'account_changed' => '当前会话已失效，请重新打开邀请。',
     'invite_account_ineligible' => '请先完成账号设置并确认所需协议。',
     'invite_not_found' => '邀请不存在或当前账号无法查看。',
     'invite_state_changed' => '邀请状态已经变化，请刷新后重试。',
@@ -20,7 +20,9 @@ String inviteError(Object error) {
     'archive_version_unavailable' => '所选命盘不完整或版本已失效，请重新选择或填写出生资料。',
     'invite_ai_required' => '请先开启合盘 AI 授权并确认本次授权。',
     'invite_following_required' => '请从可联系的关注用户中选择邀请对象。',
-    'invite_android_required' => '请在 Android 版木星环接受站外邀请。',
+    'invite_android_required' => '请在 Android 版木星环使用合盘邀请。',
+    'invite_guest_nickname_required' => '请输入本次使用的昵称，最多 40 个字。',
+    'invite_members_only' => '请登录后发起邀请或使用站内邀请。',
     'invite_applications_full' => '此邀请的申请人数已满。',
     'external_invites_disabled' => '站外邀请暂未开放。',
     'invites_unavailable' ||
@@ -32,14 +34,14 @@ String inviteError(Object error) {
 class SynastryInvitationController extends ChangeNotifier {
   SynastryInvitationController(
     this.bindings, {
-    required this.member,
+    required this.identity,
     this.calculate,
     required this.screen,
     this.link,
   });
 
   final SynastryInviteBindings bindings;
-  final String member;
+  final SynastryInviteIdentity identity;
   final SynastryChartReader? calculate;
   final _cancel = Completer<void>();
   final _records = <SynastryInvitation>[];
@@ -59,7 +61,8 @@ class SynastryInvitationController extends ChangeNotifier {
   bool _foreground = true;
   int _revision = 0;
 
-  bool get _valid => !_cancel.isCompleted && bindings.memberId() == member;
+  bool get _valid =>
+      !_cancel.isCompleted && bindings.currentIdentity() == identity;
 
   Future<void> init() => switch (screen) {
     InviteScreen.detail => refresh(),

@@ -56,7 +56,9 @@ class _SynastryInviteLandingState extends State<SynastryInviteLanding> {
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 14),
-              const Text('请在 Android 版木星环查看邀请。若微信或 QQ 内无法打开，请从右上角菜单用系统浏览器打开。'),
+              const Text(
+                '请用 Android 版木星环打开邀请。还没安装时可以先下载。若微信或 QQ 内无法打开，请从右上角菜单用系统浏览器打开。',
+              ),
               const SizedBox(height: 16),
               FilledButton(onPressed: _open, child: const Text('打开木星环')),
               if (widget.install case final install?)
@@ -69,7 +71,7 @@ class _SynastryInviteLandingState extends State<SynastryInviteLanding> {
                         if (mounted) setState(() => _status = '暂时无法打开安装入口。');
                       }
                     },
-                    child: const Text('安装木星环'),
+                    child: const Text('下载木星环'),
                   ),
               TextButton(onPressed: _copy, child: const Text('复制邀请链接')),
               const Text('安装后可重新打开此链接，或在木星环的合盘邀请记录中粘贴。'),

@@ -45,7 +45,7 @@ test('invitation generation publishes the shared four-part report and its select
   const chapters = { family: '亲情', friendship: '友情', romance: '爱情', collaboration: '合作' };
   let usedBasis;
   const server = createSummaryServer({
-    readPermission: async (headers) => ({ identity: { kind: 'member', id: headers['x-test-member'] } }),
+    readPermission: async (headers) => ({ identity: { kind: 'member', id: headers['x-account-session'] } }),
     invitationOptions: {
       store,
       directory: async ({ members }) => ({
@@ -65,7 +65,7 @@ test('invitation generation publishes the shared four-part report and its select
   async function send(actor, suffix, body) {
     const response = await fetch(base + suffix, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Test-Member': actor, 'X-Synastry-Member': actor },
+      headers: { 'Content-Type': 'application/json', 'X-Account-Session': actor, 'X-Synastry-Actor': 'member:' + actor },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     assert.ok(response.ok, await response.clone().text());

@@ -53,7 +53,6 @@ class FortunePageController extends ChangeNotifier {
   String? reportError;
   String? generationError;
   bool _authorizationRequired = false;
-  bool returnLocationRejected = false;
   String? adviceError;
   PublishedFortune? published;
   PreparedFortunePeriod? prepared;
@@ -350,7 +349,7 @@ class FortunePageController extends ChangeNotifier {
     }
   }
 
-  Future<void> generate({Map<String, Object?>? returnLocation}) async {
+  Future<void> generate() async {
     final service = online;
     final accounts = account;
     if (service == null ||
@@ -367,7 +366,6 @@ class FortunePageController extends ChangeNotifier {
     generating = true;
     generationError = null;
     _authorizationRequired = false;
-    returnLocationRejected = false;
 
     // The service can return a cached or no-match report without using AI.
     var hadPermission = _canUseAi;
@@ -393,18 +391,15 @@ class FortunePageController extends ChangeNotifier {
       try {
         stopIfStale();
         if (!isCurrent()) return;
-        final run = returnLocation == null && _calculation != null
-            ? _calculation!
-            : await service.calculate(
-                input,
-                ownerId!,
-                snapshot,
-                archive!.snapshot!,
-                cancel,
-                returnLocation: returnLocation,
-              );
+        final run = _calculation ?? await service.calculate(
+          input,
+          ownerId!,
+          snapshot,
+          archive!.snapshot!,
+          cancel,
+        );
         if (!isCurrent()) return;
-        if (returnLocation == null) _calculation = run;
+        _calculation = run;
         report = await service.api.interpret(
           ownerId!,
           snapshot,
@@ -432,10 +427,7 @@ class FortunePageController extends ChangeNotifier {
             generationError = '暂时无法确认运势在线解读授权，请重试。';
           }
         } else {
-          returnLocationRejected = error is FortuneReturnLocationUnavailable;
-          generationError = returnLocationRejected
-              ? '这个地点无法确定可靠的回归上升。可以调整经纬度，或清空后生成常规解读。'
-              : '暂时无法生成运势解读，请重试。';
+          generationError = '暂时无法生成运势解读，请重试。';
           _recoverIdentity(error);
         }
       }
@@ -635,7 +627,6 @@ class FortunePageController extends ChangeNotifier {
     _archivedZone = null;
     generationError = null;
     _authorizationRequired = false;
-    returnLocationRejected = false;
     adviceError = null;
     advice = null;
     generating = false;

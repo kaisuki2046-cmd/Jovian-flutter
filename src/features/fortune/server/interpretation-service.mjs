@@ -105,7 +105,11 @@ export function createFortuneInterpretationHandler({ repository, loadArchive,
     }
     if (!expression) throw fail(503);
     async function express(previous) {
-      if (readPermission) await requireModelPermission(readPermission, headers, 'fortune.cloud_interpretation', ownerId);
+      if (readPermission) {
+        const { allowed, identity } = await readPermission(headers, 'fortune.cloud_interpretation');
+        if (identity.id !== ownerId || !['member', 'guest'].includes(identity.kind)) throw new ModelPermissionError(401);
+        if (!allowed) throw new ModelPermissionError(428);
+      }
       return expression.interpret(input, previous);
     }
     let modelSections;
@@ -227,4 +231,4 @@ export function createFortuneInterpretationHandler({ repository, loadArchive,
     }
   };
 }
-import { ModelPermissionError, requireModelPermission } from '../../account/server-entry.mjs';
+import { ModelPermissionError } from '../../account/server-entry.mjs';

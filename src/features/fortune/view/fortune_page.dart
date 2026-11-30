@@ -8,7 +8,6 @@ import '../../account/account.dart';
 import '../control/fortune_local.dart';
 import '../control/fortune_online.dart';
 import '../control/fortune_page_controller.dart';
-import 'fortune_calendar_page.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_interpretation.dart';
 import 'fortune_report_history.dart';
@@ -149,28 +148,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _fortune,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: const UiText('周期运势'),
-        actions: [
-          IconButton(
-            tooltip: context.uiLabel('历法查询'),
-            onPressed: () {
-              final instant = _fortune.referenceTime ?? DateTime.now();
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => FortuneCalendarPage(
-                    reference: fortuneReferenceFields(
-                      instant.millisecondsSinceEpoch,
-                    ),
-                    local: widget.local,
-                  ),
-                ),
-              );
-            },
-            icon: const Icon(Icons.calendar_month_outlined),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const UiText('周期运势')),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(

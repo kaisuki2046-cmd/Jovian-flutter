@@ -308,18 +308,24 @@ test('production uses its current rule catalog and reopens authorized interpreta
     } });
     let modelAllowed = false;
     let permissionChecks = 0;
+    let identity = { kind: 'member', id: owner };
     const handler = createFortuneInterpretationHandler({
       repository, loadArchive: service, expression,
       readPermission(headers, purpose) {
         assert.equal(headers.authorization, 'Bearer fixture');
         assert.equal(purpose, 'fortune.cloud_interpretation');
         permissionChecks += 1;
-        return { allowed: modelAllowed, identity: { kind: 'member', id: owner } };
+        return { allowed: modelAllowed, identity };
       },
     });
     assert.equal((await call(handler, '/fortune/interpret', 'POST', params)).status, 428);
-    assert.equal(modelCalls, 0);
+    identity = { kind: 'guest', id: owner };
+    assert.equal((await call(handler, '/fortune/interpret', 'POST', params)).status, 428);
     modelAllowed = true;
+    identity = { kind: 'guest', id: stranger };
+    assert.equal((await call(handler, '/fortune/interpret', 'POST', params)).status, 401);
+    assert.equal(modelCalls, 0);
+    identity = { kind: 'member', id: owner };
     const rulesStatus = await call(handler, '/fortune/rules/status');
     assert.equal(rulesStatus.status, 200);
     assert.equal(rulesStatus.body.version, builtinFortuneRulebook.version);
@@ -327,6 +333,7 @@ test('production uses its current rule catalog and reopens authorized interpreta
       const failed = await call(handler, '/fortune/interpret', 'POST', params);
       assert.equal(failed.status, 502);
       assert.deepEqual(failed.body, { error: 'fortune_interpretation_failed' });
+      identity = { kind: 'guest', id: owner };
     }
     const [first, concurrent] = await Promise.all([
       call(handler, '/fortune/interpret', 'POST', params), call(handler, '/fortune/interpret', 'POST', params),
@@ -354,7 +361,7 @@ test('production uses its current rule catalog and reopens authorized interpreta
     assert.ok(!('modelInput' in first.body) && !('modelReferences' in first.body));
     assert.deepEqual((await call(handler, '/fortune/interpret', 'POST', params)).body, first.body);
     assert.equal(modelCalls, 4);
-    assert.equal(permissionChecks, modelCalls + 1);
+    assert.equal(permissionChecks, modelCalls + 3);
     const latestQuery = '?expectedOwnerId=' + owner + '&snapshotId=' + snapshotId
       + '&periodType=day&displayTimezone=UTC&windowStart=' + run.time.window.start;
     const saved = await call(handler, '/fortune/reports/latest' + latestQuery);

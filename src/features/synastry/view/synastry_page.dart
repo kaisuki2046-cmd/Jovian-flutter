@@ -8,8 +8,10 @@ import '../../../ui/theme.dart';
 import '../../account/account.dart';
 import '../../destiny/destiny.dart';
 import '../control/synastry_page_controller.dart';
+import '../model/synastry_invitation.dart';
 import '../model/synastry_relationship.dart';
 import 'synastry_album_selector.dart';
+import 'synastry_invitations_page.dart';
 import 'synastry_pair_header.dart';
 import 'synastry_record_studio.dart';
 import 'synastry_report_page.dart';
@@ -28,6 +30,7 @@ class SynastryPage extends StatefulWidget {
     this.summarize,
     this.openAccount,
     this.openDestiny,
+    this.inviteBindings,
   });
 
   final Future<List<BirthPlace>> Function() loadPlaces;
@@ -37,6 +40,7 @@ class SynastryPage extends StatefulWidget {
   final SynastrySummaryReader? summarize;
   final VoidCallback? openAccount;
   final VoidCallback? openDestiny;
+  final SynastryInviteBindings? inviteBindings;
 
   @override
   State<SynastryPage> createState() => _SynastryPageState();
@@ -51,6 +55,22 @@ class _SynastryPageState extends State<SynastryPage> {
     compare: widget.compare,
     summarize: widget.summarize,
   );
+
+  void _openInvitations(
+    SynastryInviteBindings bindings, {
+    bool compose = false,
+  }) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SynastryInvitationsPage(
+          bindings: bindings,
+          loadPlaces: widget.loadPlaces,
+          calculate: widget.calculate,
+          compose: compose,
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -446,6 +466,23 @@ class _SynastryPageState extends State<SynastryPage> {
                         icon: const Icon(Icons.play_arrow_rounded, size: 21),
                         label: const UiText('开始合盘'),
                       ),
+                      if (widget.inviteBindings case final invitations?)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  _openInvitations(invitations, compose: true),
+                              icon: const Icon(Icons.person_add_alt_1_outlined),
+                              label: const UiText('邀请合盘'),
+                            ),
+                            TextButton(
+                              onPressed: () => _openInvitations(invitations),
+                              child: const UiText('邀请记录'),
+                            ),
+                          ],
+                        ),
                       if (_synastry.report != null || _synastry.result != null)
                         TextButton(
                           onPressed: _synastry.busy ? null : _openRecords,

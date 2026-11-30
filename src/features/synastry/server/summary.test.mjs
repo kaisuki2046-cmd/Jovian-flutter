@@ -10,6 +10,7 @@ import { openPassageCatalog } from './knowledge/claims-sqlite.mjs';
 import { sourceEntries, validateEntries } from './knowledge/entries.mjs';
 import { buildSummaryMaterials } from './prompt-materials.mjs';
 import { comparisonRulesVersion } from '../model/comparison.ts';
+import { openInvitationStore } from '../storage/invitations.mjs';
 
 const { collectEntryEvidence } = await import('./match-evidence.mjs');
 const { compareClassicalPlaces, compareWesternDetails } = await import('../control/western-facts.ts');
@@ -37,6 +38,71 @@ function withCatalog(run, options) {
 function western(sun, moon, ascendant) {
   return { positions: [{ planet: 'Sun', longitude: sun }, { planet: 'Moon', longitude: moon }], ascendant };
 }
+
+test('invitation generation publishes the shared four-part report and its selected knowledge', async (t) => {
+  const [owner, recipient] = [1, 2].map((i) => '00000000-0000-4000-8000-00000000000' + i);
+  const store = openInvitationStore();
+  const chapters = { family: '亲情', friendship: '友情', romance: '爱情', collaboration: '合作' };
+  let usedBasis;
+  const server = createSummaryServer({
+    readPermission: async (headers) => ({ identity: { kind: 'member', id: headers['x-test-member'] } }),
+    invitationOptions: {
+      store,
+      directory: async ({ members }) => ({
+        members: members.map(({ id }) => ({ id, exists: true, eligible: true, aiAllowed: true })),
+        relationship: { following: true, blocked: false },
+      }),
+    },
+    complete: async (materials) => {
+      usedBasis = Object.values(materials).flatMap((value) => value.basis ?? []);
+      return chapters;
+    },
+  });
+  t.after(() => server.close());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port + '/synastry/invitations';
+  async function send(actor, suffix, body) {
+    const response = await fetch(base + suffix, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Test-Member': actor, 'X-Synastry-Member': actor },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    assert.ok(response.ok, await response.clone().text());
+    return response.json();
+  }
+  const version = (rulesetVersion) => ({ status: 'complete', engineName: 'test', engineVersion: '1', rulesetVersion });
+  const branches = [...'子丑寅卯辰巳午未申酉戌亥'];
+  function chart(yearBranch, monthBranch) {
+    return { type: 'manual', consent: true, chart: {
+      bazi: { ...version(baziVersion), pillars: ['year', 'month', 'day', 'hour'].map((position, index) =>
+        ({ position, stem: '甲', branch: [yearBranch, monthBranch, '子', '卯'][index], hiddenStems: null, shenSha: [] })) },
+      ziwei: { ...version('standard-new-year-leap-split-late-zi-current-v1'), lifePalaceBranch: '子', bodyPalaceBranch: '丑',
+        palaces: ['命宫', '兄弟', '夫妻', '子女', '财帛', '疾厄', '迁移', '仆役', '官禄', '田宅', '福德', '父母']
+          .map((name, index) => ({ name, earthlyBranch: branches[index], majorStars: [], minorStars: [], adjectiveStars: [] })) },
+      western: { ...version(westernVersion), zodiac: 'tropical', houseSystem: 'whole-sign', ascendant: 13, midheaven: 284,
+        houses: branches.map((_, index) => index * 30),
+        positions: ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto']
+          .map((planet, index) => ({ planet, longitude: index * 25 })) },
+    } };
+  }
+  const { id } = await send(owner, '', { channel: 'direct', recipient, chart: chart('子', '午') });
+  const path = '/' + id;
+  await send(recipient, path + '/accept', {});
+  await send(recipient, path + '/chart', chart('丑', '未'));
+  await send(owner, path + '/authorize', { consent: true });
+  await send(recipient, path + '/authorize', { consent: true });
+  assert.equal((await send(owner, path + '/generate', {})).state, 'generating');
+  for (let attempt = 0; attempt < 30 && store.read(id).state === 'generating'; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const shared = await send(owner, path);
+  assert.equal(shared.state, 'ready');
+  assert.deepEqual(shared.report, chapters);
+  assert.deepEqual((await send(recipient, path)).basis, shared.basis);
+  assert.ok(usedBasis.some(({ id }) => id === baziId));
+  assert.ok(Object.values(shared.basis).flat().some(({ id }) => id === baziId));
+});
 
 const compare = (a, b) => compareClassicalPlaces(a, b)
   .map((evidence) => ({ ...evidence, system: 'western', chartRulesets: [westernVersion, westernVersion] }));

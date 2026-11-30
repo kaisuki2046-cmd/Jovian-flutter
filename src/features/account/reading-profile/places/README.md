@@ -1,5 +1,7 @@
 # 出生地点选项
 
+> **注释是底线。** 文档、注释、代码必须对齐。没有文档依据的代码不得直接编写，须先补齐或更新文档。没有注释的代码不得提交。
+
 `china.json` 来自 [Administrative-divisions-of-China 的省市区数据](https://github.com/modood/Administrative-divisions-of-China/blob/c49d495b40ac73eb1a66f6eeae5f8fd10696f035/dist/pca.json)，按该项目的 [WTFPL v2 许可](LICENSE) 随 app 提供。数据涵盖中国大陆省市区，依据该项目收录的 2023 年行政区划快照。境外城市、历史地名和其他已有文本可通过手动填写保留。
 
 > **跨板块协作**　其他板块的代码可以阅读和参考，可通过对方明确开放的入口或公共 UI 复用能力。需要修改认领范围外的文件时，包括其他板块的代码、业务页面和说明文档，须先向用户说明具体文件、原因和影响，取得明确授权后再修改。

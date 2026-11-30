@@ -1,5 +1,7 @@
 # 木星环 Flutter 版
 
+> **注释是底线。** 文档、注释、代码必须对齐。没有文档依据的代码不得直接编写，须先补齐或更新文档。没有注释的代码不得提交。
+
 Flutter 版沿用项目的[目录分工](FRAMEWORK.md)、[协作协议](COLLABORATION.md)和 [Flutter 前端开工规范](AGENTS.md)。迁移分支从 `b47e061a` 开始，算事界面对照 `YA` 的 `d12e3f0c`。Flutter 前端通过现有 API 接入本仓库自带的 Node 服务。命理、合盘和运势使用本仓库的 TypeScript 计算源码。下文的 Dart 服务用于历史原型对照。
 
 ## 启动 Flutter Web 前端

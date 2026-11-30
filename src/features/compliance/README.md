@@ -1,5 +1,7 @@
 # Compliance Center｜合规中心
 
+> **注释是底线。** 文档、注释、代码必须对齐。没有文档依据的代码不得直接编写，须先补齐或更新文档。没有注释的代码不得提交。
+
 最近核对日期为 2026-11-25。状态为**已接入协议确认、个人信息申请与举报回执，正式文本及供应商配置待提供**。
 
 首发验收见 [Android 首发清单](reports/ANDROID-RELEASE-CHECKLIST.md)。微信与 QQ 的移动应用申请文案、证据和流程见 [Android 登录申请包](reports/SOCIAL-LOGIN-REVIEW-PACKET.md)。

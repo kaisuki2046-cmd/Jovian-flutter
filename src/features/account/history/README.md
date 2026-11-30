@@ -1,5 +1,7 @@
 # 命理解读归档
 
+> **注释是底线。** 文档、注释、代码必须对齐。没有文档依据的代码不得直接编写，须先补齐或更新文档。没有注释的代码不得提交。
+
 ## 合盘与运势解读
 
 `/account/reading-history` 提供 `POST` 保存与 `GET` 分页列表，`/latest` 可按 `kind`、`contextKey` 查询最近结果，`/:id` 查询详情。所有操作必须携带当前会话和 `expectedOwnerId`，由账户检查归属；两个板块分别按 `kind=fortune|synastry` 隔离。客户端公开入口为 `saveReadingArchive`、`requestLatestReadingArchive`、`requestReadingArchive`、`listReadingHistory` 和 `useReadingHistory`。

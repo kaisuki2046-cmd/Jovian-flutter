@@ -1,5 +1,7 @@
 # Rider–Waite–Smith card images
 
+> **注释是底线。** 文档、注释、代码必须对齐。没有文档依据的代码不得直接编写，须先补齐或更新文档。没有注释的代码不得提交。
+
 The 78 faces are Pamela Colman Smith’s illustrations from the 1909 Roses & Lilies edition published by Rider & Co. The card back is the matching historical Roses & Lilies pattern. The original deck was scanned by Saskia Jansen.
 
 - [Wikimedia Commons image set](https://commons.wikimedia.org/wiki/Category:Rider-Waite_tarot_deck_(Roses_%26_Lilies))

@@ -379,13 +379,12 @@ class _JovianTabDockState extends State<JovianTabDock>
                             tray: Size(dockWidth, trayHeight),
                             resting: resting,
                           );
-                          final raised = pose.press > 0;
                           final lens = Positioned.fromRect(
                             key: const ValueKey('tab-glass-lens'),
                             rect: outline.bounds,
                             child: _Lens(
                               dark: dark,
-                              raised: raised,
+                              lift: pose.press,
                               outline: outline,
                             ),
                           );
@@ -393,12 +392,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                             key: _paintSpace,
                             clipBehavior: Clip.none,
                             children: [
-                              Positioned.fill(
-                                child: _Tray(
-                                  dark: dark,
-                                  aperture: raised ? outline : null,
-                                ),
-                              ),
+                              Positioned.fill(child: _Tray(dark: dark)),
                               lens,
                               // Changing tooltip visibility here would remount
                               // the destination while it owns a pending tap.
@@ -414,7 +408,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                                         selected: widget.selected,
                                         confirmation: _confirmation,
                                         brightness: brightness,
-                                        outline: raised ? outline : null,
+                                        outline: outline,
                                         lift: pose.press,
                                         reduced: reduced,
                                       ),
@@ -464,7 +458,7 @@ class _DockArtwork extends CustomPainter {
   final int selected;
   final Animation<double> confirmation;
   final Brightness brightness;
-  final TabLensOutline? outline;
+  final TabLensOutline outline;
   final double lift;
   final bool reduced;
 
@@ -472,22 +466,6 @@ class _DockArtwork extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final root = paintSpace.currentContext?.findRenderObject();
     if (root is! RenderBox) return;
-    final lens = outline;
-    final glass = lens?.path().shift(lens.bounds.topLeft);
-    final inset = lens == null
-        ? 0.0
-        : (lens.bounds.shortestSide * .12).clamp(3.0, 7.0);
-    final face = lens?.path(inset: inset).shift(lens.bounds.topLeft);
-    final rim = glass == null
-        ? null
-        : Path.combine(PathOperation.difference, glass, face!);
-    final exterior = glass == null
-        ? null
-        : (Path()
-            ..fillType = PathFillType.evenOdd
-            ..addRect(Offset.zero & size)
-            ..addPath(glass, Offset.zero));
-
     for (final (i, item) in items.indexed) {
       final icon = item.icon;
       final anchor = anchors[i].currentContext?.findRenderObject();
@@ -499,11 +477,7 @@ class _DockArtwork extends CustomPainter {
       );
       final current = i == selected;
       final selectedGlyph = item.selectedIcon;
-      final normal =
-          (current && selectedGlyph is TabGlyph ? selectedGlyph : icon).artwork(
-            brightness,
-            filled: current,
-          );
+      final glyph = current && selectedGlyph is TabGlyph ? selectedGlyph : icon;
       final phase = reduced || !current ? 1.0 : confirmation.value;
       final scale = phase < .38
           ? ui.lerpDouble(1, 1.17, phase / .38)!
@@ -511,42 +485,28 @@ class _DockArtwork extends CustomPainter {
           ? ui.lerpDouble(1.17, .97, (phase - .38) / .34)!
           : ui.lerpDouble(.97, 1, (phase - .72) / .28)!;
       final iconCenter = center.translate(0, -math.sin(phase * math.pi) * 2.5);
-      final covered =
-          lens != null &&
-          lens.bounds.overlaps(
-            Rect.fromCenter(center: center, width: 36, height: 32),
-          );
-      if (covered) {
-        canvas.save();
-        canvas.clipPath(exterior!);
+      final glyphBounds = Rect.fromCenter(
+        center: iconCenter,
+        width: 24 * scale,
+        height: 24 * scale,
+      );
+      final covered = lift > 0 && outline.bounds.overlaps(glyphBounds);
+      const origin = Offset(12, 12);
+      Offset refract(Offset point) {
+        final sample = iconCenter + (point - origin) * scale;
+        return origin + (outline.refract(sample, lift) - iconCenter) / scale;
       }
-      _drawGlyph(canvas, normal, iconCenter, scale: scale);
-      if (!covered) continue;
-      canvas.restore();
 
-      final filled = icon.artwork(brightness, filled: true);
-      final relative = center - lens.bounds.center;
-      canvas.save();
-      canvas.clipPath(face!);
-      _drawGlyph(canvas, filled, center, scale: 1);
-      canvas.restore();
-
-      final nx = relative.dx / lens.bounds.width;
-      final ny = relative.dy / lens.bounds.height;
-      final distance = math.sqrt(nx * nx + ny * ny);
-      final influence = math.max(0.0, 1 - 1.7 * distance);
-      final rimCenter =
-          center + relative * (.22 * influence * influence * lift);
-      final angle = math.atan2(ny, nx);
-      final drift = distance > 0 ? 2.8 * lift / distance : 0.0;
-      canvas.save();
-      canvas.clipPath(rim!);
-      canvas.translate(rimCenter.dx - nx * drift, rimCenter.dy - ny * drift);
-      canvas.rotate(angle);
-      canvas.scale(1 + .52 * lift, 1 - .17 * lift);
-      canvas.rotate(-angle);
-      _drawGlyph(canvas, filled, Offset.zero, scale: 1 + .24 * lift);
-      canvas.restore();
+      _drawGlyph(
+        canvas,
+        glyph.artwork(
+          brightness,
+          filled: current,
+          refract: covered ? refract : null,
+        ),
+        iconCenter,
+        scale: scale,
+      );
     }
   }
 
@@ -569,6 +529,7 @@ class _DockArtwork extends CustomPainter {
       old.items != items ||
       old.anchors != anchors ||
       old.outline != outline ||
+      old.lift != lift ||
       old.brightness != brightness ||
       old.selected != selected ||
       old.reduced != reduced;
@@ -577,10 +538,9 @@ class _DockArtwork extends CustomPainter {
 const _capsule = BorderRadius.all(Radius.circular(999));
 
 class _Tray extends StatelessWidget {
-  const _Tray({required this.dark, this.aperture});
+  const _Tray({required this.dark});
 
   final bool dark;
-  final TabLensOutline? aperture;
 
   static final _blur = ui.ImageFilter.blur(sigmaX: 11, sigmaY: 11);
 
@@ -593,173 +553,100 @@ class _Tray extends StatelessWidget {
     ),
     child: ClipRRect(
       borderRadius: _capsule,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          BackdropFilter(filter: _blur, child: const SizedBox.expand()),
-          ClipPath(
-            clipper: _TrayClip(aperture),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: _capsule,
-                border: Border.all(
-                  color: dark
-                      ? const Color(0x29ffffff)
-                      : const Color(0x9effffff),
-                ),
-                color: dark ? const Color(0x94272727) : const Color(0x38ffffff),
-              ),
+      child: BackdropFilter(
+        filter: _blur,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: _capsule,
+            border: Border.all(
+              color: dark ? const Color(0x29ffffff) : const Color(0x9effffff),
             ),
+            color: dark ? const Color(0x94272727) : const Color(0x38ffffff),
           ),
-        ],
+          child: const SizedBox.expand(),
+        ),
       ),
     ),
   );
-}
-
-class _TrayClip extends CustomClipper<Path> {
-  const _TrayClip(this.aperture);
-
-  final TabLensOutline? aperture;
-
-  @override
-  Path getClip(Size size) {
-    final tray = Path()..addRRect(_capsule.toRRect(Offset.zero & size));
-    final opening = aperture;
-    if (opening == null) return tray;
-    return Path.combine(
-      PathOperation.difference,
-      tray,
-      opening.path(inset: .8).shift(opening.bounds.topLeft),
-    );
-  }
-
-  @override
-  bool shouldReclip(_TrayClip oldClipper) => aperture != oldClipper.aperture;
 }
 
 class _Lens extends StatelessWidget {
-  const _Lens({
-    required this.dark,
-    required this.raised,
-    required this.outline,
-  });
+  const _Lens({required this.dark, required this.lift, required this.outline});
 
   final bool dark;
-  final bool raised;
+  final double lift;
   final TabLensOutline outline;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: CustomPaint(
-      painter: _GlassShadow(
-        color: Color.fromRGBO(
-          0,
-          0,
-          0,
-          raised ? (dark ? 0.40 : 0.13) : (dark ? 0.13 : 0.05),
-        ),
-        blur: raised ? 17 : 6,
-        drop: raised ? 7 : 2,
-        outline: outline,
-      ),
-      // This composited boundary puts the filter's origin at the moving lens,
-      // so its magnification follows the rectangle rather than the screen.
-      child: RepaintBoundary(
-        child: ClipPath(
-          clipper: _LensBand(outline: outline),
-          child: raised
-              ? _RaisedGlass(outline: outline, dark: dark)
-              : BackdropFilter(
-                  filter: _restingBlur,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: _capsule,
-                      border: Border.all(
-                        color: dark
-                            ? const Color(0x1affffff)
-                            : const Color(0x47ffffff),
-                      ),
-                      color: dark
-                          ? const Color(0xe60c0c0c)
-                          : const Color(0xd9e8e8e8),
-                    ),
-                  ),
-                ),
-        ),
-      ),
-    ),
-  );
-
-  static final _restingBlur = ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4);
-}
-
-class _RaisedGlass extends StatelessWidget {
-  const _RaisedGlass({required this.outline, required this.dark});
-
-  final TabLensOutline outline;
-  final bool dark;
-  static final _faceBlur = ui.ImageFilter.blur(sigmaX: .65, sigmaY: .65);
-  static final _lightFace = ui.ImageFilter.compose(
-    inner: _faceBlur,
-    outer: _glassTone(1.04, 0),
-  );
-  static final _darkFace = ui.ImageFilter.compose(
-    inner: _faceBlur,
-    outer: _glassTone(1.13, 0),
-  );
 
   @override
   Widget build(BuildContext context) {
-    final size = outline.bounds.size;
-    final rimWidth = (size.shortestSide * 0.12).clamp(3.0, 6.0);
-    final rim = _LensBand(outline: outline, inset: rimWidth, rim: true);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Sample across the whole lens before adding the curved rim. Separate
-        // rectangular backdrop regions leave seams in the raised glass.
-        BackdropFilter(
-          filter: dark ? _darkFace : _lightFace,
-          child: const SizedBox.expand(),
+    final restingTint = dark
+        ? const Color(0xe60c0c0c)
+        : const Color(0xd9e8e8e8);
+    final glare = dark ? const Color(0x4dffffff) : const Color(0x70ffffff);
+    final middle = dark ? const Color(0x11ffffff) : const Color(0x36ffffff);
+    final shade = dark ? const Color(0x1a000000) : const Color(0x0d293750);
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: _GlassShadow(
+          color: Color.fromRGBO(
+            0,
+            0,
+            0,
+            dark
+                ? ui.lerpDouble(.13, .27, lift)!
+                : ui.lerpDouble(.05, .14, lift)!,
+          ),
+          blur: ui.lerpDouble(6, 15, lift)!,
+          drop: ui.lerpDouble(2, 6, lift)!,
+          outline: outline,
         ),
-        ClipPath(
-          clipper: rim,
-          child: BackdropFilter(
-            filter: _rimRefraction(size, dark),
-            child: const SizedBox.expand(),
+        // Keep the filter's origin local to the lens as it moves along the tray.
+        child: RepaintBoundary(
+          child: ClipPath(
+            clipper: _LensClip(outline),
+            child: BackdropFilter(
+              filter: _lensFilter(outline.bounds.size, lift),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: lift == 0 ? _capsule : null,
+                  border: lift == 0
+                      ? Border.all(
+                          color: dark
+                              ? const Color(0x1affffff)
+                              : const Color(0x47ffffff),
+                        )
+                      : null,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    stops: const [0, .46, 1],
+                    colors: [
+                      Color.lerp(restingTint, glare, lift)!,
+                      Color.lerp(restingTint, middle, lift)!,
+                      Color.lerp(restingTint, shade, lift)!,
+                    ],
+                  ),
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
           ),
         ),
-        CustomPaint(painter: _RaisedRim(dark, outline)),
-      ],
+      ),
     );
   }
 }
 
-class _LensBand extends CustomClipper<Path> {
-  _LensBand({required this.outline, this.inset = 0, this.rim = false});
+class _LensClip extends CustomClipper<Path> {
+  const _LensClip(this.outline);
 
   final TabLensOutline outline;
-  final double inset;
-  final bool rim;
-
-  late final Path _clip = _buildClip();
-
-  Path _buildClip() {
-    final face = outline.path(inset: inset);
-    return rim
-        ? Path.combine(PathOperation.difference, outline.path(), face)
-        : face;
-  }
 
   @override
-  Path getClip(Size size) => _clip;
+  Path getClip(Size size) => outline.path();
 
   @override
-  bool shouldReclip(_LensBand oldClipper) =>
-      outline != oldClipper.outline ||
-      inset != oldClipper.inset ||
-      rim != oldClipper.rim;
+  bool shouldReclip(_LensClip oldClipper) => outline != oldClipper.outline;
 }
 
 class _GlassShadow extends CustomPainter {
@@ -807,8 +694,12 @@ class _GlassShadow extends CustomPainter {
       outline != oldDelegate.outline;
 }
 
-ui.ImageFilter _rimRefraction(Size size, bool dark) {
-  const scale = 1.34;
+ui.ImageFilter _lensFilter(Size size, double lift) {
+  final sigma = ui.lerpDouble(4, .8, lift)!;
+  final blur = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+  if (lift == 0) return blur;
+
+  final scale = 1 + .24 * lift;
   final center = size.center(Offset.zero);
   final magnify = Matrix4.diagonal3Values(scale, scale, 1)
     ..setTranslationRaw(center.dx * (1 - scale), center.dy * (1 - scale), 0);
@@ -817,92 +708,6 @@ ui.ImageFilter _rimRefraction(Size size, bool dark) {
       magnify.storage,
       filterQuality: FilterQuality.low,
     ),
-    outer: ui.ImageFilter.compose(
-      inner: ui.ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-      outer: _glassTone(dark ? 1.13 : 1.025, dark ? 5.0 : 1.0),
-    ),
+    outer: blur,
   );
-}
-
-ColorFilter _glassTone(double brightness, double lift) => ColorFilter.matrix([
-  brightness * 1.094,
-  brightness * -0.086,
-  brightness * -0.008,
-  0,
-  lift,
-  brightness * -0.026,
-  brightness * 1.034,
-  brightness * -0.008,
-  0,
-  lift,
-  brightness * -0.026,
-  brightness * -0.086,
-  brightness * 1.112,
-  0,
-  lift,
-  0,
-  0,
-  0,
-  1,
-  0,
-]);
-
-class _RaisedRim extends CustomPainter {
-  const _RaisedRim(this.dark, this.outline);
-
-  final bool dark;
-  final TabLensOutline outline;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawPath(
-      outline.path(),
-      Paint()..color = dark ? const Color(0x1affffff) : const Color(0x14ffffff),
-    );
-    canvas.drawPath(
-      outline.path(inset: 1.7),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.1)
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0x7affffff), Color(0x1bffffff)]
-              : const [Color(0x9fffffff), Color(0x364f4f4f)],
-        ).createShader(rect),
-    );
-    final rim = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..color = dark ? const Color(0x5effffff) : const Color(0xa3ffffff);
-    canvas.drawPath(outline.path(inset: .65), rim);
-    rim
-      ..strokeWidth = 2.15
-      ..shader = LinearGradient(
-        begin: const Alignment(-0.36, -1),
-        end: const Alignment(0.36, 1),
-        stops: const [0, 0.24, 0.58, 1],
-        colors: dark
-            ? const [
-                Color(0x9effffff),
-                Color(0x44ffffff),
-                Color(0x00ffffff),
-                Color(0x9b000000),
-              ]
-            : const [
-                Color(0xf5ffffff),
-                Color(0x9cffffff),
-                Color(0x00ffffff),
-                Color(0x4d3c392e),
-              ],
-      ).createShader(rect);
-    canvas.drawPath(outline.path(inset: 1.7), rim);
-  }
-
-  @override
-  bool shouldRepaint(_RaisedRim oldDelegate) =>
-      dark != oldDelegate.dark || outline != oldDelegate.outline;
 }

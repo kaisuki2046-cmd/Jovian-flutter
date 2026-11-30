@@ -32,20 +32,41 @@ class TabLensOutline {
   final Rect bounds;
   final List<Offset> points;
   late final Path _surface = Path()..addPolygon(points, true);
+  late final List<Offset> _edgeNormals = _buildEdgeNormals();
 
-  Path path({double inset = 0}) {
-    if (inset == 0) return _surface;
-    final scaleX = 1 - 2 * inset / bounds.width;
-    final scaleY = 1 - 2 * inset / bounds.height;
+  Path path() => _surface;
+
+  List<Offset> _buildEdgeNormals() {
     final center = bounds.size.center(Offset.zero);
-    return Path()..addPolygon([
-      for (final point in points)
-        center +
-            Offset(
-              (point.dx - center.dx) * scaleX,
-              (point.dy - center.dy) * scaleY,
-            ),
-    ], true);
+    final normals = <Offset>[];
+    for (var i = 0; i < points.length; i++) {
+      final start = points[i] - center;
+      final edge = points[(i + 1) % points.length] - points[i];
+      final normal = Offset(edge.dy, -edge.dx);
+      final support = normal.dx * start.dx + normal.dy * start.dy;
+      if (support > 0) normals.add(normal / support);
+    }
+    return normals;
+  }
+
+  Offset refract(Offset point, double lift) {
+    if (lift == 0 || !bounds.contains(point)) return point;
+    final relative = point - bounds.center;
+    // Each supporting edge reaches 1 at the surface. This keeps the
+    // displacement aligned with the moving capsule, including its flat sides.
+    var radius = 0.0;
+    for (final normal in _edgeNormals) {
+      radius = math.max(
+        radius,
+        relative.dx * normal.dx + relative.dy * normal.dy,
+      );
+    }
+    if (radius >= 1) return point;
+
+    final squared = radius * radius;
+    final core = 1 - squared;
+    final edge = squared * squared * (1 - radius);
+    return point + relative * (lift * (.38 * core * core - 1.85 * edge));
   }
 }
 

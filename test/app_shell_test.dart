@@ -310,7 +310,11 @@ void main() {
     final gesture = await tester.startGesture(start);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
-    expect(lensFilters, findsNWidgets(2));
+    expect(lensFilters, findsOneWidget);
+    final surface = tester.widget<DecoratedBox>(
+      find.descendant(of: lens, matching: find.byType(DecoratedBox)),
+    );
+    expect((surface.decoration as BoxDecoration).border, isNull);
     final pressed = tester.getRect(lens);
     expect(pressed.height, closeTo(resting.height + 20, .01));
     await gesture.moveTo(start.translate(0, -55));
@@ -318,13 +322,8 @@ void main() {
     expect(tester.getRect(lens), pressed);
     await gesture.moveTo(target.translate(0, -50));
     await tester.pump();
-    final optics = tester.widgetList<BackdropFilter>(lensFilters).toList();
-    expect(optics, hasLength(2));
-    final face = optics.first.filter?.debugShortDescription;
-    final rim = optics.last.filter?.debugShortDescription;
-    expect(face, startsWith('blur(0.65, 0.65'));
-    expect(rim, contains('matrix([1.34,'));
-    expect(rim, contains('blur(2.0, 2.0'));
+    final optics = tester.widget<BackdropFilter>(lensFilters);
+    expect(optics.filter?.debugShortDescription, contains('matrix('));
     expect(tester.getCenter(lens).dx, closeTo(target.dx, 1));
     expect(tester.getCenter(lens).dy, pressed.center.dy);
     expect(tester.getSize(lens).height, closeTo(pressed.height, .01));

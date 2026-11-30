@@ -19,6 +19,8 @@ const messageOrbitVideo = MessageAttachment(
 
 class MessageWorkspaceController extends ChangeNotifier
     implements MessageHistory {
+  static final _memberWorkspaces = <String, MessageWorkspaceController>{};
+
   MessageWorkspaceController(String scope, {this.showDemo = false})
     : _storageKey = 'jovian.messages.v1.${Uri.encodeComponent(scope)}' {
     if (showDemo) _seedDemo();
@@ -26,6 +28,24 @@ class MessageWorkspaceController extends ChangeNotifier
   }
 
   final bool showDemo;
+  int _owners = 0;
+
+  // Inbox and profile chat share the same settings snapshot for each member.
+  static MessageWorkspaceController acquireMember(String memberId) {
+    final workspace = _memberWorkspaces.putIfAbsent(
+      memberId,
+      () => MessageWorkspaceController(memberId),
+    );
+    workspace._owners++;
+    return workspace;
+  }
+
+  static void releaseMember(String memberId) {
+    final workspace = _memberWorkspaces[memberId]!;
+    if (--workspace._owners != 0) return;
+    _memberWorkspaces.remove(memberId);
+    workspace.dispose();
+  }
 
   void _seedDemo() {
     final now = DateTime.now();

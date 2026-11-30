@@ -19,6 +19,9 @@ class SocialController implements MessageHistory {
   Listenable get sessionChanges => _api.sessionChanges;
   bool get isCurrentMember => _api.isCurrentMember;
 
+  /// The signed-in member's UID, used when sharing a contact card in chat.
+  String? get memberUid => _api.memberUid;
+
   Future<SocialInboxSummary> inbox() => _api.inbox();
 
   SocialPaginator<MessageConversation> conversations({

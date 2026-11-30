@@ -12,6 +12,8 @@ class SocialApi {
   final String memberId;
   Listenable get sessionChanges => _account;
   bool get isCurrentMember => _account.memberId == memberId;
+  String? get memberUid =>
+      isCurrentMember ? _account.authorizedSession?.uid : null;
 
   Future<Map<String, Object?>> _request(
     List<String> path, {

@@ -57,10 +57,8 @@ class MessageInboxPage extends StatefulWidget {
 
 class _MessageInboxPageState extends State<MessageInboxPage> {
   final _scaffold = GlobalKey<ScaffoldState>();
-  late final _workspace = MessageWorkspaceController(
-    widget.scope,
-    showDemo: widget.showDemo,
-  );
+  late final String? _memberScope;
+  late final MessageWorkspaceController _workspace;
   SocialPaginator<MessageConversation>? _inbox;
   Timer? _poll;
   bool _visible = false;
@@ -71,6 +69,12 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   @override
   void initState() {
     super.initState();
+    // Acquire the workspace for exactly the lifetime of this inbox.
+    _memberScope = widget.showDemo ? null : widget.controller?.memberId;
+    _workspace = switch (_memberScope) {
+      final id? => MessageWorkspaceController.acquireMember(id),
+      null => MessageWorkspaceController(widget.scope, showDemo: widget.showDemo),
+    };
     _bindInbox();
   }
 
@@ -111,7 +115,11 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   void dispose() {
     _poll?.cancel();
     _inbox?.dispose();
-    _workspace.dispose();
+    if (_memberScope case final id?) {
+      MessageWorkspaceController.releaseMember(id);
+    } else {
+      _workspace.dispose();
+    }
     super.dispose();
   }
 

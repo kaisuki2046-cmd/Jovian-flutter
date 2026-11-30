@@ -20,6 +20,8 @@ const _systems = {'bazi': '八字', 'ziwei': '紫微斗数', 'western': '西方�
 
 enum _PersonAction { add, edit, own, destiny }
 
+enum _PartnerSource { manual, following, external }
+
 class SynastryPage extends StatefulWidget {
   const SynastryPage({
     super.key,
@@ -58,7 +60,7 @@ class _SynastryPageState extends State<SynastryPage> {
 
   void _openInvitations(
     SynastryInviteBindings bindings, {
-    bool compose = false,
+    SynastryInviteChannel? channel,
   }) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -66,7 +68,7 @@ class _SynastryPageState extends State<SynastryPage> {
           bindings: bindings,
           loadPlaces: widget.loadPlaces,
           calculate: widget.calculate,
-          compose: compose,
+          channel: channel,
         ),
       ),
     );
@@ -147,6 +149,89 @@ class _SynastryPageState extends State<SynastryPage> {
 
   Future<void> _selectPerson(SynastrySide side) async {
     if (_entryRoute != null || _synastry.busy) return;
+    final bindings = widget.inviteBindings;
+    if (side == SynastrySide.b &&
+        supportsSynastryInvitations &&
+        bindings != null) {
+      final source = await _selectPartnerSource(bindings);
+      if (!mounted || source == null) return;
+      switch (source) {
+        case _PartnerSource.following:
+          _openInvitations(bindings, channel: SynastryInviteChannel.direct);
+          return;
+        case _PartnerSource.external:
+          _openInvitations(bindings, channel: SynastryInviteChannel.external);
+          return;
+        case _PartnerSource.manual:
+          break;
+      }
+    }
+    await _selectManualPerson(side);
+  }
+
+  Future<_PartnerSource?> _selectPartnerSource(
+    SynastryInviteBindings bindings,
+  ) async {
+    final navigator = Navigator.of(context);
+    final route = ModalBottomSheetRoute<_PartnerSource>(
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: jovianPageWidth),
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                header: true,
+                child: UiText(
+                  '选择 B 方',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const UiText('手动填写'),
+                onTap: () => navigator.pop(_PartnerSource.manual),
+              ),
+              ListTile(
+                leading: const Icon(Icons.person_add_alt_1_outlined),
+                title: const UiText('邀请关注的人'),
+                onTap: () => navigator.pop(_PartnerSource.following),
+              ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const UiText('发送到第三方平台邀请'),
+                subtitle: bindings.canShareExternal
+                    ? null
+                    : const UiText('站外分享暂未开放'),
+                enabled: bindings.canShareExternal,
+                onTap: bindings.canShareExternal
+                    ? () => navigator.pop(_PartnerSource.external)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    _entryRoute = route;
+    final source = await navigator.push(route);
+    await route.completed;
+    if (mounted) _entryRoute = null;
+    return source;
+  }
+
+  Future<void> _selectManualPerson(SynastrySide side) async {
     final selectingA = side == SynastrySide.a;
     final navigator = Navigator.of(context);
     final route = ModalBottomSheetRoute<_PersonAction>(
@@ -466,22 +551,12 @@ class _SynastryPageState extends State<SynastryPage> {
                         icon: const Icon(Icons.play_arrow_rounded, size: 21),
                         label: const UiText('开始合盘'),
                       ),
-                      if (supportsSynastryInvitations && widget.inviteBindings != null)
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () =>
-                                  _openInvitations(widget.inviteBindings!, compose: true),
-                              icon: const Icon(Icons.person_add_alt_1_outlined),
-                              label: const UiText('邀请合盘'),
-                            ),
-                            TextButton(
-                              onPressed: () => _openInvitations(widget.inviteBindings!),
-                              child: const UiText('邀请记录'),
-                            ),
-                          ],
+                      if (supportsSynastryInvitations &&
+                          widget.inviteBindings != null)
+                        TextButton(
+                          onPressed: () =>
+                              _openInvitations(widget.inviteBindings!),
+                          child: const UiText('邀请记录'),
                         ),
                       if (_synastry.report != null || _synastry.result != null)
                         TextButton(

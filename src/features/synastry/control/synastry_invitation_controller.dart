@@ -64,10 +64,13 @@ class SynastryInvitationController extends ChangeNotifier {
   bool get _valid =>
       !_cancel.isCompleted && bindings.currentIdentity() == identity;
 
-  Future<void> init() => switch (screen) {
+  Future<void> init({SynastryInviteChannel? channel}) => switch (screen) {
     InviteScreen.detail => refresh(),
     InviteScreen.records => loadRecords(),
-    InviteScreen.compose => loadFollowing(),
+    InviteScreen.compose =>
+      channel == SynastryInviteChannel.external
+          ? Future<void>.value()
+          : loadFollowing(),
   };
 
   Future<void> _perform(Future<void> Function() action) async {

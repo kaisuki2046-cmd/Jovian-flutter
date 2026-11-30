@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 const synastryInviteMessageLead = '我邀请你一起合盘。';
+const _externalInviteLead = '我邀请你一起合盘，点这里查看邀请。';
 final _inviteId = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
 final _inviteToken = RegExp(r'^[A-Za-z0-9_-]{43}$');
 
@@ -17,6 +18,20 @@ class SynastryInviteLink {
 
   static String message(String id) =>
       '$synastryInviteMessageLead\njovian://synastry/invite/$id';
+
+  static String externalMessage(Uri link) => '$_externalInviteLead\n$link';
+
+  static SynastryInviteLink? fromPastedText(
+    String text, {
+    Uri? externalOrigin,
+  }) {
+    final lines = text.trim().split('\n');
+    if (lines.length == 2 && lines.first.trim() == _externalInviteLead) {
+      final link = parse(lines.last, externalOrigin: externalOrigin);
+      return link?.external == true ? link : null;
+    }
+    return parse(text, externalOrigin: externalOrigin);
+  }
 
   static SynastryInviteLink? fromMessage(String body) {
     final lines = body.trim().split('\n');
@@ -98,6 +113,8 @@ enum SynastryInviteState {
 enum SynastryInviteRole { owner, recipient, applicant, visitor }
 
 typedef SynastryInviteIdentity = ({String id, bool guest});
+
+enum SynastryInviteChannel { direct, external }
 
 class SynastryInvitation {
   SynastryInvitation(Map<String, Object?> json)
@@ -204,5 +221,7 @@ class SynastryInviteBindings {
   final Future<void> Function(BuildContext context)? openGuest;
   final Future<void> Function(BuildContext context)? openAiSettings;
   final Uri? externalOrigin;
-  final Future<void> Function(Uri link)? shareExternal;
+  final Future<void> Function(String text)? shareExternal;
+
+  bool get canShareExternal => externalOrigin != null && shareExternal != null;
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,22 @@ import '../src/ui/interface_language.dart';
 import 'support/divination_service_fixture.dart';
 
 void main() {
+  test('fan cards follow one circle and rotate along its radii', () {
+    final layout = TarotFanLayout(310, 78, extraHeight: 76);
+    final scroll = layout.maxScroll / 2 + 11;
+    final radii = <double>[];
+    for (var slot = 0; slot < layout.slotCount; slot++) {
+      final pose = layout.pose(slot, scroll);
+      if (pose == null) continue;
+      final x = layout.center(slot) - scroll - layout.width / 2;
+      final radius = x / math.sin(pose.angle);
+      radii.add(radius);
+      expect(pose.depth, closeTo(radius * (1 - math.cos(pose.angle)), 0.001));
+    }
+    expect(radii.length, greaterThan(5));
+    expect(radii, everyElement(closeTo(radii.first, 0.001)));
+  });
+
   testWidgets('preparation announces each saved animation phase in English', (
     tester,
   ) async {
@@ -159,23 +176,92 @@ void main() {
 
         final card = find.bySemanticsLabel('选取第 41 张牌');
         final flight = find.byKey(const ValueKey('tarot-card-flight'));
+        final flash = find.byKey(const ValueKey('tarot-card-flash'));
+        final lights = find.byKey(const ValueKey('tarot-back-lights'));
+        final slotLights = find.descendant(
+          of: find.byType(AspectRatio),
+          matching: lights,
+        );
         final fanTitle = find.text('选择三张塔罗牌');
         final revealTitle = find.text('翻开三张塔罗牌');
         final retry = find.text('重试仪式同步');
-        double flightY() => tester.widget<Positioned>(flight).top!;
+        Positioned flyingCard() => tester.widget<Positioned>(flight);
+        double flightY() => flyingCard().top!;
+        double centerY(Positioned card) => card.top! + card.height! / 2;
+        void expectSwayWithinSlot() {
+          final slot = tester.getRect(find.byType(AspectRatio).at(2));
+          final paintedCard = tester.renderObject<RenderBox>(
+            find.descendant(of: flight, matching: find.byType(Material)),
+          );
+          final bounds = Offset.zero & paintedCard.size;
+          for (final corner in [
+            bounds.topLeft,
+            bounds.topRight,
+            bounds.bottomLeft,
+            bounds.bottomRight,
+          ]) {
+            expect(slot.contains(paintedCard.localToGlobal(corner)), isTrue);
+          }
+        }
 
+        double yawProjection() => tester
+            .widget<Transform>(
+              find
+                  .descendant(of: flight, matching: find.byType(Transform))
+                  .first,
+            )
+            .transform
+            .entry(2, 0);
+
+        final inFan = tester.widget<Positioned>(
+          find.byKey(const ValueKey('tarot-slot-40')),
+        );
+        expect(inFan.width! / inFan.height!, closeTo(2 / 3, .001));
+        expect(slotLights, findsNWidgets(2));
+        expect(
+          find.descendant(of: find.byType(TarotRitualFan), matching: lights),
+          findsWidgets,
+        );
         tester.widget<Semantics>(card).properties.onTap!();
         await tester.pump();
         final origin = flightY();
+        expect(flash, findsOneWidget);
         expect(fanTitle, findsOneWidget);
         expect(revealTitle, findsNothing);
         expect(card, findsNothing);
-        await tester.pump(const Duration(milliseconds: 160));
-        expect(flightY(), lessThan(origin - 20));
+        expect(slotLights, findsNWidgets(2));
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(flash, findsNothing);
+        expect(flightY(), lessThan(origin - 30));
+        expect(yawProjection(), closeTo(0, .001));
+        await tester.pump(const Duration(milliseconds: 430));
+        final leftTurn = flyingCard();
+        expectSwayWithinSlot();
+        final leftYaw = yawProjection();
+        expect(
+          find.descendant(
+            of: flight,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is TarotBackArt && widget.hoverProgress != null,
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        final rightTurn = flyingCard();
+        expectSwayWithinSlot();
+        expect(rightTurn.left!, closeTo(leftTurn.left!, .1));
+        expect(rightTurn.top!, closeTo(leftTurn.top!, .1));
+        expect(leftYaw * yawProjection(), lessThan(0));
+        expect(rightTurn.width! / rightTurn.height!, closeTo(2 / 3, .001));
+
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(centerY(flyingCard()), greaterThan(centerY(rightTurn)));
         expect(revealTitle, findsNothing);
         expect(find.text('已选 2 / 3 张'), findsOneWidget);
 
-        await tester.pump(const Duration(milliseconds: 305));
+        await tester.pump(const Duration(milliseconds: 80));
         if (reject) {
           // A slow response must keep the card at its destination.
           final landed = flightY();
@@ -211,6 +297,7 @@ void main() {
           expect(flight, findsNothing);
           expect(fanTitle, findsOneWidget);
           expect(find.text('已选 3 / 3 张'), findsOneWidget);
+          expect(slotLights, findsNWidgets(3));
           expect(revealTitle, findsNothing);
           await tester.pump(const Duration(milliseconds: 150));
           await tester.pumpAndSettle();
@@ -246,6 +333,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('发送消息'));
     await tester.pumpAndSettle();
+    final surface = find.byKey(const ValueKey('guide-ritual-surface'));
+    final bounds = tester.getRect(surface);
+    expect(bounds, const Rect.fromLTWH(12, 8, 336, 624));
     final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
     expect(toss, findsNothing);
     expect(find.text('第 1 步 · 塔罗选牌'), findsOneWidget);
@@ -279,6 +369,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('第 1 步 · 塔罗翻牌'), findsOneWidget);
+    expect(tester.getRect(surface), bounds);
     expect(find.textContaining('六爻卜卦结果'), findsNothing);
     expect(toss, findsNothing);
     expect(service.calls, isNot(contains('POST /reading/toss')));
@@ -304,7 +395,17 @@ void main() {
     expect(faces, findsNWidgets(3));
     await tester.tap(find.text('继续六爻起卦'));
     await tester.pumpAndSettle();
-    expect(find.text('第 2 步 · 六爻起卦'), findsOneWidget);
+    expect(tester.getRect(surface), bounds);
+    expect(find.text('第 2 步 · 六爻起卦'), findsNothing);
+    final castTitle = find.text('投掷铜钱');
+    expect(tester.widget<Text>(castTitle).textAlign, TextAlign.center);
+    expect(
+      tester.getCenter(castTitle).dx,
+      closeTo(
+        tester.getCenter(find.byKey(const ValueKey('guide-ritual-dialog'))).dx,
+        0.1,
+      ),
+    );
     for (var index = 0; index < 6; index++) {
       await tester.ensureVisible(toss);
       await tester.tap(toss);
@@ -312,9 +413,9 @@ void main() {
     }
     expect(find.text('翻开三张塔罗牌'), findsNothing);
     expect(find.byKey(const ValueKey('guide-ritual-dialog')), findsNothing);
-    final charts = find.text('查看三套盘面');
-    await tester.ensureVisible(charts);
-    await tester.tap(charts);
+    expect(find.byKey(const ValueKey('reading-report-dialog')), findsOneWidget);
+    expect(find.text('塔罗对照报告。'), findsOneWidget);
+    await tester.tap(find.text('梅花易数'));
     await tester.pumpAndSettle();
     expect(find.text('梅花取数来自三次抽牌的点击时刻。'), findsOneWidget);
     expect(
@@ -376,6 +477,12 @@ void main() {
     final footerBefore = tester.getRect(find.text('Pause'));
     await tester.pumpAndSettle(const Duration(milliseconds: 240));
     expect(find.byType(TarotDeckPreparation), findsNothing);
+    final layout = tester
+        .widget<TarotRitualFan>(find.byType(TarotRitualFan))
+        .layout;
+    final original = TarotFanLayout(layout.width, layout.slotCount);
+    expect(layout.height, closeTo(original.height + 54, 0.01));
+    expect(layout.cardHeight, original.cardHeight);
     expect(
       tester.getRect(find.byKey(const ValueKey('tarot-fan-scroll'))),
       deckBefore,

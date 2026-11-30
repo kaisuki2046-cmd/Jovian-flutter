@@ -13,6 +13,7 @@ class GuideRitualPresentation {
   final seed = math.Random().nextInt(1 << 30);
   final revealed = <int>{};
   double preparation = 0;
+  bool tappedShell = false;
 }
 
 class GuideRitualDialog extends StatefulWidget {
@@ -32,6 +33,7 @@ class GuideRitualDialog extends StatefulWidget {
     this.finishTarot,
     this.onRevealChanged,
     this.openAiPermissions,
+    this.onComplete,
   });
 
   final GuideRitualPresentation presentation;
@@ -48,6 +50,7 @@ class GuideRitualDialog extends StatefulWidget {
   final ValueChanged<int> choose;
   final VoidCallback pause;
   final ValueChanged<Set<int>>? onRevealChanged;
+  final VoidCallback? onComplete;
 
   @override
   State<GuideRitualDialog> createState() => _GuideRitualDialogState();
@@ -87,7 +90,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
         snapshot.tarotFirst &&
         snapshot.stage == GuideStage.reading &&
         count == snapshot.tosses.length) {
-      widget.pause();
+      (widget.onComplete ?? widget.pause)();
     }
   }
 
@@ -141,66 +144,82 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             !cardInFlight &&
             snapshot?.stage == GuideStage.reading);
     final title = casting
-        ? '投三枚铜钱'
+        ? '投掷铜钱'
         : flipping
         ? '翻开三张塔罗牌'
         : '选择三张塔罗牌';
-    final step = flippingEarly
+    final step = casting
+        ? null
+        : flippingEarly
         ? '第 1 步 · 塔罗翻牌'
-        : switch ((tarotFirst, casting, flipping)) {
-            (true, true, _) => '第 2 步 · 六爻起卦',
-            (false, true, _) => '第 1 步 · 六爻起卦',
-            (true, _, true) => '仪式完成',
-            (false, _, true) => '第 2 步 · 塔罗翻牌',
-            (true, _, _) => '第 1 步 · 塔罗选牌',
-            (false, _, _) => '第 2 步 · 塔罗选牌',
+        : switch ((tarotFirst, flipping)) {
+            (true, true) => '仪式完成',
+            (false, true) => '第 2 步 · 塔罗翻牌',
+            (true, false) => '第 1 步 · 塔罗选牌',
+            (false, false) => '第 2 步 · 塔罗选牌',
           };
     final busy = widget.busy();
     final error = widget.error();
     final retry = widget.retry();
     final permission = widget.openAiPermissions?.call();
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    final extraStageHeight = math.min(96.0, viewportHeight * 0.09);
     return Dialog(
       key: const ValueKey('guide-ritual-dialog'),
-      insetPadding: const EdgeInsets.all(12),
-      constraints: const BoxConstraints(maxWidth: 460),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      constraints: const BoxConstraints(maxWidth: 460, maxHeight: 900),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        key: const ValueKey('guide-ritual-surface'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(18, 16, 10, 12),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              casting ? 10 : 18,
+              16,
+              10,
+              12,
+            ),
             child: Row(
               children: [
+                if (casting) const SizedBox(width: 48),
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: casting
+                        ? CrossAxisAlignment.stretch
+                        : CrossAxisAlignment.start,
                     children: [
-                      UiText(step, style: theme.textTheme.labelMedium),
-                      const SizedBox(height: 4),
+                      if (step != null) ...[
+                        UiText(step, style: theme.textTheme.labelMedium),
+                        const SizedBox(height: 4),
+                      ],
                       Semantics(
                         container: true,
                         header: true,
                         child: UiText(
                           title,
                           style: theme.textTheme.headlineSmall,
+                          textAlign: casting ? TextAlign.center : null,
                         ),
                       ),
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: context.uiLabel('暂停仪式'),
-                  icon: const Icon(Icons.close),
-                  onPressed: widget.pause,
+                SizedBox(
+                  width: casting ? 48 : null,
+                  child: IconButton(
+                    tooltip: context.uiLabel('暂停仪式'),
+                    icon: const Icon(Icons.close),
+                    onPressed: widget.pause,
+                  ),
                 ),
               ],
             ),
           ),
           const Divider(height: 1),
-          Flexible(
+          Expanded(
             child: SingleChildScrollView(
               key: ValueKey(casting ? 'cast' : 'cards'),
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, casting ? 16 : 8, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -227,15 +246,18 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                       pending: busy,
                       active: _active,
                       reducedMotion: motionOff,
-                      stageHeightLimit: math.max(
-                        144,
-                        MediaQuery.sizeOf(context).height * 0.37,
-                      ),
-                      onToss: widget.toss,
+                      showFirstTossHint: !presentation.tappedShell,
+                      stageHeightLimit: math.max(144, viewportHeight * 0.37),
+                      stageHeadroom: extraStageHeight,
+                      onToss: () {
+                        presentation.tappedShell = true;
+                        widget.toss();
+                      },
                       onSettled: _settle,
                     )
                   else
                     Material(
+                      clipBehavior: Clip.antiAlias,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),
                         side: BorderSide(
@@ -254,6 +276,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                           selectionBlocked: retry != null && !flipping,
                           active: _active,
                           reducedMotion: motionOff,
+                          fanExtraHeight: extraStageHeight,
                           choose: widget.choose,
                           cardFlight: (flying) {
                             if (_cardInFlight != flying) {
@@ -275,6 +298,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                                   seed: presentation.seed,
                                   active: _active,
                                   reducedMotion: motionOff,
+                                  fanExtraHeight: extraStageHeight,
                                   progress: (value) =>
                                       presentation.preparation = value,
                                   finish: () => setState(
@@ -298,7 +322,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                           },
                           finish: flippingEarly
                               ? widget.finishTarot ?? widget.pause
-                              : widget.pause,
+                              : widget.onComplete ?? widget.pause,
                           finishLabel: flippingEarly ? '继续六爻起卦' : '查看解读',
                         ),
                       ),

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-const coinTossDuration = Duration(milliseconds: 2800);
+const coinTossDuration = Duration(milliseconds: 1500);
 const coinLandingTimes = [0.70, 0.75, 0.80];
 
 const _xTurns = [2, 3, 2];
@@ -11,6 +11,8 @@ const _restingPoints = [(119, 142), (201, 142), (160, 192)];
 const _drift = [0.10, -0.09, 0.055];
 const _zTurns = [120, -150, 175];
 const _degrees = math.pi / 180;
+const _gravityPerStageHeight = 11.25;
+const _restitution = 0.22;
 
 typedef CoinPose = ({
   double x,
@@ -27,14 +29,23 @@ typedef CoinPose = ({
   double shadowOpacity,
 });
 
-({double height, double coinSize, double thickness}) coinStageLayout(
+typedef CoinStageLayout = ({
+  double height,
+  double baseHeight,
+  double coinSize,
+  double thickness,
+});
+
+CoinStageLayout coinStageLayout(
   double width, {
   double heightLimit = double.infinity,
+  double headroom = 0,
 }) {
-  final height = math.min((width * 1.24).clamp(300.0, 420.0), heightLimit);
-  final coinSize = math.min(math.min(76.0, width * 0.22), height * 0.24);
+  final baseHeight = math.min((width * 1.24).clamp(300.0, 420.0), heightLimit);
+  final coinSize = math.min(math.min(76.0, width * 0.22), baseHeight * 0.24);
   return (
-    height: height,
+    height: baseHeight + headroom,
+    baseHeight: baseHeight,
     coinSize: coinSize,
     thickness: (coinSize * 0.037).clamp(1.8, 2.8),
   );
@@ -44,12 +55,22 @@ typedef CoinPose = ({
   double width,
   int index, {
   double heightLimit = double.infinity,
-}) {
+  double headroom = 0,
+}) => _restingPosition(
+  width,
+  index,
+  coinStageLayout(width, heightLimit: heightLimit, headroom: headroom),
+);
+
+({double x, double y}) _restingPosition(
+  double width,
+  int index,
+  CoinStageLayout layout,
+) {
   final (horizontal, vertical) = _restingPoints[index];
-  final height = coinStageLayout(width, heightLimit: heightLimit).height;
   return (
     x: horizontal / 320 * width,
-    y: height * (0.50 + 0.48 * vertical / 320),
+    y: layout.height - layout.baseHeight * (0.50 - 0.48 * vertical / 320),
   );
 }
 
@@ -61,21 +82,31 @@ CoinPose coinTossPose(
   double width, {
   int previous = 2,
   double heightLimit = double.infinity,
+  double headroom = 0,
 }) {
   final p = progress.clamp(0.0, 1.0);
-  final layout = coinStageLayout(width, heightLimit: heightLimit);
-  final rest = coinRestingPosition(width, index, heightLimit: heightLimit);
+  final layout = coinStageLayout(
+    width,
+    heightLimit: heightLimit,
+    headroom: headroom,
+  );
+  final rest = _restingPosition(width, index, layout);
   final release = 0.08 + index * 0.025;
   final landing = coinLandingTimes[index];
-  final flight = ((p - release) / (landing - release)).clamp(0.0, 1.0);
+  final airTime = landing - release;
+  final elapsed = (p - release).clamp(0.0, airTime);
+  final flight = elapsed / airTime;
   final settle = ((p - landing) / (0.96 - landing)).clamp(0.0, 1.0);
   final arc = math.sin(math.pi * flight);
-  final lift = p >= release && p < landing
-      ? arc * layout.height * (0.58 + index * 0.012)
-      : 0.0;
+  // Progress advances linearly in time. Both the throw and its smaller bounce
+  // use the same constant acceleration within the casting stage.
+  final gravity =
+      (layout.baseHeight + headroom * 1.55) * _gravityPerStageHeight;
+  final lift = gravity * elapsed * (airTime - elapsed) / 2;
+  final bounceTime = airTime * _restitution;
+  final bounced = (p - landing).clamp(0.0, bounceTime);
+  final rebound = gravity * bounced * (bounceTime - bounced) / 2;
   final decay = p >= landing ? math.exp(-3 * settle) * (1 - settle) : 0.0;
-  final rebound =
-      math.sin(settle * math.pi * 3).abs() * decay * layout.height * 0.055;
   final rocking = math.sin(settle * math.pi * 5) * decay;
   final initialFace = previous == 3 ? 180 : 0;
   final finalFace = face == 3 ? 180 : 0;

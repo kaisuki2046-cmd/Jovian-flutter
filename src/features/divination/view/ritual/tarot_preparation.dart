@@ -17,6 +17,7 @@ class TarotDeckPreparation extends StatefulWidget {
     required this.reducedMotion,
     required this.progress,
     required this.finish,
+    this.fanExtraHeight = 0,
   });
 
   final int slotCount;
@@ -27,6 +28,7 @@ class TarotDeckPreparation extends StatefulWidget {
   final bool reducedMotion;
   final ValueChanged<double> progress;
   final VoidCallback finish;
+  final double fanExtraHeight;
 
   @override
   State<TarotDeckPreparation> createState() => _TarotDeckPreparationState();
@@ -89,7 +91,11 @@ class _TarotDeckPreparationState extends State<TarotDeckPreparation>
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final layout = TarotFanLayout(constraints.maxWidth, widget.slotCount);
+      final layout = TarotFanLayout(
+        constraints.maxWidth,
+        widget.slotCount,
+        extraHeight: widget.fanExtraHeight,
+      );
       final height = layout.height;
       final (scene, spreadOrder) = _createScene(
         layout,
@@ -97,6 +103,7 @@ class _TarotDeckPreparationState extends State<TarotDeckPreparation>
         widget.seed,
       );
       final theme = Theme.of(context);
+      final animateBacks = widget.active && !widget.reducedMotion;
       return AnimatedBuilder(
         animation: _animation,
         builder: (context, _) {
@@ -137,7 +144,12 @@ class _TarotDeckPreparationState extends State<TarotDeckPreparation>
                           if (card.slot != widget.cutIndex ||
                               time < 3270 ||
                               time >= 3840)
-                            _motionCard(layout, height, card.at(time)),
+                            _motionCard(
+                              layout,
+                              height,
+                              card.at(time),
+                              animateBack: animateBacks,
+                            ),
                         if (time >= 3270 && time < 3840)
                           for (final card in cards)
                             if (card.slot == widget.cutIndex)
@@ -145,6 +157,7 @@ class _TarotDeckPreparationState extends State<TarotDeckPreparation>
                                 layout,
                                 height,
                                 card.at(time),
+                                animateBack: animateBacks,
                                 marker: theme.colorScheme.primary,
                               ),
                       ],
@@ -164,6 +177,7 @@ Widget _motionCard(
   TarotFanLayout layout,
   double height,
   _Pose pose, {
+  required bool animateBack,
   Color? marker,
 }) => Positioned(
   left: (layout.width - layout.cardWidth) / 2 + pose.offset.dx,
@@ -178,17 +192,19 @@ Widget _motionCard(
         opacity: pose.opacity,
         child: Material(
           elevation: 3,
-          borderRadius: BorderRadius.circular(6),
+          shape: const TarotCardShape(),
           clipBehavior: Clip.antiAlias,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const TarotBackArt(),
+              TarotBackArt(animated: animateBack),
               if (marker != null)
                 DecoratedBox(
                   key: const ValueKey('tarot-cut-marker'),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.all(
+                      TarotCardShape.corner(layout.cardWidth),
+                    ),
                     border: Border.all(color: marker, width: 2),
                   ),
                 ),
@@ -252,7 +268,7 @@ class _DeckMotion {
           slot: slot,
           pose: _pose(
             layout.center(slot) - scroll - layout.width / 2,
-            10 + layout.cardHeight / 2 - height / 2 + arc.depth,
+            layout.cardTop + layout.cardHeight / 2 - height / 2 + arc.depth,
             arc.angle,
             1,
             arc.opacity,

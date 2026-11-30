@@ -5,9 +5,9 @@ import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
 import 'guide_conversation.dart';
 import 'hexagram_card.dart';
-import 'liuyao_form.dart';
 import 'meihua_page.dart';
 import 'reading_report.dart';
+import 'reading_report_dialog.dart';
 import 'tarot_cards.dart';
 
 class LegacyGuideConversationView extends StatelessWidget {
@@ -239,6 +239,7 @@ class _CombinedReport extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final snapshot = reading.snapshot;
+    final report = reading.report;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -249,14 +250,14 @@ class _CombinedReport extends StatelessWidget {
             heading: context.uiLabel('确认的关注点'),
             body: snapshot.focus,
           ),
-        if (reading.report case final report?)
-          ReadingReportView(report: report),
-        if (snapshot.chart case final chart?) ...[
-          const UiText('塔罗结果'),
-          TarotReveal(draw: chart.tarot),
-          JingfangResult(reading: chart.liuyao),
-          MeihuaResult(reading: chart.meihua),
-        ],
+        if (report != null || snapshot.chart != null)
+          ReadingReportEntry(
+            label: report != null ? '查看解读报告' : '查看三套盘面',
+            onPressed: () => Navigator.of(
+              context,
+              rootNavigator: true,
+            ).push(readingReportRoute(context, reading)),
+          ),
         if (reading.followUps.isNotEmpty)
           GuideFollowUpList(
             followUps: reading.followUps,

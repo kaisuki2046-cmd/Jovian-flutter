@@ -89,11 +89,13 @@ class OnlineReading {
   const OnlineReading(
     this.snapshot, {
     this.report,
+    this.reportIssue,
     this.followUps = const [],
     this.evidence = const [],
   });
   final GuideRitualSnapshot snapshot;
   final ProReport? report;
+  final String? reportIssue;
   final List<ReadingFollowUp> followUps;
   final List<ReadingEvidence> evidence;
 
@@ -109,6 +111,11 @@ class OnlineReading {
     return OnlineReading(
       snapshot,
       report: rawReport == null ? null : parseSavedProReport(rawReport),
+      reportIssue: switch (value['proReportIssue']) {
+        'report_blocked_by_policy' => 'report_blocked_by_policy',
+        'moderation_unavailable' => 'moderation_unavailable',
+        _ => null,
+      },
       followUps: List.unmodifiable(
         rawFollowUps.map((item) {
           final entry = item as Map;
@@ -701,6 +708,7 @@ class OnlineGuideController {
         await _beginManualReveal(revisiting: true);
       }
       await _save();
+      if (_reading?.reportIssue != null) await _reportIfReady();
     }
   }
 
@@ -883,7 +891,7 @@ class OnlineGuideController {
     return _act(PendingGuideAction(GuideAction.pick, card.toJson()));
   }
 
-  Future<void> requestReport() => _run(_reportIfReady);
+  Future<void> requestReport() => _run(() => _reportIfReady(manual: true));
 
   Future<void> followUp(
     String question, {
@@ -1124,12 +1132,19 @@ class OnlineGuideController {
     await _writeReadingHistory(revisiting: revisiting, revealed: const <int>{});
   }
 
-  Future<void> _reportIfReady() async {
+  Future<void> _reportIfReady({bool manual = false}) async {
     if (_token == null ||
         _reading?.snapshot.stage != GuideStage.reading ||
         _reading?.report != null)
       return;
-    _retry = _reportIfReady;
+    _retry = () => _reportIfReady(manual: true);
+    final issue = _reading?.reportIssue;
+    if (!manual && issue != null) {
+      throw ReadingConnectionError(
+        issue,
+        status: issue == 'report_blocked_by_policy' ? 422 : 503,
+      );
+    }
     _reading = await _gateway.report(_token!);
   }
 
@@ -1255,7 +1270,11 @@ String _errorMessage(ReadingConnectionError error) => switch (error.status) {
   404 => '这次算事已过期，可以发起新问题。',
   428 => '请在隐私设置中开启 AI 数据共享授权后重试。',
   429 => '操作太频繁，请稍后再试。',
+  422 when error.code == 'report_blocked_by_policy' =>
+    '这次解读未通过内容审核，无法显示。已完成的盘面仍可查看。',
   502 => '解读格式不完整，盘面已保存，可以重试。',
+  503 when error.code == 'moderation_unavailable' =>
+    '内容审核暂不可用。已完成的盘面仍可查看，请稍后手动重试。',
   503 when error.code == 'question_model_unavailable' => '暂时无法理解这条问题，请恢复连接后重试。',
   503 => '解读暂不可用，可以稍后重试。',
   504 => '算事服务响应超时，请重试。',

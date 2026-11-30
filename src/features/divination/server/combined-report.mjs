@@ -1,6 +1,5 @@
 import { combineReadings } from '../control/combined-reading.ts';
 import { hexagramNames } from '../control/iching-tables.mjs';
-import { isSensitiveQuestion } from '../control/preview.ts';
 import { readTarot } from '../control/tarot.ts';
 import { tarotDeck } from '../model/tarot-deck.mjs';
 import { requestStructuredOutput } from './structured-model.mjs';
@@ -57,7 +56,7 @@ const instructions = [
 
 function validProse(value, limit) {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= limit
-    && !isSensitiveQuestion(value) && !chartContext.test(value) && !chartNames.some((name) => value.includes(name))
+    && !chartContext.test(value) && !chartNames.some((name) => value.includes(name))
     && !/[正逆]位|[初上变动世应]爻|[一二三四五六1-6]\s*爻|[本互变]卦\s*[是为：:]|抽到|抽出|翻到|翻出|https?:/.test(value);
 }
 

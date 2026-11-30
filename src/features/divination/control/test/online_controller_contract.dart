@@ -23,10 +23,15 @@ class _MockGateway implements GuideGateway {
   GuideRitual? ritual;
   var failToss = false;
   var failReport = false;
+  String? rejectReportWith;
+  String? reportIssue;
+  var rejectNextFollowUp = false;
   var starts = 0;
   var reports = 0;
   final actions = <String>[];
   ProReport? savedReport;
+  final followUps = <ReadingFollowUp>[];
+  final followUpSteps = <int>[];
 
   OnlineReading _snapshot() => OnlineReading(
     parseGuideSnapshot(
@@ -34,6 +39,8 @@ class _MockGateway implements GuideGateway {
           .cast(),
     ),
     report: savedReport,
+    reportIssue: reportIssue,
+    followUps: List.unmodifiable(followUps),
   );
 
   @override
@@ -85,6 +92,14 @@ class _MockGateway implements GuideGateway {
   @override
   Future<OnlineReading> report(String token) async {
     reports++;
+    if (rejectReportWith case final issue?) {
+      reportIssue = issue;
+      rejectReportWith = null;
+      throw ReadingConnectionError(
+        issue,
+        status: issue == 'report_blocked_by_policy' ? 422 : 503,
+      );
+    }
     if (failReport) {
       failReport = false;
       throw const ReadingConnectionError(
@@ -97,12 +112,26 @@ class _MockGateway implements GuideGateway {
       'meihua': '梅花易数报告。',
       'liuyao': '六爻报告。',
     });
+    reportIssue = null;
     return _snapshot();
   }
 
   @override
-  Future<OnlineReading> followUp(String token, int step, String question) =>
-      throw StateError('Unexpected follow-up in this test.');
+  Future<OnlineReading> followUp(String token, int step, String question) async {
+    followUpSteps.add(step);
+    if (rejectNextFollowUp) {
+      rejectNextFollowUp = false;
+      throw const ReadingConnectionError('report_blocked_by_policy', status: 422);
+    }
+    followUps.add((
+      question: question,
+      answer: '先确认你手头已有的材料。',
+      explanation: null,
+      nextSteps: const [],
+      evidenceIds: const [],
+    ));
+    return _snapshot();
+  }
 }
 
 void check(bool value, String text) {
@@ -165,7 +194,59 @@ Future<void> main() async {
   } finally {
     online.dispose();
   }
+
+  for (final (issue, message) in [
+    ('report_blocked_by_policy', '这次解读未通过内容审核，无法显示。已完成的盘面仍可查看。'),
+    ('moderation_unavailable', '内容审核暂不可用。已完成的盘面仍可查看，请稍后手动重试。'),
+  ]) {
+    final gateway = _MockGateway()..rejectReportWith = issue;
+    final storage = _Recovery();
+    final first = OnlineGuideController(gateway, storage);
+    await first.start(_question, automatic: true);
+    final chart = first.reading?.snapshot.chart?.chartHash;
+    check(
+      chart != null && first.message == message && first.canRetry &&
+          first.reading?.report == null &&
+          first.activeHistoryEntry?.reading.report == null,
+      'A rejected report changed the chart or appeared in history.',
+    );
+    first.dispose();
+
+    final reopened = OnlineGuideController(gateway, storage);
+    try {
+      await reopened.restore();
+      check(
+        gateway.reports == 1 && reopened.message == message && reopened.canRetry &&
+            reopened.reading?.snapshot.chart?.chartHash == chart,
+        'Restoration regenerated a rejected report or lost its message.',
+      );
+      await reopened.retry();
+      check(
+        gateway.reports == 2 && reopened.message == null &&
+            reopened.reading?.report != null &&
+            reopened.reading?.snapshot.chart?.chartHash == chart,
+        'Manual retry did not finish on the retained chart.',
+      );
+      await reopened.followUp('怎么准备开场？');
+      gateway.rejectNextFollowUp = true;
+      await reopened.followUp('还有什么需要核对？');
+      check(
+        reopened.message?.contains('未通过内容审核') == true &&
+            reopened.reading?.followUps.length == 1 &&
+            reopened.activeHistoryEntry?.reading.followUps.length == 1,
+        'A blocked follow-up changed displayed or archived content.',
+      );
+      await reopened.followUp('能优先核对哪件事？');
+      check(
+        reopened.reading?.followUps.length == 2 &&
+            gateway.followUpSteps.join(',') == '0,1,1',
+        'A blocked follow-up consumed its step.',
+      );
+    } finally {
+      reopened.dispose();
+    }
+  }
   stdout.writeln(
-    'Online controller passed lost-response recovery and report retry without recasting.',
+    'Online controller passed recovery, report moderation and manual retry without recasting.',
   );
 }

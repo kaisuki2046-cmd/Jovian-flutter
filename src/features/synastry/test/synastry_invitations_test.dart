@@ -36,7 +36,8 @@ class TestInvites implements SynastryInviteGateway {
   final actions = <SynastryInviteAction>[];
   final sessions = ValueNotifier<String?>('member');
   final sent = <String>[];
-  final shared = <Uri>[];
+  final shared = <String>[];
+  int followingLoads = 0;
 
   SynastryInvitation get item => SynastryInvitation({
     'id': id,
@@ -81,12 +82,16 @@ class TestInvites implements SynastryInviteGateway {
           label: '我的完整盘',
         ),
     ],
-    loadFollowing: (_) async =>
-        const SynastryInviteContacts([SynastryInviteContact(target, '好友乙')]),
+    loadFollowing: (_) async {
+      followingLoads++;
+      return const SynastryInviteContacts([
+        SynastryInviteContact(target, '好友乙'),
+      ]);
+    },
     sendDirect: (recipient, body, nonce) async =>
         sent.addAll([recipient, body, nonce]),
     externalOrigin: Uri.parse('https://example.test'),
-    shareExternal: (uri) async => shared.add(uri),
+    shareExternal: (text) async => shared.add(text),
   );
 
   @override
@@ -142,7 +147,7 @@ class TestInvites implements SynastryInviteGateway {
 Future<void> showInvites(
   WidgetTester tester,
   TestInvites api, {
-  bool compose = false,
+  SynastryInviteChannel? channel,
   SynastryInviteLink? link,
   SynastryChartReader? calculate,
 }) async {
@@ -155,7 +160,7 @@ Future<void> showInvites(
       home: SynastryInvitationsPage(
         bindings: api.bindings,
         loadPlaces: () async => [],
-        compose: compose,
+        channel: channel,
         link: link,
         calculate: calculate,
       ),
@@ -191,7 +196,7 @@ void main() {
     'preview sends only a direct invite reference after chart consent',
     (tester) async {
       final api = TestInvites();
-      await showInvites(tester, api, compose: true);
+      await showInvites(tester, api, channel: SynastryInviteChannel.direct);
       await tester.tap(find.text('好友乙'));
       await tester.tap(find.text('选择命盘或填写出生资料'));
       await tester.pumpAndSettle();
@@ -307,12 +312,11 @@ void main() {
   );
 
   testWidgets(
-    'creating an Android external invite passes its HTTPS URL to the share sheet',
+    'external invitation sends its text and HTTPS link directly to system sharing',
     (tester) async {
       final api = TestInvites();
-      await showInvites(tester, api, compose: true);
-      await tester.tap(find.text('分享站外链接'));
-      await tester.pumpAndSettle();
+      await showInvites(tester, api, channel: SynastryInviteChannel.external);
+      expect(api.followingLoads, 0);
       await tester.tap(find.text('选择命盘或填写出生资料'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('我的完整盘'));
@@ -324,7 +328,11 @@ void main() {
       await tester.tap(find.text('创建并分享'));
       await tester.pumpAndSettle();
       expect(api.created?['channel'], 'external');
-      expect(api.shared, [inviteUri]);
+      final message = '我邀请你一起合盘，点这里查看邀请。\n$inviteUri';
+      expect(api.shared, [message]);
+      await tester.tap(find.text('分享邀请'));
+      await tester.pumpAndSettle();
+      expect(api.shared, [message, message]);
     },
   );
 
@@ -375,7 +383,7 @@ void main() {
     await showInvites(
       tester,
       api,
-      compose: true,
+      channel: SynastryInviteChannel.direct,
       calculate: (_, _) async => {},
     );
     await tester.tap(find.text('选择命盘或填写出生资料'));
@@ -385,6 +393,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('填写我的出生资料'), findsOneWidget);
     expect(find.text('计算本次命盘'), findsOneWidget);
+  });
+
+  testWidgets('B side offers manual, following and third-party sources', (
+    tester,
+  ) async {
+    final api = TestInvites();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SynastryPage(
+          inviteBindings: api.bindings,
+          loadPlaces: () async => [],
+          calculate: (_, _) async => {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('邀请合盘'), findsNothing);
+    expect(find.text('邀请记录'), findsOneWidget);
+
+    Future<void> openPartner() async {
+      await tester.tap(find.text('B 方'));
+      await tester.pumpAndSettle();
+      expect(find.text('手动填写'), findsOneWidget);
+      expect(find.text('邀请关注的人'), findsOneWidget);
+      expect(find.text('发送到第三方平台邀请'), findsOneWidget);
+    }
+
+    await openPartner();
+    await tester.tap(find.text('邀请关注的人'));
+    await tester.pumpAndSettle();
+    expect(find.text('好友乙'), findsOneWidget);
+    expect(api.followingLoads, 1);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await openPartner();
+    await tester.tap(find.text('发送到第三方平台邀请'));
+    await tester.pumpAndSettle();
+    expect(find.text('发送到第三方平台邀请'), findsOneWidget);
+    expect(find.text('选择命盘或填写出生资料'), findsOneWidget);
+    expect(api.followingLoads, 1);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await openPartner();
+    await tester.tap(find.text('手动填写'));
+    await tester.pumpAndSettle();
+    expect(find.text('我已获准使用 B 方资料进行本次合盘'), findsOneWidget);
+    expect(find.text('添加对象'), findsOneWidget);
   });
 
   test('invite parser restricts messages and public HTTPS origin', () {
@@ -410,6 +471,20 @@ void main() {
         externalOrigin: origin,
       )?.external,
       isTrue,
+    );
+    expect(
+      SynastryInviteLink.fromPastedText(
+        '我邀请你一起合盘，点这里查看邀请。\r\n$inviteUri',
+        externalOrigin: origin,
+      )?.value,
+      token,
+    );
+    expect(
+      SynastryInviteLink.fromPastedText(
+        '我邀请你一起合盘，点这里查看邀请。\nhttps://other.test/invites/synastry/$token',
+        externalOrigin: origin,
+      ),
+      isNull,
     );
   });
 }

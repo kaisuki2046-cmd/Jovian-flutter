@@ -1,6 +1,6 @@
 # 合盘邀请接线说明
 
-合盘模块交付 Android 邀请页、游客参与、邀请接口、SQLite 存储和共享报告。集成负责人负责接通账户、社交、应用路由、服务配置和 Android。Android 合盘首页在收到 `inviteBindings` 后显示「邀请合盘」和「邀请记录」。公开网页提供邀请预览、App 唤起和下载引导。站外入口在测试域使用，微信和 QQ 真机验收后再开正式域。
+合盘模块交付 Android 邀请页、游客参与、邀请接口、SQLite 存储和共享报告。集成负责人负责接通账户、社交、应用路由、服务配置和 Android。Android 合盘首页在收到 `inviteBindings` 后可从 B 方选择「手动填写」「邀请关注的人」或「发送到第三方平台邀请」。首页提供「邀请记录」。公开网页提供邀请预览、App 唤起和下载引导。站外入口在测试域使用，微信和 QQ 真机验收后再开正式域。
 
 ## 账户服务
 
@@ -66,7 +66,7 @@ final bindings = SynastryInviteBindings(
   openGuest: enterGuestOnInvite,
   openAiSettings: openAiSettings,
   externalOrigin: verifiedPublicOrigin,
-  shareExternal: androidSystemShare,
+  shareExternal: androidShareText,
 );
 // SynastryPage(..., inviteBindings: bindings)
 ```
@@ -80,7 +80,7 @@ final bindings = SynastryInviteBindings(
 
 ## Android、外链与部署
 
-- 在 `android/app/src/main/java/com/jovian/preview/MainActivity.java` 用原生平台通道接 `shareExternal`。只接受已配置域名的 HTTPS 邀请 URL，使用 `ACTION_SEND`、`text/plain`、`Intent.EXTRA_TEXT` 和 `Intent.createChooser`。用户在系统面板选微信或 QQ，再在对应 App 内选好友。取消分享后仍可在邀请详情重新打开分享面板。[Android 分享文档](https://developer.android.com/training/sharing/send?hl=zh-cn)
+- 接入 `shareExternal(String text)`，合盘会传入完整的两行消息。第一行是「我邀请你一起合盘，点这里查看邀请。」，第二行是通过邀请域名校验的 HTTPS 链接。原生侧用 `ACTION_SEND`、`text/plain`，把整个字符串写入同一个 `Intent.EXTRA_TEXT`，再调用 `Intent.createChooser` 打开系统分享面板。用户在面板选 App，再在目标 App 选联系人并发送。取消后可从原邀请详情再次分享。[Android 分享文档](https://developer.android.com/training/sharing/send?hl=zh-cn)
 - 为实际安装包的 `android/app/src/main/AndroidManifest.xml` 增加含 `VIEW`、`DEFAULT`、`BROWSABLE`、`android:autoVerify="true"` 的过滤器，限定实际 HTTPS 主机和 `/invites/synastry/` 路径。在 `/.well-known/assetlinks.json` 放发布包名及发布签名 SHA-256。开发版若走同一测试域名，需要它的实际包名和签名记录。使用合并后的 Manifest 检查 Flutter 的默认路由与自建通道只消费一次同一链接。[Android App Links 验证](https://developer.android.com/training/app-links/verify-applinks) · [域名关联配置](https://developer.android.com/training/app-links/configure-assetlinks)
 - 公网 GET `/invites/synastry/<token>` 映射到公开落地页。由 Web 宿主把原始 HTTPS URL、正式安装地址与实际打开回调传给 `SynastryInviteLanding`。已验证的系统链接负责优先唤起 App。微信、QQ 内对跳转的限制可能拦截回调，页面提供系统浏览器提示、复制链接和安装入口。公开页面及预览只显示通用文案与邀请链接，不请求已登录 API 或显示参与者资料。对落地页设置 `Referrer-Policy: no-referrer`，代理日志和分析工具不记录完整凭证。安装后重新点原链接或在合盘粘贴。
 - 在开发服务启动配置与 `.env.example` 声明下列配置。现有合盘服务由 `src/features/synastry/server/summary.mjs` 启动，监听 `SYNASTRY_PORT`。ApkStart 开发包使用其现有的服务访问方式连接账户和合盘服务。合盘邀请 API 使用 Android 会话，公网落地页独立提供预览与下载。
@@ -113,8 +113,8 @@ final bindings = SynastryInviteBindings(
 
 ## 集成验收
 
-1. 在 ApkStart 用开发 APK、开发服务和隔离的发起方／受邀方会话运行站内邀请与拒绝、站外深链冷启动和热启动、手动粘贴、游客填资料、发起方确认及双方独立授权。测试域给开发包签名配置 `assetlinks.json` 后再核对系统自动唤起。
+1. 在 ApkStart 用开发 APK、开发服务和隔离的发起方／受邀方会话核对 B 方的三个入口。运行站内邀请与拒绝、站外深链冷启动和热启动、手动粘贴、游客填资料、发起方确认及双方独立授权。测试域给开发包签名配置 `assetlinks.json` 后再核对系统自动唤起。
 2. 转发同一链接给另一受邀者，确认只能选中一人。验证游客在会话内撤回会关闭双方报告，已完成后退出游客体验时发起方仍可读，生成过程中退出则不会发布。公开网页只做预览、打开 App、下载和复制入口的冒烟检查。
-3. 正式开放前，在 Android 真机分别验证微信和 QQ 的选好友发链接、App 唤起、内置浏览器回退、安装后重新点开与粘贴。使用实际发布包名、签名、HTTPS 域名和安装地址。
+3. 正式开放前，在 Android 真机分别验证微信和 QQ 是否出现在系统分享面板、选好友后是否保留两行消息、收件人点链接能否查看邀请页，以及网页能否唤起 App 或引导下载。同时验证在合盘页粘贴完整邀请文字或单独的链接。使用实际发布包名、签名、HTTPS 域名和安装地址。
 
 模块自动化入口为 `node --test src/features/synastry/server/invitations.test.mjs` 和 `flutter test src/features/synastry/test/synastry_invitations_test.dart`。安装 Node 依赖后，`node --test src/features/synastry/server/summary.test.mjs` 可复验从盘面匹配到共享报告的完整流程，测试模型使用固定输出。

@@ -16,14 +16,14 @@ class SynastryInvitationsPage extends StatelessWidget {
     required this.bindings,
     required this.loadPlaces,
     this.calculate,
-    this.compose = false,
+    this.channel,
     this.link,
   });
 
   final SynastryInviteBindings bindings;
   final Future<List<BirthPlace>> Function() loadPlaces;
   final SynastryChartReader? calculate;
-  final bool compose;
+  final SynastryInviteChannel? channel;
   final SynastryInviteLink? link;
 
   @override
@@ -38,6 +38,7 @@ class SynastryInvitationsPage extends StatelessWidget {
       }
       final identity = bindings.currentIdentity();
       final external = link?.external == true;
+      final compose = channel != null;
       if (identity == null ||
           (identity.guest && (compose || link?.external == false))) {
         return Scaffold(
@@ -82,11 +83,11 @@ class SynastryInvitationsPage extends StatelessWidget {
         );
       }
       return _SignedInInvitations(
-        key: ValueKey((identity, link?.external, link?.value, compose)),
+        key: ValueKey((identity, link?.external, link?.value, channel)),
         bindings: bindings,
         identity: identity,
         link: link,
-        compose: compose,
+        channel: channel,
         calculate: calculate,
         loadPlaces: loadPlaces,
       );
@@ -100,7 +101,7 @@ class _SignedInInvitations extends StatefulWidget {
     required this.bindings,
     required this.identity,
     required this.link,
-    required this.compose,
+    required this.channel,
     required this.calculate,
     required this.loadPlaces,
   });
@@ -108,7 +109,7 @@ class _SignedInInvitations extends StatefulWidget {
   final SynastryInviteBindings bindings;
   final SynastryInviteIdentity identity;
   final SynastryInviteLink? link;
-  final bool compose;
+  final SynastryInviteChannel? channel;
   final SynastryChartReader? calculate;
   final Future<List<BirthPlace>> Function() loadPlaces;
 
@@ -124,7 +125,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     calculate: widget.calculate,
     screen: widget.link != null
         ? InviteScreen.detail
-        : widget.compose
+        : widget.channel != null
         ? InviteScreen.compose
         : InviteScreen.records,
     link: widget.link,
@@ -133,14 +134,14 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
   SynastryInviteContact? _recipient;
   Map<String, Object?>? _chart;
   String? _chartLabel;
-  bool _external = false;
+  bool get _external => widget.channel == SynastryInviteChannel.external;
   bool _consent = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_controller.init());
+    unawaited(_controller.init(channel: widget.channel));
     _timer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (_controller.screen == InviteScreen.detail) {
         unawaited(_controller.refresh());
@@ -310,7 +311,10 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     builder: (context, _) {
       final labels = switch (_controller.screen) {
         InviteScreen.records => ('邀请记录', _recordWidgets()),
-        InviteScreen.compose => ('邀请合盘', _composeWidgets()),
+        InviteScreen.compose => (
+          _external ? '发送到第三方平台邀请' : '邀请关注的人',
+          _composeWidgets(),
+        ),
         InviteScreen.detail => ('合盘邀请', _detailWidgets()),
       };
       return Scaffold(
@@ -393,30 +397,10 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
   ];
 
   List<Widget> _composeWidgets() {
-    final externalEnabled =
-        widget.bindings.externalOrigin != null &&
-        widget.bindings.shareExternal != null;
+    if (_external && !widget.bindings.canShareExternal) {
+      return [const Text('站外分享暂未开放。')];
+    }
     return [
-      if (externalEnabled)
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('发给关注的人'),
-              selected: !_external,
-              onSelected: _controller.busy
-                  ? null
-                  : (_) => setState(() => _external = false),
-            ),
-            ChoiceChip(
-              label: const Text('分享站外链接'),
-              selected: _external,
-              onSelected: _controller.busy
-                  ? null
-                  : (_) => setState(() => _external = true),
-            ),
-          ],
-        ),
       if (!_external) ...[
         Text('选择一位关注的人', style: Theme.of(context).textTheme.titleMedium),
         if (_controller.following.isEmpty && !_controller.busy)
@@ -477,7 +461,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     if (await _confirm(
           '预览邀请',
           recipient == null
-              ? '邀请链接有效期为 24 小时。收到链接的人须在 Android 版木星环申请，由你确认一位参与者。'
+              ? '创建后会打开系统分享面板，分享邀请文案和链接。链接有效期为 24 小时。收到链接的人可在 Android 版木星环申请，由你确认一位参与者。'
               : '发送给 ${recipient.name}\n\n$synastryInviteMessageLead\n\n只有对方账号可以接受。邀请有效期为 24 小时。',
           recipient == null ? '创建并分享' : '创建并发送',
         ) &&
@@ -536,11 +520,11 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
             child: const Text('发送或重发邀请私信'),
           ),
         if (item.link case final link?) ...[
-          if (widget.bindings.shareExternal != null)
+          if (widget.bindings.canShareExternal)
             OutlinedButton.icon(
               onPressed: _controller.busy ? null : () => _share(link),
               icon: const Icon(Icons.share_outlined),
-              label: const Text('分享邀请链接'),
+              label: const Text('分享邀请'),
             ),
           if (item.applicants.isEmpty) const Text('暂无接受申请。'),
         ],
@@ -711,10 +695,21 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
   }
 
   Future<void> _share(Uri uri) async {
+    final bindings = widget.bindings;
+    final share = bindings.shareExternal;
+    if (!_sameIdentity || share == null) return;
+    if (SynastryInviteLink.parse(
+          uri.toString(),
+          externalOrigin: bindings.externalOrigin,
+        )?.external !=
+        true) {
+      _message('邀请链接暂不可用。');
+      return;
+    }
     try {
-      await widget.bindings.shareExternal?.call(uri);
+      await share(SynastryInviteLink.externalMessage(uri));
     } catch (_) {
-      if (mounted) _message('暂时无法分享链接，请稍后重试。');
+      if (mounted) _message('暂时无法分享邀请，请稍后重试。');
     }
   }
 
@@ -757,7 +752,7 @@ class _PasteInviteState extends State<_PasteInvite> {
   bool _invalid = false;
 
   void _open() {
-    final link = SynastryInviteLink.parse(
+    final link = SynastryInviteLink.fromPastedText(
       _text ?? '',
       externalOrigin: widget.origin,
     );

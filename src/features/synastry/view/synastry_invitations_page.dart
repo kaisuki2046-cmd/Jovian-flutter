@@ -586,9 +586,12 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
           ),
       ],
       if (generating) const LinearProgressIndicator(),
-      if (ready && item.report != null)
+      if (ready && item.report != null) ...[
+        // All four sections come from the same shared AI report.
+        const ReportOriginLabel(ReportOrigin.ai),
         for (final category in SynastryRelationship.values)
           _reportSection(item, category),
+      ],
       if (owner && (pending || active || generating))
         _button('取消邀请', SynastryInviteAction.cancel),
       if ((owner || recipient) &&

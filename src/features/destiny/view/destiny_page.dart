@@ -606,7 +606,7 @@ class _DestinyPageState extends State<DestinyPage> {
             Text(_archiveTimeLabel(context, calculatedAt)),
             const SizedBox(height: 8),
           ],
-          DestinyReportText(body),
+          DestinyReportText(body, mode: _controller.reportMode),
         ],
       ),
     ),

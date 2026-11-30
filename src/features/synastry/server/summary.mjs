@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openPassageCatalog } from './knowledge/claims-sqlite.mjs';
 import { buildSummaryMaterials } from './prompt-materials.mjs';
 import { createAccountPermissionReader, ModelPermissionError, requireModelPermission } from '../../account/server-entry.mjs';
+import { ReportModerationError, requireApprovedReport } from '../../compliance/moderation/report-gate.mjs';
 import { groupSummaryEvidence, selectSummaryEvidence } from './select-summary-evidence.mjs';
 import { createInvitations, InvitationError } from '../control/invitations.mjs';
 import { openInvitationStore } from '../storage/invitations.mjs';
@@ -36,8 +37,20 @@ export function createDeepSeekSummary({ apiKey, model = 'deepseek-flash', transp
   };
 }
 
+const reportSections = ['family', 'friendship', 'romance', 'collaboration'];
+
+// Both standalone and shared invitation reports pass this gate before delivery.
+function approvedSummary(stage, output, auditOutput) {
+  const fields = reportSections
+    .filter(path => typeof output?.[path] === 'string' && output[path].trim())
+    .map(path => ({ path, text: output[path] }));
+  if (!fields.length) throw new Error('Missing synastry summary.');
+  requireApprovedReport(stage, fields, auditOutput);
+  return Object.fromEntries(fields.map(({ path, text }) => [path, text]));
+}
+
 export function createSummaryServer({ complete, databasePath = ':memory:', catalog, readPermission,
-  invitationOptions, allowedOrigins = [] } = {}) {
+  invitationOptions, allowedOrigins = [], auditOutput } = {}) {
   const knowledge = openPassageCatalog(databasePath, catalog);
   let active = 0;
   const invitations = invitationOptions && createInvitations({
@@ -54,8 +67,8 @@ export function createSummaryServer({ complete, databasePath = ':memory:', catal
       if (active >= 2) throw new InvitationError(429, 'invite_generation_busy');
       active++;
       try {
-        const report = await complete(materials, signal);
-        const basis = Object.fromEntries(['family', 'friendship', 'romance', 'collaboration'].map((key) => [
+        const report = approvedSummary('synastry.invitation', await complete(materials, signal), auditOutput);
+        const basis = Object.fromEntries(reportSections.map((key) => [
           key, materials[key].basis.map(({ id, direction, interpretation, source }) => ({ id, direction, interpretation, source })),
         ]));
         return { report, basis };
@@ -117,9 +130,11 @@ export function createSummaryServer({ complete, databasePath = ':memory:', catal
       if (readPermission) await requireModelPermission(readPermission, request.headers, 'synastry.cloud_interpretation');
       const materials = selectSummaryEvidence(groupSummaryEvidence(evidence));
       const output = await complete(materials, AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]));
-      return send(200, output);
+      return send(200, approvedSummary('synastry.summary', output, auditOutput));
     } catch (error) {
-      if (error instanceof ModelPermissionError) return send(error.status, { error: error.message });
+      if (error instanceof ModelPermissionError || error instanceof ReportModerationError) {
+        return send(error.status, { error: error.message });
+      }
       return send(502, { error: 'Could not generate the summary.' });
     } finally {
       active--;

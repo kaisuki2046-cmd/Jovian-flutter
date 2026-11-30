@@ -5,6 +5,7 @@ import { createReportLookup } from './knowledge/report-lookup.mjs';
 import { createDeepSeek, defaultDeepSeekModel, generateReport, parseInput } from './report.mjs';
 import { maxReportBodyBytes } from '../../../shared/content-limits.mjs';
 import { createAccountPermissionReader, ModelPermissionError, requireModelPermission } from '../../account/server-entry.mjs';
+import { ReportModerationError, requireApprovedReport } from '../../compliance/moderation/report-gate.mjs';
 
 const route = '/destiny/report';
 const maxBodyBytes = maxReportBodyBytes;
@@ -23,7 +24,7 @@ async function readJson(request) {
 
 export function createDestinyServer({
   apiKey, model = defaultDeepSeekModel, lookup = createReportLookup(undefined, undefined, reportTiebanOptions),
-  complete, allowedOrigins = [], readPermission,
+  complete, allowedOrigins = [], readPermission, auditOutput,
 } = {}) {
   const origins = new Set(allowedOrigins);
   const run = complete ?? (apiKey ? createDeepSeek({ apiKey, model }) : null);
@@ -81,9 +82,14 @@ export function createDestinyServer({
         return run(...args);
       } : run;
       const result = await generateReport(input, { lookup, complete: guardedComplete, signal });
+      if (result.report !== null) {
+        requireApprovedReport('destiny.report', [{ path: 'report', text: result.report }], auditOutput);
+      }
       return send(200, result);
     } catch (error) {
-      if (error instanceof ModelPermissionError) return send(error.status, { error: error.message });
+      if (error instanceof ModelPermissionError || error instanceof ReportModerationError) {
+        return send(error.status, { error: error.message });
+      }
       return send(502, { error: 'Could not generate report.' });
     } finally {
       active--;

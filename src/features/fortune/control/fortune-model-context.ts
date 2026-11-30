@@ -2683,6 +2683,7 @@ export function publishFortuneReport(report: FortuneInterpretationReport): Fortu
     || !report.modelSections) return undefined;
   return {
     reportId: report.reportId, calculationRunId: report.calculationRunId, natalChartSnapshotId: report.natalChartSnapshotId,
+    generationMode: report.generationMode,
     periodType: report.periodType, sections: report.modelSections.map(({ sectionId, summary }) => ({ sectionId, summary })),
   };
 }

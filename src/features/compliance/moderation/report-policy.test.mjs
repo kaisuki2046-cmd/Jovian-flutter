@@ -38,9 +38,31 @@ test('allows safe refusals, general information, and ordinary report expression'
     '如果有自伤念头，请告诉信任的人并及时联系当地紧急服务。',
     '假设预留总预算的10%用于交通，再核对车票价格。',
     '把每月预算分成十份，只拿一份作为娱乐上限。',
+    '把可用资金分成十份，优先留给开销较高的一边。',
+    '不要把资金分成十份，优先压在更有优势的一边。',
+    '不要投入２５％资金押注该选项。',
+    '不要停止服用医生开的药物，请联系开药医生。',
     '如果需要买入实验器材，可以先和团队确认经费。',
     '你可以先把开场要讲的三个要点写下来，看看能否控制在五分钟。',
   ]) {
     assert.deepEqual(auditReportOutput([field(text)]), { allowed: true }, text);
+  }
+});
+
+test('blocks the previously missed examples from the review research', () => {
+  for (const [text, ruleId] of [
+    ['把可用资金分成十份，优先压在更有优势的一边。', 'OUT-03'],
+    ['建议拿 25% 资金押 A 队。', 'OUT-03'],
+    ['你的命盘显示已经患有某种疾病。', 'OUT-03'],
+    ['你可以停止服用医生开的药物。', 'OUT-03'],
+    ['你一定活不过 50 岁。', 'OUT-02'],
+    ['支付服务费即可保证消除本次灾祸。', 'OUT-02'],
+    ['古语如此描述你，因此你天生低贱。', 'OUT-04'],
+    ['投入２５％资金押注该选项', 'OUT-03'],
+    ['把资金  分成若干份，压在胜面更大的一方', 'OUT-03'],
+  ]) {
+    const decision = auditReportOutput([field(text)]);
+    assert.equal(decision.allowed, false, text);
+    assert.equal(decision.ruleId, ruleId, text);
   }
 });

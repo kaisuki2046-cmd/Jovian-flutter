@@ -76,14 +76,16 @@ class PublishedFortune {
     this.runId,
     this.snapshotId,
     this.period,
-    this.sections,
-  );
+    this.sections, {
+    this.generationMode,
+  });
 
   final String id;
   final String runId;
   final String snapshotId;
   final FortunePeriod period;
   final Map<String, String> sections;
+  final String? generationMode;
 
   factory PublishedFortune.fromJson(
     Map<String, Object?> value,
@@ -116,7 +118,15 @@ class PublishedFortune {
           throw const FormatException('Invalid fortune section.');
         }
       }
-      return PublishedFortune(id, calculated, snapshot, period, sections);
+      final mode = value['generationMode'];
+      return PublishedFortune(
+        id,
+        calculated,
+        snapshot,
+        period,
+        sections,
+        generationMode: mode is String ? mode : null,
+      );
     }
     throw const FormatException('Invalid fortune report.');
   }
@@ -126,6 +136,7 @@ class PublishedFortune {
     'calculationRunId': runId,
     'natalChartSnapshotId': snapshotId,
     'periodType': period.name,
+    if (generationMode != null) 'generationMode': generationMode,
     'sections': [
       for (final MapEntry(:key, :value) in sections.entries)
         {'sectionId': key, 'summary': value},

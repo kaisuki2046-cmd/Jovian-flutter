@@ -4,6 +4,7 @@ import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
+import 'fortune_report_origin.dart';
 
 class FortuneInterpretation extends StatelessWidget {
   const FortuneInterpretation({
@@ -60,6 +61,7 @@ class FortuneInterpretation extends StatelessWidget {
             ),
           ),
         if (report != null) ...[
+          ReportOriginLabel(fortuneReadingOrigin(report)),
           UiText(
             fortune.reportSaved
                 ? '已存档，可随时回看'

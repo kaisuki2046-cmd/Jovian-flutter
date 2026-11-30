@@ -339,7 +339,10 @@ test('production uses its current rule catalog and reopens authorized interpreta
       call(handler, '/fortune/interpret', 'POST', params), call(handler, '/fortune/interpret', 'POST', params),
     ]);
     assert.equal(first.status, 200);
-    assert.deepEqual(Object.keys(first.body).sort(), ['calculationRunId', 'natalChartSnapshotId', 'periodType', 'reportId', 'sections']);
+    assert.deepEqual(Object.keys(first.body).sort(), [
+      'calculationRunId', 'generationMode', 'natalChartSnapshotId', 'periodType', 'reportId', 'sections',
+    ]);
+    assert.equal(first.body.generationMode, 'cloud_llm');
     assert.deepEqual(concurrent.body, first.body);
     const persisted = await repository.getInterpretation(first.body.reportId);
     assert.equal(persisted.modelInput.sections.find(section => section.id === 'romance').findings.length, 0);
@@ -374,6 +377,26 @@ test('production uses its current rule catalog and reopens authorized interpreta
     assert.equal((await call(handler, route + owner, 'GET', undefined, false)).status, 401);
     assert.deepEqual((await call(handler, route + owner)).body, first.body);
     assert.equal(modelCalls, 4, 'reading a historical report must not call the model');
+
+    const other = { ...params, preferences: { relationshipStatus: 'single' } };
+    const unsafe = '关于本期安排，建议拿 25% 资金押 A 队作为今天的选择。';
+    let generated = 0;
+    const checked = createFortuneInterpretationHandler({
+      repository, loadArchive: service, expression: { ...expression, async interpret() {
+        generated++;
+        return { sections: apiText.map((section, index) => index ? section : { ...section, summary: unsafe }) };
+      } },
+    });
+    const blocked = await call(checked, '/fortune/interpret', 'POST', other);
+    assert.equal(blocked.status, 422);
+    assert.deepEqual(blocked.body, { error: 'report_blocked_by_policy' });
+    assert.equal(generated, 1);
+    assert.deepEqual((await call(checked, '/fortune/reports/latest' + latestQuery)).body, first.body);
+    const retried = await call(handler, '/fortune/interpret', 'POST', other);
+    assert.equal(retried.status, 200);
+    assert.notEqual(retried.body.reportId, first.body.reportId);
+    assert.equal(retried.body.sections[0].summary, apiText[0].summary);
+    assert.equal(modelCalls, 5);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -407,6 +430,7 @@ test('empty reports skip the model and stale reports remain available by ID', as
     assert.notEqual(result.body.reportId, oldId);
     assert.equal(result.body.sections.length, 3);
     assert.ok(result.body.sections.every(({ summary }) => /本期暂无足够资料/u.test(summary)));
+    assert.equal(result.body.generationMode, 'no_matching_knowledge');
     const saved = await repository.getInterpretation(result.body.reportId);
     assert.equal(saved.report.generationMode, 'no_matching_knowledge');
     assert.deepEqual(await call(handler, latest), result);

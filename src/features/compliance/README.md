@@ -2,7 +2,7 @@
 
 > **注释是底线。** 文档、注释、代码必须对齐。没有文档依据的代码不得直接编写，须先补齐或更新文档。没有注释的代码不得提交。
 
-最近核对日期为 2026-11-25。状态为**已接入协议确认、个人信息申请与举报回执，正式文本及供应商配置待提供**。
+最近核对日期为 2026-11-30。已接入内测协议确认、个人信息申请和社交举报回执。正式协议、公示和送审材料有填写稿，发布信息待核定。
 
 首发验收见 [Android 首发清单](reports/ANDROID-RELEASE-CHECKLIST.md)。微信与 QQ 的移动应用申请文案、证据和流程见 [Android 登录申请包](reports/SOCIAL-LOGIN-REVIEW-PACKET.md)。
 
@@ -22,22 +22,24 @@
 | 子系统 | 职责 | 当前范围 |
 | --- | --- | --- |
 | Agreement System | 协议、授权、版本与用户确认 | 协议草案及实施要求 |
-| Moderation System | 输入、输出审核，风险识别、决策及审计 | [暂缓说明](moderation/README.md)，保留算事现状 |
+| Moderation System | AI 输出审核、风险识别、处置与验收 | [审核规范与实现](moderation/README.md)，覆盖算事云端首报、追问及命理、运势、合盘新生成正文 |
 
 合规中心无需出现在底部导航。未来后台管理逻辑可隐藏，但协议查看、AI 数据共享授权、撤回和账号注销入口必须按实际产品要求可发现。不能以隐藏管理模块为由隐藏用户权利入口。
 
 ## 协议草案目录
 
-| 文档 ID | 草案版本 | 文件 | 建议交互 |
-| --- | --- | --- | --- |
-| terms_of_service | 0.1.0-draft | [用户服务协议](agreements/documents/terms-of-service.draft.md) | 服务协议查看及必要确认 |
-| privacy_policy | 0.1.0-draft | [隐私政策](agreements/documents/privacy-policy.draft.md) | 可访问的隐私告知，按实际处理取得必要同意 |
-| ai_data_sharing | 0.1.0-draft | [AI 服务与数据共享告知及授权](agreements/documents/ai-data-sharing.draft.md) | 首次相关数据发送前明确确认，可撤回 |
-| account_deletion | 0.1.0-draft | [账号注销与数据删除说明](agreements/documents/account-deletion.draft.md) | 注销发起前告知与操作确认 |
-| paid_services | 0.1.0-draft | [会员、次数包与自动续费说明](agreements/documents/paid-services.draft.md) | 仅在商品启用时配置购买告知及必要确认 |
-| account_verification | 0.1.0-draft | [账户登录、验证码与实名核验告知](agreements/documents/account-verification.draft.md) | 按启用能力告知；可选实名在提交前单独确认 |
+| 文档 ID | 文件 | 建议交互 |
+| --- | --- | --- |
+| terms_of_service | [用户服务协议](agreements/documents/terms-of-service.draft.md) | 服务协议查看及必要确认 |
+| privacy_policy | [隐私政策](agreements/documents/privacy-policy.draft.md) | 可访问的隐私告知，按实际处理取得必要同意 |
+| ai_data_sharing | [AI 服务与数据共享告知及授权](agreements/documents/ai-data-sharing.draft.md) | 首次相关数据发送前明确确认，可撤回 |
+| account_deletion | [账号注销与数据删除说明](agreements/documents/account-deletion.draft.md) | 注销发起前告知与操作确认 |
+| paid_services | [会员、次数包与自动续费说明](agreements/documents/paid-services.draft.md) | 仅在商品启用时配置购买告知及必要确认 |
+| account_verification | [账户登录、验证码与实名核验告知](agreements/documents/account-verification.draft.md) | 按启用能力告知，可选实名在提交前单独确认 |
+| | [AI 功能公示](agreements/documents/ai-service-disclosure.draft.md) | 按实际模型及登记或备案资料，在产品显著位置或详情页公示 |
+| | [AI 内容投诉与申诉说明](agreements/documents/ai-content-complaints.draft.md) | 接入受理渠道、反馈与申诉后公开 |
 
-以上是产品文件划分，不表示 Apple 要求每一份文件都独立签署。所有草案都缺少正式生效日期；未解决占位项、完成必要审核并接入真实流程前，不得用于宣称用户已授权。
+以上是供发布负责人填写和审核的 Markdown 草案。留空项需以正式凭证补齐，再通过新版本配置上线。客户端及服务端现有内测协议仍走版本化目录。
 
 ## Flutter 协议阅读
 
@@ -46,6 +48,8 @@
 ## 实施与交接
 
 - [协议版本、确认与撤回要求](agreements/CONSENT-REQUIREMENTS.md)
+- [AI 功能发版材料底稿](reports/AI-RELEASE-MATERIALS.draft.md)
+- [命理、运势与合盘 AI 解读开放前核对](moderation/AI-READINGS-RELEASE-REVIEW.md)
 - [各板块待改动要求与候选文件](reports/MODULE-CHANGE-REQUIREMENTS.md)
 - [五个主要板块的实际代码差距检查](reports/CURRENT-MODULE-GAP-AUDIT.md)：账户、命理、合盘、运势、算事的代码依据、优先级、候选范围和验收条件。
 - [后续 iOS 上架检查清单及官方来源](reports/IOS-RELEASE-CHECKLIST.md)

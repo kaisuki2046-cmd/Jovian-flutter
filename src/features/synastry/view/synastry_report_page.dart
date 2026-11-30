@@ -529,7 +529,10 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
               ),
             const Divider(height: 1),
             if (section != null) ReportHeading(context.uiLabel(section.label)),
-            ReportBody(section == null ? widget.body : _sections[section]!),
+            ReportBody(
+              section == null ? widget.body : _sections[section]!,
+              origin: ReportOrigin.ai,
+            ),
           ],
         ),
       ),

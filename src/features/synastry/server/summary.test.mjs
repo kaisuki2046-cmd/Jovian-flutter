@@ -275,18 +275,19 @@ test('reversing a Sun–Saturn conjunction preserves its entry ID and reverses t
   } });
   const first = subject(358, 260);
   const second = subject(100, 1);
-  const send = await withRoute(t, { complete: (materials) => ({
-    prompt: buildSummaryMaterials(materials),
-    ...Object.fromEntries(['family', 'friendship', 'romance', 'collaboration'].map((type) =>
-      [type, materials[type].basis.map(({ id, direction }) => ({ id, direction }))])),
-  }) });
+  let materials;
+  const send = await withRoute(t, { complete(value) {
+    materials = value;
+    return { friendship: '相处方式示例。' };
+  } });
   const contract = (a, b) => prepareSynastrySummary(compareCharts(a, b));
   const forward = contract(first, second);
   const reverse = contract(second, first);
   for (const [body, direction, label] of [[forward, 'a_to_b', 'A方作用于B方'], [reverse, 'b_to_a', 'B方作用于A方']]) {
     const response = await send(body);
     assert.equal(response.status, 200);
-    const { friendship, prompt } = await response.json();
+    const friendship = materials.friendship.basis.map(({ id, direction }) => ({ id, direction }));
+    const prompt = buildSummaryMaterials(materials);
     const original = sourceEntries.find(({ id }) => id === 1001);
     assert.deepEqual(friendship.find(({ id }) => id === original.id), { id: original.id, direction });
     assert.ok(prompt.includes('- ' + label + '｜相处表现\n  现代解读：' + original.modernInterpretation));
@@ -298,7 +299,8 @@ test('reversing a Sun–Saturn conjunction preserves its entry ID and reverses t
     { ...conjunction, facts: { ...conjunction.facts, aLongitude: 150 } },
   ]) {
     const response = await send(request([fabricated]));
-    assert.deepEqual((await response.json()).friendship, []);
+    assert.equal(response.status, 200);
+    assert.deepEqual(materials.friendship.basis, []);
   }
 });
 
@@ -323,7 +325,7 @@ test('the production route sends source materials and keeps raw chart data out o
   const complete = createDeepSeekSummary({ apiKey: 'local-fixture', async transport(_url, { body }) {
     if (fail) return new Response(null, { status: 429 });
     sent = JSON.parse(body);
-    return Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ ...answer, other: '内部字段' }) } }] });
   } });
   const send = await withRoute(t, { complete });
   const rejected = await send({ ...request([]), entryIds: [baziId] });
@@ -331,6 +333,16 @@ test('the production route sends source materials and keeps raw chart data out o
   const response = await send(request([yearMonthHarm, yearMonthHarm]));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), answer);
+  const blocked = await withRoute(t, { complete: () => ({
+    ...answer, collaboration: '你一定活不过 50 岁。',
+  }) });
+  const denied = await blocked(request([yearMonthHarm]));
+  assert.equal(denied.status, 422);
+  assert.deepEqual(await denied.json(), { error: 'report_blocked_by_policy' });
+  const unavailable = await withRoute(t, { complete: () => answer, auditOutput() { throw new Error('Fixture'); } });
+  const unavailableResponse = await unavailable(request([yearMonthHarm]));
+  assert.equal(unavailableResponse.status, 503);
+  assert.deepEqual(await unavailableResponse.json(), { error: 'moderation_unavailable' });
   assert.equal(Object.hasOwn(sent, 'max_tokens'), false);
   assert.equal(sent.messages[0].role, 'system');
   assert.match(sent.messages[0].content, /先读原文命中条件[^\n]+最终解读以现代解读为准/u);
@@ -370,7 +382,7 @@ test('the report caps and ranks independent entries after matching', async (t) =
   let selected;
   const send = await withRoute(t, { catalog: { entries }, complete(material) {
     selected = material.romance.basis;
-    return {};
+    return { romance: '相处方式示例。' };
   } });
   assert.equal((await send(request([yearMonthHarm]))).status, 200);
   assert.equal(selected.length, 30);

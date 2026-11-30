@@ -39,6 +39,7 @@ Future<PersonalReportData?> loadPersonalReport(
       archive?.destiny['chartSnapshot'],
       origin: PersonalReportOrigin.archive,
       overview: archive?.body,
+      overviewMode: archive?.destiny['mode'],
     );
     if (report != null) return report;
   } on Exception {

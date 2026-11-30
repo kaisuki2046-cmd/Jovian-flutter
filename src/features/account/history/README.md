@@ -40,6 +40,8 @@
 
 「个人中心 → 我的报告」按命理、运势、合盘分类展示当前会员或游客的已存解读。Flutter 页面通过 [账户入口](../account.dart) 的 `AccountController.reports` 调用 `ReportHistoryApi`，使用 `authorizedSession` 确认当前归档身份。「个人中心 → 命理档案」显示最新一次归档的八字、紫微斗数和西方星盘基础数据。命理首页自动恢复最近一次报告、保存失败重试和主动重算入口由命理侧接入。
 
+报告详情显示生成来源。命理读取归档的 `mode`，合盘的云端报告显示 AI 标识。新运势归档在 `context.generationMode` 保存 `cloud_llm` 或 `no_matching_knowledge`。旧档允许省略该字段，使用运势模块的兼容判定。
+
 ## 读取完整命盘
 
 从账户公开入口调用 `requestLatestAccountChartSnapshot(expectedOwnerId, signal?)` 或 `requestAccountChartSnapshot(expectedOwnerId, archiveId, signal?)`。使用 `useAccountSession()` 返回的 `archiveIdentity.id`。服务端按当前会员或有效访客会话确定记录归属。无有效会话返回 401，身份不匹配返回 403，指定档案在当前身份下不存在时返回 404。调用方在身份变化时中止请求并清除旧数据。

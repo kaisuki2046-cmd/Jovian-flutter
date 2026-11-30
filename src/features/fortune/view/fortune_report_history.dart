@@ -10,6 +10,7 @@ import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_interpretation.dart';
+import 'fortune_report_origin.dart';
 
 class FortuneReportHistory extends StatefulWidget {
   const FortuneReportHistory({
@@ -314,7 +315,10 @@ class _SavedFortuneReportState extends State<_SavedFortuneReport> {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: ReportBody(report.body),
+            child: ReportBody(
+              report.body,
+              origin: fortuneArchiveOrigin(report.context, report.body),
+            ),
           ),
         ),
         if (widget.fortune.canReadArchivedAdvice(report)) ...[

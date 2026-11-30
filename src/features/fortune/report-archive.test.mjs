@@ -18,6 +18,12 @@ test('report lookup is stable within each period and isolates snapshots, periods
       periodType, sections: ['overall', 'wealth', 'romance'].map(sectionId => ({ sectionId, summary: '完整正文。'.repeat(80) })) };
     const archive = archiveFortuneReport(report, input, at);
     assert.deepEqual(restoreFortuneReport(archive), report);
+    for (const generationMode of ['cloud_llm', 'no_matching_knowledge']) {
+      const labeled = { ...report, generationMode };
+      const saved = archiveFortuneReport(labeled, input, at);
+      assert.equal(saved.context.generationMode, generationMode);
+      assert.deepEqual(restoreFortuneReport(saved), labeled);
+    }
     assert.equal(archive.context.windowStart, first.window.start);
     assert.equal(archive.contextKey, first.key);
   }

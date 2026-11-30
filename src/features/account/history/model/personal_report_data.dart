@@ -70,6 +70,7 @@ class PersonalReportData {
     required this.periods,
     this.partial = false,
     this.overview,
+    this.overviewMode,
   });
 
   final PersonalReportOrigin origin;
@@ -82,6 +83,7 @@ class PersonalReportData {
   final List<ReportLuckPeriod> periods;
   final bool partial;
   final String? overview;
+  final Object? overviewMode;
 
   bool get example => origin == PersonalReportOrigin.example;
 
@@ -152,6 +154,7 @@ class PersonalReportData {
     Object? snapshot, {
     required PersonalReportOrigin origin,
     String? overview,
+    Object? overviewMode,
   }) {
     if (_field(snapshot, 'version') != 1) return null;
     final bazi = _rows(_field(_field(snapshot, 'bazi'), 'rawResult'));
@@ -195,6 +198,7 @@ class PersonalReportData {
       periods: exact ? _periods(raw) : const [],
       partial: !exact,
       overview: overview,
+      overviewMode: overviewMode,
     );
   }
 }

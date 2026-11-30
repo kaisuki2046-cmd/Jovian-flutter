@@ -1,5 +1,7 @@
 import { fortuneNoMatchSummaries } from '../control/fortune-prompt.mjs';
 import { hashFortuneValue } from './fact-service.mjs';
+import { ReportModerationError, requireApprovedReport } from '../../compliance/moderation/report-gate.mjs';
+import { reportPolicyVersion } from '../../compliance/moderation/report-policy.mjs';
 import './knowledge/runtime.mjs';
 
 const { interpretFortune, requestForFortuneRun } = await import('../control/fortune-interpretation.ts');
@@ -58,12 +60,12 @@ async function readBody(request) {
 }
 
 export function createFortuneInterpretationHandler({ repository, loadArchive,
-  webOrigin = 'http://localhost:8081', expression, readPermission }) {
+  webOrigin = 'http://localhost:8081', expression, readPermission, auditOutput }) {
   readRulebook(book, topicIds);
   const expressionConfig = expression && { provider: 'deepseek', model: expression.model, version: expression.version };
   const policyHash = hashFortuneValue({ book, knowledge: fortuneKnowledge, knowledgeMatcherVersion, fortuneEventVersion,
     builtin: true,
-    engine: 'fortune-interpretation-v1.4', expression: expressionConfig });
+    engine: 'fortune-interpretation-v1.4', expression: expressionConfig, reportPolicyVersion });
   const inFlight = new Map();
   const enabled = entries => entries.filter(entry => canUse(entry, book, 'production'));
   const approved = entries => enabled(entries).filter(entry => entry.reviewStatus === 'approved').length;
@@ -127,6 +129,9 @@ export function createFortuneInterpretationHandler({ repository, loadArchive,
     }
     modelSections = modelSections.map(section => emptySections.has(section.sectionId)
       ? { ...section, summary: fortuneNoMatchSummaries[section.sectionId] } : section);
+    requireApprovedReport('fortune.interpretation', modelSections.map(({ sectionId, summary }) => ({
+      path: `sections.${sectionId}.summary`, text: summary,
+    })), auditOutput);
     return repository.putInterpretation({ ...record, modelInput: input, modelReferences: Object.fromEntries(references),
       report: { ...report, modelSections, generationMode: 'cloud_llm' } });
   }
@@ -227,6 +232,10 @@ export function createFortuneInterpretationHandler({ repository, loadArchive,
       }
       sendReport(response, record);
     } catch (error) {
+      if (error instanceof ReportModerationError) {
+        respond(response, error.status, { error: error.message });
+        return;
+      }
       respond(response, error.status ?? 500, { error: 'fortune_interpretation_failed' });
     }
   };

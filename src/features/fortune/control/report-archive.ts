@@ -20,7 +20,8 @@ export function archiveFortuneReport(report: FortunePublishedReport, input: Fort
     contextKey: context.key, calculatedAt: new Date().toISOString(),
     context: { snapshotId: report.natalChartSnapshotId, periodType: report.periodType,
       displayTimezone: input.displayTimezone, windowStart: context.window.start, windowEnd: context.window.end,
-      reportId: report.reportId, calculationRunId: report.calculationRunId },
+      reportId: report.reportId, calculationRunId: report.calculationRunId,
+      ...(report.generationMode === undefined ? {} : { generationMode: report.generationMode }) },
     sections: fortuneReportSections.map(({ id, title }, index) => ({ id, title, body: report.sections[index].summary })) };
 }
 export function restoreFortuneReport(archive: ReadingArchive): FortunePublishedReport {
@@ -28,6 +29,7 @@ export function restoreFortuneReport(archive: ReadingArchive): FortunePublishedR
   if (archive.kind !== 'fortune' || !context.reportId || !context.calculationRunId || !context.snapshotId || !context.periodType) throw new Error('Invalid fortune archive');
   return { reportId: context.reportId, calculationRunId: context.calculationRunId,
     natalChartSnapshotId: context.snapshotId, periodType: context.periodType,
+    ...(context.generationMode === undefined ? {} : { generationMode: context.generationMode }),
     sections: fortuneReportSections.map(({ id }) => {
       const section = archive.sections.find(section => section.id === id);
       if (!section) throw new Error('Missing fortune section');

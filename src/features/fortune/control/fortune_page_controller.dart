@@ -427,7 +427,13 @@ class FortunePageController extends ChangeNotifier {
             generationError = '暂时无法确认运势在线解读授权，请重试。';
           }
         } else {
-          generationError = '暂时无法生成运势解读，请重试。';
+          generationError = switch (error) {
+            JsonRequestError(code: 'report_blocked_by_policy', status: 422) =>
+              '这次解读未通过内容审核，无法显示。',
+            JsonRequestError(code: 'moderation_unavailable', status: 503) =>
+              '内容审核暂不可用，请稍后重试。',
+            _ => '暂时无法生成运势解读，请重试。',
+          };
           _recoverIdentity(error);
         }
       }

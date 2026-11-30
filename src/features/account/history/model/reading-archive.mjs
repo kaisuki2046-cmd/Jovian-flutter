@@ -22,10 +22,12 @@ export function parseReadingArchive(value) {
     const c = value.context;
     if (!c || !id(c.snapshotId) || !id(c.reportId) || !id(c.calculationRunId)
       || !['day', 'week', 'month', 'year'].includes(c.periodType) || !text(c.displayTimezone, 120)
+      || (c.generationMode !== undefined && !['cloud_llm', 'no_matching_knowledge'].includes(c.generationMode))
       || !Number.isSafeInteger(c.windowStart) || !Number.isSafeInteger(c.windowEnd) || c.windowEnd <= c.windowStart) return;
     try { new Intl.DateTimeFormat('en', { timeZone: c.displayTimezone }); } catch { return; }
     context = { snapshotId: c.snapshotId, reportId: c.reportId, calculationRunId: c.calculationRunId,
-      periodType: c.periodType, displayTimezone: c.displayTimezone, windowStart: c.windowStart, windowEnd: c.windowEnd };
+      periodType: c.periodType, displayTimezone: c.displayTimezone, windowStart: c.windowStart, windowEnd: c.windowEnd,
+      ...(c.generationMode === undefined ? {} : { generationMode: c.generationMode }) };
   }
   return { version: 1, kind: value.kind, title: value.title, contextKey: value.contextKey,
     calculatedAt: value.calculatedAt, sections, context };

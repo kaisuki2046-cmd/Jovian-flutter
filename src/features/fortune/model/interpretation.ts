@@ -22,6 +22,7 @@ export type FortuneGeneratedSection = {
 };
 export type FortunePublishedReport = {
   reportId: string; calculationRunId: string; natalChartSnapshotId?: string;
+  generationMode?: 'cloud_llm' | 'no_matching_knowledge';
   periodType: PreviewPeriod; sections: Omit<FortuneGeneratedSection, 'factIds'>[];
 };
 export type Relationship = 'single' | 'dating' | 'relationship' | 'married' | 'prefer_not_to_say';

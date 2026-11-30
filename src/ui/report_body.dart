@@ -1,7 +1,33 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'interface_language.dart';
+
 typedef ReportTopicReader =
     ({String title, String text})? Function(String line);
+
+enum ReportOrigin { ai, mixed, local, unknown }
+
+class ReportOriginLabel extends StatelessWidget {
+  const ReportOriginLabel(this.origin, {super.key});
+
+  final ReportOrigin origin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return UiText(
+      switch (origin) {
+        ReportOrigin.ai => 'AI 生成',
+        ReportOrigin.mixed => '包含 AI 生成内容',
+        ReportOrigin.local => '本地规则结果',
+        ReportOrigin.unknown => '生成来源未记录',
+      },
+      style: theme.textTheme.labelLarge?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
 
 final _lineBreak = RegExp(r'\r\n?');
 final _divider = RegExp(r'^(?:-{3,}|\*{3,}|_{3,})$');
@@ -74,11 +100,13 @@ class ReportBody extends StatelessWidget {
     super.key,
     this.topicHeading,
     this.chat = false,
+    this.origin,
   });
 
   final String body;
   final ReportTopicReader? topicHeading;
   final bool chat;
+  final ReportOrigin? origin;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +121,7 @@ class ReportBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: chat ? 10 : 12,
       children: [
+        if (origin case final source?) ReportOriginLabel(source),
         for (final block in _readBlocks(body, topicHeading))
           switch (block.kind) {
             _ReportBlockKind.heading => ReportHeading(block.text, chat: chat),

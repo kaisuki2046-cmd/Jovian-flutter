@@ -10,6 +10,7 @@ export type ReadingArchive = {
     snapshotId?: string; reportId?: string; calculationRunId?: string;
     periodType?: 'day' | 'week' | 'month' | 'year'; displayTimezone?: string;
     windowStart?: number; windowEnd?: number;
+    generationMode?: 'cloud_llm' | 'no_matching_knowledge';
   };
 };
 export type ReadingHistoryEntry = {

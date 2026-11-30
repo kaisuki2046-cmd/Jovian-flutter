@@ -37,6 +37,7 @@ class DestinyPageController extends ChangeNotifier {
   String? stage;
   DestinyReading? reading;
   String? report;
+  Object? reportMode;
   DestinyCharts? archivedCharts;
   String? fortuneArchiveId;
   bool summarySaved = false;
@@ -149,6 +150,7 @@ class DestinyPageController extends ChangeNotifier {
       );
       if (_current(session.scope) && revision == _revision) {
         report = result?.body;
+        reportMode = result?.destiny['mode'];
         archiveEntry = result?.entry;
         archivedCharts = result == null
             ? null
@@ -206,6 +208,7 @@ class DestinyPageController extends ChangeNotifier {
       }
       if (!isCurrent()) return;
       report = result;
+      reportMode = 'deepseek';
       _pendingSave = (
         owner: session.id,
         scope: session.scope,
@@ -216,9 +219,13 @@ class DestinyPageController extends ChangeNotifier {
       if (isCurrent()) {
         if (error.status == 428) await client.initialize();
         if (!isCurrent()) return;
-        reportError = switch (error.status) {
-          401 => '当前会话已失效，请重新登录或进入游客体验。',
-          428 => '请在个人中心开启命理在线解读授权。',
+        reportError = switch (error) {
+          JsonRequestError(code: 'report_blocked_by_policy', status: 422) =>
+            '这次解读未通过内容审核，无法显示。已完成的盘面仍可查看。',
+          JsonRequestError(code: 'moderation_unavailable', status: 503) =>
+            '内容审核暂不可用，请稍后重试。',
+          JsonRequestError(status: 401) => '当前会话已失效，请重新登录或进入游客体验。',
+          JsonRequestError(status: 428) => '请在个人中心开启命理在线解读授权。',
           _ => '暂时无法连接解读服务，请重试。',
         };
       }

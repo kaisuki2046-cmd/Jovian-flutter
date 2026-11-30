@@ -167,6 +167,8 @@ test('report HTTP route sends ranked matches and returns raw model text once per
   const directory = mkdtempSync(join(tmpdir(), 'destiny-report-rules-'));
   context.after(() => { rmSync(join(directory, catalogFile), { force: true }); rmdirSync(directory); });
   const rawReport = '\n# 事业\n' + '这段模型文字会完整保留。'.repeat(110) + '\n\n模型自行组织事件文字。 \n';
+  const blockedReport = rawReport + '你的命盘显示已经患有某种疾病。';
+  let result = rawReport;
   const received = [];
   const complete = createDeepSeek({
     apiKey: 'test-only', model: 'deepseek-v4-pro',
@@ -178,7 +180,7 @@ test('report HTTP route sends ranked matches and returns raw model text once per
       assert.equal(body.response_format, undefined);
       assert.match(body.messages[0].content, /一步联想或有逻辑的推理/u);
       received.push(body.messages[1].content);
-      return Response.json({ choices: [{ message: { content: rawReport } }] });
+      return Response.json({ choices: [{ message: { content: result } }] });
     },
   });
   let allowed = false;
@@ -220,6 +222,11 @@ test('report HTTP route sends ranked matches and returns raw model text once per
   assert.doesNotMatch(payload, /原文\/依据：|使用边界：/u);
   assert.match(payload, /现代解读：/u);
   assert.doesNotMatch(payload, /private-account|2000-01-01|client-controlled|chartQueries|matchedConditions|psychologicalResonance|BLOCK|ALLOW|CAUTION/u);
+  result = blockedReport;
+  const blocked = await request();
+  assert.equal(blocked.status, 422);
+  assert.deepEqual(await blocked.json(), { error: 'report_blocked_by_policy' });
+  assert.equal(received.length, 3);
 });
 
 test('the app report endpoint uses birth facts only for Tieban, even with an older request', async context => {

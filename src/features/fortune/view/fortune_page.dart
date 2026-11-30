@@ -11,6 +11,7 @@ import '../control/fortune_page_controller.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_interpretation.dart';
 import 'fortune_report_history.dart';
+import 'fortune_report_origin.dart';
 
 class FortunePage extends StatelessWidget {
   const FortunePage({
@@ -331,7 +332,10 @@ class _FortuneSessionState extends State<_FortuneSession> {
             fortune: _fortune,
           ),
           const UiText('已存档'),
-          ReportBody(saved.body),
+          ReportBody(
+            saved.body,
+            origin: fortuneArchiveOrigin(saved.context, saved.body),
+          ),
         ],
       ),
     ),

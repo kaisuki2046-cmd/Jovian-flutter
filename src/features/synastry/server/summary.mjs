@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openPassageCatalog } from './knowledge/claims-sqlite.mjs';
 import { buildSummaryMaterials } from './prompt-materials.mjs';
 import { createAccountPermissionReader, ModelPermissionError, requireModelPermission } from '../../account/server-entry.mjs';
+import { ReportModerationError, requireApprovedReport } from '../../compliance/moderation/report-gate.mjs';
 import { groupSummaryEvidence, selectSummaryEvidence } from './select-summary-evidence.mjs';
 const { collectEntryEvidence } = await import('./match-evidence.mjs');
 
@@ -33,7 +34,7 @@ export function createDeepSeekSummary({ apiKey, model = 'deepseek-flash', transp
   };
 }
 
-export function createSummaryServer({ complete, databasePath = ':memory:', catalog, readPermission } = {}) {
+export function createSummaryServer({ complete, databasePath = ':memory:', catalog, readPermission, auditOutput } = {}) {
   const knowledge = openPassageCatalog(databasePath, catalog);
   let active = 0;
   const server = createServer({ headersTimeout: 8000, requestTimeout: 10000 }, async (request, response) => {
@@ -82,9 +83,16 @@ export function createSummaryServer({ complete, databasePath = ':memory:', catal
       if (readPermission) await requireModelPermission(readPermission, request.headers, 'synastry.cloud_interpretation');
       const materials = selectSummaryEvidence(groupSummaryEvidence(evidence));
       const output = await complete(materials, AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]));
-      return send(200, output);
+      const fields = ['family', 'friendship', 'romance', 'collaboration']
+        .filter(path => typeof output?.[path] === 'string' && output[path].trim())
+        .map(path => ({ path, text: output[path] }));
+      if (!fields.length) throw new Error('Missing synastry summary.');
+      requireApprovedReport('synastry.summary', fields, auditOutput);
+      return send(200, Object.fromEntries(fields.map(({ path, text }) => [path, text])));
     } catch (error) {
-      if (error instanceof ModelPermissionError) return send(error.status, { error: error.message });
+      if (error instanceof ModelPermissionError || error instanceof ReportModerationError) {
+        return send(error.status, { error: error.message });
+      }
       return send(502, { error: 'Could not generate the summary.' });
     } finally {
       active--;

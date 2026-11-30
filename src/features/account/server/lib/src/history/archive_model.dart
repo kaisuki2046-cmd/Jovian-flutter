@@ -90,6 +90,11 @@ Map<String, Object?>? parseReadingArchive(Object? input) {
     ]) {
       context[key] = value[key];
     }
+    if (value.containsKey('generationMode')) {
+      final mode = value['generationMode'];
+      if (mode != 'cloud_llm' && mode != 'no_matching_knowledge') return null;
+      context['generationMode'] = mode;
+    }
   }
   return {
     'version': 1,

@@ -20,7 +20,7 @@ import '../src/shared/http/json_client.dart';
 import 'support/fortune_local_fixture.dart';
 
 void main() {
-  testWidgets('shows the saved window if fortune verification is unavailable', (
+  testWidgets('shows the current archive when verification is unavailable or has no report', (
     tester,
   ) async {
     const owner = 'fortune-archive-fallback-owner';
@@ -79,9 +79,11 @@ void main() {
               final key = request.url.queryParameters['contextKey'];
               archiveReads.add(key);
               if (key == null) return _response(_saved(FortunePeriod.week));
-              final period = (jsonDecode(key) as List)[1];
+              final period = FortunePeriod.values.byName(
+                (jsonDecode(key) as List)[1] as String,
+              );
               return _response(
-                period == 'month' ? null : _saved(FortunePeriod.day),
+                period == FortunePeriod.month ? null : _saved(period),
               );
             default:
               fail('Unexpected account request ${request.url}');
@@ -102,9 +104,14 @@ void main() {
             expect(request.url.queryParameters['expectedOwnerId'], owner);
             final period = request.url.queryParameters['periodType'];
             verification.add(period);
-            return forecastAvailable
-                ? _response(_published(FortunePeriod.values.byName(period!)))
-                : http.Response('{"error":"temporary"}', 503);
+            if (!forecastAvailable) {
+              return http.Response('{"error":"temporary"}', 503);
+            }
+            return _response(
+              period == 'year'
+                  ? null
+                  : _published(FortunePeriod.values.byName(period!)),
+            );
           }),
         ),
       ),
@@ -121,16 +128,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(verification, ['week', 'day']);
-    expect(archiveReads, [null]);
+    expect(verification, ['day']);
+    expect(archiveReads, hasLength(1));
+    expect((jsonDecode(archiveReads.single!) as List)[1], 'day');
     expect(find.text('已经保存的正文。'), findsOneWidget);
-    expect(find.text('2026年11月9日 至 2026年11月15日 · UTC'), findsOneWidget);
+    expect(find.text('2026年11月11日 · UTC'), findsOneWidget);
     expect(find.text('重试读取'), findsOneWidget);
     expect(find.text('解读'), findsNothing);
 
     await tester.tap(find.text('本月'));
     await tester.pumpAndSettle();
-    expect(verification, ['week', 'day', 'month']);
+    expect(verification, ['day', 'month']);
     expect((jsonDecode(archiveReads.last!) as List)[1], 'month');
     expect(find.text('已经保存的正文。'), findsNothing);
     expect(find.text('重试读取'), findsOneWidget);
@@ -147,6 +155,13 @@ void main() {
     expect(find.text('已发布的 overall'), findsOneWidget);
     expect(find.text('已经保存的正文。'), findsNothing);
     expect(find.text('重试读取'), findsNothing);
+
+    await tester.tap(find.text('本年'));
+    await tester.pumpAndSettle();
+    expect((jsonDecode(archiveReads.last!) as List)[1], 'year');
+    expect(find.text('已经保存的正文。'), findsOneWidget);
+    expect(find.text('2026年1月1日 至 2026年12月31日 · UTC'), findsOneWidget);
+    expect(find.text('解读'), findsNothing);
   });
 
   testWidgets('an open history refreshes only after the archive is saved', (
@@ -279,28 +294,21 @@ void main() {
     expect(listReads, 2);
   });
 
-  for (final (description, previous, selection) in [
-    (
-      'automatically reopens the previous weekly report',
-      FortunePeriod.week,
-      null,
-    ),
-    (
-      'automatically reopens a report in the current daily window',
-      FortunePeriod.day,
-      null,
-    ),
+  for (final (description, selection, currentAvailable) in [
+    ('reopens the previous week when today has no report', null, false),
+    ('prefers the current daily report over the previous week', null, true),
     (
       'keeps the explicit monthly selection during a delayed initial restore',
-      FortunePeriod.week,
       FortunePeriod.month,
+      false,
     ),
     (
-      'choosing the highlighted current day still cancels an older week restore',
-      FortunePeriod.week,
+      'choosing the highlighted current day cancels an older week restore',
       FortunePeriod.day,
+      false,
     ),
   ]) {
+    const previous = FortunePeriod.week;
     test(description, () async {
       const owner = 'fortune-restore-owner';
       final firstArchiveRequested = Completer<void>();
@@ -310,6 +318,7 @@ void main() {
       final oldWeekResponse = Completer<http.Response>();
       final modelLookups = <(FortunePeriod, int)>[];
       int generalReads = 0;
+      var checkedFirstDay = false;
       final accountApi = AccountApi(
         JsonHttpClient(
           base: Uri.https('account.example.test'),
@@ -337,7 +346,13 @@ void main() {
               final period = FortunePeriod.values.byName(fields[1] as String);
               expect(fields[2], 'UTC');
               expect(fields[3], _window(period).start);
-              return _response(_saved(period));
+              return _response(
+                period == FortunePeriod.day &&
+                    !currentAvailable &&
+                    generalReads == 0
+                    ? null
+                    : _saved(period),
+              );
             }
             generalReads++;
             if (!firstArchiveRequested.isCompleted) {
@@ -368,6 +383,10 @@ void main() {
                 request.url.queryParameters['windowStart']!,
               );
               modelLookups.add((period, start));
+              if (period == FortunePeriod.day && !checkedFirstDay) {
+                checkedFirstDay = true;
+                if (!currentAvailable) return _response(null);
+              }
               if (delayVerification && period == previous) {
                 verifyingOldWeek.complete();
                 return oldWeekResponse.future;
@@ -398,8 +417,8 @@ void main() {
           restored.complete();
       });
       controller.initialize();
-      await firstArchiveRequested.future.timeout(const Duration(seconds: 2));
       if (selection != null) {
+        await firstArchiveRequested.future.timeout(const Duration(seconds: 2));
         if (delayVerification) {
           await verifyingOldWeek.future.timeout(const Duration(seconds: 2));
         }
@@ -416,26 +435,29 @@ void main() {
         }
         await Future<void>.delayed(Duration.zero);
       }
-      final expected = selection ?? previous;
+      final expected =
+          selection ?? (currentAvailable ? FortunePeriod.day : previous);
       expect(controller.displayedPeriod, expected);
       expect(controller.published?.id, _idFor(expected));
       expect(controller.displayedWindow?.start, _window(expected).start);
       final expectedLookups = [
+        (FortunePeriod.day, _window(FortunePeriod.day).start),
         if (delayVerification) (previous, _window(previous).start),
-        (expected, _window(expected).start),
+        if (!currentAvailable) (expected, _window(expected).start),
       ];
       expect(modelLookups, expectedLookups);
-      expect(generalReads, 1);
+      expect(generalReads, currentAvailable ? 0 : 1);
       expect(
         controller.archivedWindow != null,
-        selection == null && previous == FortunePeriod.week,
+        selection == null && !currentAvailable,
       );
+      expect(controller.canGenerate, isFalse);
       if (controller.archivedWindow == null) {
         controller.selectPeriod(expected);
         expect(controller.loadingPreview, isFalse);
         await Future<void>.delayed(Duration.zero);
         expect(modelLookups, expectedLookups);
-        expect(generalReads, 1);
+        expect(generalReads, currentAvailable ? 0 : 1);
       }
     });
   }

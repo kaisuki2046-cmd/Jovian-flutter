@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import '../../account/account.dart'
+    show ArchivedReport, GuestReportRetentionButton;
 import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
+import 'fortune_report_history.dart';
 import 'fortune_report_origin.dart';
 
 class FortuneInterpretation extends StatelessWidget {
@@ -18,7 +21,7 @@ class FortuneInterpretation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (fortune.online == null) {
+    if (fortune.online == null && !fortune.hasReport) {
       return const _FortuneCard(
         title: '运势解读',
         children: [_FortuneStatus('解读服务暂未配置。')],
@@ -52,13 +55,19 @@ class FortuneInterpretation extends StatelessWidget {
             !fortune.loadingReport &&
             !fortune.generating &&
             fortune.reportError == null &&
-            (report == null || fortune.generationError != null))
+            !fortune.hasReport)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton(
               onPressed: fortune.canGenerate ? fortune.generate : null,
               child: UiText(fortune.generationError == null ? '解读' : '重试生成'),
             ),
+          ),
+        if (fortune.savedReport case final archived?)
+          FortuneSavedArchive(
+            key: ValueKey(archived.entry.id),
+            report: archived,
+            fortune: fortune,
           ),
         if (report != null) ...[
           ReportOriginLabel(fortuneReadingOrigin(report)),
@@ -69,6 +78,12 @@ class FortuneInterpretation extends StatelessWidget {
                 ? '正在存档…'
                 : '暂未存档',
           ),
+          // A published report can be retained after it is copied to account history.
+          if (fortune.reportSaved)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: GuestReportRetentionButton(account: fortune.account),
+            ),
           for (final MapEntry(:key, :value)
               in fortuneSectionTitles.entries) ...[
             const SizedBox(height: 4),
@@ -84,6 +99,43 @@ class FortuneInterpretation extends StatelessWidget {
       ],
     );
   }
+}
+
+class FortuneSavedArchive extends StatelessWidget {
+  const FortuneSavedArchive({
+    super.key,
+    required this.report,
+    required this.fortune,
+  });
+
+  final ArchivedReport report;
+  final FortunePageController fortune;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(
+          report.entry.title,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ),
+      FortuneArchiveDates(
+        key: ValueKey(report.entry.id),
+        report: report,
+        fortune: fortune,
+      ),
+      const UiText('已存档'),
+      GuestReportRetentionButton(account: fortune.account),
+      // The same archive can open from the current cycle or without a loaded chart.
+      ReportBody(
+        report.body,
+        origin: fortuneArchiveOrigin(report.context, report.body),
+      ),
+    ],
+  );
 }
 
 class FortuneAdvice extends StatefulWidget {

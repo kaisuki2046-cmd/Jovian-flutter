@@ -84,6 +84,13 @@ export function createSummaryServer({ complete, databasePath = ':memory:', catal
       response.end(JSON.stringify(value));
     };
     if (isInvitationRoute(request.url.split('?')[0])) {
+      const origin = request.headers.origin;
+      // Start-web checks readiness with a plain local OPTIONS, without a CORS preflight method.
+      if (invitations && readPermission && request.url === '/synastry/invitations' && request.method === 'OPTIONS'
+          && /^http:\/\/localhost:\d+$/u.test(origin ?? '') && !request.headers['access-control-request-method']) {
+        response.writeHead(204, { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' });
+        return response.end();
+      }
       return handleInvitations(request, new URL(request.url, 'http://localhost'), send, {
         service: invitations, readPermission, internalKey: invitationOptions?.internalKey,
       });

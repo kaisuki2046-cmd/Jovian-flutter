@@ -82,9 +82,9 @@ class _DestinyPageState extends State<DestinyPage> {
   void didUpdateWidget(covariant DestinyPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
-      unawaited(_birth.refresh());
+      unawaited(_birth.refresh(showProgress: false));
       if (!_editing && !_controller.busy && _controller.reading == null) {
-        unawaited(_controller.restoreReport());
+        unawaited(_controller.restoreReport(showProgress: false));
       }
     }
   }
@@ -152,7 +152,8 @@ class _DestinyPageState extends State<DestinyPage> {
                 ),
                 const SizedBox(height: 18),
               ],
-              if (_controller.archiveLoading) const LinearProgressIndicator(),
+              if (_controller.showArchiveProgress)
+                const LinearProgressIndicator(),
               if (_controller.archiveError)
                 TextButton(
                   onPressed: _controller.restoreReport,
@@ -179,7 +180,7 @@ class _DestinyPageState extends State<DestinyPage> {
                   _controller.reading == null)
                 if (_birth.localProfile case final profile?)
                   _localProfileSummary(context, profile),
-              if (_birth.loading)
+              if (_birth.showReadProgress)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: LinearProgressIndicator(),
@@ -606,6 +607,9 @@ class _DestinyPageState extends State<DestinyPage> {
             Text(_archiveTimeLabel(context, calculatedAt)),
             const SizedBox(height: 8),
           ],
+          // The archive entry is available only after a save or restore.
+          if (calculatedAt != null)
+            GuestReportRetentionButton(account: widget.account),
           DestinyReportText(body, mode: _controller.reportMode),
         ],
       ),

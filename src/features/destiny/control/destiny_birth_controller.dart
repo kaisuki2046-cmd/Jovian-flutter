@@ -24,6 +24,7 @@ class DestinyBirthController extends ChangeNotifier {
   SavedBirthDraft? conflict;
   BirthProfile? localProfile;
   Completer<void>? _read;
+  bool? _readShowsProgress;
   Completer<void>? _save;
   bool _disposed = false;
   String? readError;
@@ -36,6 +37,7 @@ class DestinyBirthController extends ChangeNotifier {
   bool get member => owner != null;
   bool get isCurrent => !_disposed && _account?.memberId == owner;
   bool get loading => _read != null;
+  bool get showReadProgress => loading && _readShowsProgress == true;
   bool get saving => _save != null;
   bool get canStoreLocally => member && !kIsWeb;
 
@@ -46,13 +48,14 @@ class DestinyBirthController extends ChangeNotifier {
         : const BirthProfileDraft(),
   );
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool showProgress = true}) async {
     final id = owner;
     if (id == null || !isCurrent || loading || saving) return;
     if (canStoreLocally && !_localReady && !localReading && !localWriting) {
       unawaited(_restoreLocal(id));
     }
     final request = _read = Completer<void>();
+    _readShowsProgress = showProgress;
     readError = null;
     notifyListeners();
     try {

@@ -16,6 +16,15 @@ class SynastryInviteLink {
   final String value;
   final bool external;
 
+  @override
+  bool operator ==(Object other) =>
+      other is SynastryInviteLink &&
+      value == other.value &&
+      external == other.external;
+
+  @override
+  int get hashCode => Object.hash(value, external);
+
   static String message(String id) =>
       '$synastryInviteMessageLead\njovian://synastry/invite/$id';
 
@@ -34,10 +43,11 @@ class SynastryInviteLink {
   }
 
   static SynastryInviteLink? fromMessage(String body) {
-    final lines = body.trim().split('\n');
-    return lines.length == 2 && lines.first.trim() == synastryInviteMessageLead
-        ? parse(lines.last.trim())
+    final lines = body.split('\n');
+    final link = lines.length == 2 && lines.first == synastryInviteMessageLead
+        ? parse(lines.last)
         : null;
+    return link != null && body == message(link.value) ? link : null;
   }
 
   static SynastryInviteLink? parse(String text, {Uri? externalOrigin}) {

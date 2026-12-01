@@ -78,13 +78,15 @@ class FortunePageController extends ChangeNotifier {
   FortunePeriod get displayedPeriod => published?.period ?? period;
   String? get displayedZone => _archivedZone ?? display?.zone;
   PreparedFortunePeriod? get displayedWindow => archivedWindow ?? prepared;
-  bool get canGenerate =>
+  bool get canCalculate =>
       !syncingTime &&
       preview != null &&
       clockError == null &&
       prepared != null &&
       hasChart &&
       !busy;
+  bool get hasReport => published != null || savedReport != null;
+  bool get canGenerate => canCalculate && !hasReport && reportError == null;
   bool get needsAiAuthorization => _authorizationRequired && !_canUseAi;
   bool get _canUseAi =>
       account?.agreementState?.permissions['fortune.cloud_interpretation'] ==
@@ -266,87 +268,92 @@ class FortunePageController extends ChangeNotifier {
     if (!_current(job)) return;
     prepared = plan;
     final key = FortuneWindowKey(active.entry.id, period, zone, plan.start);
-    ArchivedReport? last;
-    if (_resumeLatest && archiveId == null) {
-      try {
-        last = await accounts.reports.latest(
-          owner,
-          ReportKind.fortune,
-          cancel: job.future,
-        );
-      } on JsonRequestError catch (error) {
-        if (!_isTemporarilyUnavailable(error)) rethrow;
-      }
-      if (!_current(job)) return;
-      final prior = last == null
-          ? null
-          : FortuneWindowKey.fromArchive(last.context);
-      if (prior != null &&
-          (prior.start != key.start ||
-              prior.snapshotId != key.snapshotId ||
-              prior.zone != key.zone ||
-              prior.period != key.period)) {
-        PublishedFortune? verified;
-        try {
-          verified = await service.api.latest(owner, prior, job.future);
-        } on JsonRequestError {
-          // A historical snapshot may be unavailable. Use the current one.
-        }
-        if (!_current(job)) return;
-        if (verified != null && verified.id == last!.context['reportId']) {
-          final restored = await service.prepare(
-            _periodInput(prior.period, prior.zone),
-            prior.start,
-            {'snapshotId': prior.snapshotId},
-            job.future,
-          );
-          if (!_current(job)) return;
-          published = verified;
-          archivedWindow = restored;
-          _archivedZone = prior.zone;
-          reportSaved = true;
-          _resumeLatest = false;
-          return;
-        }
-      }
-    }
-
-    final PublishedFortune? serverReport;
-    try {
-      serverReport = await service.api.latest(owner, key, job.future);
-    } on JsonRequestError catch (error) {
-      if (_current(job) &&
-          _sessionMatches &&
-          _isTemporarilyUnavailable(error)) {
-        final archived =
-            last ??
-            await accounts.reports.latest(
-              owner,
-              ReportKind.fortune,
-              contextKey: plan.contextKey,
-              cancel: job.future,
-            );
-        if (_current(job) && _sessionMatches) savedReport = archived;
-      }
-      rethrow;
-    }
-
-    if (!_current(job)) return;
-    _resumeLatest = false;
-    if (serverReport == null) return;
-    published = serverReport;
-    final mirrored = await accounts.reports.latest(
+    Future<ArchivedReport?> readCurrentArchive() => accounts.reports.latest(
       owner,
       ReportKind.fortune,
       contextKey: plan.contextKey,
       cancel: job.future,
     );
-    if (!_current(job)) return;
-    if (mirrored?.context['reportId'] == serverReport.id) {
-      reportSaved = true;
-    } else {
-      await _mirrorReport(service, serverReport, input, at, job);
+
+    final PublishedFortune? serverReport;
+    try {
+      serverReport = await service.api.latest(owner, key, job.future);
+    } on JsonRequestError catch (error) {
+      if (_current(job) && _sessionMatches && _isTemporarilyUnavailable(error)) {
+        final archived = await readCurrentArchive();
+        if (_current(job) && _sessionMatches) savedReport = archived;
+      }
+      rethrow;
     }
+    if (!_current(job)) return;
+    published = serverReport;
+
+    final mirrored = await readCurrentArchive();
+    if (!_current(job)) return;
+    if (serverReport != null) {
+      if (mirrored?.context['reportId'] == serverReport.id) {
+        reportSaved = true;
+      } else {
+        await _mirrorReport(service, serverReport, input, at, job);
+      }
+    } else if (mirrored != null) {
+      savedReport = mirrored;
+    } else if (_resumeLatest && archiveId == null) {
+      await _restoreLastReport(service, accounts, owner, key, job);
+    }
+    if (_current(job)) _resumeLatest = false;
+  }
+
+  Future<void> _restoreLastReport(
+    FortuneOnline service,
+    AccountController accounts,
+    String owner,
+    FortuneWindowKey key,
+    Completer<void> job,
+  ) async {
+    ArchivedReport? last;
+    try {
+      last = await accounts.reports.latest(
+        owner,
+        ReportKind.fortune,
+        cancel: job.future,
+      );
+    } on JsonRequestError catch (error) {
+      if (!_isTemporarilyUnavailable(error)) rethrow;
+    }
+    if (!_current(job) || last == null) return;
+    final prior = FortuneWindowKey.fromArchive(last.context);
+    if (prior == null ||
+        (prior.start == key.start &&
+            prior.snapshotId == key.snapshotId &&
+            prior.zone == key.zone &&
+            prior.period == key.period)) {
+      return;
+    }
+
+    PublishedFortune? verified;
+    try {
+      verified = await service.api.latest(owner, prior, job.future);
+    } on JsonRequestError {
+      // An older snapshot can become unavailable without affecting the current period.
+      return;
+    }
+    if (!_current(job) ||
+        verified == null ||
+        verified.id != last.context['reportId']) {
+      return;
+    }
+    final restored = await service.prepare(
+      _periodInput(prior.period, prior.zone),
+      prior.start,
+      {'snapshotId': prior.snapshotId},
+      job.future,
+    );
+    if (!_current(job)) return;
+    published = verified;
+    archivedWindow = restored;
+    _archivedZone = prior.zone;
+    reportSaved = true;
   }
 
   Future<void> generate() async {
@@ -452,7 +459,7 @@ class FortunePageController extends ChangeNotifier {
         busy ||
         !_sessionMatches ||
         displayedPeriod != FortunePeriod.day ||
-        (current == null && !canGenerate))
+        (current == null && !canCalculate))
       return;
     final job = _work;
     final snapshot = current?.snapshotId ?? archive!.entry.id;

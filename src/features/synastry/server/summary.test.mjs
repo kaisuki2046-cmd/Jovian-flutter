@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import { tokenHash } from '../../account/auth/model/session-secret.mjs';
+import { createAccountPermissionReader } from '../../account/server-entry.mjs';
+import { createAccountHandler } from '../../account/server/handler.mjs';
+import { createSynastryLifecycleNotifier } from '../../account/server/synastry-invitations.mjs';
+import { openAccountStore } from '../../account/storage/account-store.mjs';
 import { createDeepSeekSummary, createSummaryServer } from './summary.mjs';
 import { openPassageCatalog } from './knowledge/claims-sqlite.mjs';
 import { sourceEntries, validateEntries } from './knowledge/entries.mjs';
 import { buildSummaryMaterials } from './prompt-materials.mjs';
 import { comparisonRulesVersion } from '../model/comparison.ts';
 import { openInvitationStore } from '../storage/invitations.mjs';
+import { createInviteDirectory } from './invitations.mjs';
 
 const { collectEntryEvidence } = await import('./match-evidence.mjs');
 const { compareClassicalPlaces, compareWesternDetails } = await import('../control/western-facts.ts');
@@ -39,35 +47,74 @@ function western(sun, moon, ascendant) {
   return { positions: [{ planet: 'Sun', longitude: sun }, { planet: 'Moon', longitude: moon }], ascendant };
 }
 
-test('invitation generation publishes the shared four-part report and its selected knowledge', async (t) => {
-  const [owner, recipient] = [1, 2].map((i) => '00000000-0000-4000-8000-00000000000' + i);
+test('account sessions connect private chat, guest applications, and shared reports', async (t) => {
+  const [owner, recipient, stranger] = [1, 2, 3].map((i) => '00000000-0000-4000-8000-00000000000' + i);
+  const origin = 'http://localhost:8081';
+  const key = randomBytes(32).toString('base64url');
+  const accounts = openAccountStore(':memory:', { trackSynastryGuestEnds: true });
+  let notifyGuestEnded;
+  const handler = createAccountHandler({ store: accounts, webOrigin: origin, synastryInviteKey: key,
+    notifySynastryGuestEnded: (id) => notifyGuestEnded(id) });
+  const accountServer = createServer(handler);
+  accountServer.listen(0, '127.0.0.1');
+  await once(accountServer, 'listening');
+  t.after(async () => {
+    await new Promise((resolve) => accountServer.close(resolve));
+    accounts.close();
+  });
+  const accountBase = 'http://127.0.0.1:' + accountServer.address().port;
+  const { documents } = await (await fetch(accountBase + '/account/agreements/catalog')).json();
+  const now = Date.now();
+  const credentials = new Map();
+  for (const id of [owner, recipient, stranger]) {
+    const token = randomBytes(32).toString('base64url');
+    accounts.register({ id, email: `${id}@example.test`, displayName: `Fixture ${id.at(-1)}`,
+      salt: null, passwordHash: null, tokenHash: tokenHash(token), expiresAt: now + 60_000, now });
+    accounts.saveAgreementDecisions({ kind: 'member', id }, documents.filter(({ id }) => id !== 'ai')
+      .map((document) => ({ document, purpose: '', agreed: true })), now, 'sign-in');
+    credentials.set(id, { 'X-Account-Session': token });
+  }
+  accounts.social.setDiscoverable(recipient, true);
+  accounts.social.follow(owner, recipient, true, now);
   const store = openInvitationStore();
   const chapters = { family: '亲情', friendship: '友情', romance: '爱情', collaboration: '合作' };
+  let modelOutput = chapters;
   let usedBasis;
   const server = createSummaryServer({
-    readPermission: async (headers) => ({ identity: { kind: 'member', id: headers['x-account-session'] } }),
-    invitationOptions: {
-      store,
-      directory: async ({ members }) => ({
-        members: members.map(({ id }) => ({ id, exists: true, eligible: true, aiAllowed: true })),
-        relationship: { following: true, blocked: false },
-      }),
-    },
+    readPermission: createAccountPermissionReader({ baseUrl: accountBase }),
+    invitationOptions: { store, internalKey: key, directory: createInviteDirectory({ baseUrl: accountBase, key }),
+      externalBase: 'https://invite.example.test', tokenKey: randomBytes(32).toString('base64url') },
     complete: async (materials) => {
       usedBasis = Object.values(materials).flatMap((value) => value.basis ?? []);
-      return chapters;
+      return modelOutput;
     },
   });
   t.after(() => server.close());
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = 'http://127.0.0.1:' + server.address().port + '/synastry/invitations';
-  async function send(actor, suffix, body) {
-    const response = await fetch(base + suffix, {
+  ({ guestEnded: notifyGuestEnded } = createSynastryLifecycleNotifier({ key, baseUrl: base }));
+  const readiness = await fetch(base, { method: 'OPTIONS', headers: { Origin: origin } });
+  assert.equal(readiness.status, 204);
+  assert.equal(readiness.headers.get('access-control-allow-origin'), origin);
+  const browser = await fetch(base, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' } });
+  assert.equal(browser.status, 403);
+  async function request(url, headers, body) {
+    return fetch(url, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Account-Session': actor, 'X-Synastry-Actor': 'member:' + actor },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  }
+  async function send(actor, suffix, body, expected = 200, kind = 'member') {
+    const response = await request(base + suffix, { ...credentials.get(actor), 'X-Synastry-Actor': kind + ':' + actor }, body);
+    assert.equal(response.status, expected, await response.clone().text());
+    return response.json();
+  }
+  async function social(actor, path, body) {
+    const session = credentials.get(actor);
+    const response = await request(accountBase + '/social/' + path,
+      { 'X-App-Client': 'native', Authorization: 'Bearer ' + session['X-Account-Session'] }, body);
     assert.ok(response.ok, await response.clone().text());
     return response.json();
   }
@@ -86,10 +133,23 @@ test('invitation generation publishes the shared four-part report and its select
           .map((planet, index) => ({ planet, longitude: index * 25 })) },
     } };
   }
-  const { id } = await send(owner, '', { channel: 'direct', recipient, chart: chart('子', '午') });
+  const { id } = await send(owner, '', { channel: 'direct', recipient, chart: chart('子', '午') }, 201);
   const path = '/' + id;
+  const { thread } = await social(owner, 'conversations', { id: recipient });
+  const body = `我邀请你一起合盘。\njovian://synastry/invite/${id}`;
+  const nonce = Buffer.from(id.replaceAll('-', ''), 'hex').toString('base64url');
+  const messages = `conversations/${thread.id}/messages`;
+  await social(owner, messages, { body, nonce });
+  await social(owner, messages, { body, nonce });
+  assert.deepEqual((await social(recipient, messages)).items.map((item) => item.body), [body]);
+  await send(stranger, path + '/accept', {}, 404);
   await send(recipient, path + '/accept', {});
   await send(recipient, path + '/chart', chart('丑', '未'));
+  await send(owner, path + '/authorize', { consent: true }, 428);
+  for (const id of [owner, recipient]) {
+    accounts.saveAgreementDecisions({ kind: 'member', id }, [{ document: documents.find(({ id }) => id === 'ai'),
+      purpose: 'synastry.cloud_interpretation', agreed: true }], now, 'settings');
+  }
   await send(owner, path + '/authorize', { consent: true });
   await send(recipient, path + '/authorize', { consent: true });
   assert.equal((await send(owner, path + '/generate', {})).state, 'generating');
@@ -102,6 +162,47 @@ test('invitation generation publishes the shared four-part report and its select
   assert.deepEqual((await send(recipient, path)).basis, shared.basis);
   assert.ok(usedBasis.some(({ id }) => id === baziId));
   assert.ok(Object.values(shared.basis).flat().some(({ id }) => id === baziId));
+
+  const external = await send(owner, '', { channel: 'external', chart: chart('子', '午') }, 201);
+  const token = new URL(external.link).pathname.split('/').at(-1);
+  const guestResponse = await request(accountBase + '/account/auth/guest', { 'X-App-Client': 'native' }, {
+    acceptance: { agreed: true, agreements: documents.filter(({ id }) => id === 'terms' || id === 'privacy')
+      .map(({ id, version, hash }) => ({ id, version, hash })) },
+  });
+  assert.equal(guestResponse.status, 201);
+  const guest = await guestResponse.json();
+  credentials.set(guest.id, { 'X-Account-Session': guest.token });
+  const applied = await send(guest.id, '/link/claim', { token, nickname: '测试游客', chart: chart('丑', '未') }, 200, 'guest');
+  assert.equal(applied.role, 'applicant');
+  const guestPath = '/' + external.id;
+  assert.equal((await send(owner, guestPath + '/approve', { candidate: guest.id })).state, 'active');
+  const logout = await request(accountBase + '/account/auth/logout',
+    { 'X-App-Client': 'native', Authorization: 'Bearer ' + guest.token }, {});
+  assert.equal(logout.status, 204);
+  for (let attempt = 0; attempt < 30 && accounts.pendingSynastryGuestEnds().length; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.deepEqual(accounts.pendingSynastryGuestEnds(), []);
+  assert.equal(store.read(external.id).state, 'closed');
+  assert.equal((await send(guest.id, guestPath, undefined, 401, 'guest')).error, 'account_session_required');
+
+  // The shared-report path must reject the same output as ordinary summaries.
+  modelOutput = { ...chapters, collaboration: '你一定活不过 50 岁。' };
+  const blocked = await send(owner, '', { channel: 'direct', recipient, chart: chart('子', '午') }, 201);
+  const blockedPath = '/' + blocked.id;
+  await send(recipient, blockedPath + '/accept', {});
+  await send(recipient, blockedPath + '/chart', chart('丑', '未'));
+  await send(owner, blockedPath + '/authorize', { consent: true });
+  await send(recipient, blockedPath + '/authorize', { consent: true });
+  await send(owner, blockedPath + '/generate', {});
+  for (let attempt = 0; attempt < 30 && store.read(blocked.id).state === 'generating'; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const rejected = await send(recipient, blockedPath);
+  assert.equal(rejected.state, 'active');
+  assert.equal(rejected.generationFailed, true);
+  assert.equal(rejected.report, undefined);
+  assert.equal(store.read(blocked.id).basis, undefined);
 });
 
 const compare = (a, b) => compareClassicalPlaces(a, b)

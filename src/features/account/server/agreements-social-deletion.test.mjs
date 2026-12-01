@@ -22,7 +22,7 @@ const c = '00000000-0000-4000-8000-00000000000c';
 const origin = 'http://localhost:8081';
 const testPassword = 'only-for-isolated-tests';
 const proof = ({ id, version, hash }) => ({ id, version, hash });
-const summary = (followers = 0, following = 0, discoverable = false) => ({ followers, following, discoverable });
+const summary = (followers = 0, following = 0, discoverable = true) => ({ followers, following, discoverable });
 
 function addUser(store, id, password = {}) {
   const secret = randomBytes(32).toString('base64url');
@@ -33,7 +33,8 @@ function addUser(store, id, password = {}) {
 }
 
 async function start(t, store, options = {}) {
-  const server = createServer(createAccountHandler({ store, webOrigin: origin, ...options }));
+  const handler = createAccountHandler({ store, webOrigin: origin, ...options });
+  const server = createServer(handler);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -52,7 +53,7 @@ async function start(t, store, options = {}) {
   const agreements = documents.filter(({ id }) => id !== 'ai').map(proof);
   const cloud = documents.find(({ id }) => id === 'ai');
   const confirm = (call) => call('/account/agreements/confirmation', { source: 'first-use', agreements });
-  return { as, baseUrl, confirm, agreements, cloud };
+  return { as, baseUrl, confirm, agreements, cloud, retryDeletions: handler.retryPendingDeletions };
 }
 
 test('confirmation versions are immutable, scoped to identity, and independent of revocable AI permissions', async (t) => {
@@ -100,24 +101,23 @@ test('two accounts can follow, follow back, unfollow, report, block, and read on
   assert.equal((await confirm(alice)).status, 200);
   assert.equal((await confirm(bob)).status, 200);
   assert.deepEqual((await alice('/social/me')).data, summary());
-  assert.equal((await alice('/social/search?id=' + b)).status, 404);
   const byNickname = '/social/search?nickname=' + encodeURIComponent(' fixture b ');
-  assert.deepEqual((await alice(byNickname)).data, { items: [] });
-  assert.equal((await bob('/social/discoverability', { allowed: true })).data.discoverable, true);
   const { data: { user: { uid } } } = await bob('/account/session');
   assert.match(uid, /^[1-9]\d{7}$/);
   assert.notEqual((await alice('/account/session')).data.user.uid, uid);
   const found = (await alice('/social/search?uid=' + uid)).data;
-  assert.deepEqual(found, { id: b, uid, follows: false, followedBy: false, followers: 0, following: 0 });
-  assert.deepEqual((await alice(byNickname)).data, { items: [] });
+  assert.deepEqual(found, { id: b, uid, displayName: 'Fixture b', follows: false, followedBy: false, followers: 0, following: 0 });
+  assert.deepEqual((await alice(byNickname)).data, { items: [found] });
   assert.equal((await bob('/account/profile', {
-    displayName: 'Fixture b', bio: 'private introduction', visibility: { displayName: true, bio: false },
+    displayName: 'Fixture b', bio: 'public introduction', visibility: { displayName: false, bio: false },
   }, 'PATCH')).status, 200);
-  assert.deepEqual((await alice(byNickname)).data, { items: [{ ...found, displayName: 'Fixture b' }] });
+  assert.deepEqual((await alice(byNickname)).data, { items: [{ ...found, bio: 'public introduction' }] });
   assert.deepEqual((await alice('/social/search?nickname=Fixture')).data, { items: [] });
   assert.equal((await alice('/social/search?nickname=Fixture&uid=' + uid)).status, 400);
   assert.equal((await as()(byNickname)).status, 401);
   assert.equal((await bob('/social/discoverability', { allowed: false })).status, 200);
+  assert.deepEqual((await bob('/social/me')).data, summary(0, 0, false));
+  assert.equal((await alice('/social/search?uid=' + uid)).status, 404);
   assert.deepEqual((await alice(byNickname)).data, { items: [] });
   assert.equal((await bob('/social/discoverability', { allowed: true })).status, 200);
   assert.equal((await alice('/social/follows', { id: a, active: true })).status, 400);
@@ -171,6 +171,7 @@ test('new follower notifications are deduplicated and scoped, and reports close 
   const { as, confirm } = await start(t, store, { moderatorIds: [c] });
   const [alice, bob, operator] = tokens.map((token, index) => as(token, index === 0));
   await Promise.all([alice, bob, operator].map(confirm));
+  await alice('/social/discoverability', { allowed: false });
   await bob('/social/discoverability', { allowed: true });
   assert.equal((await alice('/social/profiles/' + b)).status, 200);
   const follow = (active) => alice('/social/follows', { id: b, active });
@@ -313,10 +314,17 @@ test('reauthenticated deletion revokes sessions, cascades owned archives and cle
   await writeFile(unrelated, JSON.stringify({ ownerId: b }));
   const archive = { kind: 'fortune', contextKey: 'test', calculatedAt: new Date().toISOString(), title: 'Test' };
   store.saveReadingArchive({ kind: 'member', id: a }, tokenHash(tokenA), Date.now(), 'test-a', archive, JSON.stringify(archive));
-  const { as, confirm } = await start(t, store, { eraseReadings(owner, hashes) {
-    eraseDivinationAccount(owner, hashes, [readingPath]);
-    eraseFortuneAccount(owner, [directory]);
-  } });
+  const deletionNotices = [];
+  const { as, confirm, retryDeletions } = await start(t, store, {
+    eraseReadings(owner, hashes) {
+      eraseDivinationAccount(owner, hashes, [readingPath]);
+      eraseFortuneAccount(owner, [directory]);
+    },
+    async notifySynastryDeletion(owner) {
+      deletionNotices.push(owner);
+      if (deletionNotices.length === 1) throw new Error('Temporary test failure');
+    },
+  });
   const alice = as(tokenA, true);
   const bob = as(tokenB);
   await confirm(alice);
@@ -330,9 +338,11 @@ test('reauthenticated deletion revokes sessions, cascades owned archives and cle
   assert.equal((await alice('/account/deletion', { receipt, confirm: true, password: 'wrong' })).status, 422);
   assert.equal((await alice('/account/session')).status, 200);
   const result = await alice('/account/deletion', { receipt, confirm: true, password: testPassword, legacyReadingTokens: [legacy] });
-  assert.equal(result.data.status, 'completed');
+  assert.equal(result.data.status, 'pending');
   assert.equal((await alice('/account/session')).status, 401);
+  retryDeletions();
   assert.equal((await as()('/account/deletion/status', { receipt })).data.status, 'completed');
+  assert.deepEqual(deletionNotices, [a, a]);
   assert.deepEqual((await bob('/social/me')).data, summary(0, 0, true));
   assert.equal((await bob('/social/notifications')).data.items.length, 0);
   assert.equal(store.privacyRequests.list(a, Number.MAX_SAFE_INTEGER, '').items.length, 0);

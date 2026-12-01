@@ -56,9 +56,10 @@ function snapshot(timeKnown) {
 }
 
 // Drive the production handler with a request stream and isolated SQLite.
-function makeRequest(store, now) {
+function makeRequest(store, now, synastryInviteKey) {
   const handler = createAccountHandler({
     store, webOrigin: 'http://localhost:8081', now,
+    synastryInviteKey,
     authProvider: {
       namespace: 'test',
       async exchangeSocial({ authorizationCode }) {
@@ -66,12 +67,12 @@ function makeRequest(store, now) {
       },
     },
   });
-  return async (path, token, body, method = body === undefined ? 'GET' : 'POST') => {
+  return async (path, token, body, method = body === undefined ? 'GET' : 'POST', headers = {}) => {
     const request = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(withSignInAgreement(path, body)))]), {
       url: '/account' + path,
       method,
       socket: { remoteAddress: '127.0.0.1' },
-      headers: { 'x-app-client': 'native', 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      headers: { 'x-app-client': 'native', 'content-type': 'application/json', authorization: 'Bearer ' + token, ...headers },
     });
     const response = {
       setHeader() {},
@@ -87,6 +88,46 @@ function makeRequest(store, now) {
     return { status: response.status, body: response.body };
   };
 }
+
+test('invitation directory returns only the exact complete archive for its owner', async () => {
+  const store = openAccountStore(':memory:');
+  const key = 'fixture-account-to-synastry-key-32';
+  const send = makeRequest(store, Date.now, key);
+  const directory = '/internal/synastry-invite-eligibility';
+  try {
+    const { body: owner } = await send('/auth/social/wechat', '', { authorizationCode: 'archive-owner' });
+    const { body: other } = await send('/auth/social/wechat', '', { authorizationCode: 'archive-other' });
+    for (const { user, token } of [owner, other]) {
+      assert.equal((await send('/profile', token, { displayName: `Fixture ${user.id.slice(0, 8)}`, bio: '',
+        visibility: { displayName: true, bio: false } }, 'PATCH')).status, 200);
+    }
+    const id = owner.user.id;
+    const save = (offset, timeKnown) => send(history, owner.token, { expectedOwnerId: id,
+      report: { ...reportAt(offset, timeKnown), chartSnapshot: snapshot(timeKnown) } });
+    const exact = (await save(1, true)).body.id;
+    const partial = (await save(2, false)).body.id;
+    const missing = '00000000-0000-4000-8000-000000000022';
+    const reference = (archiveId, snapshotId = archiveId) => ({ archiveId, snapshotId });
+    const query = { members: [{ id, kind: 'member', archive: reference(exact) },
+      { id: other.user.id, kind: 'member', archive: reference(exact) }, { id: missing, kind: 'member' }] };
+    assert.equal((await send(directory, owner.token, query)).status, 403);
+    assert.equal((await send(directory, key, query, 'POST', { origin: 'http://localhost:8081' })).status, 403);
+    const { status, body } = await send(directory, key, query);
+    assert.equal(status, 200);
+    const [own, foreign, nonexistent] = body.members;
+    assert.equal(own.eligible, true);
+    assert.equal(own.aiAllowed, false);
+    assert.equal(own.archive.chart.archiveId, exact);
+    assert.equal(own.archive.chart.birthContext, undefined);
+    assert.equal(own.archive.chart.bazi.luckContext, undefined);
+    assert.equal(foreign.archive, undefined);
+    assert.deepEqual(nonexistent, { id: missing, exists: false, eligible: false, aiAllowed: false });
+    for (const archive of [reference(partial), reference(exact, partial)]) {
+      assert.equal((await send(directory, key, { members: [{ id, kind: 'member', archive }] })).body.members[0].archive, undefined);
+    }
+    assert.equal((await send(directory, key, { members: [{ id: 'bad' }] })).status, 400);
+  } finally { store.close(); }
+});
 
 test('chart snapshots round trip and expose only comparable facts to the owning member', async () => {
   const store = openAccountStore(':memory:');

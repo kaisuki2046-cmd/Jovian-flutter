@@ -111,6 +111,7 @@ class GuideFollowUpList extends StatelessWidget {
     this.attachments = const {},
     this.history,
     this.noteFiles = const {},
+    this.originAt,
   });
 
   final List<ReadingFollowUp> followUps;
@@ -118,6 +119,8 @@ class GuideFollowUpList extends StatelessWidget {
   final Map<int, List<ComposerAttachment>> attachments;
   final GuideHistoryEntry? history;
   final Map<String, List<ComposerAttachment>> noteFiles;
+  // Current online replies require the model. Legacy archives supply each source.
+  final ReportOrigin Function(int index)? originAt;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -147,6 +150,7 @@ class GuideFollowUpList extends StatelessWidget {
             key: ValueKey((index, followUps[index].question)),
             followUp: followUps[index],
             evidence: evidence,
+            origin: originAt?.call(index) ?? ReportOrigin.ai,
           ),
           const SizedBox(height: 12),
         ],

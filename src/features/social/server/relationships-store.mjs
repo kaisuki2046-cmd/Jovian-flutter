@@ -70,7 +70,8 @@ export function createRelationshipStore(db, transaction) {
       || '-' || hex(randomblob(2)) || '-' || hex(randomblob(6))), reporter_id, target_id
     FROM social_reports WHERE NOT EXISTS (SELECT 1 FROM social_report_cases c
       WHERE c.reporter_id = social_reports.reporter_id AND c.target_id = social_reports.target_id)`);
-  const see = db.prepare('SELECT allowed FROM social_discoverability WHERE user_id = ?');
+  const see = db.prepare(`SELECT COALESCE(setting.allowed, 1) AS allowed FROM account_users AS member
+    LEFT JOIN social_discoverability AS setting ON setting.user_id = member.id WHERE member.id = ?`);
   const setSee = db.prepare(`INSERT INTO social_discoverability VALUES (?, ?)
     ON CONFLICT(user_id) DO UPDATE SET allowed = excluded.allowed`);
   const follows = db.prepare('SELECT 1 FROM social_follows WHERE follower_id = ? AND followee_id = ?');

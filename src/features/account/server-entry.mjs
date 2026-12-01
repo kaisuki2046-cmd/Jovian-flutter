@@ -9,13 +9,13 @@ export function createAccountPermissionReader({ baseUrl = 'http://127.0.0.1:' + 
   transport = fetch } = {}) {
   return async (headers, purpose) => {
     const credentials = new Headers();
-    if (headers.origin && headers.cookie) {
-      credentials.set('Origin', headers.origin);
-      credentials.set('Cookie', headers.cookie);
-    } else if (!headers.origin && typeof headers['x-account-session'] === 'string' &&
+    if (!headers.origin && typeof headers['x-account-session'] === 'string' &&
         /^[A-Za-z0-9_-]{43}$/.test(headers['x-account-session'])) {
       credentials.set('X-App-Client', 'native');
       credentials.set('Authorization', 'Bearer ' + headers['x-account-session']);
+    } else if (headers.cookie) {
+      if (headers.origin) credentials.set('Origin', headers.origin);
+      credentials.set('Cookie', headers.cookie);
     } else {
       throw new ModelPermissionError(401);
     }

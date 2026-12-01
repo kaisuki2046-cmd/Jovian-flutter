@@ -6,23 +6,24 @@ import '../../../../ui/interface_language.dart';
 import '../control/account_controller.dart';
 import '../model/password.dart';
 import '../model/phone_binding.dart';
+import '../model/session.dart';
 
 class PasswordRecoveryDialog extends StatefulWidget {
   const PasswordRecoveryDialog({
     super.key,
     required this.account,
-    required this.phone,
+    required this.identifier,
   });
 
   final AccountController account;
-  final String phone;
+  final AccountIdentifier identifier;
 
   @override
   State<PasswordRecoveryDialog> createState() => _PasswordRecoveryDialogState();
 }
 
 class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
-  late final _flow = widget.account.passwordRecovery(widget.phone);
+  late final _flow = widget.account.passwordRecovery(widget.identifier);
   final _code = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
@@ -76,6 +77,7 @@ class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
     listenable: _flow,
     builder: (context, _) {
       final busy = _flow.busy;
+      final identifier = widget.identifier;
       final challenge = _flow.challenge;
       final verified = _flow.verified;
       final theme = Theme.of(context);
@@ -96,7 +98,11 @@ class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
               children: [
-                Text('验证手机号 ${maskAccountPhone(widget.phone)}'),
+                Text(
+                  identifier.isPhone
+                      ? '验证手机号 ${maskAccountPhone(identifier.value)}'
+                      : '${context.uiLabel('验证邮箱')} ${identifier.value}',
+                ),
                 if (verified) ...[
                   _passwordField(_password, '新密码'),
                   _passwordField(_confirmation, '确认新密码'),
@@ -110,8 +116,12 @@ class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
                     child: Text(challenge == null ? '获取验证码' : '重新获取验证码'),
                   ),
                   if (challenge != null) ...[
-                    Text(
-                      challenge.localInbox ? '请在本机虚拟服务商收件箱查看验证码。' : '验证码已发送。',
+                    UiText(
+                      challenge.localInbox
+                          ? '请在本机虚拟服务商收件箱查看验证码。'
+                          : identifier.isPhone
+                          ? '验证码已发送。'
+                          : '如果此邮箱可用于找回密码，你会收到验证码。',
                     ),
                     TextField(
                       controller: _code,
@@ -131,7 +141,7 @@ class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
                 if (_flow.error case final message?)
                   Semantics(
                     liveRegion: true,
-                    child: Text(
+                    child: UiText(
                       message,
                       style: TextStyle(color: theme.colorScheme.error),
                     ),

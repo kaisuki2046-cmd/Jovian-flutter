@@ -8,7 +8,11 @@
 
 本目录维护邮箱或手机号登录、注册、会话、验证码、绑定/换绑与密码恢复的请求定义、参数校验和调用封装。registration.ts 请求注册邮箱验证码，session.ts 提交注册证明或微信、QQ 的授权码。提供商适配与授权交换由账户服务端负责。跨模块的对外入口须经账户 index.ts 明确开放。
 
-`GET /account/auth/capabilities` 返回 `emailRegistrationCodeRequired`、`phoneRegistrationWithoutCode`、`emailRegistrationAvailable` 和 `phoneCodesAvailable`。后两项用于控制正式渠道的入口。`POST /account/auth/register` 接受邮箱或手机号之一，以及昵称、密码和协议确认。邮箱按服务能力提交验证码证明，手机号仅在免码能力开启时可用。正式的手机号注册继续通过短信登录验证，未绑定号码验证后创建账号。
+`GET /account/auth/capabilities` 返回 `emailRegistrationCodeRequired`、`phoneRegistrationWithoutCode`、`emailRegistrationAvailable`、`emailRecoveryAvailable`、`phoneCodesAvailable` 和 `guestReportRetentionAvailable` 等能力。`POST /account/auth/register` 接受邮箱或手机号之一，以及昵称、密码和协议确认。邮箱按服务能力提交验证码证明，手机号仅在免码能力开启时可用。正式的手机号注册继续通过短信登录验证，未绑定号码验证后创建账号。
+
+`POST /account/auth/password-reset/code`、`/verify`、`/complete` 接受同一个 `email` 或 `phone`，两者只能提交其一。`verify` 发送 `challengeId` 和六位 `code`。`complete` 发送一次性 `resetToken` 和 `newPassword`。恢复完成后使用新密码登录，仍有效的当前游客会话可继续用于报告保留。
+
+用户选定游客档案后，通过 `/account/auth/retain-reports/` 下的认证入口提交同一游客会话及所选报告 ID，详见[归档契约](../../history/README.md)。
 
 ## 实名认证
 

@@ -7,10 +7,12 @@ import { createDeletionStore } from './deletion-store.mjs';
 import { createPublicUidStore } from './public-uid-store.mjs';
 import { createRelationshipStore } from '../../social/server-entry.mjs';
 import { createPrivacyRequestStore } from './privacy-request-store.mjs';
+import { createSupportFeedbackStore } from './support-feedback-store.mjs';
 
 const userColumns = `
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE,
+  email_verified INTEGER CHECK (email_verified IN (0, 1)),
   display_name TEXT NOT NULL,
   bio TEXT NOT NULL DEFAULT '',
   profile_visibility TEXT,
@@ -53,7 +55,7 @@ function allowPhoneOnlyUsers(db) {
   }
 }
 
-export function openAccountStore(path) {
+export function openAccountStore(path, { trackSynastryGuestEnds = false } = {}) {
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA foreign_keys = ON;
@@ -72,6 +74,7 @@ export function openAccountStore(path) {
       expires_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS account_guest_sessions_expiry ON account_guest_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS account_synastry_guest_ends (guest_id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS account_reading_profiles (
       user_id TEXT PRIMARY KEY REFERENCES account_users(id) ON DELETE CASCADE,
       data TEXT NOT NULL
@@ -93,6 +96,12 @@ export function openAccountStore(path) {
     );
   `);
   allowPhoneOnlyUsers(db);
+  const hasEmailVerified = db.prepare("SELECT 1 FROM pragma_table_info('account_users') WHERE name = 'email_verified'");
+  if (!hasEmailVerified.get()) {
+    inTransaction(db, () => {
+      if (!hasEmailVerified.get()) db.exec('ALTER TABLE account_users ADD COLUMN email_verified INTEGER CHECK (email_verified IN (0, 1))');
+    });
+  }
   const hasProfileVisibility = db.prepare("SELECT 1 FROM pragma_table_info('account_users') WHERE name = 'profile_visibility'");
   if (!hasProfileVisibility.get()) {
     inTransaction(db, () => {
@@ -118,13 +127,13 @@ export function openAccountStore(path) {
   `);
 
   const insertUser = db.prepare(`
-    INSERT INTO account_users (id, email, display_name, password_salt, password_hash, nickname_pending)
-    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING
+    INSERT INTO account_users (id, email, display_name, password_salt, password_hash, nickname_pending, email_verified)
+    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING
   `);
   const byEmail = db.prepare('SELECT * FROM account_users WHERE email = ?');
   const byNickname = db.prepare('SELECT id FROM account_users WHERE lower(trim(display_name)) = lower(trim(?)) ORDER BY id');
   const conflictingNickname = db.prepare('SELECT 1 FROM account_users WHERE lower(trim(display_name)) = lower(trim(?)) AND id <> ? LIMIT 1');
-  const profileById = db.prepare('SELECT display_name, bio, profile_visibility FROM account_users WHERE id = ?');
+  const profileById = db.prepare('SELECT display_name, bio, profile_visibility, nickname_pending FROM account_users WHERE id = ?');
   const byToken = db.prepare(`
     SELECT u.* FROM account_users u JOIN account_sessions s ON s.user_id = u.id
     WHERE s.token_hash = ? AND s.expires_at > ?
@@ -142,7 +151,7 @@ export function openAccountStore(path) {
   const purgeSessions = db.prepare('DELETE FROM account_sessions WHERE expires_at <= ?');
   const revokeSession = db.prepare('DELETE FROM account_sessions WHERE token_hash = ?');
   const updateProfile = db.prepare(`
-    UPDATE account_users SET display_name = ?, bio = ?, profile_visibility = COALESCE(?, profile_visibility), nickname_pending = 0 WHERE id = ?
+    UPDATE account_users SET display_name = ?, bio = ?, nickname_pending = 0 WHERE id = ?
     AND EXISTS (
       SELECT 1 FROM account_sessions WHERE token_hash = ? AND user_id = ? AND expires_at > ?
     )
@@ -156,9 +165,13 @@ export function openAccountStore(path) {
   `);
   const revokeOtherSessions = db.prepare('DELETE FROM account_sessions WHERE user_id = ? AND token_hash != ?');
   const revokeUserSessions = db.prepare('DELETE FROM account_sessions WHERE user_id = ?');
-  const resetPassword = db.prepare(`
+  const resetPhonePassword = db.prepare(`
     UPDATE account_users SET password_salt = ?, password_hash = ? WHERE id = ? AND password_hash IS ?
     AND EXISTS (SELECT 1 FROM account_phones WHERE user_id = account_users.id AND phone = ?)
+  `);
+  const resetEmailPassword = db.prepare(`
+    UPDATE account_users SET password_salt = ?, password_hash = ? WHERE id = ? AND password_hash IS ?
+    AND email = ? AND email_verified IS ?
   `);
   const readingByUser = db.prepare('SELECT data FROM account_reading_profiles WHERE user_id = ?');
   const saveReading = db.prepare(`
@@ -189,11 +202,30 @@ export function openAccountStore(path) {
   const hasSocialIdentity = db.prepare(`SELECT 1 FROM account_social_identities
     WHERE user_id = ? AND namespace = ? AND provider = ? AND subject = ?`);
 
-  const transaction = (run) => inTransaction(db, run);
+  let transactionOpen = false;
+  // All callers are synchronous. Session, agreements and archives can join one transaction.
+  function transaction(run) {
+    if (transactionOpen) return run();
+    return inTransaction(db, () => {
+      transactionOpen = true;
+      try {
+        return run();
+      } finally {
+        transactionOpen = false;
+      }
+    });
+  }
   const guestByToken = db.prepare('SELECT id, expires_at AS expiresAt FROM account_guest_sessions WHERE token_hash = ? AND expires_at > ?');
+  const guestById = db.prepare('SELECT id, expires_at AS expiresAt FROM account_guest_sessions WHERE id = ? AND expires_at > ?');
   const insertGuest = db.prepare('INSERT INTO account_guest_sessions (id, token_hash, expires_at) VALUES (?, ?, ?)');
   const revokeGuest = db.prepare('DELETE FROM account_guest_sessions WHERE token_hash = ?');
   const purgeGuests = db.prepare('DELETE FROM account_guest_sessions WHERE expires_at <= ?');
+  const queueEndedGuest = db.prepare(`INSERT OR IGNORE INTO account_synastry_guest_ends
+    SELECT id FROM account_guest_sessions WHERE token_hash = ?`);
+  const queueExpiredGuests = db.prepare(`INSERT OR IGNORE INTO account_synastry_guest_ends
+    SELECT id FROM account_guest_sessions WHERE expires_at <= ?`);
+  const nextGuestEnds = db.prepare('SELECT guest_id FROM account_synastry_guest_ends ORDER BY rowid LIMIT 25');
+  const completeGuestEnd = db.prepare('DELETE FROM account_synastry_guest_ends WHERE guest_id = ?');
   const getGuest = (token, now) => token ? guestByToken.get(token, now) : undefined;
 
   function getArchiveIdentity(token, now) {
@@ -218,29 +250,70 @@ export function openAccountStore(path) {
     throw new Error('Cannot allocate a unique nickname');
   }
 
+  const destinyHistory = createDestinyHistoryStore(db, transaction, getArchiveIdentity);
+  const readingHistory = createReadingHistoryStore(db, transaction, getArchiveIdentity);
+
+  function endGuest(token) {
+    if (trackSynastryGuestEnds) queueEndedGuest.run(token);
+    return revokeGuest.run(token);
+  }
+
   return {
-    ...createDestinyHistoryStore(db, transaction, getArchiveIdentity),
-    ...createReadingHistoryStore(db, transaction, getArchiveIdentity),
+    ...destinyHistory,
+    ...readingHistory,
     ...createAgreementStore(db, transaction),
     ...createDeletionStore(db, transaction, getArchiveIdentity),
     ...createPublicUidStore(db),
     social: createRelationshipStore(db, transaction),
     privacyRequests: createPrivacyRequestStore(db, transaction),
+    feedback: createSupportFeedbackStore(db),
     matchesSocialIdentity: (userId, namespace, provider, subject) =>
       Boolean(hasSocialIdentity.get(userId, namespace, provider, subject)),
     getArchiveIdentity,
     getGuest,
+    getGuestById: (id, now) => guestById.get(id, now),
     startGuest({ id, token, expiresAt }) {
       insertGuest.run(id, token, expiresAt);
       return { id, expiresAt };
     },
-    revokeGuest: (token) => revokeGuest.run(token),
-    purgeGuests: (now) => purgeGuests.run(now),
-    register({ id, email, phone, displayName, salt, passwordHash, tokenHash, expiresAt, now }) {
+    revokeGuest: (token) => transaction(() => endGuest(token)),
+    purgeGuests: (now) => transaction(() => {
+      if (trackSynastryGuestEnds) queueExpiredGuests.run(now);
+      return purgeGuests.run(now);
+    }),
+    pendingSynastryGuestEnds: () => nextGuestEnds.all().map(({ guest_id }) => guest_id),
+    completeSynastryGuestEnd: (id) => completeGuestEnd.run(id),
+    completeMemberSignIn(previousToken, now, selection, start) {
+      return transaction(() => {
+        if (selection) {
+          if (getGuest(previousToken, now)?.id !== selection.guestId) return;
+          for (const { kind, id } of selection.reports) {
+            const exists = kind === 'destiny'
+              ? destinyHistory.hasGuestDestinyArchive(selection.guestId, id)
+              : readingHistory.hasGuestReadingArchive(selection.guestId, kind, id);
+            if (!exists) return;
+          }
+        }
+        const { memberId, outcome } = start();
+        if (selection) {
+          for (const { kind, id } of selection.reports) {
+            if (kind === 'destiny') destinyHistory.copyGuestDestinyArchive(memberId, selection.guestId, id);
+            else readingHistory.copyGuestReadingArchive(memberId, selection.guestId, kind, id);
+          }
+        }
+        // Deleting the guest cascades to its archives only after the selected copies exist.
+        if (previousToken) {
+          revokeSession.run(previousToken);
+          endGuest(previousToken);
+        }
+        return outcome;
+      });
+    },
+    register({ id, email, emailVerified = null, phone, displayName, salt, passwordHash, tokenHash, expiresAt, now }) {
       return transaction(() => {
         if (nicknameTaken(displayName)) return;
         if (phone && byPasswordPhone(phone)) return;
-        if (insertUser.run(id, email, displayName, salt, passwordHash, 0).changes === 0) return;
+        if (insertUser.run(id, email, displayName, salt, passwordHash, 0, emailVerified).changes === 0) return;
         if (phone) insertPhoneLogin.run(id, phone);
         purgeSessions.run(now);
         insertSession.run(tokenHash, expiresAt, id, passwordHash);
@@ -297,7 +370,7 @@ export function openAccountStore(path) {
         const created = !user;
         if (!user) {
           if (byPhoneLogin.get(phone)) return 'password-required';
-          insertUser.run(newId, null, generatedNickname('待设置昵称'), null, null, 1);
+          insertUser.run(newId, null, generatedNickname('待设置昵称'), null, null, 1, null);
           savePhone.run(newId, phone);
           user = byPhone.get(phone);
         }
@@ -311,7 +384,7 @@ export function openAccountStore(path) {
         let user = bySocial.get(namespace, provider, subject);
         const created = !user;
         if (!user) {
-          insertUser.run(newId, null, generatedNickname('待设置昵称'), null, null, 1);
+          insertUser.run(newId, null, generatedNickname('待设置昵称'), null, null, 1, null);
           insertSocial.run(namespace, provider, subject, newId);
           user = bySocial.get(namespace, provider, subject);
         }
@@ -321,12 +394,12 @@ export function openAccountStore(path) {
       });
     },
     revokeSession: (tokenHash) => revokeSession.run(tokenHash),
-    updateProfile(userId, tokenHash, now, { displayName, bio, visibility }) {
+    updateProfile(userId, tokenHash, now, { displayName, bio }) {
       return transaction(() => {
         const current = byToken.get(tokenHash, now);
         if (current?.id !== userId) return;
         if (displayName !== current.display_name && nicknameTaken(displayName, userId)) return 'nickname-taken';
-        return updateProfile.get(displayName, bio, visibility ? JSON.stringify(visibility) : null, userId, tokenHash, userId, now);
+        return updateProfile.get(displayName, bio, userId, tokenHash, userId, now);
       });
     },
     changePassword(user, tokenHash, now, salt, passwordHash, phone) {
@@ -338,9 +411,12 @@ export function openAccountStore(path) {
         return true;
       });
     },
-    resetPassword(user, phone, salt, passwordHash) {
+    resetPassword(user, { phone, email }, salt, passwordHash) {
       return transaction(() => {
-        if (resetPassword.run(salt, passwordHash, user.id, user.password_hash, phone).changes !== 1) return false;
+        const changed = phone
+          ? resetPhonePassword.run(salt, passwordHash, user.id, user.password_hash, phone)
+          : resetEmailPassword.run(salt, passwordHash, user.id, user.password_hash, email, user.email_verified);
+        if (changed.changes !== 1) return false;
         revokeUserSessions.run(user.id);
         return true;
       });

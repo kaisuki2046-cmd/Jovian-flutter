@@ -35,6 +35,7 @@ class MessageInboxPage extends StatefulWidget {
     required this.refreshNotifications,
     this.openAccount,
     this.openModeration,
+    this.invitationAction,
   });
 
   final String scope;
@@ -50,6 +51,7 @@ class MessageInboxPage extends StatefulWidget {
   final VoidCallback refreshNotifications;
   final VoidCallback? openAccount;
   final VoidCallback? openModeration;
+  final MessageInvitationAction? invitationAction;
 
   @override
   State<MessageInboxPage> createState() => _MessageInboxPageState();
@@ -151,6 +153,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
           thread: thread,
           workspace: _workspace,
           uid: widget.uid,
+          invitationAction: widget.invitationAction,
         ),
       ),
     );

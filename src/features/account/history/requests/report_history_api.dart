@@ -25,11 +25,16 @@ class ReportHistoryApi {
   }
 
   Future<Map<String, Object?>> latestSynastrySnapshot(String owner) =>
-      _account.request(
-        ['synastry-chart-snapshots', 'latest'],
-        authenticated: true,
-        query: {'expectedOwnerId': owner},
-      );
+      synastrySnapshot(owner);
+
+  Future<Map<String, Object?>> synastrySnapshot(
+    String owner, {
+    String? snapshotId,
+  }) => _account.request(
+    ['synastry-chart-snapshots', snapshotId ?? 'latest'],
+    authenticated: true,
+    query: {'expectedOwnerId': owner},
+  );
 
   String _history(ReportKind kind) =>
       kind == ReportKind.destiny ? 'destiny-history' : 'reading-history';

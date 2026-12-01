@@ -19,6 +19,8 @@ export function createAgreementControl({ store, now, publishedAgreements, limit 
     return requiredIds.every((id) => store.hasAgreement(identity, byId.get(id), ''));
   }
 
+  const isAllowed = (identity, purpose) => hasRequired(identity) && store.hasAgreement(identity, byId.get('ai'), purpose);
+
   function state(identity) {
     return {
       requiredAccepted: hasRequired(identity),
@@ -45,6 +47,7 @@ export function createAgreementControl({ store, now, publishedAgreements, limit 
     catalog: () => ({ documents }),
     state: (token) => state(owner(token)),
     isConfirmed: (identity) => hasRequired(identity),
+    isAllowed,
     validateSignIn(acceptance) {
       if (acceptance?.agreed !== true) fail(428);
       return requiredDecisions(acceptance.agreements, 412);
@@ -60,7 +63,7 @@ export function createAgreementControl({ store, now, publishedAgreements, limit 
     permission(token, purpose) {
       if (!aiConsentPurposes.includes(purpose)) fail(400);
       const identity = owner(token);
-      return { allowed: hasRequired(identity) && store.hasAgreement(identity, byId.get('ai'), purpose), identity };
+      return { allowed: isAllowed(identity, purpose), identity };
     },
     async acceptRequired({ token, readInput }) {
       const identity = owner(token);

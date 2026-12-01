@@ -20,14 +20,12 @@ class ProfileDashboard extends StatelessWidget {
     super.key,
     required this.account,
     required this.openSettings,
-    this.openMessages,
     this.onUpgrade,
     this.active = true,
   });
 
   final AccountController account;
   final VoidCallback openSettings;
-  final VoidCallback? openMessages;
   final VoidCallback? onUpgrade;
   final bool active;
 
@@ -133,30 +131,12 @@ class ProfileDashboard extends StatelessWidget {
                   ),
                 ),
                 if (owner != null)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 7,
-                      children: [
-                        Expanded(
-                          child: _Shortcut(
-                            icon: Icons.description_outlined,
-                            label: '我的报告',
-                            onTap: () => open(
-                              AccountSection.reports,
-                              () => PersonalReportPage(account: account),
-                            ),
-                          ),
-                        ),
-                        if (openMessages != null)
-                          Expanded(
-                            child: _Shortcut(
-                              icon: Icons.people_outline,
-                              label: '消息',
-                              onTap: openMessages!,
-                            ),
-                          ),
-                      ],
+                  _Shortcut(
+                    icon: Icons.description_outlined,
+                    label: '我的报告',
+                    onTap: () => open(
+                      AccountSection.reports,
+                      () => PersonalReportPage(account: account),
                     ),
                   ),
                 if (needsAgreement)

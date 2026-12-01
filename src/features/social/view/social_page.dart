@@ -5,6 +5,7 @@ import '../../account/account.dart';
 import '../control/social_controller.dart';
 import '../model/social.dart';
 import 'message_inbox_page.dart';
+import 'message_thread_page.dart' show MessageInvitationAction;
 import 'social_profile.dart';
 import 'social_records.dart';
 
@@ -17,6 +18,7 @@ class SocialPage extends StatelessWidget {
     this.showDemo = false,
     this.followerAlertReads,
     this.onDetailVisibilityChanged,
+    this.invitationAction,
   });
 
   final AccountController? account;
@@ -25,6 +27,7 @@ class SocialPage extends StatelessWidget {
   final bool showDemo;
   final Listenable? followerAlertReads;
   final ValueChanged<bool>? onDetailVisibilityChanged;
+  final MessageInvitationAction? invitationAction;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +71,7 @@ class SocialPage extends StatelessWidget {
           followerAlertReads: followerAlertReads,
           openAccount: controller == null ? openAccount : null,
           agreementNeeded: agreementNeeded,
+          invitationAction: invitationAction,
         ),
       ),
     );
@@ -207,6 +211,7 @@ class _MessagesHome extends StatefulWidget {
     required this.followerAlertReads,
     required this.openAccount,
     required this.agreementNeeded,
+    this.invitationAction,
   });
 
   final String scope;
@@ -216,6 +221,7 @@ class _MessagesHome extends StatefulWidget {
   final Listenable? followerAlertReads;
   final VoidCallback? openAccount;
   final bool agreementNeeded;
+  final MessageInvitationAction? invitationAction;
 
   @override
   State<_MessagesHome> createState() => _MessagesHomeState();
@@ -340,6 +346,7 @@ class _MessagesHomeState extends State<_MessagesHome> {
         openModeration: notifications?.canModerate == true ? _moderation : null,
         refreshNotifications: _refresh,
         openAccount: widget.openAccount,
+        invitationAction: widget.invitationAction,
       );
     },
   );

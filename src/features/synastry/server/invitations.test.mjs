@@ -67,6 +67,7 @@ async function setup(t, run = async () => reply) {
   async function request(actor, path = '', body, { web = false, key, expected = actor } = {}) {
     const input = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), {
       method: body === undefined ? 'GET' : 'POST',
+      socket: { remoteAddress: '127.0.0.1' },
       headers: {
         ...(actor && (web ? { cookie: actor, origin: 'http://localhost:8000' } : { 'x-account-session': actor })),
         ...(expected && { 'x-synastry-actor': (expected === visitor ? 'guest:' : 'member:') + expected }),

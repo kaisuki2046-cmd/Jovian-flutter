@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/theme.dart';
+import '../../history/model/guest_report_selection.dart';
 import '../../model/account_section.dart';
 import '../../settings/model/agreements.dart';
 import '../../profile/view/profile_dashboard.dart';
@@ -26,9 +27,9 @@ class AccountPage extends StatefulWidget {
     this.active = true,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
-    this.openMessages,
     this.openWelcome,
     this.onWelcomeExit,
+    this.guestReports,
   });
 
   final AccountController account;
@@ -36,9 +37,9 @@ class AccountPage extends StatefulWidget {
   final bool active;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
-  final VoidCallback? openMessages;
   final VoidCallback? openWelcome;
   final VoidCallback? onWelcomeExit;
+  final GuestReportSelection? guestReports;
 
   @override
   State<AccountPage> createState() => _AccountPageState();
@@ -52,15 +53,17 @@ class _AccountPageState extends State<AccountPage> {
   final _confirmation = TextEditingController();
   final _name = TextEditingController();
   final _code = TextEditingController();
-  AuthMethod _method = AuthMethod.password;
+  late AuthMethod _method = widget.guestReports == null
+      ? AuthMethod.password
+      : AuthMethod.register;
   _WelcomePane _pane = _WelcomePane.landing;
   AgreementCatalog? _accepted;
   AgreementDocument? _aiAccepted;
   ({String address, SignInCodeChallenge issued})? _challenge;
-  bool _upgrade = false;
+  late bool _upgrade = widget.guestReports != null;
   bool _passwordVisible = false;
   String? _validation;
-  String? _recoveredPhone;
+  String? _recoveredAddress;
 
   AccountController get _account => widget.account;
 
@@ -136,7 +139,6 @@ class _AccountPageState extends State<AccountPage> {
           ProfileDashboard(
             account: _account,
             openSettings: _openSettings,
-            openMessages: widget.openMessages,
             active: widget.active,
             onUpgrade: widget.openWelcome ?? _beginUpgrade,
           )
@@ -150,7 +152,9 @@ class _AccountPageState extends State<AccountPage> {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: UiText(
-              '登录或注册成功后会结束当前游客会话并删除游客档案。',
+              _account.capabilities?.guestReportRetentionAvailable == true
+                  ? '登录或注册会结束游客会话。请从报告详情选择需要保留的报告。'
+                  : '登录或注册成功后会结束当前游客会话并删除游客档案。',
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
@@ -164,7 +168,9 @@ class _AccountPageState extends State<AccountPage> {
         child: Scaffold(
           appBar: showDashboard || widget.standalone
               ? null
-              : AppBar(title: const UiText('个人中心')),
+              : AppBar(
+                  title: UiText(widget.guestReports == null ? '个人中心' : '注册并保留'),
+                ),
           body: SafeArea(
             top: showDashboard || widget.standalone,
             child: Align(
@@ -360,6 +366,19 @@ class _AccountPageState extends State<AccountPage> {
         _existingEmailAction(disabled),
       ];
     }
+    final recoveryAvailable = switch ((
+      phoneEntry,
+      emailEntry,
+      parsed?.isPhone,
+    )) {
+      (true, _, _) => capabilities?.phoneCodesAvailable == true,
+      (_, true, _) => capabilities?.emailRecoveryAvailable == true,
+      (_, _, true) => capabilities?.phoneCodesAvailable == true,
+      (_, _, false) => capabilities?.emailRecoveryAvailable == true,
+      _ =>
+        capabilities?.phoneCodesAvailable == true ||
+            capabilities?.emailRecoveryAvailable == true,
+    };
     return [
       if (widget.standalone) ...[
         _welcomeHeader(disabled: disabled),
@@ -375,7 +394,7 @@ class _AccountPageState extends State<AccountPage> {
           alignment: Alignment.centerLeft,
           child: TextButton(
             onPressed: disabled ? null : widget.onWelcomeExit ?? _clearForm,
-            child: const UiText('返回游客资料'),
+            child: UiText(widget.guestReports == null ? '返回游客资料' : '返回报告'),
           ),
         ),
       if (!upgrading && !widget.standalone) ...[
@@ -398,6 +417,8 @@ class _AccountPageState extends State<AccountPage> {
         ),
         const SizedBox(height: 16),
       ],
+      if (widget.guestReports != null)
+        UiText('所选报告将保存到本次注册或登录的账户。', style: small),
       if (!widget.standalone ||
           (_pane == _WelcomePane.phone &&
               capabilities?.phoneCodesAvailable == true))
@@ -558,8 +579,8 @@ class _AccountPageState extends State<AccountPage> {
       const SizedBox(height: 12),
       if (!registering &&
           !phoneCode &&
-          _recoveredPhone == parsed?.value &&
-          _recoveredPhone != null) ...[
+          _recoveredAddress == parsed?.value &&
+          _recoveredAddress != null) ...[
         Semantics(liveRegion: true, child: const UiText('密码已重置，请使用新密码登录。')),
         const SizedBox(height: 8),
       ],
@@ -623,9 +644,7 @@ class _AccountPageState extends State<AccountPage> {
               icon: const SignInMarkIcon(SignInMark.qq),
               label: const UiText('QQ 登录'),
             ),
-          if (!registering &&
-              (!widget.standalone || _pane == _WelcomePane.phone) &&
-              capabilities?.phoneCodesAvailable == true)
+          if (!registering && recoveryAvailable)
             TextButton(
               onPressed: disabled ? null : _openRecovery,
               child: const UiText('找回账号'),
@@ -980,7 +999,7 @@ class _AccountPageState extends State<AccountPage> {
     _code.clear();
     _challenge = null;
     _validation = null;
-    _recoveredPhone = null;
+    _recoveredAddress = null;
     _method = AuthMethod.password;
     _passwordVisible = false;
   }
@@ -1108,6 +1127,7 @@ class _AccountPageState extends State<AccountPage> {
           input,
           catalog,
           grantAi: identical(_aiAccepted, catalog.ai),
+          guestReports: widget.guestReports,
           onCodeInvalidated: () {
             if (!mounted || _challenge != submittedChallenge) return;
             setState(() {
@@ -1117,6 +1137,11 @@ class _AccountPageState extends State<AccountPage> {
           },
         ) &&
         mounted) {
+      if (widget.guestReports != null) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: UiText('所选报告已保留，可在「我的报告」查看。')));
+      }
       _clearForm();
       widget.onWelcomeExit?.call();
     }
@@ -1150,8 +1175,20 @@ class _AccountPageState extends State<AccountPage> {
 
   Future<void> _openRecovery() async {
     final identifier = AccountIdentifier.parse(_address.text);
-    if (identifier == null || !identifier.isPhone) {
-      _show('请输入账号已绑定的手机号。');
+    final phoneEntry =
+        _method == AuthMethod.phoneCode ||
+        (widget.standalone && _pane == _WelcomePane.phone);
+    final emailEntry = widget.standalone && _pane == _WelcomePane.email;
+    if (identifier == null ||
+        (phoneEntry && !identifier.isPhone) ||
+        (emailEntry && identifier.isPhone)) {
+      _show(
+        phoneEntry
+            ? '请输入账号已绑定的手机号。'
+            : emailEntry
+            ? '请输入注册邮箱。'
+            : '请输入账号已绑定的手机号或注册邮箱。',
+      );
       return;
     }
     if (!await _ensureLoginSetup() ||
@@ -1162,15 +1199,15 @@ class _AccountPageState extends State<AccountPage> {
     if (catalog == null || !await _acceptRequired(catalog) || !mounted) return;
     FocusScope.of(context).unfocus();
     if (_validation != null) setState(() => _validation = null);
-    final phone = identifier.value;
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PasswordRecoveryDialog(account: _account, phone: phone),
+      builder: (_) =>
+          PasswordRecoveryDialog(account: _account, identifier: identifier),
     );
     if (saved != true || !mounted) return;
     _password.clear();
     _selectMethod(AuthMethod.password);
-    setState(() => _recoveredPhone = phone);
+    setState(() => _recoveredAddress = identifier.value);
   }
 }

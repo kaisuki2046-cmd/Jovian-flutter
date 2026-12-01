@@ -63,7 +63,9 @@ test('capabilities expose only a configured loopback simulation and require no s
           emailRegistrationCodeRequired: true,
           phoneRegistrationWithoutCode: false,
           emailRegistrationAvailable: Boolean(namespace),
+          emailRecoveryAvailable: Boolean(namespace),
           phoneCodesAvailable: false,
+          guestReportRetentionAvailable: true,
         });
         assert.equal((await send('/auth/capabilities', { headers: { Origin: 'https://other.example.test' } })).status, 403);
       }, undefined, undefined, namespace);
@@ -114,6 +116,117 @@ test('production advertises only configured code channels and does not open loca
   }
 });
 
+test('HTTPS preview opens password registration while preserving web and native sessions', async () => {
+  const store = openAccountStore(':memory:');
+  const webOrigin = 'https://app.example.test';
+  const web = { Origin: webOrigin };
+  const native = { 'X-App-Client': 'native' };
+  const phone = { phone: '13800138000', displayName: 'Preview phone', password };
+  try {
+    // The preview switch cannot expose password registration on a public HTTP origin.
+    await withServer(store, async (send) => {
+      const capabilities = await (await send('/auth/capabilities')).json();
+      assert.equal(capabilities.emailRegistrationCodeRequired, true);
+      assert.equal(capabilities.phoneRegistrationWithoutCode, false);
+      const denied = await send('/auth/register', { method: 'POST', headers: native, body: registration });
+      assert.equal(denied.status, 503);
+    }, undefined, undefined, false, { webOrigin: 'http://app.example.test', previewRegistration: true });
+
+    await withServer(store, async (send) => {
+      const capabilities = await (await send('/auth/capabilities', { headers: web })).json();
+      assert.equal(capabilities.emailRegistrationCodeRequired, false);
+      assert.equal(capabilities.phoneRegistrationWithoutCode, true);
+      assert.equal(capabilities.emailRegistrationAvailable, true);
+      assert.equal(capabilities.phoneCodesAvailable, false);
+      assert.deepEqual(capabilities.localSocialProviders, []);
+      const register = (body, headers = web) => send('/auth/register', { method: 'POST', headers, body });
+      assert.equal((await register({ ...registration, acceptance: null })).status, 428);
+      assert.equal((await register(registration, { Origin: 'https://other.example.test' })).status, 403);
+
+      const created = await register(registration);
+      assert.equal(created.status, 201);
+      const cookie = created.headers.get('set-cookie');
+      assert.match(cookie, /^__Host-app_session=[A-Za-z0-9_-]{43};/);
+      for (const attribute of ['Path=/', 'HttpOnly', 'SameSite=Strict', 'Secure']) {
+        assert.ok(cookie.split('; ').includes(attribute));
+      }
+      const member = await created.json();
+      assert.equal(member.token, undefined);
+      assert.equal((await send('/session', { headers: { ...web, Cookie: cookie.split(';')[0] } })).status, 200);
+      assert.equal((await register({ ...registration, displayName: 'Duplicate email' })).status, 409);
+
+      const phoneCreated = await register(phone, native);
+      assert.equal(phoneCreated.status, 201);
+      assert.equal(phoneCreated.headers.get('set-cookie'), null);
+      const phoneAccount = await phoneCreated.json();
+      assert.match(phoneAccount.token, /^[A-Za-z0-9_-]{43}$/);
+      const owner = { ...native, Authorization: 'Bearer ' + phoneAccount.token };
+      assert.deepEqual(await (await send('/auth/phone', { headers: owner })).json(), { phone: null });
+      const login = await send('/auth/login', { method: 'POST', headers: native, body: { phone: phone.phone, password } });
+      assert.equal(login.status, 200);
+      assert.equal((await login.json()).user.id, phoneAccount.user.id);
+    }, undefined, undefined, false, { webOrigin, previewRegistration: true });
+  } finally {
+    store.close();
+  }
+});
+
+test('support feedback validates identity and stores only the submitted information', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'jovian-support-'));
+  const database = join(directory, 'account.sqlite');
+  const store = openAccountStore(database);
+  const reader = new DatabaseSync(database);
+  const now = Date.now();
+  const native = { 'X-App-Client': 'native' };
+  try {
+    await withServer(store, async (send) => {
+      const post = (path, body, headers = native) => send(path, { method: 'POST', body, headers });
+      const feedback = { kind: 'ai_content', detail: '  Example report issue  ' };
+      assert.equal((await post('/feedback', feedback)).status, 401);
+      const guest = await (await post('/auth/guest', {})).json();
+      const guestHeaders = { ...native, Authorization: 'Bearer ' + guest.token };
+      const guestScope = 'guest:' + guest.id;
+      assert.equal((await post('/feedback', { ...feedback, expectedScope: 'guest:wrong' }, guestHeaders)).status, 401);
+      assert.equal((await post('/feedback', { ...feedback, kind: 'unknown', expectedScope: guestScope }, guestHeaders)).status, 400);
+      assert.equal((await post('/feedback', { ...feedback, detail: '多'.repeat(601), expectedScope: guestScope }, guestHeaders)).status, 400);
+      const filed = await post('/feedback', { ...feedback, expectedScope: guestScope }, guestHeaders);
+      assert.equal(filed.status, 201);
+      const { id } = await filed.json();
+      const saved = reader.prepare('SELECT user_id, kind, detail FROM account_support_feedback WHERE id = ?').get(id);
+      assert.equal(saved.user_id, null);
+      assert.equal(saved.kind, 'ai_content');
+      assert.equal(saved.detail, 'Example report issue');
+
+      const created = await post('/auth/register', registration);
+      assert.equal(created.status, 201);
+      const member = await created.json();
+      const memberHeaders = { ...native, Authorization: 'Bearer ' + member.token };
+      const memberScope = 'member:' + member.user.id;
+      const memberFeedback = await post('/feedback', {
+        kind: 'suggestion', detail: 'Example suggestion', expectedScope: memberScope,
+      }, memberHeaders);
+      assert.equal(memberFeedback.status, 201);
+      const memberReceipt = await memberFeedback.json();
+      // The support queue is private, and deleting a member removes their feedback.
+      assert.equal((await send('/feedback', { headers: memberHeaders })).status, 404);
+      assert.equal(reader.prepare('SELECT user_id FROM account_support_feedback WHERE id = ?')
+        .get(memberReceipt.id).user_id, member.user.id);
+      reader.prepare('DELETE FROM account_users WHERE id = ?').run(member.user.id);
+      assert.equal(reader.prepare('SELECT id FROM account_support_feedback WHERE id = ?').get(memberReceipt.id), undefined);
+
+      store.feedback.purgeExpired(now + 90 * 24 * 60 * 60 * 1000);
+      assert.equal(reader.prepare('SELECT id FROM account_support_feedback WHERE id = ?').get(id), undefined);
+    }, () => now, undefined, false, { allowUnverifiedRegistration: true });
+  } finally {
+    reader.close();
+    store.close();
+    await rm(database, { force: true });
+    await rm(database + '-wal', { force: true });
+    await rm(database + '-shm', { force: true });
+    await rmdir(directory);
+  }
+});
+
 test('Tencent SMS adapter verifies delivery status and target before issuing a usable challenge', async () => {
   const phone = '+8613800138000';
   let statuses = [{ Code: 'Ok', PhoneNumber: phone }];
@@ -128,6 +241,85 @@ test('Tencent SMS adapter verifies delivery status and target before issuing a u
     await assert.rejects(delivery({ phone, code: '123456' }), /rejected delivery/);
   }
   await assert.rejects(loadTencentSmsDelivery({ APP_PHONE_CODES: 'tencent' }), /Incomplete/);
+});
+
+test('verified email recovers a password without SMS and revokes old sessions', async () => {
+  const store = openAccountStore(':memory:');
+  const email = registration.email.trim().toLowerCase();
+  const headers = { 'X-App-Client': 'native' };
+  const deliveries = [];
+  try {
+    await withServer(store, async (send) => {
+      const post = (path, body, extraHeaders) => send(path, { method: 'POST', body, headers: { ...headers, ...extraHeaders } });
+      const recover = (action, body, extraHeaders) => post('/auth/password-reset/' + action, body, extraHeaders);
+      assert.equal((await (await send('/auth/capabilities')).json()).emailRecoveryAvailable, true);
+      const { challengeId: registrationId } = await (await post('/auth/register/code', { email })).json();
+      const registrationCode = deliveries.at(-1).code;
+      const registered = await post('/auth/register', { ...registration, challengeId: registrationId, code: registrationCode });
+      assert.equal(registered.status, 201);
+      const oldSession = await registered.json();
+      const oldHeaders = { ...headers, Authorization: 'Bearer ' + oldSession.token };
+
+      const unknown = await recover('code', { email: 'unused@example.test' });
+      assert.equal(unknown.status, 200);
+      assert.deepEqual(Object.keys(await unknown.json()).sort(), ['challengeId', 'expiresIn']);
+      assert.equal(deliveries.length, 1);
+      assert.equal((await recover('verify', { email, challengeId: registrationId, code: registrationCode })).status, 410);
+
+      const issued = await recover('code', { email: registration.email });
+      assert.equal(issued.status, 200);
+      const { challengeId, developmentCode } = await issued.json();
+      assert.equal(developmentCode, undefined);
+      const recovery = deliveries.at(-1);
+      assert.equal(recovery.purpose, 'email-password-reset');
+      assert.equal(recovery.recipient, email);
+      assert.equal((await recover('verify', { email: 'unused@example.test', challengeId, code: recovery.code })).status, 410);
+      const verified = await recover('verify', { email, challengeId, code: recovery.code });
+      assert.equal(verified.status, 200);
+      const { resetToken } = await verified.json();
+      assert.equal((await recover('verify', { email, challengeId, code: recovery.code })).status, 410);
+
+      const guest = await (await post('/auth/guest', {})).json();
+      const guestHeaders = { ...headers, Authorization: 'Bearer ' + guest.token };
+      assert.equal((await recover('complete', { email, resetToken, newPassword }, guestHeaders)).status, 204);
+      assert.equal((await recover('complete', { email, resetToken, newPassword })).status, 410);
+      assert.equal((await send('/auth/guest', { headers: guestHeaders })).status, 200);
+      assert.equal((await send('/session', { headers: oldHeaders })).status, 401);
+      assert.equal((await post('/auth/login', { email, password })).status, 401);
+      assert.equal((await post('/auth/login', { email, password: newPassword })).status, 200);
+    }, undefined, undefined, false, {
+      webOrigin: 'https://app.example.test',
+      deliverEmailCode(message) { deliveries.push(message); return { developmentCode: message.code }; },
+    });
+  } finally {
+    store.close();
+  }
+});
+
+test('password-only registrations do not become eligible for email recovery', async () => {
+  const modes = [
+    { allowUnverifiedRegistration: true },
+    { webOrigin: 'https://app.example.test', previewRegistration: true },
+  ];
+  for (const options of modes) {
+    const store = openAccountStore(':memory:');
+    const deliveries = [];
+    try {
+      await withServer(store, async (send) => {
+        const post = (path, body) => send(path, { method: 'POST', body, headers: { 'X-App-Client': 'native' } });
+        assert.equal((await post('/auth/register', registration)).status, 201);
+        const response = await post('/auth/password-reset/code', { email: registration.email });
+        assert.equal(response.status, 200);
+        assert.deepEqual(Object.keys(await response.json()).sort(), ['challengeId', 'expiresIn']);
+        assert.deepEqual(deliveries, []);
+      }, undefined, undefined, false, {
+        ...options,
+        deliverEmailCode(message) { deliveries.push(message); },
+      });
+    } finally {
+      store.close();
+    }
+  }
 });
 
 test('local email registration works without a provider and preserves the sign-in rules', async () => {
@@ -298,7 +490,8 @@ test('browser registration and private profile persist across a server restart',
       assert.equal(body.user.email, 'test@example.test');
       assert.equal(body.user.displayName, registration.displayName);
       assert.deepEqual(Object.keys(body), ['user']);
-      assert.deepEqual(Object.keys(body.user).sort(), ['bio', 'displayName', 'email', 'hasPassword', 'id', 'uid']);
+      assert.deepEqual(Object.keys(body.user).sort(), ['bio', 'displayName', 'email', 'hasPassword', 'id', 'uid', 'visibility']);
+      assert.deepEqual(body.user.visibility, { displayName: true, bio: true });
       uid = body.user.uid;
       assert.match(uid, /^[1-9]\d{7}$/);
       assert.equal(body.user.hasPassword, true);

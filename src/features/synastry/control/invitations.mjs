@@ -60,9 +60,9 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
   const jobs = new Map();
   let stopping = false;
   const external = externalBase && new URL(externalBase);
-  if (external && (external.protocol !== 'https:' || external.pathname !== '/'
+  if (external && (external.protocol !== 'https:' || external.port || external.pathname !== '/'
       || external.search || external.hash || external.username || external.password
-      || typeof tokenKey !== 'string' || tokenKey.length < 32)) {
+      || typeof tokenKey !== 'string' || tokenKey.length < 32 || /\s/u.test(tokenKey))) {
     throw new Error('Synastry external invites require an HTTPS origin and a 32-character signing key');
   }
 

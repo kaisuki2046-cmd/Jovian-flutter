@@ -4,6 +4,7 @@ import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/report_body.dart';
 import 'liuyao_form.dart';
 import 'meihua_page.dart';
 import 'reading_report.dart';
@@ -48,10 +49,12 @@ class ReadingReportEntry extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    required this.hasReport,
   });
 
   final String label;
   final VoidCallback onPressed;
+  final bool hasReport;
 
   @override
   Widget build(BuildContext context) {
@@ -73,11 +76,19 @@ class ReadingReportEntry extends StatelessWidget {
           child: const Icon(Icons.auto_stories_outlined, size: 20),
         ),
         title: UiText(label, style: theme.textTheme.titleMedium),
-        subtitle: Text(
-          [
-            for (final method in ReadingReportMethod.values)
-              context.uiLabel(method.label),
-          ].join(' · '),
+        isThreeLine: hasReport,
+        subtitle: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (hasReport) const ReportOriginLabel(ReportOrigin.ai),
+            Text(
+              [
+                for (final method in ReadingReportMethod.values)
+                  context.uiLabel(method.label),
+              ].join(' · '),
+            ),
+          ],
         ),
         trailing: const Icon(Icons.chevron_right_rounded),
       ),
@@ -155,6 +166,12 @@ class ReadingReportDialog extends StatelessWidget {
                   ],
                 ),
               ),
+              // Only the Pro interpretation is model-generated. Charts can open on their own.
+              if (report != null)
+                const Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(22, 0, 22, 8),
+                  child: ReportOriginLabel(ReportOrigin.ai),
+                ),
               if (snapshot.question.trim().isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),

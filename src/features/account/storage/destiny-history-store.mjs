@@ -35,6 +35,12 @@ export function createDestinyHistoryStore(db, transaction, getArchiveIdentity) {
     member: prepareHistory('account_destiny_history', 'account_users'),
     guest: prepareHistory('account_guest_destiny_history', 'account_guest_sessions'),
   };
+  const copyGuestArchive = db.prepare(`
+    INSERT INTO account_destiny_history (user_id, id, saved_at, calculated_at, title, data)
+    SELECT ?, id, saved_at, calculated_at, title, data
+      FROM account_guest_destiny_history WHERE user_id = ? AND id = ?
+    ON CONFLICT(user_id, id) DO NOTHING
+  `);
 
   function record(row) {
     if (!row) return;
@@ -46,6 +52,8 @@ export function createDestinyHistoryStore(db, transaction, getArchiveIdentity) {
   }
 
   return {
+    hasGuestDestinyArchive: (guestId, id) => Boolean(histories.guest.cursor.get(guestId, id)),
+    copyGuestDestinyArchive: (memberId, guestId, id) => copyGuestArchive.run(memberId, guestId, id),
     saveDestinyArchive(owner, token, now, id, report, serialized) {
       return transaction(() => {
         const active = getArchiveIdentity(token, now);

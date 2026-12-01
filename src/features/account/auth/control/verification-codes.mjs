@@ -10,7 +10,7 @@ export function createVerificationCodes({ deliver, now }) {
   const digest = (id, code) => createHmac('sha256', key).update(id + ':' + code).digest();
 
   return {
-    async issue(scope, recipient, purpose, subject) {
+    async issue(scope, recipient, purpose, subject, { privateDelivery = false } = {}) {
       if (!deliver) return { status: 503 };
       const time = now();
       for (const [entry, challenge] of challenges) {
@@ -26,6 +26,18 @@ export function createVerificationCodes({ deliver, now }) {
         resendAt: time + resendMs, remaining: maxAttempts, ready: false,
       };
       challenges.set(scope, challenge);
+      if (privateDelivery) {
+        // A plausible challenge is returned for every address. Only a delivered
+        // code for an eligible account can acquire a subject for verification.
+        challenge.subject = undefined;
+        challenge.ready = true;
+        if (subject) {
+          void Promise.resolve()
+            .then(() => deliver({ recipient, purpose, code, expiresIn }))
+            .then(() => { challenge.subject = subject; }, () => {});
+        }
+        return { status: 200, body: { challengeId: id, expiresIn } };
+      }
       try {
         const result = await deliver({ recipient, purpose, code, expiresIn });
         if (challenges.get(scope) !== challenge || challenge.expiresAt <= now()) return { status: 410 };

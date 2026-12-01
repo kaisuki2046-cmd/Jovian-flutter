@@ -2,7 +2,6 @@ import 'package:jovian_fortune/jovian_fortune.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
-import '../../../ui/report_body.dart';
 import '../../../ui/theme.dart';
 import '../../account/account.dart';
 import '../control/fortune_local.dart';
@@ -11,7 +10,6 @@ import '../control/fortune_page_controller.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_interpretation.dart';
 import 'fortune_report_history.dart';
-import 'fortune_report_origin.dart';
 
 class FortunePage extends StatelessWidget {
   const FortunePage({
@@ -184,8 +182,18 @@ class _FortuneSessionState extends State<_FortuneSession> {
                     fortune: _fortune,
                     openAiPermissions: () => _openAiPermissions(context),
                   ),
-                if (_fortune.savedReport case final saved?)
-                  _savedArchive(context, saved),
+                if (_fortune.savedReport case final saved?
+                    when !_fortune.hasChart)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: FortuneSavedArchive(
+                        key: ValueKey(saved.entry.id),
+                        report: saved,
+                        fortune: _fortune,
+                      ),
+                    ),
+                  ),
                 if (_fortune.online != null &&
                     _fortune.hasChart &&
                     _fortune.displayedPeriod == FortunePeriod.day)
@@ -197,7 +205,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
                     )),
                     onRequest:
                         _fortune.busy ||
-                            (!_fortune.canGenerate &&
+                            (!_fortune.canCalculate &&
                                 _fortune.published == null)
                         ? null
                         : _fortune.getAdvice,
@@ -312,34 +320,6 @@ class _FortuneSessionState extends State<_FortuneSession> {
       ],
     );
   }
-
-  Widget _savedArchive(BuildContext context, ArchivedReport saved) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              saved.entry.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          FortuneArchiveDates(
-            key: ValueKey(saved.entry.id),
-            report: saved,
-            fortune: _fortune,
-          ),
-          const UiText('已存档'),
-          ReportBody(
-            saved.body,
-            origin: fortuneArchiveOrigin(saved.context, saved.body),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _PreviewCard extends StatelessWidget {

@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import '../../account/account.dart'
+    show AccountController, GuestReportRetentionButton;
 import '../control/synastry_page_controller.dart';
 import '../model/synastry_relationship.dart';
 import 'synastry_record_box.dart';
@@ -368,6 +370,7 @@ class SynastryCurrentReading extends StatelessWidget {
                   : controller.reportEdition ?? edition,
               savedAt: controller.savedAt,
               fromArchive: controller.reportFromArchive,
+              account: controller.account,
             ),
             if (controller.needsSave)
               TextButton(
@@ -431,12 +434,14 @@ class SynastryReadingPaper extends StatefulWidget {
     required this.edition,
     required this.savedAt,
     required this.fromArchive,
+    required this.account,
   });
 
   final String body;
   final SynastryEdition edition;
   final DateTime? savedAt;
   final bool fromArchive;
+  final AccountController? account;
 
   @override
   State<SynastryReadingPaper> createState() => _ReadingPaperState();
@@ -512,6 +517,9 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
                   color: colors.onSurfaceVariant,
                 ),
               ),
+            // Both fresh and historical ordinary reports use the account archive.
+            if (date != null)
+              GuestReportRetentionButton(account: widget.account),
             if (_sections.length > 1)
               Wrap(
                 spacing: 6,

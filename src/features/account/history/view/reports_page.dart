@@ -12,6 +12,7 @@ import '../../../fortune/fortune.dart' show fortuneArchiveOrigin;
 import '../../auth/control/account_controller.dart';
 import '../control/report_history_controller.dart';
 import '../model/report_history.dart';
+import 'guest_report_retention.dart';
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({
@@ -359,7 +360,11 @@ class _ReportReader extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  if (report != null)
+                  if (report != null) ...[
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: GuestReportRetentionButton(account: account),
+                    ),
                     switch (history.kind) {
                       ReportKind.destiny => DestinyReportText(
                         report.body,
@@ -367,14 +372,17 @@ class _ReportReader extends StatelessWidget {
                       ),
                       ReportKind.fortune => ReportBody(
                         report.body,
-                        origin: fortuneArchiveOrigin(report.context, report.body),
+                        origin: fortuneArchiveOrigin(
+                          report.context,
+                          report.body,
+                        ),
                       ),
                       ReportKind.synastry => ReportBody(
                         report.body,
                         origin: ReportOrigin.ai,
                       ),
-                    }
-                  else if (history.detailError case final error?)
+                    },
+                  ] else if (history.detailError case final error?)
                     ListTile(
                       title: UiText(error),
                       trailing: TextButton(

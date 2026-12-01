@@ -549,7 +549,8 @@ void main() {
       expect(find.text('这个昵称已被使用，请换一个。'), findsOneWidget);
       await tester.enterText(nickname, '改名后的测试会员');
       await tester.enterText(find.widgetWithText(TextField, '个人简介'), '测试个人简介');
-      await tester.tap(find.text('公开昵称'));
+      expect(find.text('公开昵称'), findsNothing);
+      expect(find.text('公开个人简介'), findsNothing);
       await tester.tap(find.text('保存资料'));
       await tester.pumpAndSettle();
       expect(find.text('个人资料已保存。'), findsOneWidget);
@@ -557,7 +558,6 @@ void main() {
         'expectedOwnerId': 'fixture-member',
         'displayName': '改名后的测试会员',
         'bio': '测试个人简介',
-        'visibility': {'displayName': true, 'bio': false},
       });
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();

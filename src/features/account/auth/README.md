@@ -12,7 +12,7 @@ Flutter 欢迎页延续原 React Native 登录页的版式。右上角提供「�
 
 注册入口保持可见。可用渠道由账户服务决定，渠道均未开启时注册页显示状态和已有邮箱账户入口。微信、QQ 按钮按服务端能力启用，模拟渠道继续标明本机测试身份。登录、注册和游客流程沿用各自的协议确认与校验。
 
-注册页用同一个输入框识别手机号和邮箱。账户服务和网页来源都在本机回环地址且处于非生产环境时，可填写昵称和至少八字符的密码直接注册。注册后用相应的手机号或邮箱加密码登录。正式环境使用邮箱验证码注册，输手机号则进入短信验证流程。浏览器使用 HttpOnly Cookie，移动端使用 SecureStore 保存令牌。
+注册页用同一个输入框识别手机号和邮箱。本机回环开发环境和开启免验证码注册的 HTTPS 预览环境，可填写昵称和至少八字符的密码直接注册。注册后用相应的手机号或邮箱加密码登录。默认线上流程使用邮箱验证码注册，输入手机号则进入短信验证流程。浏览器使用 HttpOnly Cookie，移动端使用 SecureStore 保存令牌。
 
 会员会话自登录或最近一次成功使用账户服务的认证接口起有效 30 天。每次成功使用时延长服务端会话，并同步续期 Web Cookie。超过有效期、退出登录或因改密而被撤销的会话需要重新登录。游客凭证自签发起固定有效 7 天。
 
@@ -22,11 +22,13 @@ Flutter 欢迎页延续原 React Native 登录页的版式。右上角提供「�
 
 短信验证码、微信或 QQ 首次创建账户后显示「设置昵称」。保存时由账户服务校验当前账号和昵称唯一性，在同一笔更新里写入昵称并清除待设置状态。关闭应用或再次登录也会继续提示，直到保存成功。已在注册表单填写昵称的账号按原流程进入应用。
 
-本机免码注册的手机号在验证前仅用于密码登录。要启用短信登录和找回密码，需在账户与安全中凭当前密码和短信验证码绑定手机号。免码注册的邮箱也仅用于密码登录。
+免码注册的手机号在验证前仅用于密码登录。要启用短信登录和找回密码，需在账户与安全中凭当前密码和短信验证码绑定手机号。免码注册的邮箱也仅用于密码登录。
 
 已设置密码的账户可通过邮箱或绑定手机号使用密码登录。手机号账户可验证绑定号码后设置首个密码，后续改密需要当前密码。
 
-已绑定手机号的账户还可从登录页用独立恢复验证码重置密码。恢复用途与登录及换绑验证码隔离，重置后撤销现有会话。邮箱找回邮件尚未接入。登录页临时 AuthSwitch 位于 view/components/，公共 UI 共建跟踪在上级 UI-REQUESTS.md。
+登录页可用已绑定手机号或已验证的注册邮箱找回密码。输入登录标识，获取独立的六位恢复验证码，验证后在五分钟内设置新密码。验证码和重置凭证均一次性使用，按渠道和用途与注册、登录及换绑隔离。重置后撤销目标账户的现有会话，保留当前设备的游客会话。邮件渠道按 `emailRecoveryAvailable` 开放，复用邮件适配器并传 `email-password-reset` 用途。发码响应不透露邮箱是否存在，也不返回验证码。新建免码邮箱不具备找回资格。历史邮箱在本机免码环境中没有验证记录时仍仅支持密码登录，正式环境的旧注册记录沿用原先必须验证邮箱的约定。
+
+从游客报告的「注册并保留」入口可以选择报告，再注册或登录已有账户。会员认证成功后仅保留明确勾选的报告，详见[报告归档](../history/README.md)。
 
 认证页面位于 `view/`，表单及会话流程位于 `control/`，客户端令牌读写和服务端凭据模型位于 `model/`。服务端认证由 [server-auth.mjs](control/server-auth.mjs) 编排，HTTP 接口与提供商配置从原账户服务入口接入。
 
@@ -38,11 +40,17 @@ Flutter 欢迎页延续原 React Native 登录页的版式。右上角提供「�
 
 服务商缺失或调用失败时，依赖该服务的请求返回 HTTP 503 和 `AUTH_PROVIDER_UNAVAILABLE`。已存在账户的密码登录和会话恢复照常可用。`APP_PHONE_CODES=off` 关闭短信流程。虚拟服务商仅在非生产的回环账户服务及回环网页来源下加载。
 
+## HTTPS 预览注册
+
+线上测试部署在 Node 账户服务（`server/index.mjs`）的进程环境设置 `APP_ACCOUNT_PREVIEW_REGISTRATION=1`，保留 `NODE_ENV=production` 及现有的 HTTPS `APP_WEB_ORIGIN`，然后重启账户服务。开关只识别值 `1`，且只对 HTTPS 来源配置生效。浏览器继续使用带 Secure、HttpOnly、SameSite=Strict 的 `__Host-app_session` Cookie，Android 继续使用 Bearer 会话。部署侧通过移除变量并重启恢复默认注册流程，已创建的测试账号可以继续用密码登录。
+
+开启时，`GET /account/auth/capabilities` 返回 `emailRegistrationCodeRequired: false`、`phoneRegistrationWithoutCode: true` 和 `emailRegistrationAvailable: true`。Web 和 Android 共用的注册页据此显示免验证码表单。协议确认、密码要求、账号唯一性和限流仍按原规则执行。邮箱和手机号仅作为密码登录标识，免验证码注册不授予身份验证状态。请在测试账户库中使用，避免占用真实用户的邮箱或手机号。
+
 ## 提供商接入约定
 
 `server/auth-provider.mjs` 定义账户服务端注入的适配接口。真实邮件或短信提供商实现 `deliverCode({ channel, recipient, purpose, code, expiresIn })`，渠道为 email 或 sms。交付成功后结束调用，交付失败时抛错。模拟交付返回 `{ delivery: 'local-inbox' }`，页面据此显示本机收件箱提示。
 
-正式部署使用 `NODE_ENV=production`，注册页通过 `GET /account/auth/capabilities` 的 `emailRegistrationAvailable` 和 `phoneCodesAvailable` 开放可用渠道。既有账户仍可使用密码登录。生产禁用虚拟服务商和免码注册。
+正式部署使用 `NODE_ENV=production`，注册页通过 `GET /account/auth/capabilities` 读取可用渠道。既有账户仍可使用密码登录。生产禁用虚拟服务商，免验证码注册默认关闭。
 
 - 邮箱在服务端设置 `APP_EMAIL_CODE_ADAPTER`，指向导出 `deliverCode` 的本地模块。供应商和发件域名确定后部署适配器。服务端不会把适配器返回的调试字段发给客户端。
 - 腾讯云为暂定短信方案。在服务端安装官方 `tencentcloud-sdk-nodejs-sms`，设置 `APP_PHONE_CODES=tencent`，再配置 `APP_TENCENT_SMS_SECRET_ID`、`APP_TENCENT_SMS_SECRET_KEY`、`APP_TENCENT_SMS_REGION`、`APP_TENCENT_SMS_SDK_APP_ID`、`APP_TENCENT_SMS_SIGN_NAME` 和 `APP_TENCENT_SMS_TEMPLATE_ID`。模板使用一个六位验证码参数。账户服务检查接收号码和 `SendStatusSet` 的发送状态后才生成可用挑战，校验、有效期、用途隔离和限流继续由账户服务处理。[腾讯云 Node.js SDK](https://github.com/TencentCloud/tencentcloud-sdk-nodejs) · [短信发送接口](https://cloud.tencent.com/document/product/382/55981)

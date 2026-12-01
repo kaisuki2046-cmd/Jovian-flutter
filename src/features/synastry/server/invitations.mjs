@@ -54,14 +54,16 @@ export async function handleInvitations(request, url, send, { service, readPermi
     if (part === 'internal' && ['account-deleted', 'guest-ended'].includes(action) && !extra.length && request.method === 'POST') {
       const provided = Buffer.from(request.headers.authorization ?? '');
       const secret = Buffer.from('Bearer ' + (internalKey ?? ''));
-      if (!internalKey || request.headers.origin || provided.length !== secret.length
+      if (!internalKey || request.headers.origin !== undefined
+          || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress)
+          || provided.length !== secret.length
           || !timingSafeEqual(provided, secret)) throw new InvitationError(403, 'invite_internal_only');
       const body = await readJson(request);
       if (action === 'guest-ended') service.guestEnded(body.guest);
       else service.accountDeleted(body.member);
       return send(200, {});
     }
-    if (request.headers.origin || request.method === 'OPTIONS') throw new InvitationError(403, 'invite_android_required');
+    if (request.headers.origin !== undefined || request.method === 'OPTIONS') throw new InvitationError(403, 'invite_android_required');
     if (typeof request.headers['x-account-session'] !== 'string') throw new InvitationError(401, 'account_session_required');
     const { identity } = await readPermission(request.headers, purpose);
     const actor = identity.id;

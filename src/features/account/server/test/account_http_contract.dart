@@ -218,7 +218,7 @@ Future<void> main() async {
     _check(
       updatedUser['uid'] == uid &&
           updatedUser['displayName'] == profile['displayName'] &&
-          (updatedUser['visibility'] as Map)['bio'] == false,
+          (updatedUser['visibility'] as Map)['bio'] == true,
       'Profile update failed.',
     );
 

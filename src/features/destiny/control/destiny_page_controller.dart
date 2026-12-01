@@ -30,7 +30,7 @@ class DestinyPageController extends ChangeNotifier {
   bool calculating = false;
   bool generating = false;
   bool saving = false;
-  bool archiveLoading = false;
+  bool? _archiveReadShowsProgress;
   bool archiveError = false;
   String? calculationError;
   String? reportError;
@@ -45,6 +45,7 @@ class DestinyPageController extends ChangeNotifier {
   ({String owner, String scope, Map<String, Object?> report})? _pendingSave;
 
   bool get busy => calculating || generating || saving;
+  bool get showArchiveProgress => _archiveReadShowsProgress == true;
   bool get needsSave => _pendingSave != null;
   bool get needsReportPermission =>
       account?.authorizedSession != null && !_allowed;
@@ -135,12 +136,13 @@ class DestinyPageController extends ChangeNotifier {
     await restoreReport();
   }
 
-  Future<void> restoreReport() async {
+  Future<void> restoreReport({bool showProgress = true}) async {
     final client = account;
     final session = client?.authorizedSession;
-    if (client == null || session == null || archiveLoading) return;
+    if (client == null || session == null || _archiveReadShowsProgress != null)
+      return;
     final revision = _revision;
-    archiveLoading = true;
+    _archiveReadShowsProgress = showProgress;
     archiveError = false;
     _refresh();
     try {
@@ -162,7 +164,7 @@ class DestinyPageController extends ChangeNotifier {
     } catch (_) {
       if (_current(session.scope) && revision == _revision) archiveError = true;
     } finally {
-      archiveLoading = false;
+      _archiveReadShowsProgress = null;
       _refresh();
     }
   }

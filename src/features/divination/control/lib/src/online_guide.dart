@@ -49,6 +49,7 @@ typedef LegacyGuideArchive = ({
   ReadingFollowUp? report,
   String? reportSource,
   List<ReadingFollowUp> followUps,
+  List<String?> followUpSources,
   List<ReadingEvidence> evidence,
   TarotDraw? tarot,
   LegacyLiuYaoChart? liuyao,

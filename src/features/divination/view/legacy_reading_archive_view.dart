@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/report_body.dart';
 import 'guide_conversation.dart';
 import 'hexagram_card.dart';
 import 'meihua_page.dart';
@@ -183,11 +184,6 @@ class _OldReport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final source = switch (archive.reportSource) {
-      'model' => 'AI 综合解读',
-      'local' => '规则解读',
-      _ => null,
-    };
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -203,7 +199,7 @@ class _OldReport extends StatelessWidget {
           GuideFollowUpReply(
             followUp: report,
             evidence: archive.evidence,
-            label: source,
+            origin: _reportOrigin(archive.reportSource),
           ),
         if (archive.tarot case final draw?) ...[
           UiText('塔罗结果', style: theme.textTheme.titleMedium),
@@ -225,11 +221,18 @@ class _OldReport extends StatelessWidget {
           GuideFollowUpList(
             followUps: archive.followUps,
             evidence: archive.evidence,
+            originAt: (index) => _reportOrigin(archive.followUpSources[index]),
           ),
       ],
     );
   }
 }
+
+ReportOrigin _reportOrigin(String? source) => switch (source) {
+  'model' => ReportOrigin.ai,
+  'local' => ReportOrigin.local,
+  _ => ReportOrigin.unknown,
+};
 
 class _CombinedReport extends StatelessWidget {
   const _CombinedReport({required this.reading});
@@ -253,6 +256,7 @@ class _CombinedReport extends StatelessWidget {
         if (report != null || snapshot.chart != null)
           ReadingReportEntry(
             label: report != null ? '查看解读报告' : '查看三套盘面',
+            hasReport: report != null,
             onPressed: () => Navigator.of(
               context,
               rootNavigator: true,

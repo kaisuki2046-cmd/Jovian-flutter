@@ -311,6 +311,10 @@ class _SavedFortuneReportState extends State<_SavedFortuneReport> {
         ),
         FortuneArchiveDates(report: report, fortune: widget.fortune),
         UiText('已存档', style: theme.bodySmall),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: GuestReportRetentionButton(account: widget.fortune.account),
+        ),
         const SizedBox(height: 12),
         Card(
           child: Padding(

@@ -134,9 +134,9 @@ class _SocialSearchPageState extends State<SocialSearchPage> {
             labelText: _mode == SocialSearchMode.uid
                 ? 'UID'
                 : context.uiLabel('昵称'),
-            helperText: context.uiLabel(
-              _mode == SocialSearchMode.uid ? '输入完整的 8 位 UID' : '仅显示公开昵称',
-            ),
+            helperText: _mode == SocialSearchMode.uid
+                ? context.uiLabel('输入完整的 8 位 UID')
+                : null,
             helperMaxLines: 2,
             errorText: _error == null ? null : context.uiLabel(_error!),
             errorMaxLines: 2,

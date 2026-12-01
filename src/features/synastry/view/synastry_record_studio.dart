@@ -83,6 +83,9 @@ class _SynastryRecordStudioState extends State<SynastryRecordStudio>
 
   Future<void> _play(ReportHistoryController history, ReportEntry entry) async {
     if (_record != null || _reportRoute != null) return;
+    final account = widget.controller.account;
+    final scope = account?.authorizedSession?.scope;
+    if (account == null || scope == null) return;
     final reduced = _reduced;
     final edition = SynastryEdition.fromArchiveTitle(entry.title);
     final saved = history.select(entry.id);
@@ -149,11 +152,22 @@ class _SynastryRecordStudioState extends State<SynastryRecordStudio>
       if (history.report case final archive?) {
         await _show(
           edition,
-          SynastryReadingPaper(
-            body: archive.body,
-            edition: edition,
-            savedAt: archive.entry.savedAt,
-            fromArchive: true,
+          ListenableBuilder(
+            listenable: account,
+            builder: (context, _) {
+              // The archived reader can stay open while registration changes identity.
+              if (account.sessionChanging ||
+                  account.authorizedSession?.scope != scope) {
+                return const UiText('会话已变化，请返回后重新读取。');
+              }
+              return SynastryReadingPaper(
+                body: archive.body,
+                edition: edition,
+                savedAt: archive.entry.savedAt,
+                fromArchive: true,
+                account: account,
+              );
+            },
           ),
         );
       } else if (history.detailError != null) {

@@ -9,7 +9,7 @@ export function createProfileControl({ store, now, ownerProfile }) {
       if (!target) fail(404);
       const { reading, visible } = ownerReadingProfile(store.getReadingProfile(visitorId ?? user.id));
       const profile = { ...profileForVisitor(target), reading: visible };
-      return visitorId ? { profile } : { profile, visibility: { ...profileVisibility(target), ...reading.visibility } };
+      return visitorId ? { profile } : { profile, visibility: { ...profileVisibility, ...reading.visibility } };
     },
     update(userId, token, body) {
       if (body.expectedOwnerId !== undefined && body.expectedOwnerId !== userId) fail(403);

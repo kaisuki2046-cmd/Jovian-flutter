@@ -11,6 +11,8 @@ import { createPrivacyRequestControl } from '../control/server-privacy-requests.
 import { maxReportBodyBytes } from '../../../shared/content-limits.mjs';
 import { createRelationshipControl } from '../../social/server-entry.mjs';
 import { profileForVisitor } from '../profile/model/profile.mjs';
+import { createSynastryInviteDirectory } from './synastry-invitations.mjs';
+import { createFeedbackControl } from '../settings/control/server-feedback.mjs';
 
 const maxBody = 4096;
 const maxArchiveBody = maxReportBodyBytes;
@@ -62,7 +64,9 @@ function requestToken(request, mode, cookieName) {
 }
 
 export function createAccountHandler({ store, webOrigin, authProvider, deliverPhoneCode, deliverEmailCode, phoneCodesEnabled = true,
-  isolateLocalSession = false, allowUnverifiedRegistration = false, publishedAgreements, eraseReadings = () => {},
+  isolateLocalSession = false, allowUnverifiedRegistration = false, previewRegistration = false,
+  publishedAgreements, eraseReadings = () => {},
+  synastryInviteKey, notifySynastryDeletion, notifySynastryGuestEnded,
   moderatorIds = [], privacyReviewerIds = [], readAndroidRelease = () => ({ release: null }), now = Date.now }) {
   const origin = new URL(webOrigin);
   const secure = origin.protocol === 'https:';
@@ -72,14 +76,19 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
   const localSocialProviders = localWeb
     && authProvider?.namespace === 'local' && typeof authProvider.exchangeSocial === 'function' ? ['wechat', 'qq'] : [];
   const localRegistration = localWeb && allowUnverifiedRegistration;
-  const auth = createAuthControl({ store, authProvider, deliverPhoneCode, deliverEmailCode, phoneCodesEnabled, localRegistration, now });
+  // The preview switch opens password registration only on an HTTPS deployment.
+  const registrationWithoutCode = localRegistration || (secure && previewRegistration);
+  const auth = createAuthControl({ store, authProvider, deliverPhoneCode, deliverEmailCode, phoneCodesEnabled,
+    localRegistration, registrationWithoutCode, now });
   const moderators = new Set(moderatorIds);
   const profile = createProfileControl({ store, now, ownerProfile: auth.ownerProfile });
   const reading = createReadingProfileControl({ store, now });
   const history = createDestinyHistoryControl({ store, now, limit: auth.limit });
   const readingHistory = createReadingHistoryControl({ store, now, limit: auth.limit });
   const agreements = createAgreementControl({ store, now, publishedAgreements, limit: auth.limit });
-  const deletion = createDeletionControl({ store, auth, now, eraseReadings });
+  const submitFeedback = createFeedbackControl({ store, agreements, limit: auth.limit, now });
+  const deletion = createDeletionControl({ store, auth, now, eraseReadings, notifySynastryDeletion });
+  const inviteDirectory = createSynastryInviteDirectory({ store, agreements, key: synastryInviteKey, now });
   const privacyRequests = createPrivacyRequestControl({ store: store.privacyRequests, now, limit: auth.limit, reviewerIds: privacyReviewerIds });
   const social = createRelationshipControl({
     store: store.social, now, fail, limit: auth.limit,
@@ -92,6 +101,22 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
     },
   });
   deletion.retryPending();
+
+  let flushingGuestEnds = false;
+  async function retryPendingSynastryGuestEnds() {
+    if (!notifySynastryGuestEnded || flushingGuestEnds) return;
+    flushingGuestEnds = true;
+    try {
+      for (const guest of store.pendingSynastryGuestEnds()) {
+        await notifySynastryGuestEnded(guest);
+        store.completeSynastryGuestEnd(guest);
+      }
+    } catch (error) {
+      console.error('Synastry guest cleanup pending', error.name);
+    } finally {
+      flushingGuestEnds = false;
+    }
+  }
 
   function setCookie(response, value, maxAge) {
     const attributes = '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secure ? '; Secure' : '');
@@ -116,6 +141,12 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
     }
 
     try {
+      const url = new URL(request.url, 'http://localhost');
+      const path = url.pathname;
+      if (path === '/account/internal/synastry-invite-eligibility') {
+        if (!inviteDirectory || request.method !== 'POST') fail(404);
+        return reply(response, 200, await inviteDirectory(request, () => readBody(request, 8192)));
+      }
       if (request.method === 'OPTIONS' && request.headers.origin === webOrigin) {
         response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
         response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -124,9 +155,12 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       const mode = requestMode(request, webOrigin);
       const secret = requestToken(request, mode, cookieName);
       const token = tokenHash(secret);
-      const url = new URL(request.url, 'http://localhost');
-      const path = url.pathname;
-      const route = request.method + ' ' + path;
+      // An older server rejects this route instead of treating it as a normal
+      // sign-in and silently discarding the requested guest reports.
+      const withGuestReports = request.method === 'POST' &&
+        /^\/account\/auth\/retain-reports\/(?:login|register|phone\/login|social\/(?:wechat|qq))$/.test(path);
+      const authPath = withGuestReports ? path.replace('/retain-reports/', '/') : path;
+      const route = request.method + ' ' + authPath;
       const input = { ip: request.socket.remoteAddress, token, readInput: () => readBody(request) };
       // Renew after authenticated work succeeds, using the same credential.
       function renewMember() {
@@ -146,17 +180,25 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         }
         return sendOutcome(response, mode, outcome);
       }
-      async function signIn(start) {
-        const body = await input.readInput();
+      async function signIn(start, { guest = false } = {}) {
+        const body = await readBody(request, guest ? maxBody : 16_384);
+        if (withGuestReports !== (body.retainGuestReports !== undefined)) fail(400);
         const decisions = agreements.validateSignIn(body.acceptance);
-        const outcome = await start({ ...input, readInput: () => body });
+        const recordSignIn = (credential) => agreements.recordSignIn(credential, decisions);
         try {
-          agreements.recordSignIn(outcome.secret ? tokenHash(outcome.secret) : token, decisions);
-        } catch (error) {
-          if (outcome.secret) auth.logout(tokenHash(outcome.secret));
-          throw error;
+          const outcome = await start({ ...input, readInput: () => body, recordSignIn });
+          if (guest) {
+            try {
+              recordSignIn(outcome.secret ? tokenHash(outcome.secret) : token);
+            } catch (error) {
+              if (outcome.secret) auth.logout(tokenHash(outcome.secret));
+              throw error;
+            }
+          }
+          return send(outcome);
+        } finally {
+          void retryPendingSynastryGuestEnds();
         }
-        return send(outcome);
       }
 
       if (route === 'GET /app-updates/android/latest') {
@@ -167,8 +209,10 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       }
       if (route === 'GET /account/auth/capabilities') {
         return reply(response, 200, {
-          localSocialProviders, emailRegistrationCodeRequired: !localRegistration, phoneRegistrationWithoutCode: localRegistration,
-          emailRegistrationAvailable: auth.emailRegistrationAvailable, phoneCodesAvailable: auth.phoneCodesAvailable,
+          localSocialProviders, emailRegistrationCodeRequired: !registrationWithoutCode,
+          phoneRegistrationWithoutCode: registrationWithoutCode,
+          emailRegistrationAvailable: auth.emailRegistrationAvailable, emailRecoveryAvailable: auth.emailRecoveryAvailable,
+          phoneCodesAvailable: auth.phoneCodesAvailable, guestReportRetentionAvailable: true,
         });
       }
       if (route === 'GET /account/agreements/catalog') return reply(response, 200, agreements.catalog());
@@ -190,6 +234,9 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         return send(await deletion.submit({ ...input, readInput: () => readBody(request, 16_384) }));
       }
       if (route === 'POST /account/deletion/status') return reply(response, 200, await deletion.status(input));
+      if (route === 'POST /account/feedback') {
+        return send({ status: 201, body: await submitFeedback(input) }, true);
+      }
       const isSocial = path.startsWith('/social/');
       if (isSocial || path === '/account/privacy-requests' || path === '/account/privacy-requests/review') {
         const user = auth.requireSession(token);
@@ -204,7 +251,7 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       }
       if (route === 'GET /account/auth/guest') return reply(response, 200, auth.restoreGuest(token));
       if (route === 'POST /account/auth/guest') {
-        return await signIn(() => auth.enterGuest(token, input.ip));
+        return await signIn(() => auth.enterGuest(token, input.ip), { guest: true });
       }
       if (route === 'POST ' + destinyHistoryPath) {
         return authenticatedReply(await history.save(token, () => readBody(request, maxArchiveBody)));
@@ -239,7 +286,11 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       if (route === 'POST /account/auth/register' || route === 'POST /account/auth/login') {
         return await signIn((verified) => auth.authenticate(route.endsWith('/register'), verified));
       }
-      if (route === 'POST /account/auth/logout') return send(auth.logout(token));
+      if (route === 'POST /account/auth/logout') {
+        const result = auth.logout(token);
+        void retryPendingSynastryGuestEnds();
+        return send(result);
+      }
 
       const recoveryRoute = /^POST \/account\/auth\/password-reset\/(code|verify|complete)$/.exec(route);
       if (recoveryRoute) return send(await auth.recoverPassword(recoveryRoute[1], input));
@@ -295,9 +346,11 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         request.resume();
         response.setHeader('Connection', 'close');
       }
-      reply(response, status, { status, ...(status === 503 ? { code: 'AUTH_PROVIDER_UNAVAILABLE' } : {}) });
+      const code = status === 503 ? 'AUTH_PROVIDER_UNAVAILABLE' : error instanceof AccountError ? error.code : undefined;
+      reply(response, status, { status, ...(code ? { code } : {}) });
     }
   };
   handle.retryPendingDeletions = deletion.retryPending;
+  handle.retryPendingSynastryGuestEnds = retryPendingSynastryGuestEnds;
   return handle;
 }

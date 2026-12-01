@@ -157,7 +157,7 @@ try {
             @{ Name='Fortune'; Key='FORTUNE_TIME_URL'; Env='FORTUNE_TIME_PORT'; Ports=@(8791,8794,8809,8811)
                File='src/features/fortune/server/index.mjs'; Probe='/fortune/time' },
             @{ Name='Synastry'; Key='SYNASTRY_REPORT_URL'; Env='SYNASTRY_PORT'; Ports=@(8812,8813,8814,8815)
-               File='src/features/synastry/server/summary.mjs'; Probe='/synastry/summary' }
+               File='src/features/synastry/server/summary.mjs'; Probe='/synastry/invitations' }
         )
         $runDirectory = Join-Path $project ('.local\start-web\' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $runDirectory
@@ -183,6 +183,15 @@ try {
         $env:DESTINY_HOST = '127.0.0.1'
         $env:DESTINY_ALLOWED_ORIGINS = $webOrigin
         $env:FORTUNE_ACCOUNT_BASE_URL = "http://127.0.0.1:$env:APP_ACCOUNT_PORT"
+        $env:SYNASTRY_INVITE_ACCOUNT_URL = "http://127.0.0.1:$env:APP_ACCOUNT_PORT"
+        $env:SYNASTRY_INVITE_SERVICE_URL = "http://127.0.0.1:$env:SYNASTRY_PORT"
+        $inviteConfig = & $node --env-file-if-exists=.env -e 'const env = process.env; const key = env.SYNASTRY_INVITE_ACCOUNT_KEY?.trim() || require(''node:crypto'').randomBytes(32).toString(''base64url''); process.stdout.write(JSON.stringify({ key, origin: env.SYNASTRY_INVITE_PUBLIC_ORIGIN, install: env.SYNASTRY_INVITE_INSTALL_URL }));'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare local synastry invitations.' }
+        $inviteConfig = $inviteConfig | ConvertFrom-Json
+        $env:SYNASTRY_INVITE_ACCOUNT_KEY = $inviteConfig.key
+        $defines['SYNASTRY_INVITE_ENABLED'] = 'true'
+        if ($inviteConfig.origin) { $defines['SYNASTRY_INVITE_PUBLIC_ORIGIN'] = $inviteConfig.origin }
+        if ($inviteConfig.install) { $defines['SYNASTRY_INVITE_INSTALL_URL'] = $inviteConfig.install }
         if (!$env:FORTUNE_FACT_DIRECTORY) {
             $env:FORTUNE_FACT_DIRECTORY = Join-Path $project '.local\fortune'
         }

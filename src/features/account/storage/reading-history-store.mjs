@@ -19,12 +19,20 @@ export function createReadingHistoryStore(db, transaction, getArchiveIdentity) {
   }
   const tables = { member: prepare('account_reading_history', 'account_users'),
     guest: prepare('account_guest_reading_history', 'account_guest_sessions') };
+  const copyGuestArchive = db.prepare(`
+    INSERT INTO account_reading_history (user_id, id, kind, context_key, saved_at, calculated_at, title, data)
+    SELECT ?, id, kind, context_key, saved_at, calculated_at, title, data
+      FROM account_guest_reading_history WHERE user_id = ? AND kind = ? AND id = ?
+    ON CONFLICT(user_id, id) DO NOTHING
+  `);
   const record = row => {
     if (!row) return;
     const { data, ...entry } = row;
     return { ...entry, report: JSON.parse(data) };
   };
   return {
+    hasGuestReadingArchive: (guestId, kind, id) => Boolean(tables.guest.cursor.get(guestId, kind, id)),
+    copyGuestReadingArchive: (memberId, guestId, kind, id) => copyGuestArchive.run(memberId, guestId, kind, id),
     saveReadingArchive(owner, token, now, id, report, serialized) {
       return transaction(() => {
         const active = getArchiveIdentity(token, now);

@@ -10,8 +10,10 @@ import '../../reading-profile/model/account_birth_fields.dart';
 import '../../reading-profile/model/account_reading_profile.dart';
 import '../../reading-profile/requests/account_birth_api.dart';
 import '../../settings/model/agreements.dart';
+import '../../settings/model/support_feedback.dart';
 import '../../settings/requests/agreements_api.dart';
 import '../../settings/requests/privacy_requests_api.dart';
+import '../../settings/requests/support_feedback_api.dart';
 import '../model/account_deletion.dart';
 import '../model/password.dart';
 import '../model/session.dart';
@@ -20,6 +22,7 @@ import '../requests/account_deletion_api.dart';
 import '../requests/phone_binding_api.dart';
 import 'account_deletion_service.dart';
 import 'password_recovery_controller.dart';
+import '../../history/model/guest_report_selection.dart';
 
 const _updatedAgreementNotice = '协议已更新，请阅读并重新确认后继续。';
 
@@ -83,13 +86,26 @@ class AccountController extends ChangeNotifier {
   PrivacyRequestsApi privacyRequests(String owner) =>
       PrivacyRequestsApi(_account, owner, () => memberId == owner);
 
+  Future<String> sendFeedback(
+    String scope,
+    SupportFeedbackKind kind,
+    String detail,
+  ) => submitSupportFeedback(
+    _account,
+    scope: scope,
+    kind: kind,
+    detail: detail,
+    isCurrent: () => !_closed && !_sessionChanging &&
+        authorizedSession?.scope == scope,
+  );
+
   PhoneBindingApi phoneBinding(String owner) =>
       PhoneBindingApi(_account, owner, () => memberId == owner);
 
-  PasswordRecoveryController passwordRecovery(String phone) =>
+  PasswordRecoveryController passwordRecovery(AccountIdentifier identifier) =>
       PasswordRecoveryController(
         _account,
-        phone,
+        identifier,
         keepGuest: session?.kind == AccountKind.guest,
       );
 
@@ -373,14 +389,25 @@ class AccountController extends ChangeNotifier {
     AgreementCatalog accepted, {
     bool grantAi = false,
     VoidCallback? onCodeInvalidated,
+    GuestReportSelection? guestReports,
   }) async {
     var signedIn = false;
     await _run(
       () async {
         final AccountSession session;
         try {
-          session = await _account.signIn(method, input, accepted);
+          session = await _account.signIn(
+            method,
+            input,
+            accepted,
+            guestReports: guestReports,
+          );
         } on JsonRequestError catch (error) {
+          if (error.code == 'GUEST_REPORT_SELECTION_STALE') {
+            _notice = '游客会话或所选报告已变化，请返回报告后重新选择。';
+            onCodeInvalidated?.call();
+            return;
+          }
           if (input.containsKey('challengeId')) {
             switch (error.status) {
               case 410:

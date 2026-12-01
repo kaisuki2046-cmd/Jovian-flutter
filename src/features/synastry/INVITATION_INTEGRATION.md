@@ -1,6 +1,6 @@
 # 合盘邀请接线说明
 
-合盘模块交付 Android 邀请页、游客参与、邀请接口、SQLite 存储和共享报告。集成负责人负责接通账户、社交、应用路由、服务配置和 Android。Android 合盘首页在收到 `inviteBindings` 后可从 B 方选择「手动填写」「邀请关注的人」或「发送到第三方平台邀请」。首页提供「邀请记录」。公开网页提供邀请预览、App 唤起和下载引导。站外入口在测试域使用，微信和 QQ 真机验收后再开正式域。
+合盘模块提供 Android 邀请页、游客参与、邀请接口、SQLite 存储和共享报告。主工作树接入账户、社交、应用路由、启动配置和 Android。Android 合盘首页在配置账户和合盘服务后可从 B 方选择「手动填写」「邀请关注的人」或「发送到第三方平台邀请」，并提供「邀请记录」。公开网页提供邀请预览、App 唤起和下载引导。站外入口由测试域配置启用，微信和 QQ 真机验收后再开放正式域。
 
 ## 账户服务
 
@@ -72,8 +72,8 @@ final bindings = SynastryInviteBindings(
 ```
 
 - Android 复用账户原生会话、`serviceEndpoint()`、`configureSynastryChart()` 和出生地点目录。装配层管理 HTTP 客户端生命周期，身份切换时清除按用户缓存的归档和关注分页。报告页只在模块内存显示。Web 宿主组合独立的预览组件即可。
-- `loadArchives` 返回本人全部可用的完整命盘候选，映射为 `SynastryInviteArchive(archiveId:, snapshotId:, label:)`。可用 `account.reports.list(owner, ReportKind.destiny, before: ...)` 翻页，再从账户公开端点 `/account/synastry-chart-snapshots/{snapshotId}` 取明确版本，筛掉无出生时间和任一术数状态非 `complete` 的记录。当前 Flutter 端只有 latest 快照封装，账户负责人可补指定版本的公开方法。没有符合条件的条目返回空列表，界面会允许手填。回调发出和返回时都以捕获的当前账号校验归属。
-- `loadFollowing(cursor)` 从当前会员的 `SocialController.forMember(account, id).list(SocialList.following)` 或等价分页公开入口读，映射 `id/name` 和 `nextCursor`。如现有分页器隐藏游标，由社交负责人补公开分页读取。 `sendDirect(recipientId, body, nonce)` 读取目标本人社交资料，用 `openDirectChat(profile)` 找到会话，然后 `sendMessage(thread.id, body: body, nonce: nonce)`。合盘传入同一个邀请 UUID 作为重试 nonce。账户变化后不继续发送。
+- `loadArchives` 用 `account.reports.list(owner, ReportKind.destiny, before: ...)` 翻页，再用 `account.reports.synastrySnapshot(owner, snapshotId: ...)` 取确切版本，筛掉无出生时间和任一术数状态非 `complete` 的记录。没有符合条件的条目时可手填。回调发出和返回时均检查当前账号。
+- `loadFollowing(cursor)` 用当前会员的 `SocialController.listPage(SocialList.following, before: cursor)` 读取分页。`sendDirect` 读取目标公开资料，打开单聊并发送。将同一邀请 UUID 的 16 字节编码为社交 API 接受的 22 字符 base64url nonce，重试发送复用同一个键。账户变化后不继续发送。
 - 在 `src/features/social/view/message_thread_page.dart` 的消息正文渲染处调用 `SynastryInviteLink.fromMessage(message.body)`。只解析完全匹配的通用文案和 `jovian://synastry/invite/<UUID>` 两行。识别后显示「查看合盘邀请」并回调到应用路由。现有活动邀请和普通消息使用原有渲染。若社交板块希望避免直接依赖合盘，请从 `src/app` 注入正文解析和点击回调。邀请消息不携带对方盘面、出生资料、报告内容或站外凭证。
 - `openSignIn` 打开已有账户登录入口。 `enterGuestOnInvite` 打开已有游客流程，用当前协议与明确确认建立 `AuthMethod.guest` 会话，并返回原邀请页。已有有效游客会话直接复用。 `openAiSettings` 打开 `AccountPrivacyPage(onlyAiPermissions: true, ...)`，返回后刷新。账户的合盘 AI 开关与邀请单次 AI 授权保留两步。
 - 在 `src/app/app_navigation.dart` 接入邀请目标。站内消息直接传 `SynastryInviteLink`，Android 深链用 `SynastryInviteLink.parse(uri.toString(), externalOrigin: verifiedPublicOrigin)`。导航到 `SynastryInvitationsPage(bindings: ..., loadPlaces: ..., calculate: ..., link: ...)`。登录和游客流程期间保留同一目标，冷启动、热启动、重复 Intent 都复用同一套导航。退出或切换会话时，界面清除旧会话内容。
@@ -89,9 +89,13 @@ final bindings = SynastryInviteBindings(
 | --- | --- |
 | `SYNASTRY_INVITE_ACCOUNT_KEY` | 两个服务共享的随机密钥，至少 32 个非空白字符。缺省时邀请 API 关闭。只从服务端注入 |
 | `SYNASTRY_INVITE_ACCOUNT_URL` | 内网账户校验地址，缺省为当前账户服务本机端口 |
+| `SYNASTRY_INVITE_SERVICE_URL` | 账户服务的内网注销通知地址，缺省为当前合盘服务本机端口 |
 | `SYNASTRY_INVITE_DB` | 默认 `.local/synastry-invitations.sqlite`。挂载持久磁盘并纳入授权数据清除时的备份保留策略 |
 | `SYNASTRY_INVITE_PUBLIC_ORIGIN` | 正式或测试 HTTPS origin。未设置时站外创建关闭，Flutter 的 `externalOrigin` 同时留空 |
 | `SYNASTRY_INVITE_SIGNING_KEY` | 站外邀请专用随机签名密钥，至少 32 字符。启用站外时必填，跨重启保持一致并独立于账户服务 key |
+| `SYNASTRY_INVITE_INSTALL_URL` | 站外落地页的正式安装入口，使用完整 HTTPS URL |
+
+`Start-web.cmd` 同时注入两个实际选取的本机端口。如果没有配置账户服务 key，启动器生成仅供该次开发会话使用的服务间 key。三个内部端点只接受回环连接，生产代理须排除这些路径。合盘服务响应启动器的本机 `OPTIONS` 探活，浏览器预检和业务请求仍返回 `403`。Flutter 构建只接收公开值 `SYNASTRY_INVITE_ENABLED`、`SYNASTRY_INVITE_PUBLIC_ORIGIN` 和 `SYNASTRY_INVITE_INSTALL_URL`。需要关闭客户端入口时将 `SYNASTRY_INVITE_ENABLED` 设为 `false`。Android Gradle 从同一个公开 origin 构建 Manifest 和分享白名单，Flutter 默认深链只接收一次系统交付。公网宿主仍需配置静态路由、响应头和签名关联。
 
 ## 合盘邀请 HTTP 契约
 

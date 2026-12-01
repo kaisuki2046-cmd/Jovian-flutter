@@ -758,6 +758,7 @@ class _GuideFormState extends State<GuideForm>
         ReadingReportEntry(
           label: report != null ? '查看此前解读' : '查看三套盘面',
           onPressed: () => _openReport(previous),
+          hasReport: report != null,
         ),
       if (saved != null &&
           (saved.reading.followUps.isNotEmpty ||
@@ -835,6 +836,7 @@ class _GuideFormState extends State<GuideForm>
             key: ValueKey(online?.activeHistoryId),
             label: hasReport ? '查看解读报告' : '查看三套盘面',
             onPressed: () => _openReport(reading),
+            hasReport: hasReport,
           ),
         if (hasReport) ...[
           const SizedBox(height: 20),

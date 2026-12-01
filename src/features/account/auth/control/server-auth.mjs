@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fail } from '../../control/account-failure.mjs';
+import { parseGuestReportSelection } from '../../history/control/guest-report-selection.mjs';
 import { profileInput, publicProfile } from '../../profile/model/profile.mjs';
 import { guestSessionSeconds, memberSessionSeconds, tokenHash } from '../model/session-secret.mjs';
 import { hashPassword, verifyPassword } from '../model/password.mjs';
@@ -41,7 +42,8 @@ function outcome(status, body) {
   return { status, body };
 }
 
-export function createAuthControl({ store, authProvider, deliverPhoneCode, deliverEmailCode, phoneCodesEnabled, localRegistration, now }) {
+export function createAuthControl({ store, authProvider, deliverPhoneCode, deliverEmailCode, phoneCodesEnabled,
+  localRegistration, registrationWithoutCode, now }) {
   const attempts = new Map();
   let nextSweep = 0;
   let activeDerivations = 0;
@@ -92,12 +94,17 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
       ...(socialProvider ? { socialProvider } : {}), ...(user.nickname_pending === 1 ? { nicknameRequired: true } : {}) };
   }
 
-  function sessionOutcome(previousToken, secret, user, status, result) {
-    if (previousToken) {
-      store.revokeSession(previousToken);
-      store.revokeGuest(previousToken);
-    }
-    return { status, secret, body: { user: ownerProfile(user), ...(result ? { result } : {}) } };
+  function completeMemberSignIn({ token, recordSignIn }, body, secret, time, start) {
+    const selection = parseGuestReportSelection(body.retainGuestReports);
+    const response = store.completeMemberSignIn(token, time, selection, () => {
+      const { user, status, result } = start();
+      recordSignIn(tokenHash(secret));
+      return { memberId: user.id, outcome: {
+        status, secret, body: { user: ownerProfile(user), ...(result ? { result } : {}) },
+      } };
+    });
+    if (!response) fail(409, 'GUEST_REPORT_SELECTION_STALE');
+    return response;
   }
 
   function requireSession(token) {
@@ -143,10 +150,12 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
     return outcome(200, { challengeId, expiresIn, ...(delivery ? { delivery } : {}) });
   }
 
-  async function socialLogin(provider, { ip, token, readInput }) {
+  async function socialLogin(provider, input) {
+    const { ip, readInput } = input;
     if (!authProvider?.exchangeSocial) fail(503);
     limit('social-ip:' + ip, 30);
-    const { authorizationCode } = await readInput();
+    const body = await readInput();
+    const { authorizationCode } = body;
     if (authorizationCode !== undefined &&
         (typeof authorizationCode !== 'string' || authorizationCode.length < 1 || authorizationCode.length > 1024)) fail(400);
     let identity;
@@ -159,25 +168,28 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
     if (typeof identity.subject !== 'string' || !identity.subject || identity.subject.length > 255) fail(503);
     const secret = randomBytes(32).toString('base64url');
     const time = now();
-    const result = store.startSocialSession({
-      namespace: authProvider.namespace, provider, subject: identity.subject, newId: randomUUID(),
-      tokenHash: tokenHash(secret), expiresAt: time + memberSessionSeconds * 1000, now: time,
+    return completeMemberSignIn(input, body, secret, time, () => {
+      const { user, created } = store.startSocialSession({
+        namespace: authProvider.namespace, provider, subject: identity.subject, newId: randomUUID(),
+        tokenHash: tokenHash(secret), expiresAt: time + memberSessionSeconds * 1000, now: time,
+      });
+      return { user, status: created ? 201 : 200, result: created ? 'created' : 'signed-in' };
     });
-    return sessionOutcome(token, secret, result.user, result.created ? 201 : 200, result.created ? 'created' : 'signed-in');
   }
 
-  async function authenticate(registering, { ip, token, readInput }) {
+  async function authenticate(registering, input) {
+    const { ip, readInput } = input;
     limit('auth-ip:' + ip, 30);
     const body = await readInput();
     const { email, phone, password } = credentialInput(body, registering);
     const hasProof = body.challengeId !== undefined || body.code !== undefined;
-    if (registering && phone && (!localRegistration || hasProof)) fail(400);
-    const requiresEmailCode = registering && !phone && (!localRegistration || hasProof);
+    if (registering && phone && (!registrationWithoutCode || hasProof)) fail(400);
+    // Check any supplied email proof even when password-only registration is enabled.
+    const requiresEmailCode = registering && !phone && (!registrationWithoutCode || hasProof);
     if (requiresEmailCode && !deliver) fail(503);
     limit(phone ? 'auth-phone:' + phone : 'auth-email:' + email, 10);
     const secret = randomBytes(32).toString('base64url');
     const digest = tokenHash(secret);
-    let user;
     if (registering) {
       const profile = profileInput({ displayName: body.displayName, bio: '' });
       if (!profile) fail(400);
@@ -190,61 +202,81 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
         return hashPassword(password);
       });
       const time = now();
-      user = store.register({
-        id: randomUUID(), email: email ?? null, phone, displayName: profile.displayName, ...credentials,
-        tokenHash: digest, expiresAt: time + memberSessionSeconds * 1000, now: time,
+      return completeMemberSignIn(input, body, secret, time, () => {
+        const user = store.register({
+          id: randomUUID(), email: email ?? null, emailVerified: email ? Number(requiresEmailCode) : null,
+          phone, displayName: profile.displayName, ...credentials,
+          tokenHash: digest, expiresAt: time + memberSessionSeconds * 1000, now: time,
+        });
+        if (!user) fail(409);
+        return { user, status: 201 };
       });
-      if (!user) fail(409);
-    } else {
-      user = phone ? store.getByPasswordPhone(phone) : store.getByEmail(email);
-      if (!await withDerivation(() => verifyPassword(password, user))) fail(401);
-      const time = now();
-      if (!store.createSession(user, digest, time + memberSessionSeconds * 1000, time, phone)) fail(401);
     }
-    return sessionOutcome(token, secret, user, registering ? 201 : 200);
+    const user = phone ? store.getByPasswordPhone(phone) : store.getByEmail(email);
+    if (!await withDerivation(() => verifyPassword(password, user))) fail(401);
+    const time = now();
+    return completeMemberSignIn(input, body, secret, time, () => {
+      if (!store.createSession(user, digest, time + memberSessionSeconds * 1000, time, phone)) fail(401);
+      return { user, status: 200 };
+    });
+  }
+
+  function emailRecoveryUser(email) {
+    const user = store.getByEmail(email);
+    if (!user?.password_hash) return;
+    // Legacy production registrations predate the verification flag. New preview accounts store 0.
+    if (user.email_verified === 1 || (user.email_verified === null && !localRegistration)) return user;
   }
 
   async function recoverPassword(action, { ip, token, readInput }) {
-    if (!phoneDelivery) fail(503);
     limit('reset-ip:' + ip, 40);
     const body = await readInput();
-    const phone = normalizePhone(body.phone);
-    if (!phone) fail(400);
-    limit('reset-phone:' + phone, 20);
-    const scope = 'password-reset:' + phone;
+    const viaEmail = body.email !== undefined;
+    if (viaEmail && body.phone !== undefined) fail(400);
+    const phone = viaEmail ? undefined : normalizePhone(body.phone);
+    const email = viaEmail ? requireEmail(body.email) : undefined;
+    const address = email ?? phone;
+    if (!address) fail(400);
+    if (!(viaEmail ? deliver : phoneDelivery)) fail(503);
+    const scope = 'password-reset:' + (viaEmail ? 'email:' : '') + address;
+    const codes = viaEmail ? emailCodes : phoneCodes;
+    limit('reset:' + scope, 20);
+    const user = viaEmail ? emailRecoveryUser(email) : store.getByPhone(phone);
     if (action === 'code') {
-      const result = await phoneCodes.issue(scope, phone, 'password-reset', store.getByPhone(phone)?.id);
+      const result = await codes.issue(scope, address, viaEmail ? 'email-password-reset' : 'password-reset', user?.id,
+        { privateDelivery: viaEmail });
       if (result.status !== 200) fail(result.status);
-      return outcome(200, result.body);
+      const localInbox = viaEmail && !deliverEmailCode && authProvider?.namespace === 'local';
+      return outcome(200, localInbox ? { ...result.body, delivery: 'local-inbox' } : result.body);
     }
-    const user = store.getByPhone(phone);
     if (action === 'verify') {
       const proof = phoneProof(scope, body.challengeId, body.code);
-      const verified = phoneCodes.consume(proof);
+      const verified = codes.consume(proof);
       if (verified.status !== 200) fail(verified.status);
       if (!user || user.id !== verified.subject) fail(422);
       const time = now();
-      for (const [number, grant] of recoveries) {
-        if (grant.expiresAt <= time) recoveries.delete(number);
+      for (const [key, grant] of recoveries) {
+        if (grant.expiresAt <= time) recoveries.delete(key);
       }
-      if (!recoveries.has(phone) && recoveries.size >= 5000) fail(429);
+      if (!recoveries.has(scope) && recoveries.size >= 5000) fail(429);
       const secret = randomBytes(32).toString('base64url');
-      recoveries.set(phone, { digest: tokenHash(secret), userId: user.id, passwordHash: user.password_hash, expiresAt: time + 300_000 });
+      recoveries.set(scope, { digest: tokenHash(secret), userId: user.id, passwordHash: user.password_hash, expiresAt: time + 300_000 });
       return outcome(200, { resetToken: secret });
     }
     const password = passwordInput(body.newPassword, true);
-    const grant = recoveries.get(phone);
-    if (typeof body.resetToken !== 'string' || !grant || grant.expiresAt <= now() ||
+    const grant = recoveries.get(scope);
+    if (typeof body.resetToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.resetToken) || !grant || grant.expiresAt <= now() ||
         tokenHash(body.resetToken) !== grant.digest || user?.id !== grant.userId || user.password_hash !== grant.passwordHash) fail(410);
     const credentials = await withDerivation(() => {
-      recoveries.delete(phone);
+      recoveries.delete(scope);
       return hashPassword(password);
     });
-    if (grant.expiresAt <= now() || !store.resetPassword(user, phone, credentials.salt, credentials.passwordHash)) fail(410);
+    if (grant.expiresAt <= now() || !store.resetPassword(user, { phone, email }, credentials.salt, credentials.passwordHash)) fail(410);
     return { status: 204, clearSession: !store.getGuest(token, now()) };
   }
 
-  async function phoneAction(purpose, issue, { ip, token, readInput }) {
+  async function phoneAction(purpose, issue, input) {
+    const { ip, token, readInput } = input;
     if (!phoneDelivery) fail(503);
     const currentCode = purpose === 'bind-current';
     const setupCode = purpose === 'password-setup';
@@ -292,13 +324,16 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
     if (verification.status !== 200) fail(verification.status);
     const secret = randomBytes(32).toString('base64url');
     const time = now();
-    const result = store.startPhoneSession({
-      phone, expectedUserId: verification.subject, newId: randomUUID(),
-      tokenHash: tokenHash(secret), expiresAt: time + memberSessionSeconds * 1000, now: time,
+    return completeMemberSignIn(input, body, secret, time, () => {
+      const result = store.startPhoneSession({
+        phone, expectedUserId: verification.subject, newId: randomUUID(),
+        tokenHash: tokenHash(secret), expiresAt: time + memberSessionSeconds * 1000, now: time,
+      });
+      if (result === 'password-required') fail(409);
+      if (!result) fail(410);
+      const { user, created } = result;
+      return { user, status: created ? 201 : 200, result: created ? 'created' : 'signed-in' };
     });
-    if (result === 'password-required') fail(409);
-    if (!result) fail(410);
-    return sessionOutcome(token, secret, result.user, result.created ? 201 : 200, result.created ? 'created' : 'signed-in');
   }
 
   async function changePassword(user, { token, readInput }) {
@@ -377,7 +412,8 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
 
   return { authenticate, issueRegistrationCode, socialLogin, recoverPassword, phoneAction, enterGuest, restoreGuest, limit,
     changePassword, deletionMethod, issueDeletionCode, verifyDeletion, requireSession, ownerProfile, logout,
-    emailRegistrationAvailable: Boolean(localRegistration || deliver),
+    emailRegistrationAvailable: Boolean(registrationWithoutCode || deliver),
+    emailRecoveryAvailable: Boolean(deliver),
     phoneCodesAvailable: Boolean(phoneDelivery),
     getPhone: (user) => store.getPhone(user.id) };
 }

@@ -7,12 +7,13 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { openAccountStore } from '../storage/account-store.mjs';
 import { createAccountHandler } from './handler.mjs';
+import { tokenHash } from '../auth/model/session-secret.mjs';
 
-function request(store) {
+function request(store, options = {}) {
   const handler = createAccountHandler({ store, webOrigin: 'http://localhost:8084', now: Date.now,
     authProvider: { namespace: 'archive-test', async exchangeSocial({ authorizationCode }) {
       return { subject: authorizationCode, displayName: '虚构测试账号' };
-    } } });
+    } }, ...options });
   return async (path, token, body) => {
     const input = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(withSignInAgreement(path, body)))]), {
       url: '/account' + path, method: body === undefined ? 'GET' : 'POST', socket: { remoteAddress: '127.0.0.1' },
@@ -23,6 +24,85 @@ function request(store) {
     return { status, body: result };
   };
 }
+
+test('guest report retention verifies ownership and commits only the selected archives', async () => {
+  const store = openAccountStore(':memory:', { trackSynastryGuestEnds: true });
+  try {
+    const send = request(store, { allowUnverifiedRegistration: true });
+    const credentials = { email: 'member@example.test', password: 'test password 123', displayName: '目标会员' };
+    const created = await send('/auth/register', '', credentials);
+    assert.equal(created.status, 201);
+    const member = created.body;
+    const other = (await send('/auth/guest', '', {})).body;
+    const guest = (await send('/auth/guest', '', {})).body;
+    const save = (data, owner) => send('/reading-history', owner.token, {
+      expectedOwnerId: owner.id ?? owner.user.id, report: data,
+    });
+    const original = (await save(report('fortune'), member)).body;
+    const duplicate = (await save(report('fortune'), guest)).body;
+    const selected = (await save(report('synastry'), guest)).body;
+    const omitted = (await save(report('fortune', 1), guest)).body;
+    const foreign = (await save(report('fortune', 2), other)).body;
+    const destiny = { version: 1, calculatedAt: new Date().toISOString(), overview: '本人命理档案',
+      chartSnapshot: { bazi: { fixture: true } } };
+    const destinyId = 'd'.repeat(64);
+    store.saveDestinyArchive({ id: guest.id, kind: 'guest' }, tokenHash(guest.token), Date.now(),
+      destinyId, destiny, JSON.stringify(destiny));
+
+    const selection = {
+      guestId: guest.id,
+      reports: [
+        { kind: 'fortune', id: duplicate.id },
+        { kind: 'synastry', id: selected.id },
+        { kind: 'destiny', id: destinyId },
+      ],
+    };
+    const login = (keep = selection, password = credentials.password, token = guest.token) =>
+      send('/auth/retain-reports/login', token, {
+        email: credentials.email, password, retainGuestReports: keep,
+      });
+    assert.equal((await login(selection, 'wrong password')).status, 401);
+    assert.equal((await login(selection, credentials.password, other.token)).body.code, 'GUEST_REPORT_SELECTION_STALE');
+    assert.equal((await login({
+      ...selection, reports: [...selection.reports, { kind: 'fortune', id: foreign.id }],
+    })).body.code, 'GUEST_REPORT_SELECTION_STALE');
+    assert.equal((await send('/auth/guest', guest.token)).status, 200);
+    const upgraded = await login();
+    assert.equal(upgraded.status, 200);
+    assert.equal(upgraded.body.user.id, member.user.id);
+    assert.equal((await send('/auth/guest', guest.token)).status, 401);
+    assert.equal((await send('/auth/guest', other.token)).status, 200);
+    assert.deepEqual(store.pendingSynastryGuestEnds(), [guest.id]);
+
+    const owner = { kind: 'member', id: member.user.id };
+    assert.deepEqual(store.getReadingArchive(owner, 'fortune', original.id), original);
+    assert.deepEqual(store.getReadingArchive(owner, 'synastry', selected.id), selected);
+    assert.equal(store.getReadingArchive(owner, 'fortune', omitted.id), undefined);
+    assert.equal(store.getReadingArchive(owner, 'fortune', foreign.id), undefined);
+    assert.deepEqual(store.getDestinyArchive(owner, destinyId).report, destiny);
+
+    const registeringGuest = (await send('/auth/guest', '', {})).body;
+    const chosen = (await save(report('fortune', 3), registeringGuest)).body;
+    const signup = () => send('/auth/retain-reports/register', registeringGuest.token, {
+      email: 'new@example.test', password: credentials.password, displayName: '新会员',
+      retainGuestReports: { guestId: registeringGuest.id, reports: [{ kind: 'fortune', id: chosen.id }] },
+    });
+    const originalSaveDecisions = store.saveAgreementDecisions;
+    // Force a member-side write failure to verify that both the registration and
+    // deletion of the guest data roll back together.
+    store.saveAgreementDecisions = () => { throw new Error('fixture'); };
+    assert.equal((await signup()).status, 500);
+    store.saveAgreementDecisions = originalSaveDecisions;
+    assert.equal(store.getByEmail('new@example.test'), undefined);
+    assert.equal((await send('/auth/guest', registeringGuest.token)).status, 200);
+    const registered = await signup();
+    assert.equal(registered.status, 201);
+    assert.deepEqual(store.getReadingArchive({ kind: 'member', id: registered.body.user.id }, 'fortune', chosen.id), chosen);
+    assert.equal((await send('/auth/guest', registeringGuest.token)).status, 401);
+  } finally {
+    store.close();
+  }
+});
 function report(kind, index = 0) {
   const keys = kind === 'fortune' ? ['overall', 'wealth', 'romance'] : ['family', 'friendship', 'romance', 'collaboration'];
   return { version: 1, kind, title: '完整解读 ' + index, contextKey: 'test-context:' + index,

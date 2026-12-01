@@ -117,7 +117,7 @@ Future<void> main() async {
     );
     _check(
       webCookie?.startsWith('app_session_8114=') == true &&
-          guest.cookie!.contains('HttpOnly; SameSite=Strict'),
+          guest.cookie!.contains('HttpOnly; SameSite=Strict; Max-Age=604800'),
       'Browser cookie policy differs.',
     );
     final denied = await send(
@@ -128,7 +128,8 @@ Future<void> main() async {
     );
     _check(
       denied.body['allowed'] == false &&
-          (denied.body['identity'] as Map)['kind'] == 'guest',
+          (denied.body['identity'] as Map)['kind'] == 'guest' &&
+          denied.cookie == null,
       'Consent was implied.',
     );
     final granted = await send(
@@ -280,15 +281,50 @@ Future<void> main() async {
               401,
       'Native session remained active.',
     );
-    now = now.add(accountSessionTTL);
+    final rollingCookie = newBrowser.cookie;
     _check(
-      (await send(
-            'GET',
-            memberPath,
-            origin: web.origin,
-            cookie: newBrowser.cookie?.split(';').first,
-          )).status ==
-          401,
+      rollingCookie?.contains('Max-Age=2592000') == true,
+      'A new member cookie must be valid for 30 days.',
+    );
+    now = now.add(const Duration(days: 29));
+    final active = await send(
+      'GET',
+      '/account/agreements',
+      origin: web.origin,
+      cookie: rollingCookie?.split(';').first,
+    );
+    _check(
+      active.status == 200 && active.cookie == rollingCookie,
+      'Authenticated web activity did not roll the cookie.',
+    );
+    now = now.add(const Duration(days: 2));
+    final renewed = await send(
+      'GET',
+      memberPath,
+      origin: web.origin,
+      cookie: rollingCookie?.split(';').first,
+    );
+    _check(
+      renewed.status == 200 && renewed.cookie == rollingCookie,
+      'The renewed member session did not survive its original expiry.',
+    );
+    now = now.add(const Duration(days: 29));
+    final public = await send(
+      'GET',
+      '/account/auth/capabilities',
+      origin: web.origin,
+      cookie: rollingCookie?.split(';').first,
+    );
+    _check(public.cookie == null, 'Public traffic renewed the session.');
+    now = now.add(const Duration(days: 1));
+    final idle = await send(
+      'GET',
+      memberPath,
+      origin: web.origin,
+      cookie: rollingCookie?.split(';').first,
+    );
+    _check(
+      idle.status == 401 && idle.cookie == null,
       'Web session did not expire.',
     );
     stdout.writeln(

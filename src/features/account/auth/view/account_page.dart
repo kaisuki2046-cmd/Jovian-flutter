@@ -64,6 +64,26 @@ class _AccountPageState extends State<AccountPage> {
 
   AccountController get _account => widget.account;
 
+  bool get _loginBusy =>
+      _account.busy || (!_account.restored && _account.notice == null);
+
+  Future<bool> _ensureLoginSetup() async {
+    final account = _account;
+    // Retry an incomplete initialization from the action the user chose.
+    if (!account.restored ||
+        account.catalog == null ||
+        account.capabilities == null ||
+        (account.session != null && account.agreementState == null)) {
+      await account.initialize();
+    }
+    return mounted &&
+        identical(account, _account) &&
+        !account.busy &&
+        account.restored &&
+        account.catalog != null &&
+        account.capabilities != null;
+  }
+
   bool get _registrationAvailable {
     final capabilities = _account.capabilities;
     return capabilities != null &&
@@ -110,21 +130,6 @@ class _AccountPageState extends State<AccountPage> {
         if (_account.deletion case final deletion?
             when _account.restored && session == null)
           DeletionReceiptNotice(service: deletion),
-        if ((_account.catalog == null ||
-                _account.capabilities == null ||
-                (session != null && _account.agreementState == null) ||
-                _account.notice != null) &&
-            !_account.busy)
-          Padding(
-            padding: statusPadding,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: _account.initialize,
-                child: const UiText('刷新账号与协议'),
-              ),
-            ),
-          ),
         if (renewAgreement)
           ..._renewAgreementForm(session)
         else if (showDashboard)
@@ -219,7 +224,7 @@ class _AccountPageState extends State<AccountPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _welcomeHeader(disabled: _account.busy || !_account.restored),
+                _welcomeHeader(disabled: _loginBusy),
                 const WelcomeBrand(),
                 const Spacer(),
                 ...content,
@@ -293,7 +298,7 @@ class _AccountPageState extends State<AccountPage> {
     const UiText('请阅读并确认当前的《用户服务协议》和《隐私政策》后继续。'),
     const SizedBox(height: 12),
     FilledButton(
-      onPressed: _account.busy || _account.catalog == null
+      onPressed: _account.busy
           ? null
           : () => _reviewRequiredAgreement(session.scope),
       child: const UiText('阅读并确认协议'),
@@ -310,6 +315,7 @@ class _AccountPageState extends State<AccountPage> {
   ];
 
   Future<void> _reviewRequiredAgreement(String scope) async {
+    if (!await _ensureLoginSetup() || _account.session?.scope != scope) return;
     final catalog = _account.catalog;
     if (catalog != null &&
         await confirmAccountAgreements(context, catalog) &&
@@ -335,7 +341,7 @@ class _AccountPageState extends State<AccountPage> {
             parsed?.isPhone == false &&
             capabilities?.emailRegistrationAvailable == true &&
             capabilities?.emailRegistrationCodeRequired == true);
-    final disabled = _account.busy || !_account.restored;
+    final disabled = _loginBusy;
     final small = Theme.of(context).textTheme.bodySmall;
     final phoneEntry =
         phoneCode || (widget.standalone && _pane == _WelcomePane.phone);
@@ -701,7 +707,7 @@ class _AccountPageState extends State<AccountPage> {
 
   List<Widget> _landing(bool upgrading) {
     final capabilities = _account.capabilities;
-    final disabled = _account.busy || !_account.restored;
+    final disabled = _loginBusy;
     final colors = Theme.of(context).colorScheme;
     return [
       FilledButton.icon(
@@ -721,9 +727,7 @@ class _AccountPageState extends State<AccountPage> {
           background: colors.surfaceContainerHigh,
           foreground: colors.onSurface,
         ),
-        onPressed: disabled || capabilities == null
-            ? null
-            : () => _openWelcomePane(_WelcomePane.phone),
+        onPressed: disabled ? null : () => _openWelcomePane(_WelcomePane.phone),
         icon: const SignInMarkIcon(SignInMark.phone),
         label: const UiText('手机号登录', textAlign: TextAlign.center),
       ),
@@ -828,6 +832,8 @@ class _AccountPageState extends State<AccountPage> {
   );
 
   Future<void> _chooseSignInMethod() async {
+    // Keep the menu reachable even if the first capabilities request failed.
+    if (!await _ensureLoginSetup() || _pane != _WelcomePane.landing) return;
     final capabilities = _account.capabilities;
     final method = await showModalBottomSheet<AuthMethod>(
       context: context,
@@ -911,13 +917,13 @@ class _AccountPageState extends State<AccountPage> {
   Future<void> _openWelcomePane(_WelcomePane pane) async {
     final previous = _pane;
     if (_account.busy || pane == previous) return;
+    if (!await _ensureLoginSetup() || _pane != previous) return;
     if (pane != _WelcomePane.registration) {
       final catalog = _account.catalog;
-      if (catalog == null) {
-        _show('协议暂时无法加载，请刷新后重试。');
-        return;
-      }
-      if (!await _acceptRequired(catalog) || !mounted || _pane != previous)
+      if (catalog == null ||
+          !await _acceptRequired(catalog) ||
+          !mounted ||
+          _pane != previous)
         return;
     }
     FocusScope.of(context).unfocus();
@@ -989,18 +995,17 @@ class _AccountPageState extends State<AccountPage> {
       _show(method == AuthMethod.phoneCode ? '请输入有效的手机号。' : '请输入有效的邮箱。');
       return;
     }
-    final catalog = _account.catalog;
-    if (catalog == null) {
-      _show('协议暂时无法加载，请刷新后重试。');
-      return;
-    }
     bool isCurrent() =>
         mounted &&
         identical(account, _account) &&
         _method == method &&
         _pane == pane &&
         AccountIdentifier.parse(_address.text)?.value == identifier.value;
-    if (!await _acceptRequired(catalog) || !isCurrent()) return;
+    if (!await _ensureLoginSetup() || !isCurrent()) return;
+    final catalog = account.catalog;
+    if (catalog == null || !await _acceptRequired(catalog) || !isCurrent()) {
+      return;
+    }
     setState(() => _validation = null);
     final challenge = await account.sendCode(identifier);
     if (challenge == null || !isCurrent()) return;
@@ -1012,16 +1017,11 @@ class _AccountPageState extends State<AccountPage> {
 
   Future<void> _submit(AuthMethod method) async {
     setState(() => _validation = null);
+    final pane = _pane;
+    if (!await _ensureLoginSetup() || _pane != pane) return;
     final catalog = _account.catalog;
-    if (catalog == null) {
-      _show('协议暂时无法加载，请刷新后重试。');
-      return;
-    }
     final capabilities = _account.capabilities;
-    if (capabilities == null) {
-      _show('账号服务暂时无法连接，请刷新后重试。');
-      return;
-    }
+    if (catalog == null || capabilities == null) return;
     final social = method == AuthMethod.wechat || method == AuthMethod.qq;
     if (social && !capabilities.localSocialProviders.contains(method.name)) {
       _show('暂未接入${method == AuthMethod.wechat ? '微信' : 'QQ'}登录服务。');
@@ -1154,12 +1154,12 @@ class _AccountPageState extends State<AccountPage> {
       _show('请输入账号已绑定的手机号。');
       return;
     }
-    final catalog = _account.catalog;
-    if (catalog == null) {
-      _show('协议暂时无法加载，请刷新后重试。');
+    if (!await _ensureLoginSetup() ||
+        AccountIdentifier.parse(_address.text)?.value != identifier.value) {
       return;
     }
-    if (!await _acceptRequired(catalog) || !mounted) return;
+    final catalog = _account.catalog;
+    if (catalog == null || !await _acceptRequired(catalog) || !mounted) return;
     FocusScope.of(context).unfocus();
     if (_validation != null) setState(() => _validation = null);
     final phone = identifier.value;

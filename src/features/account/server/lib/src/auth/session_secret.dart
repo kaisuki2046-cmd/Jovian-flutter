@@ -4,7 +4,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-const accountSessionTTL = Duration(days: 7);
+const accountSessionTTL = Duration(days: 30);
+const guestSessionTTL = Duration(days: 7);
 final _tokenPattern = RegExp(r'^[A-Za-z0-9_-]{43}$');
 final _random = Random.secure();
 

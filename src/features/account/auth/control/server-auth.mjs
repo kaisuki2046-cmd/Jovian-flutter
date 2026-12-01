@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fail } from '../../control/account-failure.mjs';
 import { profileInput, publicProfile } from '../../profile/model/profile.mjs';
-import { sessionSeconds, tokenHash } from '../model/session-secret.mjs';
+import { guestSessionSeconds, memberSessionSeconds, tokenHash } from '../model/session-secret.mjs';
 import { hashPassword, verifyPassword } from '../model/password.mjs';
 import { maxPasswordLength, minPasswordLength } from '../model/password-policy.mjs';
 import { createVerificationCodes } from './verification-codes.mjs';
@@ -128,8 +128,8 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
     limit('guest-session-ip:' + ip, 30);
     store.purgeGuests(time);
     const secret = randomBytes(32).toString('base64url');
-    const guest = store.startGuest({ id: randomUUID(), token: tokenHash(secret), expiresAt: time + sessionSeconds * 1000 });
-    return { status: 201, secret, body: guest };
+    const guest = store.startGuest({ id: randomUUID(), token: tokenHash(secret), expiresAt: time + guestSessionSeconds * 1000 });
+    return { status: 201, secret, body: guest, maxAge: guestSessionSeconds };
   }
 
   async function issueRegistrationCode({ ip, readInput }) {
@@ -161,7 +161,7 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
     const time = now();
     const result = store.startSocialSession({
       namespace: authProvider.namespace, provider, subject: identity.subject, newId: randomUUID(),
-      tokenHash: tokenHash(secret), expiresAt: time + sessionSeconds * 1000, now: time,
+      tokenHash: tokenHash(secret), expiresAt: time + memberSessionSeconds * 1000, now: time,
     });
     return sessionOutcome(token, secret, result.user, result.created ? 201 : 200, result.created ? 'created' : 'signed-in');
   }
@@ -192,14 +192,14 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
       const time = now();
       user = store.register({
         id: randomUUID(), email: email ?? null, phone, displayName: profile.displayName, ...credentials,
-        tokenHash: digest, expiresAt: time + sessionSeconds * 1000, now: time,
+        tokenHash: digest, expiresAt: time + memberSessionSeconds * 1000, now: time,
       });
       if (!user) fail(409);
     } else {
       user = phone ? store.getByPasswordPhone(phone) : store.getByEmail(email);
       if (!await withDerivation(() => verifyPassword(password, user))) fail(401);
       const time = now();
-      if (!store.createSession(user, digest, time + sessionSeconds * 1000, time, phone)) fail(401);
+      if (!store.createSession(user, digest, time + memberSessionSeconds * 1000, time, phone)) fail(401);
     }
     return sessionOutcome(token, secret, user, registering ? 201 : 200);
   }
@@ -294,7 +294,7 @@ export function createAuthControl({ store, authProvider, deliverPhoneCode, deliv
     const time = now();
     const result = store.startPhoneSession({
       phone, expectedUserId: verification.subject, newId: randomUUID(),
-      tokenHash: tokenHash(secret), expiresAt: time + sessionSeconds * 1000, now: time,
+      tokenHash: tokenHash(secret), expiresAt: time + memberSessionSeconds * 1000, now: time,
     });
     if (result === 'password-required') fail(409);
     if (!result) fail(410);

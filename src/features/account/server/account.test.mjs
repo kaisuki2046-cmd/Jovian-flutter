@@ -438,7 +438,51 @@ test('social accounts use verified provider subjects and keep separate identitie
   }
 });
 
-test('native bearer sessions can change passwords, revoke other devices and expire', async () => {
+test('browser activity renews the member cookie and public or failed requests do not', async () => {
+  const store = openAccountStore(':memory:');
+  const day = 24 * 60 * 60 * 1000;
+  let now = Date.now();
+  try {
+    await withServer(store, async (send, emailProof) => {
+      const response = await send('/auth/register', { method: 'POST',
+        body: { ...registration, ...await emailProof(registration.email, { Origin: origin }) },
+        headers: { Origin: origin } });
+      assert.equal(response.status, 201);
+      const issued = response.headers.get('set-cookie');
+      assert.match(issued, /HttpOnly; SameSite=Strict; Max-Age=2592000(?:;|$)/);
+      const cookie = issued.split(';')[0];
+      const headers = { Origin: origin, Cookie: cookie };
+
+      // Authenticated use rolls the same cookie beyond its original expiry.
+      now += 29 * day;
+      const refreshed = await send('/agreements', { headers });
+      assert.equal(refreshed.status, 200);
+      assert.equal(refreshed.headers.get('set-cookie'), issued);
+      now += 2 * day;
+      const member = await send('/session', { headers });
+      assert.equal(member.status, 200);
+      assert.equal(member.headers.get('set-cookie'), issued);
+
+      now += 29 * day;
+      const capabilities = await send('/auth/capabilities', { headers });
+      assert.equal(capabilities.status, 200);
+      assert.equal(capabilities.headers.get('set-cookie'), null);
+      const failed = await send('/auth/login', { method: 'POST',
+        body: { email: registration.email, password: 'wrong password' }, headers });
+      assert.equal(failed.status, 401);
+      assert.equal(failed.headers.get('set-cookie'), null);
+
+      now += day;
+      const expired = await send('/session', { headers });
+      assert.equal(expired.status, 401);
+      assert.equal(expired.headers.get('set-cookie'), null);
+    }, () => now);
+  } finally {
+    store.close();
+  }
+});
+
+test('native bearer sessions can change passwords, revoke other devices, renew and expire', async () => {
   const store = openAccountStore(':memory:');
   let now = Date.now();
   const native = { 'X-App-Client': 'native' };
@@ -469,7 +513,14 @@ test('native bearer sessions can change passwords, revoke other devices and expi
       assert.equal((await send('/session', { headers: bearer(second) })).status, 401);
       assert.equal((await login(initialPassword)).status, 401);
       assert.equal((await login(newPassword)).status, 200);
-      now += 7 * 24 * 60 * 60 * 1000;
+      const day = 24 * 60 * 60 * 1000;
+      now += 29 * day;
+      const active = await send('/agreements', { headers: bearer(first) });
+      assert.equal(active.status, 200);
+      assert.equal(active.headers.get('set-cookie'), null);
+      now += 2 * day;
+      assert.equal((await send('/session', { headers: bearer(first) })).status, 200);
+      now += 30 * day;
       assert.equal((await send('/session', { headers: bearer(first) })).status, 401);
     }, () => now);
   } finally {
@@ -747,6 +798,10 @@ test('the migration preserves legacy accounts, active sessions and bound phone n
     const store = openAccountStore(path);
     try {
       assert.equal(store.getBySession('legacy-session', 1).email, 'legacy@example.test');
+      // Live rows can roll forward after an upgrade, even if their initial TTL was shorter.
+      assert.equal(store.renewMemberSession('legacy-session', 1, 2000000), true);
+      assert.equal(store.getBySession('legacy-session', 999999).email, 'legacy@example.test');
+      assert.equal(store.renewMemberSession('legacy-session', 2000000, 3000000), false);
       const legacyPhoneUser = store.getByPhone('+8613800138000');
       assert.equal(legacyPhoneUser.id, 'legacy-id');
       assert.equal(legacyPhoneUser.nickname_pending, 0);

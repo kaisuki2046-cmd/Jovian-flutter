@@ -96,6 +96,19 @@ class AccountAuthStore {
           [session, now],
         );
 
+  /// Extends a live member credential without reviving it or reducing its TTL.
+  bool renewMemberSession(String session, int now) {
+    final renewed = _one(
+      '''
+      UPDATE account_sessions SET expires_at = MAX(expires_at, ?)
+      WHERE token_hash = ? AND expires_at > ?
+      RETURNING expires_at
+    ''',
+      [now + accountSessionTTL.inMilliseconds, session, now],
+    );
+    return renewed != null;
+  }
+
   AccountGuest? guestBySession(String? session, int now) {
     if (session == null) return null;
     final row = _one(
@@ -127,7 +140,7 @@ class AccountAuthStore {
     _db.execute('DELETE FROM account_guest_sessions WHERE expires_at <= ?', [
       now,
     ]);
-    final expires = now + accountSessionTTL.inMilliseconds;
+    final expires = now + guestSessionTTL.inMilliseconds;
     _db.execute(
       'INSERT INTO account_guest_sessions (id, token_hash, expires_at) VALUES (?, ?, ?)',
       [id, session, expires],

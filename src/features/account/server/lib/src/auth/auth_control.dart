@@ -34,6 +34,9 @@ class AuthControl {
     'phoneCodesAvailable': false,
   };
 
+  bool renewMemberSession(String session) =>
+      _store.renewMemberSession(session, _now());
+
   Map<String, Object?> memberProfile(String? session) {
     final member = _store.memberBySession(session, _now()) ?? failAccount(401);
     return {'user': _store.ownerProfile(member)};

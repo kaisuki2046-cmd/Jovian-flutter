@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
-export const sessionSeconds = 7 * 24 * 60 * 60;
+export const memberSessionSeconds = 30 * 24 * 60 * 60;
+export const guestSessionSeconds = 7 * 24 * 60 * 60;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
 export function tokenHash(token) {

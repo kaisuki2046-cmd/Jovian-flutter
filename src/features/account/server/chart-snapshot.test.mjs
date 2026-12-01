@@ -193,7 +193,7 @@ test('chart snapshots round trip and expose only comparable facts to the owning 
     assert.equal((await save({ ...exact, chartSnapshot: { ...exact.chartSnapshot, timeKnown: false } })).status, 400);
     assert.equal((await save({ ...exact, chartSnapshot: { ...partial.chartSnapshot, timeKnown: true } })).status, 400);
     assert.equal((await save({ ...exact, overview: '字'.repeat(180_000) })).status, 400);
-    now += 7 * 24 * 60 * 60 * 1000;
+    now += 30 * 24 * 60 * 60 * 1000;
     assert.equal((await send(fixed, owner.token)).status, 401);
   } finally {
     store.close();

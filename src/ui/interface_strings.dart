@@ -1055,7 +1055,6 @@ const englishInterfaceStrings = <String, String>{
   "测算与解读仅供自我探索和参考。": "Readings are for self-exploration and reference.",
   "保存失败，请检查本机存储空间后重试。": "Unable to save. Check device storage and try again.",
   '手机号或邮箱': 'Phone number or email',
-  '刷新账号与协议': 'Refresh account and agreements',
   '请阅读并确认当前的《用户服务协议》和《隐私政策》后继续。':
       'Read and accept the current Terms of Service and Privacy Policy to continue.',
   '阅读并确认协议': 'Review and accept agreements',

@@ -1,6 +1,6 @@
 import { AccountError, fail } from '../control/account-failure.mjs';
 import { createAuthControl } from '../auth/control/server-auth.mjs';
-import { sessionSeconds, tokenHash } from '../auth/model/session-secret.mjs';
+import { memberSessionSeconds, tokenHash } from '../auth/model/session-secret.mjs';
 import { createProfileControl } from '../profile/control/server-profile.mjs';
 import { createReadingProfileControl } from '../reading-profile/control/server-reading-profile.mjs';
 import { createDestinyHistoryControl } from '../history/control/server-destiny-history.mjs';
@@ -98,9 +98,9 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
     response.setHeader('Set-Cookie', cookieName + '=' + value + attributes);
   }
 
-  function sendOutcome(response, mode, { status, body, secret, clearSession }) {
+  function sendOutcome(response, mode, { status, body, secret, clearSession, maxAge = memberSessionSeconds }) {
     if (mode === 'web') {
-      if (secret) setCookie(response, secret, sessionSeconds);
+      if (secret) setCookie(response, secret, maxAge);
       else if (clearSession) setCookie(response, '', 0);
     }
     return reply(response, status, secret && mode === 'native' ? { ...body, token: secret } : body);
@@ -122,12 +122,30 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         return reply(response, 204);
       }
       const mode = requestMode(request, webOrigin);
-      const token = tokenHash(requestToken(request, mode, cookieName));
+      const secret = requestToken(request, mode, cookieName);
+      const token = tokenHash(secret);
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
       const route = request.method + ' ' + path;
       const input = { ip: request.socket.remoteAddress, token, readInput: () => readBody(request) };
-      const send = (outcome) => sendOutcome(response, mode, outcome);
+      // Renew after authenticated work succeeds, using the same credential.
+      function renewMember() {
+        if (!token) return;
+        const time = now();
+        if (store.renewMemberSession(token, time, time + memberSessionSeconds * 1000) && mode === 'web') {
+          setCookie(response, secret, memberSessionSeconds);
+        }
+      }
+      function authenticatedReply(body) {
+        renewMember();
+        return reply(response, 200, body);
+      }
+      function send(outcome, authenticated = false) {
+        if (authenticated && !outcome.secret && !outcome.clearSession && outcome.status >= 200 && outcome.status < 300) {
+          renewMember();
+        }
+        return sendOutcome(response, mode, outcome);
+      }
       async function signIn(start) {
         const body = await input.readInput();
         const decisions = agreements.validateSignIn(body.acceptance);
@@ -154,20 +172,20 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         });
       }
       if (route === 'GET /account/agreements/catalog') return reply(response, 200, agreements.catalog());
-      if (route === 'GET /account/agreements') return reply(response, 200, agreements.state(token));
+      if (route === 'GET /account/agreements') return authenticatedReply(agreements.state(token));
       if (route === 'GET /account/agreements/permission') {
-        return reply(response, 200, agreements.permission(token, url.searchParams.get('purpose')));
+        return authenticatedReply(agreements.permission(token, url.searchParams.get('purpose')));
       }
       if (route === 'POST /account/agreements/confirmation') {
-        return reply(response, 200, await agreements.acceptRequired(input));
+        return authenticatedReply(await agreements.acceptRequired(input));
       }
       if (route === 'POST /account/agreements/permission') {
-        return reply(response, 200, await agreements.choosePermission(input));
+        return authenticatedReply(await agreements.choosePermission(input));
       }
       const agreementVersion = /^GET \/account\/agreements\/(terms|privacy|ai)\/([A-Za-z0-9.-]{1,50})$/.exec(route);
-      if (agreementVersion) return reply(response, 200, agreements.version(token, agreementVersion[1], agreementVersion[2]));
-      if (route === 'GET /account/deletion') return reply(response, 200, deletion.prepare(token));
-      if (route === 'POST /account/deletion/code') return send(await deletion.issueCode(input));
+      if (agreementVersion) return authenticatedReply(agreements.version(token, agreementVersion[1], agreementVersion[2]));
+      if (route === 'GET /account/deletion') return authenticatedReply(deletion.prepare(token));
+      if (route === 'POST /account/deletion/code') return send(await deletion.issueCode(input), true);
       if (route === 'POST /account/deletion') {
         return send(await deletion.submit({ ...input, readInput: () => readBody(request, 16_384) }));
       }
@@ -181,7 +199,7 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         };
         requireCurrentAccount();
         const run = isSocial ? social : privacyRequests;
-        return reply(response, 200, await run(route, url, user.id,
+        return authenticatedReply(await run(route, url, user.id,
           isSocial ? (limit) => readBody(request, limit) : input.readInput, requireCurrentAccount));
       }
       if (route === 'GET /account/auth/guest') return reply(response, 200, auth.restoreGuest(token));
@@ -189,30 +207,30 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         return await signIn(() => auth.enterGuest(token, input.ip));
       }
       if (route === 'POST ' + destinyHistoryPath) {
-        return reply(response, 200, await history.save(token, () => readBody(request, maxArchiveBody)));
+        return authenticatedReply(await history.save(token, () => readBody(request, maxArchiveBody)));
       }
       if (route === 'POST /account/reading-history') {
-        return reply(response, 200, await readingHistory.save(token, () => readBody(request, maxArchiveBody)));
+        return authenticatedReply(await readingHistory.save(token, () => readBody(request, maxArchiveBody)));
       }
       if (request.method === 'GET' && (path === '/account/reading-history' || path.startsWith('/account/reading-history/'))) {
-        return reply(response, 200, readingHistory.get(token, url.searchParams,
+        return authenticatedReply(readingHistory.get(token, url.searchParams,
           path === '/account/reading-history' ? undefined : path.slice('/account/reading-history/'.length)));
       }
       if (request.method === 'GET' && path.startsWith(chartSnapshotPrefix)) {
         const version = path.slice(chartSnapshotPrefix.length);
-        return reply(response, 200, history.chartSnapshot(token, url.searchParams.get('expectedOwnerId'),
+        return authenticatedReply(history.chartSnapshot(token, url.searchParams.get('expectedOwnerId'),
           version === 'latest' ? undefined : version));
       }
       if (request.method === 'GET' && path.startsWith(synastrySnapshotPrefix)) {
         const version = path.slice(synastrySnapshotPrefix.length);
-        return reply(response, 200, history.synastrySnapshot(token, url.searchParams.get('expectedOwnerId'),
+        return authenticatedReply(history.synastrySnapshot(token, url.searchParams.get('expectedOwnerId'),
           version === 'latest' ? undefined : version, url.searchParams.get('calculationContext') === '1'));
       }
       if (request.method === 'GET' && (path === destinyHistoryPath || path.startsWith(destinyHistoryPath + '/'))) {
         const expectedOwnerId = url.searchParams.get('expectedOwnerId');
-        if (path === destinyHistoryPath) return reply(response, 200, history.list(token, expectedOwnerId, url.searchParams.get('before')));
+        if (path === destinyHistoryPath) return authenticatedReply(history.list(token, expectedOwnerId, url.searchParams.get('before')));
         const id = path.slice(destinyHistoryPath.length + 1);
-        return reply(response, 200, id === 'latest' ? history.latest(token, expectedOwnerId) : history.detail(token, expectedOwnerId, id));
+        return authenticatedReply(id === 'latest' ? history.latest(token, expectedOwnerId) : history.detail(token, expectedOwnerId, id));
       }
 
       if (route === 'POST /account/auth/register/code') return send(await auth.issueRegistrationCode(input));
@@ -230,7 +248,7 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
         if (phoneRoute[1] === 'login' && !phoneRoute[2]) {
           return await signIn((verified) => auth.phoneAction('login', false, verified));
         }
-        return send(await auth.phoneAction(phoneRoute[1], Boolean(phoneRoute[2]), input));
+        return send(await auth.phoneAction(phoneRoute[1], Boolean(phoneRoute[2]), input), phoneRoute[1] !== 'login');
       }
 
       const visibleRoute = /^GET \/account\/reading-profile\/visible\/([\da-f-]{36})$/.exec(route);
@@ -245,31 +263,31 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       ].includes(route)) fail(404);
       const user = auth.requireSession(token);
       if ((visitorRoute || visibleRoute) && store.social.isBlocked(user.id, (visitorRoute ?? visibleRoute)[1])) fail(404);
-      if (route === 'GET /account/session') return reply(response, 200, { user: auth.ownerProfile(user) });
-      if (route === 'GET /account/auth/identity-verification') return reply(response, 200, { status: 'not_enabled' });
+      if (route === 'GET /account/session') return authenticatedReply({ user: auth.ownerProfile(user) });
+      if (route === 'GET /account/auth/identity-verification') return authenticatedReply({ status: 'not_enabled' });
       if (route === 'POST /account/auth/identity-verification') {
         request.resume();
         return reply(response, 503, { code: 'IDENTITY_VERIFICATION_NOT_ENABLED' });
       }
-      if (route === 'GET /account/auth/phone') return reply(response, 200, { phone: auth.getPhone(user) });
-      if (ownPreview || visitorRoute) return reply(response, 200, profile.preview(user, visitorRoute?.[1]));
-      if (visibleRoute) return reply(response, 200, reading.visible(visibleRoute[1]));
-      if (route === 'GET /account/reading-profile/preview') return reply(response, 200, reading.preview(user.id));
-      if (route === 'GET /account/reading-profile/wheel-defaults') return reply(response, 200, reading.wheelDefaults(user.id));
+      if (route === 'GET /account/auth/phone') return authenticatedReply({ phone: auth.getPhone(user) });
+      if (ownPreview || visitorRoute) return authenticatedReply(profile.preview(user, visitorRoute?.[1]));
+      if (visibleRoute) return authenticatedReply(reading.visible(visibleRoute[1]));
+      if (route === 'GET /account/reading-profile/preview') return authenticatedReply(reading.preview(user.id));
+      if (route === 'GET /account/reading-profile/wheel-defaults') return authenticatedReply(reading.wheelDefaults(user.id));
       if (route === 'GET /account/reading-profile/birth-profile') {
-        return reply(response, 200, reading.birthProfile(user.id, url.searchParams.get('expectedOwnerId'), url.searchParams.get('fields')));
+        return authenticatedReply(reading.birthProfile(user.id, url.searchParams.get('expectedOwnerId'), url.searchParams.get('fields')));
       }
       if (route === 'PATCH /account/reading-profile/birth-profile') {
-        return reply(response, 200, reading.confirmBirthProfile(user.id, token, await input.readInput()));
+        return authenticatedReply(reading.confirmBirthProfile(user.id, token, await input.readInput()));
       }
-      if (route === 'GET /account/reading-profile') return reply(response, 200, reading.owner(user.id));
+      if (route === 'GET /account/reading-profile') return authenticatedReply(reading.owner(user.id));
       if (route === 'PATCH /account/reading-profile') {
-        return reply(response, 200, reading.update(user.id, token, await input.readInput()));
+        return authenticatedReply(reading.update(user.id, token, await input.readInput()));
       }
       if (route === 'PATCH /account/profile') {
-        return reply(response, 200, profile.update(user.id, token, await input.readInput()));
+        return authenticatedReply(profile.update(user.id, token, await input.readInput()));
       }
-      return send(await auth.changePassword(user, input));
+      return send(await auth.changePassword(user, input), true);
     } catch (error) {
       if (!(error instanceof AccountError)) console.error('Account request failed', error.name);
       const status = error instanceof AccountError ? error.status : 500;

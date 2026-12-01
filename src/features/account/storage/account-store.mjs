@@ -129,6 +129,12 @@ export function openAccountStore(path) {
     SELECT u.* FROM account_users u JOIN account_sessions s ON s.user_id = u.id
     WHERE s.token_hash = ? AND s.expires_at > ?
   `);
+  // Extend only a live member session, without moving its expiry backwards.
+  const renewMemberSession = db.prepare(`
+    UPDATE account_sessions SET expires_at = MAX(expires_at, ?)
+    WHERE token_hash = ? AND expires_at > ?
+    RETURNING expires_at
+  `);
   const insertSession = db.prepare(`
     INSERT INTO account_sessions (token_hash, user_id, expires_at)
     SELECT ?, id, ? FROM account_users WHERE id = ? AND password_hash IS ?
@@ -245,6 +251,7 @@ export function openAccountStore(path) {
     findUsersByNickname: (nickname) => byNickname.all(nickname).map(({ id }) => id),
     getProfile: (userId) => profileById.get(userId),
     getBySession: (tokenHash, now) => byToken.get(tokenHash, now),
+    renewMemberSession: (tokenHash, now, expiresAt) => Boolean(renewMemberSession.get(expiresAt, tokenHash, now)),
     getByPhone: (phone) => byPhone.get(phone),
     getByPasswordPhone: byPasswordPhone,
     getPhone: (userId) => phoneByUser.get(userId)?.phone ?? null,

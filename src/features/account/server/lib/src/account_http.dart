@@ -142,9 +142,22 @@ class _Handler {
           request.headers['x-app-client']?.singleOrNull == 'native';
       if (!native && requestOrigin == null && request.method != 'GET')
         failAccount(403);
-      final session = sessionHash(_secret(request, native));
+      final secret = _secret(request, native);
+      final session = sessionHash(secret);
       final route = '${request.method} ${request.uri.path}';
       final ip = request.connectionInfo?.remoteAddress.address ?? '';
+      // Successful authenticated requests refresh the database and web cookie.
+      void authenticatedReply(
+        Map<String, Object?>? body, {
+        int status = 200,
+        bool jsonNull = false,
+      }) {
+        if (session != null && _auth.renewMemberSession(session) && !native) {
+          _setCookie(response, secret!, accountSessionTTL.inSeconds);
+        }
+        _reply(response, status, body, jsonNull: jsonNull);
+      }
+
       switch (route) {
         case 'POST /account/reading-history' || 'POST /account/destiny-history':
           final result = await _history.save(
@@ -152,45 +165,37 @@ class _Handler {
             destiny: route.endsWith('/destiny-history'),
             read: () => _readBody(request, limit: reportBodyLimit),
           );
-          _reply(response, 200, result);
+          authenticatedReply(result);
         case 'GET /account/auth/capabilities':
           _reply(response, 200, _auth.capabilities);
         case 'GET /account/agreements/catalog':
           _reply(response, 200, _agreements.catalog);
         case 'GET /account/agreements':
-          _reply(response, 200, _agreements.state(session));
+          authenticatedReply(_agreements.state(session));
         case 'GET /account/agreements/permission':
-          _reply(
-            response,
-            200,
+          authenticatedReply(
             _agreements.permission(
               session,
               request.uri.queryParameters['purpose'],
             ),
           );
         case 'POST /account/agreements/confirmation':
-          _reply(
-            response,
-            200,
+          authenticatedReply(
             _agreements.confirmRequired(session, await _readBody(request)),
           );
         case 'POST /account/agreements/permission':
-          _reply(
-            response,
-            200,
+          authenticatedReply(
             _agreements.choosePermission(session, await _readBody(request)),
           );
         case 'GET /account/session':
-          _reply(response, 200, _auth.memberProfile(session));
+          authenticatedReply(_auth.memberProfile(session));
         case 'PATCH /account/profile':
-          _reply(
-            response,
-            200,
+          authenticatedReply(
             _auth.updateProfile(session, await _readBody(request)),
           );
         case 'POST /account/auth/password':
           await _auth.changePassword(session, await _readBody(request));
-          _reply(response, 204, null);
+          authenticatedReply(null, status: 204);
         case 'GET /account/auth/guest':
           _reply(response, 200, _auth.restoreGuest(session));
         case 'POST /account/auth/register' ||
@@ -198,7 +203,8 @@ class _Handler {
             'POST /account/auth/guest':
           final input = await _readBody(request);
           final accepted = _agreements.signInAcceptance(input['acceptance']);
-          final result = route.endsWith('/guest')
+          final guest = route.endsWith('/guest');
+          final result = guest
               ? _auth.startGuest(session, ip)
               : await _auth.authenticate(
                   registering: route.endsWith('/register'),
@@ -214,8 +220,13 @@ class _Handler {
             if (secret != null) _auth.signOut(next);
             rethrow;
           }
-          if (secret != null && !native)
-            _setCookie(response, secret, accountSessionTTL.inSeconds);
+          if (secret != null && !native) {
+            _setCookie(
+              response,
+              secret,
+              (guest ? guestSessionTTL : accountSessionTTL).inSeconds,
+            );
+          }
           _reply(
             response,
             result.status,
@@ -233,7 +244,7 @@ class _Handler {
           failAccount(503);
         case 'GET /account/auth/identity-verification':
           _auth.memberProfile(session);
-          _reply(response, 200, {'status': 'not_enabled'});
+          authenticatedReply({'status': 'not_enabled'});
         case 'POST /account/auth/identity-verification':
           _auth.memberProfile(session);
           _reply(response, 503, {'code': 'IDENTITY_VERIFICATION_NOT_ENABLED'});
@@ -268,14 +279,12 @@ class _Handler {
                 id: archive[2],
               ),
             };
-            _reply(response, 200, result, jsonNull: true);
+            authenticatedReply(result, jsonNull: true);
             return;
           }
           final version = _versionRoute.firstMatch(route);
           if (version == null) failAccount(404);
-          _reply(
-            response,
-            200,
+          authenticatedReply(
             _agreements.version(session, version[1]!, version[2]!),
           );
       }

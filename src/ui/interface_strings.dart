@@ -1091,6 +1091,7 @@ const englishInterfaceStrings = <String, String>{
   '昵称或邮箱已被使用。更换后请重新获取邮箱验证码。':
       'The nickname or email is already in use. Update it and request a new email code.',
   '当前邮箱注册服务暂不可用。': 'Email registration is currently unavailable.',
+  '注册暂未开放。': 'Sign-up is currently unavailable.',
   '当前暂不支持手机号注册，请使用邮箱。': 'Phone registration is unavailable. Use email instead.',
   '请在本机模拟认证服务的收件箱查找最新验证码。':
       'Check the local test authentication inbox for the latest code.',

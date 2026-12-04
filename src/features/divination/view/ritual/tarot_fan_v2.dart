@@ -50,6 +50,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
   double _focus = 0, _peak = 0, _target = 0, _fade = 0;
   final _spread = _Spring();
   bool _show = false, _keyboardMode = false;
+  bool _touching = false;
   int? _pointerId, _grippedSlot;
   Offset? _downAt, _waitAt, _mouseAt;
   FanCardPose? _grabbed, _returnFrom;
@@ -82,16 +83,18 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     super.didUpdateWidget(oldWidget);
     if (!setEquals(oldWidget.held, widget.held) ||
         oldWidget.layout.capacity != _layout.capacity) {
+      final previousCount = _slots.length;
       final oldUnits = Map.fromIterables(_slots, _units);
       _slots = _available();
       _units = [
         for (final (i, slot) in _slots.indexed)
-          oldUnits[slot] ?? i / math.max(1, _slots.length - 1),
+          oldUnits[slot] ?? i / _slots.length,
       ];
       _closingFrom = _units;
       _closingTime = 0;
       _clearGrab();
       _show = false;
+      _target = _focus = _peak = previousCount == 0 ? 0 : _peak % previousCount;
       _wake();
     }
     if (oldWidget.layout != widget.layout) {
@@ -99,7 +102,6 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       _dwellTimer?.cancel();
       _clearGrab();
       _show = _keyboardMode && _show;
-      _target = _target.clamp(0.0, math.max(0, _slots.length - 1).toDouble());
       _wake();
     }
     if (widget.busy && !oldWidget.busy) {
@@ -208,8 +210,11 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
   }
 
   void _setFocus(double value) {
-    if (!_show && _spread.value < .01) _focus = _peak = value;
-    _target = value;
+    if (!_show && _spread.value < .01) {
+      _target = _focus = _peak = value;
+    } else {
+      _target += TarotFanV2Layout.indexOffset(value - _target, _slots.length);
+    }
     _show = true;
     _wake();
   }
@@ -227,27 +232,31 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
   void _pointAt(Offset point) {
     if (_pointerId != null) return;
     _keyboardMode = false;
-    if (_layout.pointerUnit(point) == null) {
+    if (!_inspect(point, const Duration(milliseconds: 140))) {
       _leave();
       return;
     }
     _mouseAt = point;
-    if (!widget.busy) _inspect(point, const Duration(milliseconds: 140));
   }
 
-  void _inspect(Offset point, Duration dwell) {
-    final unit = _layout.pointerUnit(point);
-    if (unit == null || _slots.isEmpty) return;
-    final focus = (unit * (_slots.length - 1) - .5).clamp(
-      0.0,
-      (_slots.length - 1).toDouble(),
-    );
+  int? _hit(Offset point) => _layout.hit(
+    point,
+    _units,
+    focus: _peak,
+    amount: _spread.value.clamp(0.0, 1.0),
+  );
+
+  bool _inspect(Offset point, Duration dwell) {
+    final index = _hit(point);
+    if (index == null) return false;
+    if (widget.busy) return true;
+    final focus = index.toDouble();
     if (_show && _ready) {
       _setFocus(focus);
-      return;
+      return true;
     }
     if (_dwellTimer?.isActive == true && (_waitAt! - point).distance <= 3)
-      return;
+      return true;
     _waitAt = point;
     _dwellTimer?.cancel();
     _dwellTimer = Timer(dwell, () {
@@ -258,26 +267,40 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       }
       _setFocus(focus);
     });
+    return true;
   }
 
   void _down(PointerDownEvent event) {
     if (!_ready || _pointerId != null || (event.buttons & kPrimaryButton) == 0)
       return;
-    final hit = _layout.hit(event.localPosition, _units);
-    if (hit == null) return;
+    final hit = _hit(event.localPosition);
+    final touching = event.kind != PointerDeviceKind.mouse;
+    if (hit == null && !touching) return;
     _pointerId = event.pointer;
-    _grippedSlot = _slots[hit];
-    _downAt = event.localPosition;
+    _touching = touching;
     _keyboardMode = false;
     _keyboard.requestFocus();
-    if (!_show) {
-      _inspect(
-        event.localPosition,
-        Duration(
-          milliseconds: event.kind == PointerDeviceKind.mouse ? 140 : 210,
-        ),
-      );
+    if (touching) {
+      _dwellTimer?.cancel();
+      _mouseAt = null;
+      if (hit != null) _previewTouch(hit, event.localPosition);
+    } else {
+      _grippedSlot = _slots[hit!];
+      _downAt = event.localPosition;
+      if (!_show)
+        _inspect(event.localPosition, const Duration(milliseconds: 140));
     }
+  }
+
+  void _previewTouch(int index, Offset point) {
+    _grippedSlot = _slots[index];
+    _downAt = point;
+    _setFocus(index.toDouble());
+  }
+
+  double _pullDistance(Offset delta, int index) {
+    final normal = _layout.outward(_units[index]);
+    return delta.dx * normal.dx + delta.dy * normal.dy;
   }
 
   FanCardPose _pose(int index) => _layout.pose(
@@ -303,12 +326,42 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointerId || !_ready) return;
-    final delta = event.localPosition - _downAt!;
+    final point = event.localPosition;
+    final anchor = _downAt;
+    if (anchor == null) {
+      if (_hit(point) case final index?) _previewTouch(index, point);
+      return;
+    }
+    final delta = point - anchor;
     if (!_dragging) {
-      if (delta.distance <= 6) return;
-      _dwellTimer?.cancel();
       final index = _slots.indexOf(_grippedSlot!);
       if (index < 0) return;
+      if (_touching) {
+        // Follow the row until the finger clearly pulls across it.
+        final next = _hit(point);
+        final pull = _pullDistance(delta, index).abs();
+        final slide = math.sqrt(
+          math.max(0, delta.distanceSquared - pull * pull),
+        );
+        final skipsAlongRing =
+            next != null &&
+            TarotFanV2Layout.indexOffset(
+                  (next - index).toDouble(),
+                  _slots.length,
+                ).abs() >=
+                3;
+        if (skipsAlongRing ||
+            pull < math.max(9, _layout.height * .14) ||
+            pull < slide * 1.25) {
+          if (next != null && (next != index || slide > 6)) {
+            _previewTouch(next, point);
+          }
+          return;
+        }
+      } else if (delta.distance <= 6) {
+        return;
+      }
+      _dwellTimer?.cancel();
       _grabbed = _pose(index);
       _following = delta * (1 - math.exp(-.016 / .065));
     }
@@ -326,17 +379,18 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       final slot = _grippedSlot!;
       final index = _slots.indexOf(slot);
       final distance = position - _downAt!;
-      final ray = _layout.outward(_units[index]);
-      final along = distance.dx * ray.dx + distance.dy * ray.dy;
+      final along = _pullDistance(distance, index);
       final quarter = MediaQuery.sizeOf(context).height * .25;
       final enteredTop =
           event.position.dy <= quarter &&
           event.position.dy - distance.dy > quarter;
       final submit =
           !cancelled &&
-          (along > .30 * _layout.height ||
-              distance.distance > .55 * _layout.height ||
-              enteredTop);
+          (_touching
+              ? along.abs() > .30 * _layout.height
+              : along > .30 * _layout.height ||
+                    distance.distance > .55 * _layout.height ||
+                    enteredTop);
       final pose = _dragPose(widget.reducedMotion ? distance : _following);
       _clearGrab();
       _show = false;
@@ -361,6 +415,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
 
   void _clearGrab() {
     _pointerId = null;
+    _touching = false;
     _grippedSlot = null;
     _grabbed = null;
     _returnFrom = null;
@@ -382,22 +437,21 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     ));
   }
 
-  int get _activeSlot =>
-      _target.round().clamp(0, math.max(0, _slots.length - 1));
+  int get _activeSlot => _target.round() % _slots.length;
 
   void _nudge(int step) {
     if (_slots.isEmpty) return;
     _keyboardMode = true;
     _dwellTimer?.cancel();
     final from = _show ? _activeSlot : (step > 0 ? -1 : _slots.length);
-    _setFocus((from + step).clamp(0, _slots.length - 1).toDouble());
+    _setFocus(((from + step) % _slots.length).toDouble());
   }
 
   void _scroll(PointerSignalEvent signal) {
     if (!_ready ||
         _dragging ||
         signal is! PointerScrollEvent ||
-        _layout.pointerUnit(signal.localPosition) == null)
+        _hit(signal.localPosition) == null)
       return;
     GestureBinding.instance.pointerSignalResolver.register(signal, (_) {
       final delta = signal.scrollDelta;
@@ -480,7 +534,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       final box = _box, pile = widget.pile;
       final from = pile != null && box != null && box.hasSize && box.attached
           ? box.globalToLocal(pile.center)
-          : _layout.rim(0) - _layout.outward(0) * _layout.height / 2;
+          : _layout.pointAt(0);
       pose = (
         center: Offset.lerp(from, pose.center, phase)!,
         width: lerpDouble(pile?.width ?? _layout.width, pose.width, phase)!,
@@ -560,7 +614,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       child: Semantics(
         container: true,
         explicitChildNodes: true,
-        hint: context.uiLabel('把指针停在牌上，捏住一张抽出来'),
+        hint: context.uiLabel('停留展开牌缝，向外拖出一张'),
         label: context
             .uiLabel('{count} 张塔罗牌阵')
             .replaceFirst('{count}', '${_slots.length}'),
@@ -594,8 +648,10 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
                           fit: StackFit.expand,
                           clipBehavior: Clip.none,
                           children: [
-                            for (var i = 0; i < _slots.length; i++)
-                              if (i != raised) _card(context, i, decode, false),
+                            for (var layer = 0; layer < _slots.length; layer++)
+                              if (_layout.cardAtLayer(layer, _slots.length)
+                                  case final i when i != raised)
+                                _card(context, i, decode, false),
                           ],
                         ),
                       ),

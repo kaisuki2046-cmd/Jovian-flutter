@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/theme.dart';
 import '../control/message_workspace_controller.dart';
@@ -274,34 +275,50 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
             width: actionWidth,
             child: PopupMenuButton<VoidCallback>(
               tooltip: context.uiLabel('新建会话'),
-              icon: Icon(Icons.add_box_outlined, size: iconSize),
+              icon: FrostedGlass(
+                borderRadius: const BorderRadius.all(Radius.circular(999)),
+                child: SizedBox.square(
+                  dimension: iconSize + 9,
+                  child: Icon(Icons.add_box_outlined, size: iconSize),
+                ),
+              ),
               padding: EdgeInsets.zero,
               position: PopupMenuPosition.under,
+              offset: const Offset(0, 4),
+              color: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              shadowColor: Colors.transparent,
+              elevation: 0,
+              menuPadding: EdgeInsets.zero,
               onSelected: (action) => action(),
               itemBuilder: (_) => [
-                _menuItem(
-                  '发起群聊',
-                  Icons.groups_outlined,
-                  () => _discover(MessageDiscoveryMode.group),
-                ),
-                _menuItem(
-                  '添加好友',
-                  Icons.person_add_alt_outlined,
-                  () => _discover(MessageDiscoveryMode.friend),
-                ),
-                _menuItem('扫一扫', Icons.qr_code_scanner_rounded, _scan),
-                _menuItem(
-                  '建立星伴关系',
-                  Icons.auto_awesome_outlined,
-                  () => _discover(MessageDiscoveryMode.companion),
-                ),
-                const PopupMenuDivider(),
-                _menuItem(
-                  _unreadOnly ? '全部' : '未读',
-                  _unreadOnly
-                      ? Icons.inbox_outlined
-                      : Icons.mark_chat_unread_outlined,
-                  () => _filter(!_unreadOnly),
+                _InboxMenuPanel(
+                  items: [
+                    _menuItem(
+                      '发起群聊',
+                      Icons.groups_outlined,
+                      () => _discover(MessageDiscoveryMode.group),
+                    ),
+                    _menuItem(
+                      '添加好友',
+                      Icons.person_add_alt_outlined,
+                      () => _discover(MessageDiscoveryMode.friend),
+                    ),
+                    _menuItem('扫一扫', Icons.qr_code_scanner_rounded, _scan),
+                    _menuItem(
+                      '建立星伴关系',
+                      Icons.auto_awesome_outlined,
+                      () => _discover(MessageDiscoveryMode.companion),
+                    ),
+                    const PopupMenuDivider(),
+                    _menuItem(
+                      _unreadOnly ? '全部' : '未读',
+                      _unreadOnly
+                          ? Icons.inbox_outlined
+                          : Icons.mark_chat_unread_outlined,
+                      () => _filter(!_unreadOnly),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -474,10 +491,15 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
 
   Widget _drawer() => Drawer(
     width: MessageLayout.of(context).px(459),
-    backgroundColor: messagePaper,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    surfaceTintColor: Colors.transparent,
     child: Builder(
       builder: (drawer) {
         final layout = MessageLayout.of(drawer);
+        final theme = Theme.of(drawer);
+        final ink = theme.brightness == Brightness.dark
+            ? theme.colorScheme.onSurface
+            : messageInk;
         void open(VoidCallback action) {
           Navigator.pop(drawer);
           action();
@@ -494,7 +516,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
           icon,
           () => open(action),
           tone: tone,
-          foregroundColor: messageInk,
+          foregroundColor: ink,
           avatarSize: layout.px(avatar),
           labelSize: layout.px(18),
         );
@@ -504,6 +526,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
             children: [
               MessageSectionHeading(
                 '消息菜单',
+                color: ink,
                 action: IconButton(
                   tooltip: context.uiLabel('消息设置'),
                   onPressed: () =>
@@ -543,6 +566,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               ),
               MessageSectionHeading(
                 '通知消息',
+                color: ink,
                 action: TextButton(
                   onPressed: () =>
                       open(() => _notice(MessageNoticeChannel.activity)),
@@ -567,6 +591,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 ),
               MessageSectionHeading(
                 '常用小应用',
+                color: ink,
                 action: TextButton(
                   onPressed: () => open(_activity),
                   child: const UiText('全部'),
@@ -620,7 +645,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                   ),
                 ],
               ),
-              const MessageSectionHeading('常用功能'),
+              MessageSectionHeading('常用功能', color: ink),
               MessageActionGrid(
                 columns: 3,
                 rowHeight: layout.px(119),
@@ -678,6 +703,41 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
         const SizedBox(width: 10),
         Flexible(child: UiText(label)),
       ],
+    ),
+  );
+}
+
+class _InboxMenuPanel extends PopupMenuEntry<VoidCallback> {
+  const _InboxMenuPanel({required this.items});
+
+  final List<PopupMenuEntry<VoidCallback>> items;
+
+  @override
+  double get height => items.fold(16.0, (height, item) => height + item.height);
+
+  @override
+  bool represents(VoidCallback? value) =>
+      items.any((item) => item.represents(value));
+
+  @override
+  State<_InboxMenuPanel> createState() => _InboxMenuPanelState();
+}
+
+class _InboxMenuPanelState extends State<_InboxMenuPanel> {
+  @override
+  Widget build(BuildContext context) => FrostedGlass(
+    borderRadius: const BorderRadius.all(Radius.circular(18)),
+    tintOpacity: .55,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: widget.items,
+        ),
+      ),
     ),
   );
 }

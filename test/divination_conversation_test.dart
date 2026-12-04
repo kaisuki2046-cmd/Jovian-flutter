@@ -253,6 +253,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'local-image.png'));
     await tester.pumpAndSettle();
+    await _tap(tester, '继续对话');
     expect(find.text('local-image.png'), findsOneWidget);
     expect(find.text('local-document.txt'), findsOneWidget);
     expect(find.byType(ComposerAttachmentTile), findsNothing);
@@ -407,12 +408,26 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, divinationFixtureDetails));
       await tester.pumpAndSettle();
-      await _tap(tester, '查看解读报告');
       await _tap(tester, '历史追问');
       expect(find.text('follow-up-only.txt'), findsOneWidget);
-      expect(find.text('follow-up-context.txt'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ReadingReportDialog),
+          matching: find.text('follow-up-context.txt'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byType(ComposerAttachmentTile), findsNothing);
       expect(find.text('先确认后续时间。'), findsOneWidget);
+      await _closeReport(tester);
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        'follow-up-context.txt',
+      );
+      expect(
+        find.widgetWithText(ListTile, divinationFixtureDetails).hitTestable(),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -624,15 +639,15 @@ void main() {
       );
       expect(find.text(divinationFixtureDetails), findsNothing);
 
+      final beforeHistory = List.of(service.calls);
       await tester.tap(find.byTooltip('会话历史'));
       await tester.pumpAndSettle();
       await _tap(tester, divinationFixtureQuestion);
-      await _tap(tester, '查看解读报告');
       expect(find.text('塔罗对照报告。'), findsOneWidget);
       await _closeReport(tester);
+      expect(find.byTooltip('关闭会话历史').hitTestable(), findsOneWidget);
       expect(find.text('对话'), findsNothing);
-      expect(find.byType(TextFormField), findsOneWidget);
-      expect(service.calls.last, 'GET /reading');
+      expect(service.calls, beforeHistory);
       expect(
         service.calls.where((call) => call == 'POST /reading/follow-up').length,
         0,
@@ -664,6 +679,19 @@ void main() {
     addTearDown(restored.dispose);
 
     await tester.pumpWidget(_app(restored));
+    await tester.pumpAndSettle();
+    final active = restored.reading;
+    await tester.tap(find.byTooltip('会话历史'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, divinationFixtureDetails));
+    await tester.pumpAndSettle();
+    expect(find.text('塔罗对照报告。'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReadingReportDialog), findsNothing);
+    expect(find.byTooltip('关闭会话历史').hitTestable(), findsOneWidget);
+    expect(restored.reading, same(active));
+    await tester.tap(find.byTooltip('关闭会话历史'));
     await tester.pumpAndSettle();
     await _tap(tester, '查看解读报告');
     expect(find.text('塔罗对照报告。'), findsOneWidget);
@@ -835,7 +863,7 @@ void main() {
     await tester.tap(find.byTooltip('发送消息'));
     await tester.pump();
 
-    expect(find.text('正在准备塔罗…'), findsOneWidget);
+    expect(find.text('正在准备塔罗…'), findsNothing);
     expect(find.text(divinationFixtureDetails), findsOneWidget);
     expect(find.text('对话'), findsNothing);
     expect(service.calls, ['POST /reading/understand']);
@@ -1013,10 +1041,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(rows, findsNWidgets(5));
 
+      final current = online.activeConversationId;
       await tester.tap(find.widgetWithText(ListTile, '最早的会话原文'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Close chat history'), findsNothing);
-      expect(online.activeConversationId, 'active-chat');
+      expect(find.byType(ReadingReportDialog), findsOneWidget);
+      await tester.tap(find.byTooltip('Close report'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('Close chat history').hitTestable(),
+        findsOneWidget,
+      );
+      expect(online.activeConversationId, current);
       expect(service.calls, isEmpty);
       expect(tester.takeException(), isNull);
     },
@@ -1071,6 +1106,11 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, '搜索对话'), '具体事情');
       await tester.pumpAndSettle();
       await _tap(tester, divinationFixtureQuestion);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await _tap(tester, '关闭');
+      expect(find.byTooltip('关闭会话历史').hitTestable(), findsOneWidget);
+      await _tap(tester, divinationFixtureQuestion);
+      await _tap(tester, '继续对话');
       expect(restored.activeConversationId, conversation);
       expect(find.text(divinationFixtureClarification), findsOneWidget);
       await tester.enterText(
@@ -1186,12 +1226,15 @@ void main() {
     expect(find.text('塔罗对照报告。'), findsOneWidget);
     await _closeReport(tester);
 
+    await tester.tap(find.byTooltip('关闭会话历史'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('新对话'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('会话历史'));
     await tester.pumpAndSettle();
     expect(find.byType(ListTile), findsNWidgets(2));
     await _tap(tester, nextQuestion);
+    await _tap(tester, '继续对话');
     expect(online.activeConversationId, firstConversation);
     expect(find.text(nextQuestion), findsOneWidget);
     expect(find.text('查看此前解读'), findsNothing);
@@ -1428,7 +1471,6 @@ void main() {
       await tester.tap(find.byTooltip('会话历史'));
       await tester.pumpAndSettle();
       await _tap(tester, divinationFixtureDetails);
-      await _tap(tester, '查看解读报告');
       expect(find.text(tarotReading), findsOneWidget);
       expect(find.byType(TarotReveal), findsOneWidget);
       expect(find.text(tarotDetail), findsNothing);
@@ -1527,11 +1569,7 @@ void main() {
     await tester.tap(find.byTooltip('会话历史'));
     await tester.pumpAndSettle();
     await _tap(tester, divinationFixtureDetails);
-    expect(service.calls, ['GET /reading']);
-    expect(find.text('查看解读报告'), findsOneWidget);
-    expect(find.text('这次算事已过期，可以发起新问题。'), findsOneWidget);
-    expect(find.byType(TextFormField), findsNothing);
-    await _tap(tester, '查看解读报告');
+    expect(service.calls, isEmpty);
     expect(find.text('塔罗对照报告。'), findsOneWidget);
     await _tap(tester, '历史追问');
     expect(find.text('先确认后续时间。'), findsOneWidget);
@@ -1550,7 +1588,8 @@ void main() {
     expect(find.byType(MeihuaResult), findsOneWidget);
     expect(find.text('梅花对照报告。'), findsOneWidget);
     await _closeReport(tester);
-    expect(service.calls, ['GET /reading']);
+    expect(find.byTooltip('关闭会话历史').hitTestable(), findsOneWidget);
+    expect(service.calls, isEmpty);
     expect(tester.takeException(), isNull);
   });
 

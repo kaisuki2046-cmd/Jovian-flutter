@@ -52,8 +52,12 @@ class _ReadingReportRoute extends DialogRoute<void> {
       reducedMotion ? Duration.zero : const Duration(milliseconds: 460);
 
   @override
-  Duration get reverseTransitionDuration =>
-      reducedMotion ? Duration.zero : const Duration(milliseconds: 1900);
+  Duration get reverseTransitionDuration {
+    if (reducedMotion) return Duration.zero;
+    return archiveTarget == null
+        ? const Duration(milliseconds: 280)
+        : const Duration(milliseconds: 1900);
+  }
 
   @override
   Curve get barrierCurve => Curves.easeInQuad;
@@ -107,8 +111,8 @@ class _ReadingReportRoute extends DialogRoute<void> {
         builder: (context, child) {
           final size = constraints.biggest;
           final origin = size.center(Offset.zero);
-          final closing =
-              animation.status == AnimationStatus.reverse && !reducedMotion;
+          final reversing = animation.status == AnimationStatus.reverse;
+          final closing = reversing && !reducedMotion && archiveTarget != null;
           final open = closing ? _openAtDismissal : animation.value;
           final entered = Curves.easeOutCubic.transform(open);
           final closingProgress = closing
@@ -159,7 +163,7 @@ class _ReadingReportRoute extends DialogRoute<void> {
           final reportScale = .80 + .20 * entered;
 
           return IgnorePointer(
-            ignoring: closing,
+            ignoring: reversing,
             child: Stack(
               fit: StackFit.expand,
               children: [

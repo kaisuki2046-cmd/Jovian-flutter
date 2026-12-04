@@ -1,9 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/choice_glass.dart';
+import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
 
 import 'composer_attachment.dart';
@@ -11,7 +12,8 @@ import 'composer_attachment_view.dart';
 import 'guide_assistant.dart';
 
 const _bubbleIconSize = 44.0;
-final _composerGlassBlur = ImageFilter.blur(sigmaX: 8, sigmaY: 8);
+const _bubbleGlassSize = 34.0;
+const _bubbleGlassInset = (_bubbleIconSize - _bubbleGlassSize) / 2;
 
 class GuideComposer extends StatelessWidget {
   const GuideComposer({
@@ -61,6 +63,9 @@ class GuideComposer extends StatelessWidget {
       !busy &&
       (value.trim().isEmpty ? attachments.isNotEmpty : textSendingAvailable);
 
+  bool _showsSend(String value) =>
+      stop != null || value.trim().isNotEmpty || attachments.isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -94,7 +99,7 @@ class GuideComposer extends StatelessWidget {
     final sendButton = ValueListenableBuilder<TextEditingValue>(
       valueListenable: text,
       builder: (context, draft, _) {
-        if (stop == null && draft.text.trim().isEmpty && attachments.isEmpty) {
+        if (!_showsSend(draft.text)) {
           return const SizedBox(width: 8);
         }
         final tooltip = context.uiLabel(stop == null ? sendLabel : '停止');
@@ -171,19 +176,23 @@ class GuideComposer extends StatelessWidget {
         if (_canSend(value)) send();
       },
     );
-    Widget buildBubbleInput(BuildContext context, Widget? _) => LayoutBuilder(
+    Widget buildBubbleInput(
+      BuildContext context,
+      TextEditingValue draft,
+    ) => LayoutBuilder(
       builder: (context, constraints) {
-        final label = context.uiLabel('输入你想测算的问题…');
+        final label = context.uiLabel(hint);
+        final showSend = _showsSend(draft.text);
         final measurement = TextPainter(
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
           maxLines: 1,
           text: TextSpan(text: label, style: bubbleText),
         )..layout();
-        const chromeWidth = _bubbleIconSize * 2 + 16;
+        final trailingWidth = showSend ? _bubbleIconSize : _bubbleGlassInset;
         final width = math.min(
           constraints.maxWidth,
-          measurement.width + chromeWidth,
+          measurement.width.ceilToDouble() + _bubbleIconSize + trailingWidth,
         );
         measurement.dispose();
         return Align(
@@ -194,7 +203,10 @@ class GuideComposer extends StatelessWidget {
               children: [
                 SizedBox.square(dimension: _bubbleIconSize, child: menu),
                 Expanded(child: buildInput(context)),
-                SizedBox.square(dimension: _bubbleIconSize, child: sendButton),
+                if (showSend)
+                  SizedBox.square(dimension: _bubbleIconSize, child: sendButton)
+                else
+                  const SizedBox(width: _bubbleGlassInset),
               ],
             ),
           ),
@@ -207,8 +219,8 @@ class GuideComposer extends StatelessWidget {
         label: context.uiLabel('你的问题'),
         child: questionBubble
             ? ListenableBuilder(
-                listenable: focus ?? text,
-                builder: buildBubbleInput,
+                listenable: Listenable.merge([focus, text]),
+                builder: (context, _) => buildBubbleInput(context, text.value),
               )
             : buildInput(context),
       ),
@@ -315,50 +327,114 @@ class _GuideComposerMenuState extends State<_GuideComposerMenu> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final glass = widget.bare;
+    final labelStyle = glass ? choiceLabelStyle(context) : null;
+    final itemStyle = glass
+        ? MenuItemButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            foregroundColor: colors.onSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          )
+        : null;
+
+    Widget item(
+      String label,
+      VoidCallback action, {
+      IconData? icon,
+      bool close = true,
+    }) => MenuItemButton(
+      style: itemStyle,
+      closeOnActivate: close,
+      leadingIcon: icon == null ? null : Icon(icon, size: glass ? 16 : null),
+      onPressed: action,
+      child: UiText(label, style: labelStyle),
+    );
+
+    final items = _shortcuts
+        ? [
+            item(
+              '返回',
+              () => setState(() => _shortcuts = false),
+              icon: Icons.arrow_back,
+              close: false,
+            ),
+            item('算一件事', widget.startQuestion),
+            if (widget.openSynastry case final open?) item('看合盘', open),
+            item(
+              '帮我看看最近的整体运势',
+              () => widget.suggest(context.uiLabel('帮我看看最近的整体运势')),
+            ),
+          ]
+        : [
+            item(
+              '添加图片',
+              () => widget.addAttachment(ComposerAttachmentKind.image),
+              icon: Icons.photo_outlined,
+            ),
+            item(
+              '添加文件',
+              () => widget.addAttachment(ComposerAttachmentKind.file),
+              icon: Icons.insert_drive_file_outlined,
+            ),
+            item(
+              '快捷提问',
+              () => setState(() => _shortcuts = true),
+              icon: Icons.bolt_outlined,
+              close: false,
+            ),
+          ];
     return MenuAnchor(
+      crossAxisUnconstrained: !glass,
+      alignmentOffset: glass ? const Offset(5, 6) : Offset.zero,
+      clipBehavior: glass ? Clip.none : Clip.hardEdge,
+      style: glass
+          ? const MenuStyle(
+              backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+              surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+              elevation: WidgetStatePropertyAll(0),
+              padding: WidgetStatePropertyAll(EdgeInsets.zero),
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(ChoiceGlass.panelRadius),
+                  ),
+                ),
+              ),
+            )
+          : null,
       onClose: () {
         if (_shortcuts) setState(() => _shortcuts = false);
       },
-      menuChildren: _shortcuts
+      menuChildren: glass
           ? [
-              MenuItemButton(
-                closeOnActivate: false,
-                leadingIcon: const Icon(Icons.arrow_back),
-                onPressed: () => setState(() => _shortcuts = false),
-                child: const UiText('返回'),
-              ),
-              MenuItemButton(
-                onPressed: widget.startQuestion,
-                child: const UiText('算一件事'),
-              ),
-              if (widget.openSynastry case final open?)
-                MenuItemButton(onPressed: open, child: const UiText('看合盘')),
-              MenuItemButton(
-                onPressed: () => widget.suggest(context.uiLabel('帮我看看最近的整体运势')),
-                child: const UiText('帮我看看最近的整体运势'),
+              FrostedGlass(
+                key: const ValueKey('guide-attachment-menu-glass'),
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(ChoiceGlass.panelRadius),
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: 146,
+                    maxWidth: math.max(
+                      146,
+                      math.min(252, MediaQuery.sizeOf(context).width - 32),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: items,
+                    ),
+                  ),
+                ),
               ),
             ]
-          : [
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.photo_outlined),
-                onPressed: () =>
-                    widget.addAttachment(ComposerAttachmentKind.image),
-                child: const UiText('添加图片'),
-              ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.insert_drive_file_outlined),
-                onPressed: () =>
-                    widget.addAttachment(ComposerAttachmentKind.file),
-                child: const UiText('添加文件'),
-              ),
-              MenuItemButton(
-                closeOnActivate: false,
-                leadingIcon: const Icon(Icons.bolt_outlined),
-                onPressed: () => setState(() => _shortcuts = true),
-                child: const UiText('快捷提问'),
-              ),
-            ],
+          : items,
       builder: (context, menu, _) {
         final button = IconButton(
           tooltip: context.uiLabel('添加附件或快捷提问'),
@@ -377,11 +453,7 @@ class _GuideComposerMenuState extends State<_GuideComposerMenu> {
             backgroundColor: widget.showAssistant || widget.bare
                 ? null
                 : colors.surfaceContainerLow,
-            foregroundColor: widget.bare
-                ? dark
-                      ? Colors.white
-                      : colors.onSurfaceVariant
-                : colors.onSurface,
+            foregroundColor: colors.onSurface,
           ),
           icon: widget.showAssistant
               ? ListenableBuilder(
@@ -400,34 +472,15 @@ class _GuideComposerMenuState extends State<_GuideComposerMenu> {
               : Icon(Icons.add_rounded, size: widget.bare ? 20 : null),
         );
         if (!widget.bare) return button;
-        final radius = BorderRadius.circular(12);
+        const corners = BorderRadius.all(Radius.circular(_bubbleGlassSize / 2));
         return Stack(
           alignment: Alignment.center,
           children: [
-            IgnorePointer(
-              child: ClipRRect(
-                borderRadius: radius,
-                child: BackdropFilter(
-                  filter: _composerGlassBlur,
-                  child: DecoratedBox(
-                    key: const ValueKey('guide-attachment-glass'),
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: dark ? .26 : .72),
-                      ),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Colors.white.withValues(alpha: dark ? .20 : .48),
-                          Colors.white.withValues(alpha: dark ? .07 : .14),
-                        ],
-                      ),
-                    ),
-                    child: const SizedBox.square(dimension: 34),
-                  ),
-                ),
+            const IgnorePointer(
+              child: FrostedGlass(
+                key: ValueKey('guide-attachment-glass'),
+                borderRadius: corners,
+                child: SizedBox.square(dimension: _bubbleGlassSize),
               ),
             ),
             button,

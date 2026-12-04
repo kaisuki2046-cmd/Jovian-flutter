@@ -163,7 +163,6 @@ class GuideConversationHistory extends StatefulWidget {
     required this.legacyConversations,
     required this.activeId,
     required this.open,
-    required this.openEarlier,
     required this.openConversation,
     required this.openLegacyConversation,
     required this.back,
@@ -174,8 +173,7 @@ class GuideConversationHistory extends StatefulWidget {
   final List<LegacyGuideConversation> legacyConversations;
   final String? activeId;
   final ValueChanged<String>? open;
-  final ValueChanged<String>? openEarlier;
-  final ValueChanged<String>? openConversation;
+  final ValueChanged<GuideTranscript>? openConversation;
   final ValueChanged<LegacyGuideConversation>? openLegacyConversation;
   final VoidCallback back;
 
@@ -246,7 +244,7 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
             updatedAt: _latestActivity(transcript, readings),
             open: widget.openConversation == null
                 ? null
-                : () => widget.openConversation!(transcript.id),
+                : () => widget.openConversation!(transcript),
           ),
       for (final entry in widget.entries)
         if ((!linkedIds.contains(entry.id) ||
@@ -261,13 +259,7 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
             id: entry.id,
             question: entry.reading.snapshot.question,
             updatedAt: entry.updatedAt,
-            open: earlierReports.contains(entry.id)
-                ? widget.openEarlier == null
-                      ? null
-                      : () => widget.openEarlier!(entry.id)
-                : widget.open == null
-                ? null
-                : () => widget.open!(entry.id),
+            open: widget.open == null ? null : () => widget.open!(entry.id),
           ),
       for (final conversation in widget.legacyConversations)
         if (_matchesLegacyConversation(conversation))

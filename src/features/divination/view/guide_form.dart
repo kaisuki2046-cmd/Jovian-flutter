@@ -54,6 +54,7 @@ class _GuideFormState extends State<GuideForm>
   StreamSubscription<void>? _onlineChanges;
   DialogRoute<void>? _ritualRoute;
   DialogRoute<void>? _reportRoute;
+  DialogRoute<void>? _historyPreviewRoute;
   String? _reportAfterRitual;
   GuideRitualPresentation? _presentation;
   LegacyGuideConversation? _openLegacyConversation;
@@ -388,32 +389,33 @@ class _GuideFormState extends State<GuideForm>
     }
   }
 
-  void _openReport(OnlineReading reading) {
+  void _openReport(OnlineReading reading, {GuideHistoryEntry? archived}) {
     if (!widget.active || _reportRoute != null || _ritualRoute != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final navigator = Navigator.of(context, rootNavigator: true);
     final owner = widget.online;
     final isCurrent =
-        reading.report != null && identical(owner?.reading, reading);
+        archived == null &&
+        reading.report != null &&
+        identical(owner?.reading, reading);
     late final DialogRoute<void> route;
     route = readingReportRoute(
       context,
       reading,
       history:
+          archived ??
           owner?.history
               .where((entry) => identical(entry.reading, reading))
               .firstOrNull ??
           (isCurrent ? owner?.activeHistoryEntry : null),
-      archiveTarget: () {
-        final anchor = _historyButton.currentContext?.findRenderObject();
-        if (anchor is! RenderBox || !anchor.attached || !anchor.hasSize) {
-          return null;
-        }
-        return anchor.localToGlobal(anchor.size.center(Offset.zero));
-      },
-      onArchiveHighlight: (value) {
-        if (mounted && _reportRoute == route) _historyHighlight.value = value;
-      },
+      archiveTarget: archived == null ? _historyButtonCenter : null,
+      onArchiveHighlight: archived != null
+          ? null
+          : (value) {
+              if (mounted && _reportRoute == route) {
+                _historyHighlight.value = value;
+              }
+            },
     );
     _reportRoute = route;
     unawaited(
@@ -437,12 +439,22 @@ class _GuideFormState extends State<GuideForm>
     );
   }
 
+  Offset? _historyButtonCenter() {
+    final anchor = _historyButton.currentContext?.findRenderObject();
+    if (anchor is! RenderBox || !anchor.attached || !anchor.hasSize)
+      return null;
+    return anchor.localToGlobal(anchor.size.center(Offset.zero));
+  }
+
   void _removeReportRoute() {
     final route = _reportRoute;
+    final preview = _historyPreviewRoute;
     _reportRoute = null;
+    _historyPreviewRoute = null;
     _historyHighlight.value = 0;
     _reportAfterRitual = null;
     _removeDialogRoute(route);
+    _removeDialogRoute(preview);
   }
 
   void _removeDialogRoute(DialogRoute<void>? route) {
@@ -472,6 +484,17 @@ class _GuideFormState extends State<GuideForm>
   void _selectHistory(String id) {
     final online = widget.online;
     if (online == null || online.busy) return;
+    final entry = online.archivedHistoryEntry(id);
+    if (entry == null || _openArchivedReport(entry)) return;
+    _previewUnfinished(
+      question: entry.reading.snapshot.question,
+      resume: () => _resumeHistory(id),
+    );
+  }
+
+  void _resumeHistory(String id) {
+    final online = widget.online;
+    if (online == null || online.busy) return;
     _closeHistory(selecting: true);
     if (online.activeHistoryId == id) {
       setState(() {
@@ -485,32 +508,40 @@ class _GuideFormState extends State<GuideForm>
     unawaited(online.openHistory(id));
   }
 
-  void _openEarlierReport(String id) {
-    final online = widget.online;
-    final reading = online?.archivedHistoryEntry(id)?.reading;
-    if (online?.busy == true || reading?.report == null) return;
-    _closeHistory(selecting: true);
-    _openReport(reading!);
+  bool _openArchivedReport(GuideHistoryEntry? entry) {
+    if (entry == null || entry.reading.report == null) return false;
+    _openReport(entry.reading, archived: entry);
+    return true;
   }
 
-  void _selectConversation(String id) {
+  void _selectConversation(GuideTranscript conversation) {
     final online = widget.online;
     if (online == null || online.busy) return;
+    final turn = conversation.turns.last;
+    final latestReading = turn.readingId;
+    if (latestReading != null &&
+        _openArchivedReport(online.archivedHistoryEntry(latestReading))) {
+      return;
+    }
+    _previewUnfinished(
+      question: turn.question.isEmpty
+          ? turn.attachmentNames.join('、')
+          : turn.question,
+      detail: turn.reply ?? turn.clarificationQuestion,
+      resume: () => _resumeConversation(conversation.id),
+    );
+  }
+
+  void _resumeConversation(String id) {
+    final online = widget.online;
+    if (online == null || online.busy) return;
+    _closeHistory(selecting: true);
     if (online.activeConversationId == id) {
-      final latestReading = online.activeTranscript.lastOrNull?.readingId;
-      if (_snapshot == null &&
-          latestReading != null &&
-          online.archivedHistoryEntry(latestReading)?.reading.report != null) {
-        _selectHistory(latestReading);
-        return;
-      }
-      _closeHistory(selecting: true);
       setState(() {
         _openLegacyConversation = null;
       });
       return;
     }
-    _closeHistory(selecting: true);
     setState(() {
       _clearDraft();
     });
@@ -518,11 +549,110 @@ class _GuideFormState extends State<GuideForm>
   }
 
   void _selectLegacyConversation(LegacyGuideConversation conversation) {
+    final readings = conversation.messages
+        .where((message) => message.archive != null || message.reading != null)
+        .toList();
+    final canResume =
+        widget.online?.supportsLegacyRecovery == true &&
+        readings.any(legacyReadingNeedsResume);
+    if (!canResume) {
+      if (_openArchivedReport(readings.singleOrNull?.reading)) return;
+      _openLegacyArchive(conversation);
+      return;
+    }
+    _previewUnfinished(
+      question: conversation.title,
+      resume: () => _resumeLegacyConversation(conversation),
+    );
+  }
+
+  void _resumeLegacyConversation(LegacyGuideConversation conversation) {
     _closeHistory(selecting: true);
     setState(() {
       _openLegacyConversation = conversation;
       _legacyResumeError = null;
     });
+  }
+
+  void _previewUnfinished({
+    required String question,
+    required VoidCallback resume,
+    String? detail,
+  }) {
+    _showHistoryDialog(
+      (context) => AlertDialog(
+        title: question.isEmpty ? const UiText('会话历史') : Text(question),
+        content: detail == null || detail.isEmpty
+            ? const UiText('这条记录没有可查看的报告。')
+            : Text(detail),
+        scrollable: true,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const UiText('关闭'),
+          ),
+          TextButton(
+            onPressed: () {
+              final route = _historyPreviewRoute;
+              if (route == null || !route.isCurrent) return;
+              final owner = widget.online;
+              Navigator.of(context).pop();
+              unawaited(
+                route.completed.then((_) {
+                  if (mounted &&
+                      widget.active &&
+                      identical(widget.online, owner)) {
+                    resume();
+                  }
+                }),
+              );
+            },
+            child: const UiText('继续对话'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openLegacyArchive(LegacyGuideConversation conversation) {
+    _showHistoryDialog(
+      (context) => Dialog(
+        insetPadding: const EdgeInsets.all(10),
+        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 900),
+        child: LegacyReadingArchiveView(
+          conversation: conversation,
+          close: () => Navigator.of(context).pop(),
+          backLabel: '关闭报告',
+          expandSavedReport: true,
+          openReport: (reading) => _openReport(
+            reading,
+            archived: conversation.messages
+                .map((message) => message.reading)
+                .whereType<GuideHistoryEntry>()
+                .firstWhere((entry) => identical(entry.reading, reading)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showHistoryDialog(WidgetBuilder builder) {
+    if (!widget.active ||
+        _historyPreviewRoute != null ||
+        _reportRoute != null ||
+        _ritualRoute != null) {
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<void>(context: context, builder: builder);
+    _historyPreviewRoute = route;
+    unawaited(
+      navigator.push(route).then((_) async {
+        await route.completed;
+        if (_historyPreviewRoute == route) _historyPreviewRoute = null;
+      }),
+    );
   }
 
   Future<void> _resumeLegacyReading(LegacyGuideMessage message) async {
@@ -625,7 +755,6 @@ class _GuideFormState extends State<GuideForm>
             online?.activeConversationId ??
             online?.activeHistoryId,
         open: online?.busy == true ? null : _selectHistory,
-        openEarlier: online?.busy == true ? null : _openEarlierReport,
         openConversation: online?.busy == true ? null : _selectConversation,
         openLegacyConversation: online?.busy == true
             ? null
@@ -764,11 +893,6 @@ class _GuideFormState extends State<GuideForm>
       return GuideLanding(
         center: Column(
           children: [
-            if (busy && _pendingQuestion != null)
-              Semantics(
-                liveRegion: true,
-                child: const UiText('正在准备塔罗…', textAlign: TextAlign.center),
-              ),
             if (!busy) ...[
               if (previousQuestion != null)
                 Text(previousQuestion, textAlign: TextAlign.center),
@@ -817,7 +941,18 @@ class _GuideFormState extends State<GuideForm>
         .where((turn) => turn.clarificationQuestion != null)
         .firstOrNull
         ?.reply;
+    final canContinue = online?.canContinue != false;
     return GuideLanding(
+      belowBubble: canContinue
+          ? TextButton(
+              onPressed: _openRitual,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              child: const UiText('继续本次仪式', style: TextStyle(fontSize: 13)),
+            )
+          : null,
       center: Column(
         children: [
           Padding(
@@ -832,9 +967,7 @@ class _GuideFormState extends State<GuideForm>
               attachmentNames: turn.attachmentNames,
               attachments: _messageFiles[turn.id] ?? const [],
             ),
-          if (widget.online?.canContinue != false)
-            TextButton(onPressed: _openRitual, child: const UiText('继续本次仪式'))
-          else
+          if (!canContinue)
             TextButton(onPressed: _restart, child: const UiText('另问一件事')),
         ],
       ),

@@ -554,6 +554,7 @@ class _SynastryPageState extends State<SynastryPage>
     builder: (context, _) {
       final actions = jovianTabToolbarActionMetrics(context);
       return Scaffold(
+        backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
         appBar: jovianTabToolbar(
           context,
@@ -591,37 +592,7 @@ class _SynastryPageState extends State<SynastryPage>
                 excluding: _merging,
                 child: ExcludeSemantics(
                   excluding: _merging,
-                  child: SafeArea(
-                    child: FadeTransition(
-                      opacity: _controlsOpacity,
-                      child: LayoutBuilder(
-                        builder: (context, viewport) => SingleChildScrollView(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: viewport.maxHeight,
-                            ),
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 14,
-                                ),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: jovianPageWidth,
-                                  ),
-                                  child: LayoutBuilder(
-                                    builder: (context, bounds) =>
-                                        _controls(context, bounds.maxWidth),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: LayoutBuilder(builder: _controlsViewport),
                 ),
               ),
             ),
@@ -631,6 +602,40 @@ class _SynastryPageState extends State<SynastryPage>
     },
   );
 
+  Widget _controlsViewport(BuildContext context, BoxConstraints field) {
+    final safe = MediaQuery.paddingOf(context);
+    const clearance = 14.0;
+    // Use the resting rims so opening the relationship wheel leaves the controls in place.
+    final rim = field.maxHeight * synastryOrbRestingInsetFraction;
+    final top = (rim - safe.top).clamp(0.0, double.infinity) + clearance;
+    final bottom = (rim - safe.bottom).clamp(0.0, double.infinity) + clearance;
+    return SafeArea(
+      child: FadeTransition(
+        opacity: _controlsOpacity,
+        child: LayoutBuilder(
+          builder: (context, viewport) => SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(12, top, 12, bottom),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: jovianPageWidth,
+                  minHeight: (viewport.maxHeight - top - bottom).clamp(
+                    0.0,
+                    double.infinity,
+                  ),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, bounds) =>
+                      _controls(context, bounds.maxWidth),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _controls(BuildContext context, double width) {
     final first = _synastry.manualProfile(SynastrySide.a);
     final second = _synastry.manualProfile(SynastrySide.b);
@@ -638,115 +643,132 @@ class _SynastryPageState extends State<SynastryPage>
     final diameter = width * .304;
     final gap = width * .048;
     final theme = Theme.of(context);
-    return Center(
-      child: SizedBox(
-        width: diameter * 2 + gap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FutureBuilder<Uint8List?>(
-              future: _ownerAvatarPhoto(),
-              builder: (context, snapshot) {
-                final ownerPhoto =
-                    snapshot.connectionState == ConnectionState.done
-                    ? snapshot.data
-                    : null;
-                return SynastryPairHeader(
-                  diameter: diameter,
-                  gap: gap,
-                  edition: _edition,
-                  relationshipPreview: _relationshipPreview,
-                  owner: first != null && !_synastry.aIsOwner
-                      ? _personName(context, SynastrySide.a, first)
-                      : _ownerName(context),
-                  ownerAvatar: sampleOwner
-                      ? const AssetImage(synastrySamplePortraitA)
-                      : ownerPhoto == null
-                      ? null
-                      : MemoryImage(ownerPhoto),
-                  partner: second == null
-                      ? null
-                      : _personName(context, SynastrySide.b, second),
-                  partnerAvatar:
-                      second != null && _synastry.isSampleProfile(second)
-                      ? const AssetImage(synastrySamplePortraitB)
-                      : null,
-                  onOwnerPressed: _synastry.busy
-                      ? null
-                      : () => _selectPerson(SynastrySide.a),
-                  onPartnerPressed: _synastry.busy
-                      ? null
-                      : () => _selectPerson(SynastrySide.b),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            UiText(
-              '点击双方头像输入信息',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
+    return SizedBox(
+      width: diameter * 2 + gap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: 14,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            children: [
+              FutureBuilder<Uint8List?>(
+                future: _ownerAvatarPhoto(),
+                builder: (context, snapshot) {
+                  final ownerPhoto =
+                      snapshot.connectionState == ConnectionState.done
+                      ? snapshot.data
+                      : null;
+                  return SynastryPairHeader(
+                    diameter: diameter,
+                    gap: gap,
+                    edition: _edition,
+                    relationshipPreview: _relationshipPreview,
+                    owner: first != null && !_synastry.aIsOwner
+                        ? _personName(context, SynastrySide.a, first)
+                        : _ownerName(context),
+                    ownerAvatar: sampleOwner
+                        ? const AssetImage(synastrySamplePortraitA)
+                        : ownerPhoto == null
+                        ? null
+                        : MemoryImage(ownerPhoto),
+                    partner: second == null
+                        ? null
+                        : _personName(context, SynastrySide.b, second),
+                    partnerAvatar:
+                        second != null && _synastry.isSampleProfile(second)
+                        ? const AssetImage(synastrySamplePortraitB)
+                        : null,
+                    onOwnerPressed: _synastry.busy
+                        ? null
+                        : () => _selectPerson(SynastrySide.a),
+                    onPartnerPressed: _synastry.busy
+                        ? null
+                        : () => _selectPerson(SynastrySide.b),
+                  );
+                },
               ),
-            ),
-            const SizedBox(height: 8),
-            SynastryRelationshipPicker(
-              value: _edition,
-              onPreview: (position) => _relationshipPreview.value = position,
-              onChanged: _synastry.busy
-                  ? null
-                  : (edition) => setState(() => _edition = edition),
-            ),
-            const SizedBox(height: 18),
-            TextButton.icon(
-              onPressed: () => showSynastryInvite(
-                context,
-                account: widget.account,
-                openAccount: widget.openAccount,
+              const SizedBox(height: 12),
+              UiText(
+                '点击双方头像输入信息',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 46),
-                foregroundColor: theme.colorScheme.onSurface,
+            ],
+          ),
+          SynastryRelationshipPicker(
+            value: _edition,
+            onPreview: (position) => _relationshipPreview.value = position,
+            onChanged: _synastry.busy
+                ? null
+                : (edition) => setState(() => _edition = edition),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => showSynastryInvite(
+                  context,
+                  account: widget.account,
+                  openAccount: widget.openAccount,
+                ),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 46),
+                  foregroundColor: theme.colorScheme.onSurface,
+                  backgroundColor: theme.brightness == Brightness.dark
+                      ? const Color(0x40a5d5ad)
+                      : const Color(0x66b4d8b8),
+                  shape: const StadiumBorder(),
+                ),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.ios_share_rounded, size: 17),
+                label: const UiText(
+                  '邀请好友合盘',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18),
+                ),
               ),
-              iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.ios_share_rounded, size: 17),
-              label: const UiText('邀请好友合盘', textAlign: TextAlign.center),
-            ),
-            const SizedBox(height: 8),
-            SynastryStartButton(
-              relationship: _edition?.relationship,
-              onPressed: _canStartComparison ? _startComparison : null,
-            ),
-            if (_synastry.report != null || _synastry.result != null)
-              TextButton(
-                onPressed: _synastry.busy ? null : _openReport,
-                child: const UiText('查看最近报告'),
+              const SizedBox(height: 6),
+              SynastryStartButton(
+                relationship: _edition?.relationship,
+                onPressed: _canStartComparison ? _startComparison : null,
               ),
-            if (_synastry.latestRestoreFailed)
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: const UiText('暂时无法读取已存合盘。'),
-                  ),
-                  TextButton(
-                    onPressed: _synastry.busy ? null : _synastry.restoreLatest,
-                    child: const UiText('重试读取'),
-                  ),
-                ],
-              ),
-            if (!_synastry.canCalculate)
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: UiText('当前运行环境暂不支持本机合盘。可使用浏览器完成排盘。'),
-              ),
-            if (widget.useSampleProfiles && first == null && second == null)
-              if (_synastry.message case final message?)
-                UiText(message, textAlign: TextAlign.center),
-          ],
-        ),
+              if (_synastry.report != null || _synastry.result != null)
+                TextButton(
+                  onPressed: _synastry.busy ? null : _openReport,
+                  child: const UiText('查看最近报告'),
+                ),
+              if (_synastry.latestRestoreFailed)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Semantics(
+                      liveRegion: true,
+                      child: const UiText('暂时无法读取已存合盘。'),
+                    ),
+                    TextButton(
+                      onPressed: _synastry.busy
+                          ? null
+                          : _synastry.restoreLatest,
+                      child: const UiText('重试读取'),
+                    ),
+                  ],
+                ),
+              if (!_synastry.canCalculate)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: UiText('当前运行环境暂不支持本机合盘。可使用浏览器完成排盘。'),
+                ),
+              if (widget.useSampleProfiles && first == null && second == null)
+                if (_synastry.message case final message?)
+                  UiText(message, textAlign: TextAlign.center),
+            ],
+          ),
+        ],
       ),
     );
   }

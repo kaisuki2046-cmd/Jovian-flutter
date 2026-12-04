@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -7,27 +6,29 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'frosted_glass.dart';
+import 'tab_dock_appearance.dart';
 import 'tab_glyph.dart';
 import 'tab_lens.dart';
 import 'theme.dart' show jovianPageWidth;
 
 const tabDockMargin = 14.0;
+const tabDockSnapDuration = Duration(milliseconds: 235);
+const _iconBounceDuration = Duration(milliseconds: 270);
+const _bodySwipeIconBounceDuration = Duration(milliseconds: 75);
 const _trayPadding = 5.0;
 const _verticalMargin = 12.0;
 const _rowHeight = 56.0;
 const _trayHeight = _rowHeight + 2 * _trayPadding;
 const _minSlotWidth = 48.0;
 const _lensAspectRatio = 1.36;
+const _travelRelaxDelay = Duration(milliseconds: 32);
+const _travelRelaxDuration = Duration(milliseconds: 128);
 
 double tabDockHeightWithSafeArea(double bottomInset) =>
-    _trayHeight + math.max(_verticalMargin, bottomInset);
+    _trayHeight + _verticalMargin + math.max(_verticalMargin, bottomInset);
 
-typedef _LensContact = ({
-  double x,
-  double travel,
-  bool dragging,
-  Duration time,
-});
+typedef _LensContact = ({double x, double travel, double? page, Duration time});
 
 class JovianTabDock extends StatefulWidget {
   const JovianTabDock({
@@ -36,6 +37,7 @@ class JovianTabDock extends StatefulWidget {
     required this.destinations,
     required this.select,
     this.collapse = 0,
+    this.selectionFromBodySwipe = false,
     this.previewPage,
     this.bodyPage,
   });
@@ -44,6 +46,7 @@ class JovianTabDock extends StatefulWidget {
   final List<NavigationDestination> destinations;
   final ValueChanged<int> select;
   final double collapse;
+  final bool selectionFromBodySwipe;
   final ValueChanged<double?>? previewPage;
   final ValueListenable<double?>? bodyPage;
 
@@ -59,12 +62,12 @@ class _JovianTabDockState extends State<JovianTabDock>
   final _contact = ValueNotifier<_LensContact?>(null);
   late final _confirmation = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 270),
+    duration: _iconBounceDuration,
     value: 1,
   );
   _LensContact? _latest;
   int? _frame;
-  Timer? _idle;
+  Duration? _motionStart;
   double? _heldCollapse;
   double _downX = 0;
   bool _cancelled = false;
@@ -74,6 +77,9 @@ class _JovianTabDockState extends State<JovianTabDock>
       List.generate(widget.destinations.length, (_) => GlobalKey());
 
   bool get _reducedMotion => MediaQuery.disableAnimationsOf(context);
+
+  Duration _selectionDuration(Duration normal) =>
+      widget.selectionFromBodySwipe ? normal ~/ 2 : normal;
 
   @override
   void initState() {
@@ -87,6 +93,9 @@ class _JovianTabDockState extends State<JovianTabDock>
     if (widget.destinations.length != _anchors.length)
       _anchors = _makeAnchors();
     if (widget.selected != oldWidget.selected && !_reducedMotion) {
+      _confirmation.duration = widget.selectionFromBodySwipe
+          ? _bodySwipeIconBounceDuration
+          : _iconBounceDuration;
       _confirmation.forward(from: 0);
     }
   }
@@ -94,7 +103,6 @@ class _JovianTabDockState extends State<JovianTabDock>
   @override
   void dispose() {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_observePointer);
-    _idle?.cancel();
     if (_frame case final frame?)
       SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
     _confirmation.dispose();
@@ -114,7 +122,7 @@ class _JovianTabDockState extends State<JovianTabDock>
     Tooltip.dismissAllToolTips();
     _heldCollapse = widget.collapse;
     _downX = event.localPosition.dx;
-    _latest = (x: _downX, travel: 0, dragging: false, time: event.timeStamp);
+    _latest = (x: _downX, travel: 0, page: null, time: event.timeStamp);
     _contact.value = _latest;
   }
 
@@ -130,19 +138,22 @@ class _JovianTabDockState extends State<JovianTabDock>
   void _interruptDrag() {
     _cancelled = true;
     _suppressTap = true;
-    final wasDragging = _latest?.dragging == true;
+    final wasDragging = _latest?.page != null;
     _clear();
     if (wasDragging) widget.previewPage?.call(null);
   }
 
   void _end(PointerEvent event, int Function(double) slotAt) {
     if (!_pointers.remove(event.pointer)) return;
-    final drag = _latest?.dragging == true;
-    final confirmed = !_cancelled && drag && event is PointerUpEvent;
+    final page = _latest?.page;
+    final confirmed = !_cancelled && page != null && event is PointerUpEvent;
     if (event is PointerCancelEvent) _suppressTap = true;
+    if (confirmed && page != _contact.value?.page) {
+      widget.previewPage?.call(page);
+    }
     _clear();
     if (confirmed) _confirmTab(slotAt(event.localPosition.dx));
-    if (drag) widget.previewPage?.call(null);
+    if (page != null) widget.previewPage?.call(null);
     if (_pointers.isEmpty) {
       final held = _heldCollapse;
       _heldCollapse = null;
@@ -159,49 +170,58 @@ class _JovianTabDockState extends State<JovianTabDock>
     if (_cancelled || previous == null || !_pointers.contains(event.pointer))
       return;
     final x = event.localPosition.dx;
-    if (!previous.dragging && (x - _downX).abs() < 7) return;
+    if (previous.page == null && (x - _downX).abs() < 7) return;
     _suppressTap = true;
     final elapsed = ((event.timeStamp - previous.time).inMicroseconds / 1000)
         .clamp(8.0, double.infinity);
     final speed = ((x - previous.x) / elapsed / .75).clamp(-1.0, 1.0);
+    final carriedTravel = elapsed > _travelRelaxDelay.inMilliseconds
+        ? _contact.value?.travel ?? 0.0
+        : previous.travel;
     _latest = (
       x: x,
-      travel: .25 * previous.travel + .75 * speed,
-      dragging: true,
+      travel: .30 * carriedTravel + .70 * speed,
+      page: pageAt(x),
       time: event.timeStamp,
     );
-    widget.previewPage?.call(pageAt(x));
+    _motionStart = null;
     _queuePaint();
-    _idle?.cancel();
-    _idle = Timer(const Duration(milliseconds: 88), _relax);
-  }
-
-  void _relax() {
-    final current = _latest;
-    if (current == null) return;
-    final travel = current.travel.abs() < .02 ? 0.0 : current.travel * .55;
-    _latest = (
-      x: current.x,
-      travel: travel,
-      dragging: true,
-      time: current.time,
-    );
-    _queuePaint();
-    if (travel != 0) _idle = Timer(const Duration(milliseconds: 24), _relax);
   }
 
   void _queuePaint() {
-    _frame ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
-      _frame = null;
-      _contact.value = _latest;
-    });
+    _frame ??= SchedulerBinding.instance.scheduleFrameCallback(_paintDrag);
+  }
+
+  void _paintDrag(Duration time) {
+    _frame = null;
+    final latest = _latest;
+    if (latest == null) return;
+    final start = _motionStart ??= time;
+    final elapsed = time - start - _travelRelaxDelay;
+    final progress =
+        (elapsed.inMicroseconds / _travelRelaxDuration.inMicroseconds).clamp(
+          0.0,
+          1.0,
+        );
+    final travel =
+        latest.travel * (1 - Curves.easeOutCubic.transform(progress));
+    final previousPage = _contact.value?.page;
+    _contact.value = (
+      x: latest.x,
+      travel: travel,
+      page: latest.page,
+      time: latest.time,
+    );
+    // Publish the lens and the page together once per rendered frame.
+    if (latest.page != previousPage) widget.previewPage?.call(latest.page);
+    if (travel != 0 && !_reducedMotion) _queuePaint();
   }
 
   void _clear() {
-    _idle?.cancel();
     if (_frame case final frame?)
       SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
     _frame = null;
+    _motionStart = null;
     _latest = null;
     _contact.value = null;
   }
@@ -280,6 +300,9 @@ class _JovianTabDockState extends State<JovianTabDock>
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final dark = brightness == Brightness.dark;
+    final appearance =
+        TabDockAppearanceScope.maybeOf(context)?.value ??
+        const TabDockAppearance();
     final reduced = _reducedMotion;
     final canCompact =
         !reduced && MediaQuery.textScalerOf(context).scale(12) <= 14;
@@ -360,7 +383,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                             ),
                             animationDuration: reduced
                                 ? Duration.zero
-                                : const Duration(milliseconds: 235),
+                                : _selectionDuration(tabDockSnapDuration),
                             selectedIndex: widget.selected,
                             onDestinationSelected: _select,
                             destinations: [
@@ -374,25 +397,25 @@ class _JovianTabDockState extends State<JovianTabDock>
                     ),
                     builder: (context, navigation) {
                       final contact = _contact.value;
-                      final dragging = contact?.dragging == true;
+                      final dragging = contact?.page != null;
                       final bodyPage = widget.bodyPage?.value;
                       final index = contact == null
                           ? bodyPage ?? widget.selected
                           : slotAt(contact.x);
                       final target = TabLensPose(
                         dragging ? contact!.x : slotCenter(index),
-                        press: contact == null ? 0 : 1,
+                        press: reduced || contact == null ? 0 : 1,
                         travel: reduced ? 0 : contact?.travel ?? 0,
                       );
                       return TweenAnimationBuilder<TabLensPose>(
                         tween: _LensPoseTween(target),
-                        duration: Duration(
-                          milliseconds: reduced || dragging || bodyPage != null
-                              ? 0
-                              : contact != null
-                              ? 108
-                              : 235,
-                        ),
+                        duration: reduced || dragging || bodyPage != null
+                            ? Duration.zero
+                            : contact != null
+                            ? const Duration(milliseconds: 108)
+                            : _confirmation.isAnimating
+                            ? _selectionDuration(tabDockSnapDuration)
+                            : tabDockSnapDuration,
                         curve: Curves.easeOutCubic,
                         child: navigation,
                         builder: (context, pose, navigation) {
@@ -401,14 +424,33 @@ class _JovianTabDockState extends State<JovianTabDock>
                             tray: Size(dockWidth, trayHeight),
                             resting: resting,
                           );
-                          final raised = pose.press > 0;
+                          final tint = appearance.fillFor(brightness);
                           final lens = Positioned.fromRect(
                             key: const ValueKey('tab-glass-lens'),
                             rect: outline.bounds,
-                            child: _Lens(
-                              dark: dark,
-                              raised: raised,
-                              outline: outline,
+                            child: CustomPaint(
+                              key: const ValueKey('tab-glass-rim'),
+                              painter: _GlassShadow(
+                                color: Colors.black.withValues(
+                                  alpha: (dark ? .30 : .15) * pose.press,
+                                ),
+                                blur: 7,
+                                drop: 3,
+                                outline: outline,
+                              ),
+                              foregroundPainter: _SelectionRim(
+                                outline,
+                                dark: dark,
+                                lift: pose.press,
+                              ),
+                              child: ClipPath(
+                                clipper: _SelectionClip(outline),
+                                child: ColoredBox(
+                                  color: tint.withValues(
+                                    alpha: tint.a * (1 - pose.press),
+                                  ),
+                                ),
+                              ),
                             ),
                           );
                           return Stack(
@@ -416,12 +458,8 @@ class _JovianTabDockState extends State<JovianTabDock>
                             clipBehavior: Clip.none,
                             children: [
                               Positioned.fill(
-                                child: _Tray(
-                                  dark: dark,
-                                  aperture: raised ? outline : null,
-                                ),
+                                child: _Tray(dark: dark, selection: lens),
                               ),
-                              lens,
                               // Changing tooltip visibility here would remount
                               // the destination while it owns a pending tap.
                               navigation!,
@@ -429,6 +467,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                                 child: ExcludeSemantics(
                                   child: IgnorePointer(
                                     child: CustomPaint(
+                                      key: const ValueKey('tab-dock-artwork'),
                                       painter: _DockArtwork(
                                         paintSpace: _paintSpace,
                                         anchors: _anchors,
@@ -436,9 +475,12 @@ class _JovianTabDockState extends State<JovianTabDock>
                                         selected: widget.selected,
                                         confirmation: _confirmation,
                                         brightness: brightness,
-                                        outline: raised ? outline : null,
-                                        lift: pose.press,
                                         reduced: reduced,
+                                        outline: pose.press > 0
+                                            ? outline
+                                            : null,
+                                        lift: pose.press,
+                                        travel: pose.travel,
                                       ),
                                     ),
                                   ),
@@ -477,6 +519,7 @@ class _DockArtwork extends CustomPainter {
     required this.brightness,
     required this.outline,
     required this.lift,
+    required this.travel,
     required this.reduced,
   }) : super(repaint: confirmation);
 
@@ -488,6 +531,7 @@ class _DockArtwork extends CustomPainter {
   final Brightness brightness;
   final TabLensOutline? outline;
   final double lift;
+  final double travel;
   final bool reduced;
 
   @override
@@ -502,13 +546,20 @@ class _DockArtwork extends CustomPainter {
     final face = lens?.path(inset: inset).shift(lens.bounds.topLeft);
     final rim = glass == null
         ? null
-        : Path.combine(PathOperation.difference, glass, face!);
+        : (Path()
+            ..fillType = PathFillType.evenOdd
+            ..addPath(glass, Offset.zero)
+            ..addPath(face!, Offset.zero));
     final exterior = glass == null
         ? null
         : (Path()
             ..fillType = PathFillType.evenOdd
             ..addRect(Offset.zero & size)
             ..addPath(glass, Offset.zero));
+    // Keep a little pull visible even when the finger moves slowly.
+    final extension = .12 * math.sqrt(travel.abs()) * lift;
+    final widthScale = 1 + extension;
+    final pull = 12 * extension * travel.sign;
 
     for (final (i, item) in items.indexed) {
       final icon = item.icon;
@@ -550,7 +601,13 @@ class _DockArtwork extends CustomPainter {
       final relative = center - lens.bounds.center;
       canvas.save();
       canvas.clipPath(face!);
-      _drawGlyph(canvas, filled, center, scale: 1);
+      _drawGlyph(
+        canvas,
+        filled,
+        center.translate(pull, 0),
+        scale: 1,
+        widthScale: widthScale,
+      );
       canvas.restore();
 
       final nx = relative.dx / lens.bounds.width;
@@ -563,7 +620,11 @@ class _DockArtwork extends CustomPainter {
       final drift = distance > 0 ? 2.8 * lift / distance : 0.0;
       canvas.save();
       canvas.clipPath(rim!);
-      canvas.translate(rimCenter.dx - nx * drift, rimCenter.dy - ny * drift);
+      canvas.translate(
+        rimCenter.dx - nx * drift + pull,
+        rimCenter.dy - ny * drift,
+      );
+      if (extension > 0) canvas.scale(widthScale, 1);
       canvas.rotate(angle);
       canvas.scale(1 + .52 * lift, 1 - .17 * lift);
       canvas.rotate(-angle);
@@ -577,10 +638,11 @@ class _DockArtwork extends CustomPainter {
     CustomPainter glyph,
     Offset center, {
     required double scale,
+    double widthScale = 1,
   }) {
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.scale(scale);
+    canvas.scale(scale * widthScale, scale);
     canvas.translate(-12, -12);
     glyph.paint(canvas, const Size.square(24));
     canvas.restore();
@@ -591,6 +653,7 @@ class _DockArtwork extends CustomPainter {
       old.items != items ||
       old.anchors != anchors ||
       old.outline != outline ||
+      old.travel != travel ||
       old.brightness != brightness ||
       old.selected != selected ||
       old.reduced != reduced;
@@ -599,12 +662,10 @@ class _DockArtwork extends CustomPainter {
 const _capsule = BorderRadius.all(Radius.circular(999));
 
 class _Tray extends StatelessWidget {
-  const _Tray({required this.dark, this.aperture});
+  const _Tray({required this.dark, required this.selection});
 
   final bool dark;
-  final TabLensOutline? aperture;
-
-  static final _blur = ui.ImageFilter.blur(sigmaX: 11, sigmaY: 11);
+  final Widget selection;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
@@ -615,173 +676,76 @@ class _Tray extends StatelessWidget {
     ),
     child: ClipRRect(
       borderRadius: _capsule,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          BackdropFilter(filter: _blur, child: const SizedBox.expand()),
-          ClipPath(
-            clipper: _TrayClip(aperture),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: _capsule,
-                border: Border.all(
-                  color: dark
-                      ? const Color(0x29ffffff)
-                      : const Color(0x9effffff),
-                ),
-                color: dark ? const Color(0x94272727) : const Color(0x38ffffff),
-              ),
-            ),
+      child: BackdropFilter(
+        filter: frostedGlassBlur,
+        child: DecoratedBox(
+          decoration: frostedGlassDecoration(
+            dark: dark,
+            borderRadius: _capsule,
           ),
-        ],
+          child: Stack(fit: StackFit.expand, children: [selection]),
+        ),
       ),
     ),
   );
 }
 
-class _TrayClip extends CustomClipper<Path> {
-  const _TrayClip(this.aperture);
+class _SelectionClip extends CustomClipper<Path> {
+  const _SelectionClip(this.outline);
 
-  final TabLensOutline? aperture;
-
-  @override
-  Path getClip(Size size) {
-    final tray = Path()..addRRect(_capsule.toRRect(Offset.zero & size));
-    final opening = aperture;
-    if (opening == null) return tray;
-    return Path.combine(
-      PathOperation.difference,
-      tray,
-      opening.path(inset: .8).shift(opening.bounds.topLeft),
-    );
-  }
-
-  @override
-  bool shouldReclip(_TrayClip oldClipper) => aperture != oldClipper.aperture;
-}
-
-class _Lens extends StatelessWidget {
-  const _Lens({
-    required this.dark,
-    required this.raised,
-    required this.outline,
-  });
-
-  final bool dark;
-  final bool raised;
   final TabLensOutline outline;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: CustomPaint(
-      painter: _GlassShadow(
-        color: Color.fromRGBO(
-          0,
-          0,
-          0,
-          raised ? (dark ? 0.40 : 0.13) : (dark ? 0.13 : 0.05),
-        ),
-        blur: raised ? 17 : 6,
-        drop: raised ? 7 : 2,
-        outline: outline,
-      ),
-      // This composited boundary puts the filter's origin at the moving lens,
-      // so its magnification follows the rectangle rather than the screen.
-      child: RepaintBoundary(
-        child: ClipPath(
-          clipper: _LensBand(outline: outline),
-          child: raised
-              ? _RaisedGlass(outline: outline, dark: dark)
-              : BackdropFilter(
-                  filter: _restingBlur,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: _capsule,
-                      border: Border.all(
-                        color: dark
-                            ? const Color(0x1affffff)
-                            : const Color(0x47ffffff),
-                      ),
-                      color: dark
-                          ? const Color(0xe60c0c0c)
-                          : const Color(0xd9e8e8e8),
-                    ),
-                  ),
-                ),
-        ),
-      ),
-    ),
-  );
+  Path getClip(Size size) => outline.path();
 
-  static final _restingBlur = ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4);
+  @override
+  bool shouldReclip(_SelectionClip oldClipper) => outline != oldClipper.outline;
 }
 
-class _RaisedGlass extends StatelessWidget {
-  const _RaisedGlass({required this.outline, required this.dark});
+class _SelectionRim extends CustomPainter {
+  const _SelectionRim(this.outline, {required this.dark, required this.lift});
 
   final TabLensOutline outline;
   final bool dark;
-  static final _faceBlur = ui.ImageFilter.blur(sigmaX: .65, sigmaY: .65);
-  static final _lightFace = ui.ImageFilter.compose(
-    inner: _faceBlur,
-    outer: _glassTone(1.04, 0),
-  );
-  static final _darkFace = ui.ImageFilter.compose(
-    inner: _faceBlur,
-    outer: _glassTone(1.13, 0),
-  );
+  final double lift;
 
   @override
-  Widget build(BuildContext context) {
-    final size = outline.bounds.size;
-    final rimWidth = (size.shortestSide * 0.12).clamp(3.0, 6.0);
-    final rim = _LensBand(outline: outline, inset: rimWidth, rim: true);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Sample across the whole lens before adding the curved rim. Separate
-        // rectangular backdrop regions leave seams in the raised glass.
-        BackdropFilter(
-          filter: dark ? _darkFace : _lightFace,
-          child: const SizedBox.expand(),
-        ),
-        ClipPath(
-          clipper: rim,
-          child: BackdropFilter(
-            filter: _rimRefraction(size, dark),
-            child: const SizedBox.expand(),
-          ),
-        ),
-        CustomPaint(painter: _RaisedRim(dark, outline)),
+  void paint(Canvas canvas, Size size) {
+    // Keep one backdrop sample and paint the lifted glass edge over it.
+    final rim = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Colors.white.withValues(alpha: (dark ? .20 : .62) + lift * .34),
+        Colors.white.withValues(alpha: dark ? .08 : .24),
+        Colors.black.withValues(alpha: (dark ? .10 : .085) + lift * .22),
       ],
+      stops: const [0, .52, 1],
+    );
+    if (lift > 0) {
+      canvas.drawPath(
+        outline.path(inset: 1.8),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.1)
+          ..color = Colors.white.withValues(alpha: (dark ? .12 : .48) * lift),
+      );
+    }
+    canvas.drawPath(
+      outline.path(inset: 1),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15 + lift * .65
+        ..shader = rim.createShader(Offset.zero & size),
     );
   }
-}
-
-class _LensBand extends CustomClipper<Path> {
-  _LensBand({required this.outline, this.inset = 0, this.rim = false});
-
-  final TabLensOutline outline;
-  final double inset;
-  final bool rim;
-
-  late final Path _clip = _buildClip();
-
-  Path _buildClip() {
-    final face = outline.path(inset: inset);
-    return rim
-        ? Path.combine(PathOperation.difference, outline.path(), face)
-        : face;
-  }
 
   @override
-  Path getClip(Size size) => _clip;
-
-  @override
-  bool shouldReclip(_LensBand oldClipper) =>
-      outline != oldClipper.outline ||
-      inset != oldClipper.inset ||
-      rim != oldClipper.rim;
+  bool shouldRepaint(_SelectionRim oldDelegate) =>
+      outline != oldDelegate.outline ||
+      dark != oldDelegate.dark ||
+      lift != oldDelegate.lift;
 }
 
 class _GlassShadow extends CustomPainter {
@@ -799,6 +763,7 @@ class _GlassShadow extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (color.a == 0) return;
     final bounds = Offset.zero & size;
     final glass =
         outline?.path() ?? (Path()..addRRect(_capsule.toRRect(bounds)));
@@ -806,7 +771,7 @@ class _GlassShadow extends CustomPainter {
       ..fillType = PathFillType.evenOdd
       ..addRect(bounds.inflate(2 * blur + drop))
       ..addPath(glass, Offset.zero);
-    // A box shadow's solid centre would darken pixels sampled by the lens.
+    // Keep the tray shadow outside the surface sampled by the backdrop blur.
     canvas.save();
     canvas.clipPath(exterior);
     canvas.drawPath(
@@ -827,104 +792,4 @@ class _GlassShadow extends CustomPainter {
       blur != oldDelegate.blur ||
       drop != oldDelegate.drop ||
       outline != oldDelegate.outline;
-}
-
-ui.ImageFilter _rimRefraction(Size size, bool dark) {
-  const scale = 1.34;
-  final center = size.center(Offset.zero);
-  final magnify = Matrix4.diagonal3Values(scale, scale, 1)
-    ..setTranslationRaw(center.dx * (1 - scale), center.dy * (1 - scale), 0);
-  return ui.ImageFilter.compose(
-    inner: ui.ImageFilter.matrix(
-      magnify.storage,
-      filterQuality: FilterQuality.low,
-    ),
-    outer: ui.ImageFilter.compose(
-      inner: ui.ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-      outer: _glassTone(dark ? 1.13 : 1.025, dark ? 5.0 : 1.0),
-    ),
-  );
-}
-
-ColorFilter _glassTone(double brightness, double lift) => ColorFilter.matrix([
-  brightness * 1.094,
-  brightness * -0.086,
-  brightness * -0.008,
-  0,
-  lift,
-  brightness * -0.026,
-  brightness * 1.034,
-  brightness * -0.008,
-  0,
-  lift,
-  brightness * -0.026,
-  brightness * -0.086,
-  brightness * 1.112,
-  0,
-  lift,
-  0,
-  0,
-  0,
-  1,
-  0,
-]);
-
-class _RaisedRim extends CustomPainter {
-  const _RaisedRim(this.dark, this.outline);
-
-  final bool dark;
-  final TabLensOutline outline;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawPath(
-      outline.path(),
-      Paint()..color = dark ? const Color(0x1affffff) : const Color(0x14ffffff),
-    );
-    canvas.drawPath(
-      outline.path(inset: 1.7),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.1)
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0x7affffff), Color(0x1bffffff)]
-              : const [Color(0x9fffffff), Color(0x364f4f4f)],
-        ).createShader(rect),
-    );
-    final rim = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..color = dark ? const Color(0x5effffff) : const Color(0xa3ffffff);
-    canvas.drawPath(outline.path(inset: .65), rim);
-    rim
-      ..strokeWidth = 2.15
-      ..shader = LinearGradient(
-        begin: const Alignment(-0.36, -1),
-        end: const Alignment(0.36, 1),
-        stops: const [0, 0.24, 0.58, 1],
-        colors: dark
-            ? const [
-                Color(0x9effffff),
-                Color(0x44ffffff),
-                Color(0x00ffffff),
-                Color(0x9b000000),
-              ]
-            : const [
-                Color(0xf5ffffff),
-                Color(0x9cffffff),
-                Color(0x00ffffff),
-                Color(0x4d3c392e),
-              ],
-      ).createShader(rect);
-    canvas.drawPath(outline.path(inset: 1.7), rim);
-  }
-
-  @override
-  bool shouldRepaint(_RaisedRim oldDelegate) =>
-      dark != oldDelegate.dark || outline != oldDelegate.outline;
 }

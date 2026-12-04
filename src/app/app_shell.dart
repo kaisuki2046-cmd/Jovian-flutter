@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -6,24 +5,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/account/account.dart';
-import '../ui/interface_language.dart';
+import '../ui/tab_destinations.dart';
 import '../ui/tab_dock.dart';
-import '../ui/tab_glyph.dart';
 
-enum JovianTab {
-  destiny('命理', 'Chart', TabGlyphShape.chart, '/'),
-  synastry('合盘', 'Match', TabGlyphShape.match, '/synastry'),
-  divination('算事', 'Reading', TabGlyphShape.oracle, '/divination'),
-  messages('消息', 'Messages', TabGlyphShape.message, '/messages'),
-  account('个人中心', 'Profile', TabGlyphShape.profile, '/account');
-
-  const JovianTab(this.label, this.englishCaption, this.glyph, this.path);
-
-  final String label;
-  final String englishCaption;
-  final TabGlyphShape glyph;
-  final String path;
-}
+export '../ui/tab_destinations.dart' show JovianTab;
 
 class JovianShell extends StatefulWidget {
   const JovianShell({
@@ -59,12 +44,15 @@ class _JovianShellState extends State<JovianShell> {
   );
   final _dockCollapse = ValueNotifier(0.0);
   final _bodyPage = ValueNotifier<double?>(null);
+  final _dockTarget = ValueNotifier<JovianTab?>(null);
   double _nextCollapse = 0;
   double _scrollDelta = 0;
   int? _dockFrame;
   bool _pageDragged = false;
+  JovianTab? _bodySwipeSelection;
   double? _dockPreview;
   bool _dockSettling = false;
+  int _dockTransition = 0;
 
   bool get _canSwipe =>
       widget.showDock &&
@@ -76,11 +64,27 @@ class _JovianShellState extends State<JovianShell> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab &&
         _active != widget.initialTab) {
+      if (_bodySwipeSelection != widget.initialTab) _bodySwipeSelection = null;
+      _cancelDockSettle();
       _activate(widget.initialTab);
     }
   }
 
-  void _select(JovianTab next) {
+  void _select(JovianTab next, {bool fromBodySwipe = false}) {
+    if (next != _active) _bodySwipeSelection = fromBodySwipe ? next : null;
+    if (_dockPreview != null) {
+      _dockTarget.value = next;
+      return;
+    }
+    final wasSettling = _dockSettling;
+    _cancelDockSettle();
+    if (wasSettling && next == _active && _pages.hasClients) {
+      _pages.jumpToPage(next.index);
+    }
+    _commitSelection(next);
+  }
+
+  void _commitSelection(JovianTab next) {
     if (next == _active) return;
     final onTabSelected = widget.onTabSelected;
     if (onTabSelected != null) {
@@ -97,7 +101,10 @@ class _JovianShellState extends State<JovianShell> {
     _active = next;
     _pageDragged = false;
     _bodyPage.value = null;
-    if (_pages.hasClients && _dockPreview == null && !_dockSettling) {
+    if (_pages.hasClients &&
+        _dockPreview == null &&
+        !_dockSettling &&
+        _pages.page != next.index) {
       _pages.jumpToPage(next.index);
     }
   }
@@ -106,6 +113,7 @@ class _JovianShellState extends State<JovianShell> {
     final metrics = notification.metrics;
     if (notification.depth != 0 || metrics is! PageMetrics) return false;
     if (notification is ScrollUpdateNotification) {
+      if (notification.dragDetails != null) _cancelDockSettle();
       _pageDragged |= notification.dragDetails != null;
       if (_pageDragged) _bodyPage.value = metrics.page;
     }
@@ -115,7 +123,7 @@ class _JovianShellState extends State<JovianShell> {
       final page = metrics.page;
       if (_canSwipe && _dockPreview == null && page != null) {
         final index = page.round().clamp(0, JovianTab.values.length - 1);
-        _select(JovianTab.values[index]);
+        _select(JovianTab.values[index], fromBodySwipe: true);
       }
     }
     return false;
@@ -124,6 +132,7 @@ class _JovianShellState extends State<JovianShell> {
   void _previewDockPage(double? page) {
     if (page != null) {
       if (!_pages.hasClients || !_canSwipe || _pageDragged) return;
+      _cancelDockSettle();
       _dockPreview = page;
       _pages.jumpTo(page * _pages.position.viewportDimension);
       // Keep the fractional page in place until the dock drag ends.
@@ -133,22 +142,44 @@ class _JovianShellState extends State<JovianShell> {
     if (_dockPreview == null) return;
     _dockPreview = null;
     _dockSettling = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _dockSettling = false;
-      if (_dockPreview != null || _pageDragged || !_pages.hasClients) return;
+    final target = _dockTarget.value ?? _active;
+    final transition = ++_dockTransition;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!_isCurrentDockSettle(transition)) return;
       if (MediaQuery.disableAnimationsOf(context)) {
-        _pages.jumpToPage(_active.index);
+        _pages.jumpToPage(target.index);
       } else {
-        unawaited(
+        await Future.wait<void>([
           _pages.animateToPage(
-            _active.index,
-            duration: const Duration(milliseconds: 220),
+            target.index,
+            duration: tabDockSnapDuration,
             curve: Curves.easeOutCubic,
           ),
-        );
+          // The lens still settles when the page is already centered.
+          Future<void>.delayed(tabDockSnapDuration),
+        ]);
       }
+      // Paint the last snap frame before routing or activating a destination.
+      if (!_isCurrentDockSettle(transition)) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_isCurrentDockSettle(transition)) return;
+        if (_pages.page != target.index) _pages.jumpToPage(target.index);
+        _commitSelection(target);
+        _dockSettling = false;
+        _dockTarget.value = null;
+      });
+      SchedulerBinding.instance.ensureVisualUpdate();
     });
+  }
+
+  bool _isCurrentDockSettle(int transition) =>
+      mounted && transition == _dockTransition && _pages.hasClients;
+
+  void _cancelDockSettle() {
+    if (!_dockSettling) return;
+    _dockTransition++;
+    _dockSettling = false;
+    _dockTarget.value = null;
   }
 
   bool _trackDockScroll(ScrollUpdateNotification notification) {
@@ -189,6 +220,7 @@ class _JovianShellState extends State<JovianShell> {
     _pages.dispose();
     _dockCollapse.dispose();
     _bodyPage.dispose();
+    _dockTarget.dispose();
     super.dispose();
   }
 
@@ -237,26 +269,17 @@ class _JovianShellState extends State<JovianShell> {
       ),
       bottomNavigationBar: keyboardVisible || !widget.showDock
           ? null
-          : ValueListenableBuilder(
-              valueListenable: _dockCollapse,
-              builder: (context, collapse, _) => JovianTabDock(
-                collapse: collapse,
-                selected: _active.index,
+          : AnimatedBuilder(
+              animation: Listenable.merge([_dockCollapse, _dockTarget]),
+              builder: (context, _) => JovianTabDock(
+                collapse: _dockCollapse.value,
+                selected: (_dockTarget.value ?? _active).index,
+                selectionFromBodySwipe:
+                    _dockTarget.value == null && _bodySwipeSelection == _active,
                 bodyPage: _bodyPage,
                 previewPage: _previewDockPage,
                 select: (index) => _select(JovianTab.values[index]),
-                destinations: [
-                  for (final tab in JovianTab.values)
-                    NavigationDestination(
-                      key: ValueKey(tab),
-                      label: context.uiLanguage == InterfaceLanguage.english
-                          ? tab.englishCaption
-                          : tab.label,
-                      tooltip: context.uiLabel(tab.label),
-                      icon: TabGlyph(tab.glyph),
-                      selectedIcon: TabGlyph(tab.glyph, selected: true),
-                    ),
-                ],
+                destinations: jovianTabDestinations(context),
               ),
             ),
     );
@@ -298,8 +321,11 @@ class JovianViewport extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return ColoredBox(
-      color: theme.colorScheme.surfaceContainerHighest,
+      color: dark
+          ? theme.colorScheme.surfaceContainerHighest
+          : theme.scaffoldBackgroundColor,
       child: SafeArea(
         top: false,
         bottom: false,
@@ -315,7 +341,7 @@ class JovianViewport extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: theme.scaffoldBackgroundColor,
-                    boxShadow: constraints.maxWidth > width
+                    boxShadow: dark && constraints.maxWidth > width
                         ? const [
                             BoxShadow(color: Color(0x24190f20), blurRadius: 34),
                           ]

@@ -69,6 +69,12 @@ void main() {
       await tester.tap(find.byTooltip('暂停仪式'));
       await tester.pumpAndSettle();
       final resume = find.text('继续本次仪式');
+      final bubble = find.byKey(const ValueKey('guide-question-bubble'));
+      expect(
+        tester.getTopLeft(resume).dy,
+        greaterThan(tester.getRect(bubble).bottom),
+      );
+      expect(tester.widget<Text>(resume).style?.fontSize, 13);
       await tester.ensureVisible(resume);
       await tester.tap(resume);
       await tester.pumpAndSettle();

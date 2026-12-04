@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/theme.dart';
 import '../../../../ui/uid_copy_button.dart';
 
 import '../../auth/control/account_controller.dart';
@@ -32,6 +33,27 @@ class ProfileDashboard extends StatelessWidget {
   final VoidCallback? openSynastryHistory;
   final VoidCallback? openDivinationHistory;
   final VoidCallback? onUpgrade;
+
+  static AppBar toolbar(BuildContext context, VoidCallback openSettings) {
+    final actions = jovianTabToolbarActionMetrics(context);
+    return jovianTabToolbar(
+      context,
+      label: '个人中心',
+      backgroundColor: Colors.transparent,
+      actions: [
+        SizedBox(
+          width: actions.width,
+          child: IconButton(
+            tooltip: context.uiLabel('设置'),
+            onPressed: openSettings,
+            icon: const Icon(Icons.settings_outlined),
+            iconSize: 17,
+          ),
+        ),
+        SizedBox(width: actions.edge),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -66,20 +88,6 @@ class ProfileDashboard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 13,
               children: [
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: IconButton(
-                    tooltip: context.uiLabel('设置'),
-                    onPressed: openSettings,
-                    icon: const Icon(Icons.settings_outlined),
-                    iconSize: 17,
-                    style: IconButton.styleFrom(
-                      fixedSize: const Size.square(44),
-                      minimumSize: const Size.square(44),
-                      foregroundColor: colors.onSurface,
-                    ),
-                  ),
-                ),
                 ProfileLocalDetails(
                   key: ValueKey((account, scope)),
                   account: account,

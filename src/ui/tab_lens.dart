@@ -94,7 +94,10 @@ TabLensOutline tabLensOutline({
   final maxY = points.map((point) => point.dy).reduce(math.max);
   final width = math.min(maxX - minX, tray.width - 2 * clearance);
   final lift = math.min(20.0, resting.height * .49);
-  final height = lerpDouble(maxY - minY, resting.height + lift, pose.press)!;
+  final height = math.min(
+    lerpDouble(maxY - minY, resting.height + lift, pose.press)!,
+    tray.height - 2 * clearance,
+  );
   final left = (pose.x - width / 2).clamp(
     clearance,
     tray.width - clearance - width,

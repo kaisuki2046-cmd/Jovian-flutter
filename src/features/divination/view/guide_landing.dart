@@ -10,9 +10,10 @@ import 'guide_glow.dart';
 const _portrait = 'src/features/divination/assets/assistant/portrait.png';
 
 class GuideLanding extends StatefulWidget {
-  const GuideLanding({super.key, required this.center});
+  const GuideLanding({super.key, required this.center, this.belowBubble});
 
   final Widget center;
+  final Widget? belowBubble;
 
   @override
   State<GuideLanding> createState() => _GuideLandingState();
@@ -76,15 +77,20 @@ class _GuideLandingState extends State<GuideLanding>
             );
             final portraitSize =
                 math.min(sceneWidth * 1.07, height * .62) * .76;
-            final dockHeight = tabDockHeightWithSafeArea(
-              MediaQuery.viewPaddingOf(context).bottom,
+            // The extended Scaffold body puts the visible dock in padding.
+            // Use the device safe area to reserve it while the keyboard is up.
+            final dockHeight = math.max(
+              MediaQuery.paddingOf(context).bottom,
+              tabDockHeightWithSafeArea(
+                MediaQuery.viewPaddingOf(context).bottom,
+              ),
             );
             // The bottom of the eyes sits 60% down the cropped portrait.
             final assistantTop = math.max(
               questionTop + questionHeight,
               math.min(
                 height * .65,
-                height - dockHeight - portraitSize * .60 - 10,
+                height - dockHeight - portraitSize * .60 - 20,
               ),
             );
 
@@ -132,9 +138,15 @@ class _GuideLandingState extends State<GuideLanding>
                   ),
                   SizedBox(
                     height: math.max(
-                      0.0,
+                      widget.belowBubble == null ? 0.0 : 44.0,
                       assistantTop - questionTop - questionHeight,
                     ),
+                    child: widget.belowBubble == null
+                        ? null
+                        : Align(
+                            alignment: Alignment.topCenter,
+                            child: widget.belowBubble,
+                          ),
                   ),
                   SizedBox(
                     width: sceneWidth,

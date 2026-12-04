@@ -39,12 +39,14 @@ class CoinTossButton extends StatelessWidget {
     required this.onPressed,
     required this.shake,
     required this.tossing,
+    this.shellHeight = 88,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final Animation<double> shake;
   final bool tossing;
+  final double shellHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,7 @@ class CoinTossButton extends StatelessWidget {
     final colors = theme.colorScheme;
     final enabled = onPressed != null;
     final dark = theme.brightness == Brightness.dark;
+    final shellWidth = shellHeight * (156 / 88);
     const radius = BorderRadius.all(Radius.circular(21));
 
     return Semantics(
@@ -113,13 +116,16 @@ class CoinTossButton extends StatelessWidget {
                       Image.asset(
                         _shellAsset,
                         fit: BoxFit.contain,
-                        width: 156,
-                        height: 88,
+                        width: shellWidth,
+                        height: shellHeight,
                         excludeFromSemantics: true,
-                        errorBuilder: (_, _, _) => const SizedBox(
-                          width: 156,
-                          height: 88,
-                          child: Icon(Icons.toll_outlined, size: 48),
+                        errorBuilder: (_, _, _) => SizedBox(
+                          width: shellWidth,
+                          height: shellHeight,
+                          child: Icon(
+                            Icons.toll_outlined,
+                            size: shellHeight * .55,
+                          ),
                         ),
                       ),
                     ],

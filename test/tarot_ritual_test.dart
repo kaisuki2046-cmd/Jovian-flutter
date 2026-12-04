@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,34 +16,127 @@ import 'support/divination_service_fixture.dart';
 import 'support/tarot_gestures.dart';
 
 void main() {
-  test(
-    'the fan follows one radius and opens a local gap without moving its ends',
-    () {
-      final layout = TarotFanV2Layout.fit(
-        const Size(320, 520),
-        capacity: 78,
-        screenHeight: 600,
-        topInset: 80,
-        bottomInset: 60,
+  test('the lower join exposes both end cards during browsing', () {
+    final layout = TarotFanV2Layout.fit(
+      const Size(320, 520),
+      capacity: 78,
+      padding: const EdgeInsets.only(top: 80, bottom: 60),
+    );
+    final idle = layout.units(78, 39, 0);
+    final opened = layout.units(78, 39, 1);
+    expect(opened.first, idle.first);
+    expect(opened[40] - opened[39], greaterThan(idle[40] - idle[39]));
+    final seam = layout.units(78, 0, 1);
+    expect(seam.last, idle.last);
+    expect(seam[1], greaterThan(idle[1]));
+    final bottom = layout.pointAt(0);
+    expect((bottom - layout.pointAt(1)).distance, lessThan(.001));
+    expect(bottom.dx, closeTo(layout.apex.dx, .001));
+    expect(layout.width, greaterThan(60));
+    final firstPose = layout.pose(0, 78, idle.first, 0, 0);
+    final lastPose = layout.pose(77, 78, idle.last, 0, 0);
+    expect(firstPose.angle + math.pi, inInclusiveRange(.10, .15));
+    expect(lastPose.angle, closeTo(-firstPose.angle, .001));
+    final firstAtRest = TarotFanV2Layout.bounds(firstPose);
+    final lastAtRest = TarotFanV2Layout.bounds(lastPose);
+    expect(lastAtRest.left - firstAtRest.right, inInclusiveRange(0, 2));
+    expect(layout.hit(layout.exposedPoint(0, idle), idle), 0);
+    expect(layout.hit(layout.exposedPoint(77, idle), idle), 77);
+    for (final (positions, focus, amount) in [
+      (idle, 0.0, 0.0),
+      (seam, 0.0, 1.0),
+      (layout.units(78, 77, 1), 77.0, 1.0),
+    ]) {
+      final first = TarotFanV2Layout.bounds(
+        layout.pose(0, 78, positions.first, focus, amount),
       );
-      final idle = layout.units(78, 39, 0);
-      final opened = layout.units(78, 39, 1);
-      expect(opened.first, idle.first);
-      expect(opened.last, idle.last);
-      expect(opened[40] - opened[39], greaterThan(idle[40] - idle[39]));
-      for (final (index, unit) in idle.indexed) {
-        expect(
-          (layout.rim(unit) - layout.center).distance,
-          closeTo(layout.radius, .001),
-        );
-        final angle = layout.pose(index, 78, unit, 39, 0).angle;
-        expect(
-          math.sin(angle + 1.5 * math.pi),
-          closeTo(layout.outward(unit).dy, .001),
-        );
+      final last = TarotFanV2Layout.bounds(
+        layout.pose(77, 78, positions.last, focus, amount),
+      );
+      expect(first.right, lessThan(last.left));
+      expect(
+        layout.hit(first.center, positions, focus: focus, amount: amount),
+        0,
+      );
+      expect(
+        layout.hit(last.center, positions, focus: focus, amount: amount),
+        77,
+      );
+    }
+    for (final (index, unit) in idle.indexed) {
+      final p = layout.pose(index, 78, unit, 39, 0);
+      expect(p.center, layout.pointAt(unit));
+      final point = p.center - layout.center;
+      final ellipse = Offset(
+        point.dx / layout.radii.dx,
+        point.dy / layout.radii.dy,
+      );
+      expect(ellipse.distanceSquared, closeTo(1, .001));
+      if (unit > .12 && unit < .88) {
+        expect(math.sin(p.angle), closeTo(layout.outward(unit).dx, .001));
       }
-    },
-  );
+      final preview = layout.pose(index, 78, unit, index.toDouble(), 1);
+      final bounds = TarotFanV2Layout.bounds(preview);
+      expect(layout.safe.inflate(.01).contains(bounds.topLeft), isTrue);
+      expect(layout.safe.inflate(.01).contains(bounds.bottomRight), isTrue);
+    }
+    expect(layout.hit(layout.center, idle), isNull);
+  });
+
+  testWidgets('touch holds and slides to open gaps, then pulls one card', (
+    tester,
+  ) async {
+    const size = Size(360, 480);
+    final layout = TarotFanV2Layout.fit(size, capacity: 78);
+    final units = layout.units(78, 0, 0);
+    final chosen = <int>[];
+    final fan = find.byType(TarotRitualFanV2);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox.fromSize(
+            size: size,
+            child: TarotRitualFanV2(
+              layout: layout,
+              held: const {},
+              busy: false,
+              reducedMotion: true,
+              playEntrance: false,
+              choose: (slot, _) => chosen.add(slot),
+            ),
+          ),
+        ),
+      ),
+    );
+    final origin = tester.getTopLeft(fan);
+    Offset point(int index) => origin + layout.exposedPoint(index, units);
+    double width(int slot) =>
+        tester.getSize(find.byKey(ValueKey('tarot-slot-$slot'))).width;
+
+    final finger = await tester.startGesture(point(18));
+    await tester.pumpAndSettle();
+    expect(width(18), greaterThan(layout.width));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(chosen, isEmpty);
+    for (var index = 19; index <= 27; index++) {
+      await finger.moveTo(point(index));
+      await tester.pumpAndSettle();
+    }
+    expect(width(26), greaterThan(layout.width));
+    expect(width(18), lessThan(layout.width * 1.01));
+    await finger.moveTo(point(8));
+    await tester.pumpAndSettle();
+    expect(width(8), greaterThan(layout.width * 1.03));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(chosen, isEmpty);
+
+    final pull = await tester.startGesture(point(26));
+    await pull.moveBy(layout.outward(units[26]) * (layout.height * .4));
+    await pull.up();
+    await tester.pumpAndSettle();
+    expect(chosen, [26]);
+  });
 
   testWidgets('preparation announces each saved animation phase in English', (
     tester,
@@ -280,6 +374,22 @@ void main() {
     expect(find.bySemanticsLabel('78 张塔罗牌阵'), findsOneWidget);
     final center = find.bySemanticsLabel('选取第 40 张牌');
     expect(center, findsOneWidget);
+    final fan = find.byType(TarotRitualFanV2);
+    final layout = tester.widget<TarotRitualFanV2>(fan).layout;
+    final card = find.byKey(const ValueKey('tarot-slot-39'));
+    final width = tester.getSize(card).width;
+    final point =
+        tester.getTopLeft(fan) +
+        layout.exposedPoint(39, layout.units(78, 0, 0));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: point);
+    await mouse.moveTo(point);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(card).width, greaterThan(width));
+    expect(service.calls, isNot(contains('POST /reading/pick')));
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
     await dragTarotCard(tester, 39);
     await tester.pumpAndSettle();
     expect(center, findsNothing);
@@ -339,7 +449,7 @@ void main() {
       ),
     );
     for (var index = 0; index < 6; index++) {
-      await tester.ensureVisible(toss);
+      expect(toss.hitTestable(), findsOneWidget);
       await tester.tap(toss);
       await tester.pumpAndSettle();
     }
@@ -413,7 +523,32 @@ void main() {
     final fanBounds = tester.getRect(fan);
     expect(fanBounds.center.dx, bounds.center.dx);
     expect(geometry.capacity, 78);
-    expect(fanBounds.size.height, greaterThan(400));
+    expect(fanBounds.size.height, greaterThan(geometry.height * 2));
+    final influence = tester.getRect(find.text('Key influence'));
+    expect(fanBounds.left + geometry.apex.dx, closeTo(influence.center.dx, 1));
+    final highest = geometry
+        .units(78, 0, 0)
+        .indexed
+        .map((entry) {
+          final (index, unit) = entry;
+          return TarotFanV2Layout.bounds(
+            geometry.pose(index, 78, unit, 0, 0),
+          ).top;
+        })
+        .reduce(math.min);
+    expect(fanBounds.top + highest - influence.bottom, inInclusiveRange(6, 24));
+    final lowest = geometry
+        .units(78, 0, 0)
+        .indexed
+        .map((entry) {
+          final (index, unit) = entry;
+          return TarotFanV2Layout.bounds(
+            geometry.pose(index, 78, unit, 0, 0),
+          ).bottom;
+        })
+        .reduce(math.max);
+    expect(geometry.pointAt(0).dx, closeTo(geometry.apex.dx, .001));
+    expect(bounds.bottom - fanBounds.top - lowest, inInclusiveRange(0, 16));
     expect(find.byTooltip('Pause ritual').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

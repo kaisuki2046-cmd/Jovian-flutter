@@ -111,8 +111,17 @@ class SynastrySampleArchiveStore {
 
 String _key(String scope) => profileDeviceKey(scope, 'synastry-samples');
 
-Future<void> clearMemberSynastrySamples(String owner) =>
-    serializeProfileDeviceWrite(
-      _key('member:$owner'),
-      (key) => writeProfileDetailsDevice(key, null),
-    );
+Future<void> clearMemberSynastrySamples(String owner) async {
+  final scope = 'member:$owner';
+  await Future.wait([
+    for (final key in [
+      _key(scope),
+      // Erase metadata left by versions that stored favorites on this device.
+      profileDeviceKey(scope, 'synastry-favorites'),
+    ])
+      serializeProfileDeviceWrite(
+        key,
+        (key) => writeProfileDetailsDevice(key, null),
+      ),
+  ]);
+}

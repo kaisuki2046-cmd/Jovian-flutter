@@ -2,8 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
-
+import '../../../../ui/tab_dock_appearance.dart';
 import '../../../../ui/theme.dart';
+import 'tab_dock_appearance_panel.dart';
 
 class AppearancePage extends StatefulWidget {
   const AppearancePage({
@@ -31,6 +32,7 @@ class _AppearancePageState extends State<AppearancePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dockAppearance = TabDockAppearanceScope.maybeOf(context);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -49,6 +51,10 @@ class _AppearancePageState extends State<AppearancePage> {
                 child: ListView(
                   padding: jovianPagePadding,
                   children: [
+                    if (dockAppearance != null) ...[
+                      TabDockAppearancePanel(controller: dockAppearance),
+                      const SizedBox(height: 24),
+                    ],
                     UiText('选择喜欢的阅读方式', style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 18),
                     RadioGroup<ThemeMode>(

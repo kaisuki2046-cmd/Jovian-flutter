@@ -122,28 +122,32 @@ Widget _app(
 }) => MaterialApp(
   locale: english ? const Locale('en') : null,
   localizationsDelegates: [if (english) interfaceStringsDelegate],
-  home: Scaffold(
-    body: Builder(
-      builder: (context) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          ProfileDashboard(
+  home: Builder(
+    builder: (context) {
+      void openSettings() => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => AccountSettingsPage(
             account: account,
-            onUpgrade: onUpgrade,
-            openMessages: onMessages,
-            openSettings: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => AccountSettingsPage(
-                  account: account,
-                  onThemeModeChanged: onThemeModeChanged,
-                  appVersion: '0.1.0',
-                ),
-              ),
-            ),
+            onThemeModeChanged: onThemeModeChanged,
+            appVersion: '0.1.0',
           ),
-        ],
-      ),
-    ),
+        ),
+      );
+      return Scaffold(
+        appBar: ProfileDashboard.toolbar(context, openSettings),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ProfileDashboard(
+              account: account,
+              onUpgrade: onUpgrade,
+              openMessages: onMessages,
+              openSettings: openSettings,
+            ),
+          ],
+        ),
+      );
+    },
   ),
 );
 
@@ -194,7 +198,8 @@ void main() {
       );
       final gear = tester.getRect(settings);
       expect(tester.widget<IconButton>(settings).iconSize, 17);
-      expect(avatar.size, const Size.square(104));
+      expect(avatar.width, closeTo(104, .01));
+      expect(avatar.height, closeTo(104, .01));
       expect(gear.bottom, lessThan(avatar.top));
       expect(gear.right, greaterThan(avatar.right));
       Rect shortcut(String label) => tester.getRect(

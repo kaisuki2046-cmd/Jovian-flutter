@@ -105,15 +105,19 @@ class _AccountPageState extends State<AccountPage> {
           if (!didPop && innerWelcome) _returnToLanding();
         },
         child: Scaffold(
-          appBar: showDashboard || widget.standalone
+          backgroundColor: widget.standalone ? null : Colors.transparent,
+          appBar: widget.standalone
               ? null
+              : showDashboard
+              ? ProfileDashboard.toolbar(context, _openSettings)
               : jovianTabToolbar(
                   context,
                   label: '个人中心',
+                  backgroundColor: Colors.transparent,
                   automaticallyImplyLeading: true,
                 ),
           body: SafeArea(
-            top: showDashboard || widget.standalone,
+            top: widget.standalone,
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(

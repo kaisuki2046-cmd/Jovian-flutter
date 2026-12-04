@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-const coinTossDuration = Duration(milliseconds: 1500);
+const coinTossDuration = Duration(milliseconds: 950);
 const coinLandingTimes = [0.70, 0.75, 0.80];
 
 const _xTurns = [2, 3, 2];

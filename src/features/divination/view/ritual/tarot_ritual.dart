@@ -82,32 +82,22 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
   Timer? _finalHold;
   ({_CardPose pose, double start})? _returning;
   bool _landed = false;
-  (Size, int, double, double, double, EdgeInsets)? _fanGeometryKey;
+  (Size, int, EdgeInsets)? _fanGeometryKey;
   TarotFanV2Layout? _fanGeometry;
 
-  TarotFanV2Layout _fanLayout(
-    BuildContext context,
-    Size size,
-    double docks,
-    double hint,
-  ) {
-    final media = MediaQuery.of(context);
-    final key = (
-      size,
-      widget.slotCount,
-      media.size.height,
-      docks,
-      hint,
-      media.viewPadding,
+  TarotFanV2Layout _fanLayout(BuildContext context, Size size) {
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final padding = EdgeInsets.only(
+      left: viewPadding.left,
+      right: viewPadding.right,
+      bottom: MediaQuery.paddingOf(context).bottom,
     );
+    final key = (size, widget.slotCount, padding);
     if (_fanGeometryKey != key) {
       _fanGeometry = TarotFanV2Layout.fit(
         size,
         capacity: key.$2,
-        screenHeight: key.$3,
-        topInset: docks + 8,
-        bottomInset: hint,
-        padding: key.$6,
+        padding: padding,
       );
       _fanGeometryKey = key;
     }
@@ -335,6 +325,29 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
     ),
   );
 
+  Widget _pickFooter(BuildContext context, int heldCount) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      UiText(
+        '停留展开牌缝，向外拖出一张',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.labelMedium,
+        maxLines: 4,
+        overflow: TextOverflow.ellipsis,
+      ),
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          context
+              .uiLabel('已选 {count} / 3 张')
+              .replaceFirst('{count}', '$heldCount'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final preparation = widget.preparation;
@@ -441,57 +454,42 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final size = constraints.biggest;
-            final scale = MediaQuery.textScalerOf(context);
-            final dockHeight =
-                math.min(46, size.width * .095) / tarotAspectRatio +
-                scale.scale(15) +
-                8;
-            final hintHeight = scale.scale(16) * 2 + 10;
-            return Stack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.none,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RepaintBoundary(
-                  child: TarotRitualFanV2(
-                    layout: _fanLayout(context, size, dockHeight, hintHeight),
-                    held: held,
-                    busy: disabled,
-                    reducedMotion: widget.reducedMotion,
-                    pile: widget.pile,
-                    playEntrance: widget.playEntrance,
-                    choose: _choose,
-                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: _docks(heldCount, constraints.maxWidth),
                 ),
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: _docks(heldCount, size.width),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 5),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const UiText(
-                          '停留展开牌缝，向外拖出一张',
-                          textAlign: TextAlign.center,
-                        ),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            context
-                                .uiLabel('已选 {count} / 3 张')
-                                .replaceFirst('{count}', '$heldCount'),
-                            style: Theme.of(context).textTheme.labelSmall,
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, fan) {
+                      final layout = _fanLayout(context, fan.biggest);
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          RepaintBoundary(
+                            child: TarotRitualFanV2(
+                              layout: layout,
+                              held: held,
+                              busy: disabled,
+                              reducedMotion: widget.reducedMotion,
+                              pile: widget.pile,
+                              playEntrance: widget.playEntrance,
+                              choose: _choose,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                          Center(
+                            child: IgnorePointer(
+                              child: SizedBox(
+                                width: layout.footerWidth,
+                                child: _pickFooter(context, heldCount),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],

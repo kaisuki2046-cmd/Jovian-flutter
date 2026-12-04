@@ -7,7 +7,6 @@ import 'package:jovian_destiny/jovian_destiny.dart';
 
 import '../../../shared/http/json_client.dart';
 import '../../account/account.dart';
-import '../model/synastry_archive_favorites.dart';
 import '../model/synastry_birth_time.dart';
 import '../model/synastry_book_art.dart';
 import '../model/synastry_relationship.dart';
@@ -140,7 +139,6 @@ class SynastryPageController extends ChangeNotifier {
   String? _historyScope;
   final _sampleArchives = <String, Map<String, SynastrySampleArchive>>{};
   final _removedSamples = <String, Set<String>>{};
-  final _favorites = <String, Map<String, ReportEntry?>>{};
   final _recentlySaved = <String, ArchivedReport>{};
   final _archiveRandom = Random();
   String? _recentScope;
@@ -161,12 +159,6 @@ class SynastryPageController extends ChangeNotifier {
 
   Iterable<ArchivedReport> get recentArchives =>
       _recentScope == archiveScope ? _recentlySaved.values : const [];
-
-  bool isFavorite(String id) =>
-      _favorites[archiveScope]?.containsKey(id) ?? false;
-
-  Iterable<ReportEntry> get favoriteArchives =>
-      _favorites[archiveScope]?.values.nonNulls ?? const [];
 
   Map<String, Object?>? _draft;
   bool get needsSave => _draft != null;
@@ -511,9 +503,6 @@ class SynastryPageController extends ChangeNotifier {
 
   void openHistory() {
     final scope = archiveScope;
-    if (!_disposed && scope != null) {
-      unawaited(_restoreFavorites(scope));
-    }
     if (!_disposed && sampleHistoryEnabled && scope != null) {
       unawaited(_restoreSamples(scope));
     }
@@ -553,40 +542,10 @@ class SynastryPageController extends ChangeNotifier {
     }
   }
 
-  Future<void> _restoreFavorites(String scope) async {
-    if (_favorites.containsKey(scope)) return;
-    try {
-      final entries = await SynastryArchiveFavorites(scope).read();
-      if (!_archiveCurrent(scope) || _favorites.containsKey(scope)) return;
-      _favorites[scope] = entries;
-      notifyListeners();
-    } catch (_) {
-      // The reports remain available if device storage is unavailable.
-    }
-  }
-
   bool _archiveCurrent(String scope) => !_disposed && archiveScope == scope;
 
-  Future<void> setArchiveFavorite(
-    String scope,
-    ReportEntry entry,
-    bool favorite,
-  ) async {
+  Future<void> deleteArchive(String scope, String id) async {
     if (!_archiveCurrent(scope)) return;
-    final saved = await SynastryArchiveFavorites(scope).update(
-      entry,
-      favorite: favorite,
-      sample: _sampleArchives[scope]?.containsKey(entry.id) == true,
-      isCurrent: () => _archiveCurrent(scope),
-    );
-    if (saved == null || !_archiveCurrent(scope)) return;
-    _favorites[scope] = saved;
-    notifyListeners();
-  }
-
-  Future<void> deleteArchive(String scope, ReportEntry entry) async {
-    if (!_archiveCurrent(scope)) return;
-    final id = entry.id;
     final samples = _sampleArchives[scope];
     if (samples?.containsKey(id) == true) {
       await SynastrySampleArchiveStore(
@@ -604,11 +563,7 @@ class SynastryPageController extends ChangeNotifier {
       if (!_archiveCurrent(scope)) return;
       if (_recentScope == scope) _recentlySaved.remove(id);
     }
-    _favorites[scope]?.remove(id);
     notifyListeners();
-    unawaited(
-      setArchiveFavorite(scope, entry, false).catchError((Object _) {}),
-    );
     final artwork = SynastryBookArtStore(scope);
     for (final part in SynastryBookArt.values) {
       unawaited(

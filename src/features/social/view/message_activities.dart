@@ -200,9 +200,10 @@ class _MessageActivityPageState extends State<_MessageActivityPage> {
       (option) => option.$1 == widget.activity,
     );
     final workspace = widget.workspace;
+    final background = messagePageBackground(context);
     return Scaffold(
-      backgroundColor: messagePaper,
-      appBar: AppBar(title: UiText(title), backgroundColor: messagePaper),
+      backgroundColor: background,
+      appBar: AppBar(title: UiText(title), backgroundColor: background),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [

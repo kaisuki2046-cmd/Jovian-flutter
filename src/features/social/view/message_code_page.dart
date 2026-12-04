@@ -108,9 +108,10 @@ class _MessageCodePageState extends State<MessageCodePage> {
     final data = uid == null
         ? 'jovian://demo/demo-cen'
         : 'jovian://contact/$uid';
+    final background = messagePageBackground(context);
     return Scaffold(
-      backgroundColor: messagePaper,
-      appBar: AppBar(title: const UiText('扫一扫'), backgroundColor: messagePaper),
+      backgroundColor: background,
+      appBar: AppBar(title: const UiText('扫一扫'), backgroundColor: background),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [

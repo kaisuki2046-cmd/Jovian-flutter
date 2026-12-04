@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/app/app_shell.dart';
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
+import '../src/ui/frosted_glass.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/theme.dart';
 import 'support/divination_service_fixture.dart';
@@ -75,6 +76,40 @@ void main() {
       tester.getRect(editable).left,
       closeTo(tester.getRect(add).right, 4),
     );
+    final hint = find.text('输入你想测算的问题…');
+    expect(
+      tester.getRect(glass).expandToInclude(tester.getRect(hint)).center.dx,
+      closeTo(180, 2),
+    );
+    final backing =
+        tester
+                .widget<DecoratedBox>(
+                  find.descendant(
+                    of: glass,
+                    matching: find.byType(DecoratedBox),
+                  ),
+                )
+                .decoration
+            as BoxDecoration;
+    expect(backing.color!.a, lessThan(.6));
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    final glassMenu = find.byKey(const ValueKey('guide-attachment-menu-glass'));
+    expect(tester.widget(glassMenu), isA<FrostedGlass>());
+    final menuSurface = tester
+        .element(glassMenu)
+        .findAncestorWidgetOfExactType<Material>();
+    expect(menuSurface?.elevation, 0);
+    final menuLabel = tester.widget<Text>(find.text('添加图片'));
+    expect(menuLabel.style?.fontSize, 14);
+    expect(menuLabel.style?.fontWeight, FontWeight.w500);
+    await tester.tap(find.text('快捷提问'));
+    await tester.pumpAndSettle();
+    expect(glassMenu, findsOneWidget);
+    expect(find.text('算一件事'), findsOneWidget);
+    await tester.tapAt(const Offset(180, 100));
+    await tester.pumpAndSettle();
+    expect(glassMenu, findsNothing);
 
     const question = '这次合作我该怎么推进？';
     await tester.enterText(field, question);
@@ -83,7 +118,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.calls, contains('POST /reading/understand'));
     expect(landing, findsOneWidget);
-    expect(find.text('正在准备塔罗…'), findsOneWidget);
+    expect(find.text('正在准备塔罗…'), findsNothing);
     ready.complete();
     await tester.pumpAndSettle();
     expect(service.understood, [question]);
@@ -94,7 +129,13 @@ void main() {
   testWidgets('the keyboard overlays the landing without moving its contents', (
     tester,
   ) async {
-    _screen(tester, const Size(320, 640));
+    const screen = Size(360, 804);
+    const systemPadding = FakeViewPadding(top: 40, bottom: 44);
+    _screen(tester, screen);
+    tester.view.padding = systemPadding;
+    tester.view.viewPadding = systemPadding;
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
     final service = DivinationServiceFixture();
     final online = service.connect(DivinationRecoveryFixture());
     addTearDown(online.dispose);
@@ -123,7 +164,7 @@ void main() {
       find.descendant(of: head, matching: find.byType(Image)),
     );
     final eyesBottom = sprite.top + sprite.height * .65;
-    expect(eyesBottom, lessThan(tester.getTopLeft(dock).dy - 10));
+    expect(eyesBottom, lessThan(tester.getTopLeft(dock).dy - 20));
 
     const question = 'How can I make progress on this project?';
     await tester.enterText(field, question);
@@ -135,7 +176,9 @@ void main() {
     final glowFrame = tester.getRect(glow);
     final assistantFrame = tester.getRect(head);
 
-    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    const keyboardHeight = 390.0;
+    tester.view.padding = const FakeViewPadding(top: 40);
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboardHeight);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
 
@@ -143,7 +186,7 @@ void main() {
     expect(tester.getRect(field), inputFrame);
     expect(tester.getRect(glow), glowFrame);
     expect(tester.getRect(head), assistantFrame);
-    expect(inputFrame.bottom, lessThan(320));
+    expect(inputFrame.bottom, lessThan(screen.height - keyboardHeight));
     expect(focus.hasFocus, isTrue);
     expect(tester.widget<TextFormField>(field).controller!.text, question);
 

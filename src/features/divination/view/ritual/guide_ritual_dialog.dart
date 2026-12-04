@@ -429,15 +429,9 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
               (c) => presentation.revealed.contains(c.slot),
             ) ==
             true;
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...notices,
-        if (snapshot == null)
-          const UiText('这次算事的进度暂时无法读取。')
-        else if (casting)
-          CoinCastRitual(
-            tosses: snapshot.tosses,
+    final castPanel = casting
+        ? CoinCastRitual(
+            tosses: snapshot!.tosses,
             pending: busy,
             active: _active,
             reducedMotion: motionOff,
@@ -450,7 +444,14 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             },
             onSettled: _settle,
           )
-        else if (!fullPage)
+        : null;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...notices,
+        if (snapshot == null)
+          const UiText('这次算事的进度暂时无法读取。')
+        else if (!fullPage && !casting)
           Material(
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
@@ -504,9 +505,9 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
               casting ? 10 : 18,
-              16,
+              casting ? 10 : 16,
               10,
-              12,
+              casting ? 8 : 12,
             ),
             child: Row(
               children: [
@@ -549,7 +550,18 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
           )
         else ...[
           Expanded(
-            child: flipping
+            child: castPanel != null
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...notices,
+                        Expanded(child: castPanel),
+                      ],
+                    ),
+                  )
+                : flipping
                 ? _RevealScroll(
                     ready: canContinue && _active,
                     finish: tarot!.finish,
@@ -557,14 +569,17 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                     child: content,
                   )
                 : SingleChildScrollView(
-                    key: ValueKey(casting ? 'cast' : 'cards'),
-                    padding: EdgeInsets.fromLTRB(16, casting ? 16 : 8, 16, 16),
+                    key: const ValueKey('cards'),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     child: content,
                   ),
           ),
           const Divider(height: 1),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: casting ? 8 : 16,
+            ),
             child: OutlinedButton(
               onPressed: widget.pause,
               child: const UiText('暂停'),

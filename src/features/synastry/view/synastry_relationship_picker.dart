@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart'
     show DragStartBehavior, PointerDeviceKind;
 import 'package:flutter/services.dart' show KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/choice_glass.dart';
+import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../model/synastry_relationship.dart';
 import 'relationship_wheel_audio.dart'
@@ -35,14 +36,14 @@ class SynastryRelationshipPicker extends StatefulWidget {
 class _SynastryRelationshipPickerState
     extends State<SynastryRelationshipPicker> {
   final _anchor = GlobalKey();
+  var _showing = false;
   static const _choices = SynastryEdition.choices;
 
-  String _label(SynastryEdition value) =>
-      value == SynastryEdition.collaboration ? '事业' : value.label;
-
   Future<void> _open() async {
+    if (_showing) return;
     final anchor = _anchor.currentContext!.findRenderObject()! as RenderBox;
-    final overlay = Navigator.of(context, rootNavigator: true).overlay!;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final overlay = navigator.overlay!;
     final overlayBox = overlay.context.findRenderObject()! as RenderBox;
     final center = anchor.localToGlobal(
       anchor.size.center(Offset.zero),
@@ -62,10 +63,10 @@ class _SynastryRelationshipPickerState
     var acceptingPreview = true;
     var centered = initial;
     var movedToAnotherChoice = false;
+    setState(() => _showing = true);
     widget.onPreview(initial.toDouble());
     try {
-      final result = await showGeneralDialog<SynastryEdition>(
-        context: context,
+      final route = RawDialogRoute<SynastryEdition>(
         barrierLabel: MaterialLocalizations.of(
           context,
         ).modalBarrierDismissLabel,
@@ -98,36 +99,39 @@ class _SynastryRelationshipPickerState
                   width: width,
                   height: height,
                   child: Center(
-                    child: SizeTransition(
-                      alignment: Alignment.center,
-                      sizeFactor: animation
-                          .drive(CurveTween(curve: Curves.easeInOutCubic))
-                          .drive(
-                            Tween(
-                              begin: (closedHeight / height).clamp(0.0, 1.0),
-                              end: 1.0,
+                    child: ChoiceGlass.frosted(
+                      key: const ValueKey('synastry-relationship-glass'),
+                      child: SizeTransition(
+                        alignment: Alignment.center,
+                        sizeFactor: animation
+                            .drive(CurveTween(curve: Curves.easeInOutCubic))
+                            .drive(
+                              Tween(
+                                begin: (closedHeight / height).clamp(0.0, 1.0),
+                                end: 1.0,
+                              ),
                             ),
+                        child: SizedBox(
+                          width: width,
+                          height: height,
+                          child: _RelationshipWheel(
+                            initial: initial,
+                            rowHeight: rowHeight,
+                            labels: [
+                              for (final choice in _choices)
+                                context.uiLabel(choice.label),
+                            ],
+                            onPreview: (value) {
+                              if (!mounted || !acceptingPreview) return;
+                              centered = value.round();
+                              if (centered != initial)
+                                movedToAnotherChoice = true;
+                              widget.onPreview(value);
+                            },
+                            onChosen: (index) =>
+                                Navigator.of(context).pop(_choices[index]),
+                            onTick: audio.tick,
                           ),
-                      child: SizedBox(
-                        width: width,
-                        height: height,
-                        child: _RelationshipWheel(
-                          initial: initial,
-                          rowHeight: rowHeight,
-                          labels: [
-                            for (final choice in _choices)
-                              context.uiLabel(_label(choice)),
-                          ],
-                          onPreview: (value) {
-                            if (!mounted || !acceptingPreview) return;
-                            centered = value.round();
-                            if (centered != initial)
-                              movedToAnotherChoice = true;
-                            widget.onPreview(value);
-                          },
-                          onChosen: (index) =>
-                              Navigator.of(context).pop(_choices[index]),
-                          onTick: audio.tick,
                         ),
                       ),
                     ),
@@ -138,16 +142,19 @@ class _SynastryRelationshipPickerState
           },
         ),
       );
+      final result = await navigator.push(route);
       acceptingPreview = false;
       final choice =
           result ?? (movedToAnotherChoice ? _choices[centered] : null);
       if (mounted && choice != null && choice != widget.value) {
         widget.onChanged?.call(choice);
       }
+      if (mounted) widget.onPreview(null);
+      await route.completed;
     } finally {
       acceptingPreview = false;
       audio.dispose();
-      if (mounted) widget.onPreview(null);
+      if (mounted) setState(() => _showing = false);
     }
   }
 
@@ -156,30 +163,44 @@ class _SynastryRelationshipPickerState
     builder: (context, bounds) => Center(
       child: SizedBox(
         width: math.min(208.0, bounds.maxWidth * .69),
-        child: OutlinedButton(
-          key: _anchor,
-          onPressed: widget.onChanged == null ? null : _open,
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: UiText(switch (widget.value) {
-                    final value? => _label(value),
-                    null => '选择关系',
-                  }, textAlign: TextAlign.center),
-                ),
+        child: Visibility(
+          visible: !_showing,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: FrostedGlass(
+            borderRadius: const BorderRadius.all(Radius.circular(40)),
+            hasShadow: true,
+            child: OutlinedButton(
+              key: _anchor,
+              onPressed: widget.onChanged == null ? null : _open,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                disabledBackgroundColor: Colors.transparent,
+                side: BorderSide.none,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
-              const PositionedDirectional(
-                start: 0,
-                child: Icon(Icons.play_arrow_rounded, size: 15),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: UiText(
+                        widget.value?.label ?? '选择关系',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                  const PositionedDirectional(
+                    start: 0,
+                    child: Icon(Icons.play_arrow_rounded, size: 15),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -209,7 +230,6 @@ class _RelationshipWheel extends StatefulWidget {
 }
 
 class _RelationshipWheelState extends State<_RelationshipWheel> {
-  static final _glassBlur = ImageFilter.blur(sigmaX: 12, sigmaY: 12);
   late int _selected = widget.initial;
   late int _tooth = (widget.initial * widget.rowHeight / _toothSpacing).floor();
   final _tickClock = Stopwatch()..start();
@@ -272,166 +292,127 @@ class _RelationshipWheelState extends State<_RelationshipWheel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
     final behavior = ScrollConfiguration.of(context);
-    return Material(
-      color: Colors.transparent,
-      surfaceTintColor: Colors.transparent,
-      elevation: 10,
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: Focus(
-        autofocus: true,
-        onKeyEvent: _onKey,
-        child: ScrollConfiguration(
-          behavior: behavior.copyWith(
-            dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
-          ),
-          child: Stack(
-            alignment: AlignmentDirectional.centerStart,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: BackdropFilter(
-                    filter: _glassBlur,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: Colors.white.withValues(
-                            alpha: dark ? .14 : .82,
-                          ),
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: ScrollConfiguration(
+        behavior: behavior.copyWith(
+          scrollbars: false,
+          overscroll: false,
+          dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
+        ),
+        child: Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [
+            ListWheelScrollView(
+              controller: _scroll,
+              physics: const FixedExtentScrollPhysics(),
+              itemExtent: widget.rowHeight,
+              diameterRatio: 18,
+              perspective: .0003,
+              dragStartBehavior: DragStartBehavior.down,
+              onSelectedItemChanged: (index) =>
+                  setState(() => _selected = index),
+              children: [
+                for (final (index, label) in widget.labels.indexed)
+                  Semantics(
+                    button: true,
+                    selected: index == _selected,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => widget.onChosen(index),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 32,
+                          end: 10,
+                          top: 3,
+                          bottom: 3,
                         ),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0, .46, .78, 1],
-                          colors: [
-                            colors.surface.withValues(alpha: .99),
-                            colors.surface.withValues(alpha: .97),
-                            colors.surface.withValues(alpha: dark ? .75 : .78),
-                            colors.surface.withValues(alpha: dark ? .64 : .67),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              ListWheelScrollView(
-                controller: _scroll,
-                physics: const FixedExtentScrollPhysics(),
-                itemExtent: widget.rowHeight,
-                diameterRatio: 18,
-                perspective: .0003,
-                dragStartBehavior: DragStartBehavior.down,
-                onSelectedItemChanged: (index) =>
-                    setState(() => _selected = index),
-                children: [
-                  for (final (index, label) in widget.labels.indexed)
-                    Semantics(
-                      button: true,
-                      selected: index == _selected,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => widget.onChosen(index),
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            start: 32,
-                            end: 10,
-                            top: 3,
-                            bottom: 3,
-                          ),
-                          child: AnimatedBuilder(
-                            animation: _scroll,
-                            builder: (context, _) {
-                              final distance = (_position - index).abs();
-                              final emphasis = (1 - distance * .31).clamp(
-                                .19,
-                                1.0,
-                              );
-                              return DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: colors.onSurface.withValues(
-                                    alpha:
-                                        ((1 - distance).clamp(0.0, 1.0)) * .065,
+                        child: AnimatedBuilder(
+                          animation: _scroll,
+                          builder: (context, _) {
+                            final distance = (_position - index).abs();
+                            final emphasis = (1 - distance * .31).clamp(
+                              .19,
+                              1.0,
+                            );
+                            return DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.onSurface.withValues(
+                                  alpha:
+                                      ((1 - distance).clamp(0.0, 1.0)) * .065,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                children: [
+                                  const SizedBox(width: 9),
+                                  Icon(
+                                    const [
+                                      Icons.people_outline_rounded,
+                                      Icons.handshake_outlined,
+                                      Icons.favorite_border_rounded,
+                                      Icons.work_outline_rounded,
+                                    ][index],
+                                    size: 16,
+                                    color: colors.onSurface.withValues(
+                                      alpha: emphasis,
+                                    ),
                                   ),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const SizedBox(width: 9),
-                                    Icon(
-                                      const [
-                                        Icons.people_outline_rounded,
-                                        Icons.handshake_outlined,
-                                        Icons.favorite_border_rounded,
-                                        Icons.work_outline_rounded,
-                                      ][index],
-                                      size: 16,
-                                      color: colors.onSurface.withValues(
-                                        alpha: emphasis,
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      label,
+                                      style: choiceLabelStyle(
+                                        context,
+                                        emphasis: emphasis,
+                                        selected: index == _selected,
                                       ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    const SizedBox(width: 9),
-                                    Expanded(
-                                      child: Text(
-                                        label,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: colors.onSurface
-                                                  .withValues(alpha: emphasis),
-                                              fontWeight: index == _selected
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                            ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),
-                ],
-              ),
-              PositionedDirectional(
-                start: 0,
-                width: 15,
-                top: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _scroll,
-                    builder: (context, _) => CustomPaint(
-                      painter: _WheelGear(
-                        distance: _position * widget.rowHeight,
-                        ink: colors.onSurfaceVariant,
-                        reversed:
-                            Directionality.of(context) == TextDirection.rtl,
-                      ),
+                  ),
+              ],
+            ),
+            PositionedDirectional(
+              start: 0,
+              width: 15,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _scroll,
+                  builder: (context, _) => CustomPaint(
+                    painter: _WheelGear(
+                      distance: _position * widget.rowHeight,
+                      ink: colors.onSurfaceVariant,
+                      reversed: Directionality.of(context) == TextDirection.rtl,
                     ),
                   ),
                 ),
               ),
-              PositionedDirectional(
-                start: 12,
-                child: IgnorePointer(
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    size: 15,
-                    color: colors.onSurface,
-                  ),
+            ),
+            PositionedDirectional(
+              start: 12,
+              child: IgnorePointer(
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: 15,
+                  color: colors.onSurface,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

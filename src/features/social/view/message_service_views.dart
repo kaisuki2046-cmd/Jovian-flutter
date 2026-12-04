@@ -14,11 +14,14 @@ Future<void> openMessageService(
   Widget child,
 ) => Navigator.of(context).push<void>(
   MaterialPageRoute(
-    builder: (_) => Scaffold(
-      backgroundColor: messagePaper,
-      appBar: AppBar(title: UiText(title), backgroundColor: messagePaper),
-      body: child,
-    ),
+    builder: (context) {
+      final background = messagePageBackground(context);
+      return Scaffold(
+        backgroundColor: background,
+        appBar: AppBar(title: UiText(title), backgroundColor: background),
+        body: child,
+      );
+    },
   ),
 );
 

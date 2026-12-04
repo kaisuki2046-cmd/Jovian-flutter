@@ -34,10 +34,10 @@ class MessageNoticesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: messagePaper,
+    backgroundColor: messagePageBackground(context),
     appBar: AppBar(
       title: UiText(messageNoticeTitle(channel)),
-      backgroundColor: messagePaper,
+      backgroundColor: messagePageBackground(context),
       actions: [
         if (channel == MessageNoticeChannel.activity && followers != null)
           TextButton(onPressed: followers, child: const UiText('新增粉丝')),

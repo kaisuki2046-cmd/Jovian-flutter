@@ -8,9 +8,15 @@ import '../model/message_experience.dart';
 
 const messageInk = Color(0xff302346);
 const messageAccent = Color(0xff674995);
-const messagePaper = Color(0xfff9f6f0);
 const messageDivider = Color(0xffebe3dc);
 const messageEmojiFamily = 'JovianMessageEmoji';
+
+Color messagePageBackground(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.brightness == Brightness.light
+      ? theme.scaffoldBackgroundColor
+      : const Color(0xfff9f6f0);
+}
 
 Color groupChatBackground(ThemeData theme) => Color.alphaBlend(
   theme.colorScheme.outlineVariant.withValues(alpha: .23),
@@ -167,11 +173,13 @@ class MessageSectionHeading extends StatelessWidget {
     super.key,
     this.action,
     this.padding = const EdgeInsets.fromLTRB(18, 16, 18, 9),
+    this.color = messageInk,
   });
 
   final String title;
   final Widget? action;
   final EdgeInsets padding;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -181,10 +189,10 @@ class MessageSectionHeading extends StatelessWidget {
         Expanded(
           child: UiText(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: messageInk,
+              color: color,
             ),
           ),
         ),

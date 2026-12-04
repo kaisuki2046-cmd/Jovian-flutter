@@ -218,12 +218,13 @@ class _MessageDiscoveryPageState extends State<MessageDiscoveryPage> {
       width: layout.px(62),
       height: layout.px(52),
     );
+    final background = messagePageBackground(context);
     return Scaffold(
-      backgroundColor: messagePaper,
+      backgroundColor: background,
       appBar: AppBar(
         title: UiText(pageTitle),
         toolbarHeight: layout.toolbarHeight,
-        backgroundColor: messagePaper,
+        backgroundColor: background,
       ),
       body: ListenableBuilder(
         listenable: widget.workspace,

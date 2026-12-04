@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/ritual/coin_cast_ritual.dart';
 import '../src/features/divination/view/ritual/coin_toss_motion.dart';
+import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/ui/interface_language.dart';
 
 const _tossButton = ValueKey('coin-ritual-toss-button');
@@ -42,6 +44,69 @@ Widget _rig({
 );
 
 void main() {
+  for (final size in [const Size(320, 568), const Size(360, 804)]) {
+    testWidgets('casting fits and can toss without scrolling at $size', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 34);
+      addTearDown(tester.view.reset);
+      final changes = ValueNotifier(0);
+      addTearDown(changes.dispose);
+      final ritual = GuideRitual(
+        question: '这件事进展如何？',
+        focus: '现状',
+        automatic: false,
+      );
+      var presses = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SafeArea(
+              child: GuideRitualDialog(
+                presentation: GuideRitualPresentation(),
+                changes: changes,
+                snapshot: () => ritual.snapshot,
+                busy: () => false,
+                error: () => null,
+                retry: () => null,
+                toss: () => presses++,
+                choose: (_) {},
+                pause: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final stage = find.byKey(const ValueKey('coin-ritual-stage'));
+      final button = find.byKey(_tossButton);
+      final stageRect = tester.getRect(stage);
+      final buttonRect = tester.getRect(button);
+      expect(stageRect.height, greaterThan(80));
+      expect(buttonRect.top, greaterThanOrEqualTo(stageRect.bottom));
+      expect(buttonRect.bottom, lessThan(size.height - 34));
+      expect(button.hitTestable(), findsOneWidget);
+      expect(find.byType(Scrollable), findsNothing);
+      await tester.drag(stage, const Offset(0, -100));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(stage), stageRect);
+      expect(tester.getRect(button), buttonRect);
+      await tester.tap(button);
+      await tester.pump();
+      expect(presses, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test(
     'coin layout keeps the ordered three real faces on the casting floor',
     () {
@@ -74,7 +139,7 @@ void main() {
       heightLimit: heightLimit,
       headroom: headroom,
     );
-    expect(coinTossDuration, const Duration(milliseconds: 1500));
+    expect(coinTossDuration, const Duration(milliseconds: 950));
     expect(taller.height, original.height + headroom);
     expect(taller.baseHeight, original.baseHeight);
     expect(taller.coinSize, original.coinSize);

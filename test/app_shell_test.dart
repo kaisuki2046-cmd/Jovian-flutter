@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../src/app/app_shell.dart' show JovianShell;
+import '../src/app/app_shell.dart' show JovianShell, JovianViewport;
 import '../src/app/main.dart';
 import '../src/features/synastry/view/synastry_orb_field.dart';
 import '../src/ui/interface_language.dart';
@@ -27,6 +27,8 @@ void main() {
       final lens = find.byKey(const ValueKey('tab-glass-lens'));
       final controller = tester.widget<PageView>(pages).controller!;
       int selected() => tester.widget<NavigationBar>(navigation).selectedIndex;
+      Duration? selectionDuration() =>
+          tester.widget<NavigationBar>(navigation).animationDuration;
       final width = tester.getSize(pages).width;
       final synastry = find.byKey(const ValueKey('body-synastry'));
       final divination = find.byKey(const ValueKey('body-divination'));
@@ -49,6 +51,7 @@ void main() {
       await swipe.up();
       await tester.pumpAndSettle();
       expect(selected(), JovianTab.divination.index);
+      expect(selectionDuration(), tabDockSnapDuration ~/ 2);
       expect(tester.getCenter(divination), initialCenter);
 
       final mouseSwipe = await tester.startGesture(
@@ -61,11 +64,13 @@ void main() {
       await mouseSwipe.up();
       await tester.pumpAndSettle();
       expect(selected(), JovianTab.synastry.index);
+      expect(selectionDuration(), tabDockSnapDuration ~/ 2);
       expect(controller.page, JovianTab.synastry.index);
 
       await tester.tap(_tab(JovianTab.messages));
       await tester.pumpAndSettle();
       expect(selected(), JovianTab.messages.index);
+      expect(selectionDuration(), tabDockSnapDuration);
       expect(
         tester.getCenter(find.byKey(const ValueKey('body-messages'))),
         initialCenter,
@@ -130,7 +135,7 @@ void main() {
       expect(left.bounds.left, closeTo(2, .01));
       expect(right.bounds.center.dy, 33);
       expect(left.bounds.center.dy, 33);
-      expect(right.bounds.height, 76);
+      expect(right.bounds.height, 62);
       expect(left.bounds.height, idle.bounds.height);
       expect(right.bounds.width, greaterThan(idle.bounds.width));
       expect(right.points, isNot(equals(left.points)));
@@ -146,10 +151,16 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     _disableContinuousGuideMotion(tester);
-    await tester.pumpWidget(const JovianApp());
+    await tester.pumpWidget(const JovianApp(themeMode: ThemeMode.light));
     await tester.pump();
 
     final navigation = find.byType(NavigationBar);
+    final viewportBackground = find
+        .descendant(
+          of: find.byType(JovianViewport),
+          matching: find.byType(ColoredBox),
+        )
+        .first;
     expect(
       tester.getSize(navigation).width,
       jovianPageWidth - 2 * tabDockMargin - 10,
@@ -177,7 +188,8 @@ void main() {
         expect(find.byTooltip('会话历史'), findsOneWidget);
         expect(input, findsOneWidget);
         final centerX = tester.getCenter(navigation).dx;
-        expect(tester.getCenter(input).dx, closeTo(centerX, 1));
+        final composer = find.byKey(const ValueKey('guide-composer-row'));
+        expect(tester.getCenter(composer).dx, closeTo(centerX, 1));
         expect(tester.getCenter(assistant).dx, closeTo(centerX, 1));
         continue;
       }
@@ -188,6 +200,16 @@ void main() {
         ),
         findsOneWidget,
       );
+      if (tab == JovianTab.messages) {
+        final inboxToolbar = find.ancestor(
+          of: find.text(tab.label),
+          matching: find.byType(AppBar),
+        );
+        expect(
+          tester.widget<ColoredBox>(viewportBackground).color,
+          tester.widget<AppBar>(inboxToolbar).backgroundColor,
+        );
+      }
     }
     await tester.tap(_tab(JovianTab.destiny));
     await tester.pump(const Duration(milliseconds: 250));
@@ -338,52 +360,137 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the glass lens follows a drag and settles at its target once', (
+  testWidgets('one glass surface refracts icons along a touch drag', (
     tester,
   ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(1080, 1920);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 72);
+    tester.view.padding = const FakeViewPadding(bottom: 72);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetPadding);
     await tester.pumpWidget(_dockTestApp());
     await tester.pumpAndSettle();
     final lens = find.byKey(const ValueKey('tab-glass-lens'));
-    final lensFilters = find.descendant(
-      of: lens,
-      matching: find.byType(BackdropFilter),
-    );
-    expect(lensFilters, findsOneWidget);
+    final rim = find.byKey(const ValueKey('tab-glass-rim'));
+    final dockBlur = find.byType(BackdropFilter);
+    final artwork = find.byKey(const ValueKey('tab-dock-artwork'));
+    final fill = find.descendant(of: lens, matching: find.byType(ColoredBox));
+    List<Invocation> artworkCommands() {
+      final render = tester.renderObject<RenderCustomPaint>(artwork);
+      final canvas = TestRecordingCanvas();
+      render.painter!.paint(canvas, render.size);
+      return canvas.invocations.map((entry) => entry.invocation).toList();
+    }
+
+    List<Path> iconMasks() => [
+      for (final call in artworkCommands())
+        if (call.memberName == #clipPath)
+          call.positionalArguments.first as Path,
+    ];
+
+    ({double pull, double width, double height}) faceTransform() {
+      final commands = artworkCommands();
+      final exterior = commands.indexWhere(
+        (call) => call.memberName == #clipPath,
+      );
+      final face = commands.indexWhere(
+        (call) => call.memberName == #clipPath,
+        exterior + 1,
+      );
+      final normalX =
+          commands
+                  .skip(exterior + 1)
+                  .firstWhere((call) => call.memberName == #translate)
+                  .positionalArguments
+                  .first
+              as double;
+      final faceX =
+          commands
+                  .skip(face + 1)
+                  .firstWhere((call) => call.memberName == #translate)
+                  .positionalArguments
+                  .first
+              as double;
+      final scale = commands
+          .skip(face + 1)
+          .firstWhere((call) => call.memberName == #scale)
+          .positionalArguments;
+      return (
+        pull: faceX - normalX,
+        width: scale[0] as double,
+        height: scale[1] as double,
+      );
+    }
+
+    expect(iconMasks(), isEmpty);
+    expect(dockBlur, findsOneWidget);
+    expect(find.ancestor(of: lens, matching: dockBlur), findsOneWidget);
+    final restingTint = tester.widget<ColoredBox>(fill).color;
+    expect(restingTint.a, closeTo(.07, .003));
     final resting = tester.getRect(lens);
     expect(resting.width / resting.height, closeTo(1.36, 0.02));
+    final tray = find.ancestor(of: dockBlur, matching: find.byType(ClipRRect));
+    expect(tester.getRect(tray).bottom, 640 - 24);
     final start = tester.getCenter(_tab(JovianTab.synastry));
     final target = tester.getCenter(_tab(JovianTab.messages));
     final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
     final gesture = await tester.startGesture(start);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
-    expect(lensFilters, findsNWidgets(2));
+    expect(dockBlur, findsOneWidget);
+    expect(rim, findsOneWidget);
     final pressed = tester.getRect(lens);
-    expect(pressed.height, closeTo(resting.height + 20, .01));
+    final fullLift = (resting.height + 20).clamp(
+      resting.height,
+      tester.getSize(tray).height - 4,
+    );
+    expect(pressed.height, closeTo(fullLift, .01));
+    expect(tester.widget<ColoredBox>(fill).color.a, 0);
+    expect(faceTransform(), (pull: 0.0, width: 1.0, height: 1.0));
+    expect(tester.getRect(tray).contains(pressed.topLeft), isTrue);
+    expect(tester.getRect(tray).contains(pressed.bottomRight), isTrue);
     await gesture.moveTo(start.translate(0, -55));
     await tester.pump();
     expect(tester.getRect(lens), pressed);
     final between = Offset.lerp(start, target, .25)!;
     await gesture.moveTo(between.translate(0, -50));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    final right = faceTransform();
+    expect(right.pull, greaterThan(.6));
+    expect(right.width, inExclusiveRange(1.05, 1.121));
+    expect(right.height, 1);
+    await tester.pump(const Duration(milliseconds: 72));
+    expect(faceTransform().pull, inExclusiveRange(0, right.pull));
+    await tester.pump(const Duration(milliseconds: 128));
+    expect(faceTransform(), (pull: 0.0, width: 1.0, height: 1.0));
     expect(pages.page, closeTo(1.5, .02));
+    final masksBetweenTabs = iconMasks();
+    expect(tester.widget<ColoredBox>(fill).color.a, 0);
+    expect(masksBetweenTabs, hasLength(6));
     await gesture.moveTo(target.translate(0, -50));
     await tester.pump();
-    final optics = tester.widgetList<BackdropFilter>(lensFilters).toList();
-    expect(optics, hasLength(2));
-    final face = optics.first.filter?.debugShortDescription;
-    final rim = optics.last.filter?.debugShortDescription;
-    expect(face, startsWith('blur(0.65, 0.65'));
-    expect(rim, contains('matrix([1.34,'));
-    expect(rim, contains('blur(2.0, 2.0'));
+    expect(dockBlur, findsOneWidget);
+    expect(tester.widget<ColoredBox>(fill).color.a, 0);
+    final artworkLeft = tester.getTopLeft(artwork).dx;
+    final lensFace = iconMasks()[1].getBounds();
+    expect(lensFace.center.dx + artworkLeft, closeTo(target.dx, 1));
     expect(tester.getCenter(lens).dx, closeTo(target.dx, 1));
     expect(tester.getCenter(lens).dy, pressed.center.dy);
-    expect(tester.getSize(lens).height, closeTo(pressed.height, .01));
+    expect(
+      tester.getSize(lens).height,
+      inInclusiveRange(resting.height, pressed.height),
+    );
+    await gesture.moveTo(between.translate(0, -50));
+    await tester.pump();
+    final left = faceTransform();
+    expect(left.pull, lessThan(-.6));
+    expect(left.width, inExclusiveRange(1.05, 1.121));
+    expect(left.height, 1);
+    await gesture.moveTo(target.translate(0, -50));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     expect(tester.getSize(lens).height, closeTo(pressed.height, .01));
@@ -392,7 +499,21 @@ void main() {
       JovianTab.synastry.index,
     );
     await gesture.up();
+    await tester.pump();
+    final messageBody = find.byKey(const ValueKey('body-messages'));
+    expect(TickerMode.of(tester.element(messageBody)), isFalse);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      JovianTab.messages.index,
+    );
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(TickerMode.of(tester.element(messageBody)), isFalse);
     await tester.pumpAndSettle();
+    expect(TickerMode.of(tester.element(messageBody)), isTrue);
+    expect(tester.widget<ColoredBox>(fill).color, restingTint);
+    expect(iconMasks(), isEmpty);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.messages.index,
@@ -412,7 +533,7 @@ void main() {
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.messages.index,
     );
-    expect(lensFilters, findsOneWidget);
+    expect(dockBlur, findsOneWidget);
     expect(tester.getSize(lens).height, closeTo(resting.height, 0.01));
 
     final interrupted = await tester.startGesture(target);

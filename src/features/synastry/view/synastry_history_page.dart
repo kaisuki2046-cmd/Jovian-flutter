@@ -33,7 +33,6 @@ class SynastryHistoryPage extends StatefulWidget {
 
 enum _ShelfFilter {
   all('全部', Icons.grid_view_rounded),
-  favorites('收藏', Icons.bookmark_border_rounded),
   romance('爱情', Icons.favorite_border_rounded, SynastryRelationship.romance),
   friendship('友情', Icons.auto_awesome_rounded, SynastryRelationship.friendship),
   family('亲情', Icons.home_outlined, SynastryRelationship.family),
@@ -52,6 +51,11 @@ enum _ShelfFilter {
 
 class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
   final _pages = PageController();
+  final _searchInput = TextEditingController();
+  final _searchScroll = ScrollController(keepScrollOffset: false);
+  final _searchedCursors = <String>{};
+  String? _searchScope;
+  List<String> _terms = const [];
   final _filterKeys = List.generate(
     _ShelfFilter.values.length,
     (_) => GlobalKey(),
@@ -65,24 +69,53 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
   void dispose() {
     _filterDrag?.cancel();
     _pages.dispose();
+    _searchInput.dispose();
+    _searchScroll.dispose();
     super.dispose();
   }
 
-  Future<void> _favorite(String scope, ReportEntry entry) async {
-    final controller = widget.controller;
-    try {
-      await controller.setArchiveFavorite(
-        scope,
-        entry,
-        !controller.isFavorite(entry.id),
-      );
-    } catch (_) {
-      if (mounted && controller.archiveScope == scope) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: UiText('暂时无法更新收藏，请重试。')));
+  void _setSearchScope(String? scope) {
+    _searchInput.clear();
+    _searchedCursors.clear();
+    setState(() {
+      _searchScope = scope;
+      _terms = const [];
+    });
+  }
+
+  void _changeSearch(String text) {
+    final query = text.trim().toLowerCase();
+    setState(
+      () => _terms = query.isEmpty ? const [] : query.split(RegExp(r'\s+')),
+    );
+    if (_searchScroll.hasClients) _searchScroll.jumpTo(0);
+  }
+
+  void _loadSearchPage(ReportHistoryController? history, String scope) {
+    final cursor = history?.page?.nextCursor;
+    if (history?.page == null) _searchedCursors.clear();
+    if (history == null ||
+        history.loading ||
+        history.locked ||
+        history.listError != null ||
+        _terms.isEmpty)
+      return;
+    if (cursor == null || !_searchedCursors.add(cursor)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _searchScope != scope ||
+          widget.controller.archiveScope != scope ||
+          !identical(widget.controller.history, history) ||
+          history.loading ||
+          history.locked ||
+          history.listError != null ||
+          _terms.isEmpty ||
+          history.page?.nextCursor != cursor) {
+        _searchedCursors.remove(cursor);
+        return;
       }
-    }
+      unawaited(history.more());
+    });
   }
 
   Future<void> _delete(String scope, ReportEntry entry) async {
@@ -110,7 +143,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
     if (confirmed != true || !mounted || controller.archiveScope != scope)
       return;
     try {
-      await controller.deleteArchive(scope, entry);
+      await controller.deleteArchive(scope, entry.id);
     } catch (_) {
       if (mounted && controller.archiveScope == scope) {
         ScaffoldMessenger.of(
@@ -261,58 +294,90 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
   Widget _layout(BuildContext context, ReportHistoryController? history) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     final scope = widget.controller.archiveScope;
-    return Scaffold(
-      backgroundColor: dark ? colors.surface : colors.surfaceContainerLow,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
-                  child: Row(
-                    children: [
-                      const BackButton(),
-                      const SizedBox(width: 2),
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: UiText(
-                            '合盘记录',
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+    final searching = scope != null && _searchScope == scope;
+    if (searching) _loadSearchPage(history, scope);
+    return PopScope(
+      canPop: !searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && searching) _setSearchScope(null);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 540),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+                    child: Row(
+                      children: [
+                        if (searching)
+                          BackButton(onPressed: () => _setSearchScope(null))
+                        else
+                          const BackButton(),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: searching
+                              ? _searchField(context)
+                              : Semantics(
+                                  header: true,
+                                  child: UiText(
+                                    '合盘记录',
+                                    style: theme.textTheme.headlineMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                        ),
+                        if (!searching && scope != null)
+                          IconButton(
+                            tooltip: context.uiLabel('搜索合盘记录'),
+                            onPressed: () => _setSearchScope(scope),
+                            icon: const Icon(Icons.search_rounded),
                           ),
-                        ),
-                      ),
-                      if (history != null)
-                        IconButton(
-                          tooltip: context.uiLabel('刷新报告'),
-                          onPressed: history.loading ? null : history.refresh,
-                          icon: const Icon(Icons.refresh_rounded),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (scope != null) _filters(theme),
-                Expanded(
-                  child: scope == null
-                      ? _signInPrompt(context)
-                      : _recordPages(history, scope),
-                ),
-              ],
+                  if (scope != null && !searching) _filters(theme),
+                  Expanded(
+                    child: scope == null
+                        ? _signInPrompt(context)
+                        : _recordPages(history, scope, searching: searching),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _searchField(BuildContext context) => TextField(
+    controller: _searchInput,
+    autofocus: true,
+    autocorrect: false,
+    textInputAction: TextInputAction.search,
+    onChanged: _changeSearch,
+    decoration: InputDecoration(
+      prefixIcon: const Icon(Icons.search_rounded),
+      hintText: context.uiLabel('搜索姓名、报告标题或关系'),
+      suffixIcon: _searchInput.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: context.uiLabel('清空搜索'),
+              onPressed: () {
+                _searchInput.clear();
+                _changeSearch('');
+              },
+              icon: const Icon(Icons.clear_rounded),
+            ),
+    ),
+  );
 
   Widget _filters(ThemeData theme) => GestureDetector(
     behavior: HitTestBehavior.opaque,
@@ -381,38 +446,42 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
     ),
   );
 
-  Widget _recordPages(ReportHistoryController? history, String scope) {
+  Widget _recordPages(
+    ReportHistoryController? history,
+    String scope, {
+    required bool searching,
+  }) {
     final behavior = ScrollConfiguration.of(context);
     return ScrollConfiguration(
       behavior: behavior.copyWith(
         scrollbars: false,
         dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
       ),
-      child: PageView.builder(
-        key: const PageStorageKey('synastry-history-categories'),
-        controller: _pages,
-        onPageChanged: _filterChanged,
-        itemCount: _ShelfFilter.values.length,
-        itemBuilder: (_, index) =>
-            _records(history, scope, _ShelfFilter.values[index]),
-      ),
+      child: searching
+          ? _records(history, scope, _ShelfFilter.all, search: _terms)
+          : PageView.builder(
+              key: const PageStorageKey('synastry-history-categories'),
+              controller: _pages,
+              onPageChanged: _filterChanged,
+              itemCount: _ShelfFilter.values.length,
+              itemBuilder: (_, index) =>
+                  _records(history, scope, _ShelfFilter.values[index]),
+            ),
     );
   }
 
   Widget _records(
     ReportHistoryController? history,
     String scope,
-    _ShelfFilter filter,
-  ) {
+    _ShelfFilter filter, {
+    List<String>? search,
+  }) {
     final controller = widget.controller;
     final samples = {
       for (final item in controller.sampleArchives) item.entry.id: item,
     };
-    final favoritesOnly = filter == _ShelfFilter.favorites;
     final entries =
         {
-          if (favoritesOnly && history != null && !history.locked)
-            for (final item in controller.favoriteArchives) item.id: item,
           for (final item in history?.page?.entries ?? const <ReportEntry>[])
             item.id: item,
           for (final item in controller.recentArchives)
@@ -424,22 +493,28 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
         });
     final records =
         [
-              for (final (position, (_, entry)) in entries.indexed)
-                (
-                  position: position,
-                  entry: entry,
-                  edition: SynastryEdition.matchArchiveTitle(entry.title),
-                ),
-            ]
-            .where(
-              (item) => switch (filter) {
-                _ShelfFilter.all => true,
-                _ShelfFilter.favorites => controller.isFavorite(item.entry.id),
-                _ => item.edition?.relationship == filter.relationship,
-              },
-            )
-            .toList();
-    final hasMore = !favoritesOnly && history?.page?.nextCursor != null;
+          for (final (position, (_, entry)) in entries.indexed)
+            (
+              position: position,
+              entry: entry,
+              edition: SynastryEdition.matchArchiveTitle(entry.title),
+            ),
+        ].where((item) {
+          final relationship = item.edition?.relationship;
+          if (filter.relationship != null &&
+              relationship != filter.relationship) {
+            return false;
+          }
+          if (search == null || search.isEmpty) return true;
+          final text = [
+            item.entry.title,
+            if (relationship != null) relationship.label,
+            if (relationship != null) context.uiLabel(relationship.label),
+          ].join(' ').toLowerCase();
+          return search.every(text.contains);
+        }).toList();
+    final hasMore = history?.page?.nextCursor != null;
+    final hasQuery = search?.isNotEmpty ?? false;
     return LayoutBuilder(
       builder: (context, constraints) {
         final theme = Theme.of(context);
@@ -452,7 +527,8 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
             identical(controller.history, history) &&
             controller.archiveScope == scope;
         return CustomScrollView(
-          key: PageStorageKey((scope, filter)),
+          key: PageStorageKey((scope, filter, search != null)),
+          controller: search == null ? null : _searchScroll,
           slivers: [
             if (history?.loading == true)
               const SliverToBoxAdapter(child: LinearProgressIndicator()),
@@ -460,7 +536,17 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: jovianPagePadding,
-                  child: UiText(error),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      UiText(error),
+                      if (history?.page == null)
+                        TextButton(
+                          onPressed: history!.refresh,
+                          child: const UiText('重试读取'),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             SliverPadding(
@@ -505,11 +591,6 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                                           : null,
                                       isCurrent: current,
                                       hidden: _openCard == item.entry.id,
-                                      favorite: controller.isFavorite(
-                                        item.entry.id,
-                                      ),
-                                      onFavorite: () =>
-                                          _favorite(scope, item.entry),
                                       onDelete: () =>
                                           _delete(scope, item.entry),
                                       onRead: (flight) => _read(
@@ -555,19 +636,22 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
             ),
             if (history?.loading != true &&
                 history?.listError == null &&
-                records.isEmpty)
+                records.isEmpty &&
+                !(hasQuery && hasMore))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: jovianPagePadding,
                   child: UiText(switch (filter) {
+                    _ when hasQuery => '没有找到匹配的合盘记录。',
                     _ShelfFilter.all => '暂无合盘报告。',
-                    _ShelfFilter.favorites => '暂无收藏的合盘记录。',
                     _ when hasMore => '已加载的记录中暂无此类报告。',
                     _ => '暂无此类合盘报告。',
                   }, textAlign: TextAlign.center),
                 ),
               ),
-            if (hasMore && history != null)
+            if (hasMore &&
+                history != null &&
+                (!hasQuery || history.listError != null))
               SliverToBoxAdapter(
                 child: Center(
                   child: TextButton(

@@ -107,8 +107,16 @@ class _CoinCastSceneState extends State<CoinCastScene>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = math.min(560.0, constraints.maxWidth);
-          final heightLimit = widget.stageHeightLimit;
-          final headroom = widget.stageHeadroom;
+          if (width <= 0 || constraints.maxHeight < 1)
+            return const SizedBox.shrink();
+          final headroom = math.min(
+            widget.stageHeadroom,
+            constraints.maxHeight * .18,
+          );
+          final heightLimit = math.min(
+            widget.stageHeightLimit,
+            constraints.maxHeight - headroom,
+          );
           final layout = coinStageLayout(
             width,
             heightLimit: heightLimit,

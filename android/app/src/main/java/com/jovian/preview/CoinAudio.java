@@ -53,7 +53,7 @@ final class CoinAudio implements MethodChannel.MethodCallHandler {
     private void prepare(List<?> paths) {
         if (pool != null) return;
         AudioAttributes attributes = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build();
         pool = new SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attributes).build();

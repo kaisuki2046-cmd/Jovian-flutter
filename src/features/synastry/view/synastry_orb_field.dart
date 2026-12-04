@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../model/synastry_relationship.dart';
 
 const synastryMergeDuration = Duration(milliseconds: 4300);
+const synastryOrbRestingInsetFraction = .16;
 
 bool synastryReduceMotion(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context) ||
@@ -239,7 +240,9 @@ class _OrbPainter extends CustomPainter {
       final direction = vertical ? Offset(0, edge.y) : Offset(edge.x, 0);
       final halfAxis = vertical ? center.dy : center.dx;
       final radius = primary ? primaryRadius : unit * .35;
-      final restingReach = primary ? halfAxis * .32 : unit * .21;
+      final restingReach = primary
+          ? halfAxis * (2 * synastryOrbRestingInsetFraction)
+          : unit * .21;
       final driftDistance = math.sin(beat) * unit * .023;
       final restingCenter =
           edge.alongSize(size) +

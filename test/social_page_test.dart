@@ -20,6 +20,7 @@ import '../src/features/social/view/message_design.dart';
 import '../src/features/social/view/message_stories.dart';
 import '../src/features/social/view/message_thread_page.dart';
 import '../src/shared/http/json_client.dart';
+import '../src/ui/frosted_glass.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/theme.dart';
 
@@ -202,6 +203,19 @@ Future<void> _openMessageTool(WidgetTester tester, String label) async {
   );
   await tester.pumpAndSettle();
   final drawer = find.byType(Drawer);
+  final theme = Theme.of(tester.element(drawer));
+  expect(
+    tester.widget<Drawer>(drawer).backgroundColor,
+    theme.scaffoldBackgroundColor,
+  );
+  expect(
+    find.descendant(of: drawer, matching: find.byType(FrostedGlass)),
+    findsNothing,
+  );
+  expect(
+    find.descendant(of: drawer, matching: find.byType(Slider)),
+    findsNothing,
+  );
   final item = find
       .descendant(of: drawer, matching: find.text(label))
       .hitTestable();
@@ -389,6 +403,14 @@ void main() {
     mode.value = ThemeMode.dark;
     await tester.pumpAndSettle();
     expect(chatWithBackground(dark.scaffoldBackgroundColor), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('消息菜单'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Drawer>(find.byType(Drawer)).backgroundColor,
+      dark.scaffoldBackgroundColor,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1131,9 +1153,29 @@ void main() {
       await tester.pumpAndSettle();
       final more = find.byTooltip('新建会话');
       final findUser = find.widgetWithText(PopupMenuItem<VoidCallback>, '添加好友');
+      expect(
+        find.descendant(of: more, matching: find.byType(FrostedGlass)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byTooltip('发布限时动态'),
+          matching: find.byType(FrostedGlass),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(more);
       await tester.pumpAndSettle();
       expect(findUser, findsOneWidget);
+      final popupGlass = find.ancestor(
+        of: findUser,
+        matching: find.byType(FrostedGlass),
+      );
+      expect(tester.widget<FrostedGlass>(popupGlass).tintOpacity, .55);
+      expect(
+        find.descendant(of: popupGlass, matching: find.byType(Slider)),
+        findsNothing,
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(findUser, findsNothing);

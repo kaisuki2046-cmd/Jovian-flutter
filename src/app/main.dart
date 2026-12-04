@@ -19,6 +19,7 @@ import '../features/fortune/fortune.dart';
 import '../features/social/social.dart';
 import '../features/synastry/synastry.dart';
 import '../ui/interface_language.dart';
+import '../ui/tab_dock_appearance.dart';
 import '../ui/tab_glyph.dart';
 import '../ui/theme.dart';
 import 'app_navigation.dart';
@@ -71,6 +72,9 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
   static const _appearanceKey = 'jovian.ui.theme.v1';
   static const _languageKey = 'jovian.ui.language.v1';
   static const _appearance = FlutterSecureStorage();
+  late final _dockAppearance = TabDockAppearanceController(
+    storage: widget.persistTheme ? _appearance : null,
+  );
   late final _legacyPreferences = readLegacyDevicePreferences();
   late final _navigation = JovianRouter(
     shell: _shellPage,
@@ -101,6 +105,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
     if (widget.persistTheme) {
       unawaited(_readAppearance());
       unawaited(_readLanguage());
+      unawaited(_dockAppearance.restore());
     }
     _restoreAccount();
   }
@@ -134,6 +139,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _routeInformation.dispose();
     _navigation.dispose();
+    _dockAppearance.dispose();
     widget.account?.dispose();
     super.dispose();
   }
@@ -225,9 +231,9 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         final account? => NicknameSetupGate(account: account, child: child!),
         null => child!,
       };
-      final viewport = InterfaceLanguageScope(
-        onChanged: _changeLanguage,
-        child: nav,
+      final viewport = TabDockAppearanceScope(
+        controller: _dockAppearance,
+        child: InterfaceLanguageScope(onChanged: _changeLanguage, child: nav),
       );
       return switch (widget.updates) {
         final updates? => AppUpdateHost(

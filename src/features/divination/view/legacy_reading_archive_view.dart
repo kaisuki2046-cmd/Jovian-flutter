@@ -17,6 +17,7 @@ class LegacyReadingArchiveView extends StatelessWidget {
     required this.close,
     required this.openReport,
     this.backLabel = '返回算事',
+    this.expandSavedReport = false,
     this.resume,
     this.busy = false,
     this.resumeError,
@@ -25,6 +26,7 @@ class LegacyReadingArchiveView extends StatelessWidget {
   final LegacyGuideConversation conversation;
   final VoidCallback close;
   final String backLabel;
+  final bool expandSavedReport;
   final ValueChanged<OnlineReading> openReport;
   final ValueChanged<LegacyGuideMessage>? resume;
   final bool busy;
@@ -37,6 +39,9 @@ class LegacyReadingArchiveView extends StatelessWidget {
         .where((message) => message.archive != null || message.reading != null)
         .toList();
     final stamps = chatTimeLabels(readings.map((message) => message.sentAt));
+    final expanded = expandSavedReport
+        ? readings.indexWhere((message) => message.archive?.report != null)
+        : -1;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -81,9 +86,10 @@ class LegacyReadingArchiveView extends StatelessWidget {
                           _LegacyReading(
                             message: message,
                             openReport: openReport,
+                            expanded: index == expanded,
                           ),
                           if (resume case final restore?
-                              when _unfinished(message))
+                              when legacyReadingNeedsResume(message))
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: OutlinedButton(
@@ -105,7 +111,7 @@ class LegacyReadingArchiveView extends StatelessWidget {
   }
 }
 
-bool _unfinished(LegacyGuideMessage message) {
+bool legacyReadingNeedsResume(LegacyGuideMessage message) {
   final entry = message.reading;
   if (entry == null) return false;
   final snapshot = entry.reading.snapshot;
@@ -115,10 +121,15 @@ bool _unfinished(LegacyGuideMessage message) {
 }
 
 class _LegacyReading extends StatelessWidget {
-  const _LegacyReading({required this.message, required this.openReport});
+  const _LegacyReading({
+    required this.message,
+    required this.openReport,
+    required this.expanded,
+  });
 
   final LegacyGuideMessage message;
   final ValueChanged<OnlineReading> openReport;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -134,6 +145,7 @@ class _LegacyReading extends StatelessWidget {
       _ => '旧版综合算事',
     };
     return ExpansionTile(
+      initiallyExpanded: expanded,
       title: UiText(title),
       subtitle: Text(message.text),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,

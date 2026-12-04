@@ -10,7 +10,7 @@ import '../model/synastry_relationship.dart';
 import 'synastry_orb_field.dart' show synastryReduceMotion;
 import 'synastry_report_transition.dart';
 
-enum _BookAction { photo, restore, favorite, delete }
+enum _BookAction { photo, restore, delete }
 
 class SynastryHistoryBook extends StatefulWidget {
   const SynastryHistoryBook({
@@ -22,8 +22,6 @@ class SynastryHistoryBook extends StatefulWidget {
     required this.isCurrent,
     required this.hidden,
     required this.onRead,
-    required this.favorite,
-    required this.onFavorite,
     required this.onDelete,
     this.firstPortrait,
     this.secondPortrait,
@@ -36,8 +34,6 @@ class SynastryHistoryBook extends StatefulWidget {
   final bool Function() isCurrent;
   final bool hidden;
   final ValueChanged<SynastryArchiveCardFlight?> onRead;
-  final bool favorite;
-  final Future<void> Function() onFavorite;
   final Future<void> Function() onDelete;
   final ImageProvider? firstPortrait;
   final ImageProvider? secondPortrait;
@@ -81,10 +77,6 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
         stillCurrent();
     setState(() => _editing = true);
     try {
-      if (action == _BookAction.favorite) {
-        await widget.onFavorite();
-        return;
-      }
       if (action == _BookAction.delete) {
         await widget.onDelete();
         return;
@@ -133,18 +125,14 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
       final paper = _BookBinding.forPosition(widget.position, dark);
       final actionsEnabled = !_editing && widget.isCurrent();
       final actionInk = cover == null ? paper.ink : Colors.white;
-      final favoriteInk = dark || cover != null
-          ? const Color(0xffffd366)
-          : const Color(0xffd49b1f);
-      final favoriteLabel = widget.favorite ? '取消收藏' : '收藏合盘记录';
-      Widget actionIcon(IconData icon, Color color) => DecoratedBox(
+      final actionIcon = DecoratedBox(
         decoration: BoxDecoration(
           color: cover == null ? Colors.transparent : const Color(0x66000000),
           shape: BoxShape.circle,
         ),
         child: Padding(
           padding: const EdgeInsets.all(3),
-          child: Icon(icon, color: color, size: 19),
+          child: Icon(Icons.more_horiz_rounded, color: actionInk, size: 19),
         ),
       );
 
@@ -188,68 +176,32 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
                   ),
                   PositionedDirectional(
                     top: 1,
-                    start: 2,
                     end: 2,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Flexible(
-                          child: SizedBox(
-                            width: 36,
-                            height: 44,
-                            child: IconButton(
-                              isSelected: widget.favorite,
-                              tooltip: context.uiLabel(favoriteLabel),
-                              padding: EdgeInsets.zero,
-                              onPressed: actionsEnabled
-                                  ? () => _edit(_BookAction.favorite)
-                                  : null,
-                              icon: actionIcon(
-                                widget.favorite
-                                    ? Icons.star_rounded
-                                    : Icons.star_border_rounded,
-                                widget.favorite ? favoriteInk : actionInk,
-                              ),
-                            ),
+                    child: SizedBox.square(
+                      dimension: 44,
+                      child: PopupMenuButton<_BookAction>(
+                        enabled: actionsEnabled,
+                        tooltip: context.uiLabel('合盘记录选项'),
+                        color: colors.surface,
+                        padding: EdgeInsets.zero,
+                        icon: actionIcon,
+                        onSelected: _edit,
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: _BookAction.photo,
+                            child: UiText('选择封面照片'),
                           ),
-                        ),
-                        Flexible(
-                          child: SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: PopupMenuButton<_BookAction>(
-                              enabled: actionsEnabled,
-                              tooltip: context.uiLabel('合盘记录选项'),
-                              color: colors.surface,
-                              padding: EdgeInsets.zero,
-                              icon: actionIcon(
-                                Icons.more_horiz_rounded,
-                                actionInk,
-                              ),
-                              onSelected: _edit,
-                              itemBuilder: (_) => [
-                                const PopupMenuItem(
-                                  value: _BookAction.photo,
-                                  child: UiText('选择封面照片'),
-                                ),
-                                if (cover != null)
-                                  const PopupMenuItem(
-                                    value: _BookAction.restore,
-                                    child: UiText('恢复默认封面'),
-                                  ),
-                                PopupMenuItem(
-                                  value: _BookAction.favorite,
-                                  child: UiText(favoriteLabel),
-                                ),
-                                const PopupMenuItem(
-                                  value: _BookAction.delete,
-                                  child: UiText('删除合盘记录'),
-                                ),
-                              ],
+                          if (cover != null)
+                            const PopupMenuItem(
+                              value: _BookAction.restore,
+                              child: UiText('恢复默认封面'),
                             ),
+                          const PopupMenuItem(
+                            value: _BookAction.delete,
+                            child: UiText('删除合盘记录'),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],

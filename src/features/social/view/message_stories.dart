@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../control/message_experience_media.dart';
 import '../control/message_media.dart';
@@ -228,23 +229,20 @@ class _StoryAvatar extends StatelessWidget {
               end: layout.px(12),
               child: Tooltip(
                 message: context.uiLabel('发布限时动态'),
-                child: Material(
-                  color: colors.primary,
-                  shape: CircleBorder(
-                    side: BorderSide(
-                      color: theme.scaffoldBackgroundColor,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onAdd ?? onTap,
-                    child: SizedBox.square(
-                      dimension: layout.px(30),
-                      child: Icon(
-                        Icons.add_rounded,
-                        size: layout.px(21),
-                        color: colors.onPrimary,
+                child: FrostedGlass(
+                  borderRadius: const BorderRadius.all(Radius.circular(999)),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onAdd ?? onTap,
+                      child: SizedBox.square(
+                        dimension: layout.px(30),
+                        child: Icon(
+                          Icons.add_rounded,
+                          size: layout.px(21),
+                          color: colors.onSurface,
+                        ),
                       ),
                     ),
                   ),

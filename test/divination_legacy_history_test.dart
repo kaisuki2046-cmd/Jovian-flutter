@@ -154,6 +154,7 @@ void main() {
     await press(find.text('原版未完成算事'));
     expect(service.calls, isEmpty);
     expect(online.reading, isNull);
+    await press(find.text('继续对话'));
 
     service.expired = true;
     await press(find.text('继续旧版仪式'));
@@ -386,23 +387,19 @@ void main() {
       expect(find.text('file:///not-to-be-opened.txt'), findsNothing);
       expect(find.text('do-not-import'), findsNothing);
       expect(find.text('旧助手先请补充细节。'), findsNothing);
-      expect(find.text('旧提问重点'), findsNothing);
+      expect(find.text('旧提问重点').hitTestable(), findsNothing);
       expect(find.byType(TextFormField), findsNothing);
       expect(find.text('修改问题'), findsNothing);
       expect(find.byTooltip('发送追问'), findsNothing);
-      final standalone = find.text('旧版塔罗');
-      await tester.ensureVisible(standalone);
-      await tester.tap(standalone);
-      await tester.pumpAndSettle();
       expect(find.text('存档时的判断。'), findsOneWidget);
       expect(service.calls, isEmpty);
-      final back = find.text('返回算事');
+      final back = find.text('关闭报告');
       await tester.ensureVisible(back);
       await tester.tap(back);
       await tester.pumpAndSettle();
+      expect(find.byTooltip('关闭会话历史').hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(search).controller!.text, '旧提问重点');
 
-      await tester.tap(history);
-      await tester.pumpAndSettle();
       await tester.enterText(search, '补充实际');
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, '旧文字会话'));
@@ -414,6 +411,8 @@ void main() {
       expect(find.byType(TextFormField), findsNothing);
       expect(service.calls, isEmpty);
       await tester.tap(back);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('关闭会话历史'));
       await tester.pumpAndSettle();
       expect(find.text('继续本次仪式'), findsOneWidget);
       expect(tester.takeException(), isNull);

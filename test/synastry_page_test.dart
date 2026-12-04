@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -26,6 +25,7 @@ import '../src/features/synastry/view/synastry_report_page.dart'
     show SynastryCurrentReading;
 import '../src/features/synastry/view/synastry_report_transition.dart';
 import '../src/shared/http/json_client.dart';
+import '../src/ui/frosted_glass.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/theme.dart';
 import 'support/birth_picker_fixture.dart';
@@ -60,6 +60,7 @@ void main() {
     final preview = ValueNotifier<double?>(null);
     addTearDown(preview.dispose);
     Widget scene([SynastryRelationship? relationship]) => MaterialApp(
+      theme: ThemeData.dark(),
       home: SynastryOrbField(
         merge: const AlwaysStoppedAnimation(0.0),
         merging: false,
@@ -116,6 +117,7 @@ void main() {
     addTearDown(preview.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData.dark(),
         home: SynastryOrbField(
           merge: const AlwaysStoppedAnimation(0.0),
           merging: false,
@@ -388,36 +390,94 @@ void main() {
     final pair = tester.getRect(find.byType(SynastryPairHeader));
     expect(pair.center.dx, closeTo(160, .01));
     final inviteButton = find.widgetWithText(TextButton, '邀请好友合盘');
+    expect(tester.widget<Text>(find.text('邀请好友合盘')).style?.fontSize, 18);
+    final inviteStyle = tester.widget<TextButton>(inviteButton).style!;
+    final inviteFill = inviteStyle.backgroundColor!.resolve({})!;
+    expect(inviteStyle.shape!.resolve({}), isA<StadiumBorder>());
+    expect(inviteFill.a, inExclusiveRange(0, 1));
+    expect(inviteFill.g, greaterThan(inviteFill.r));
+    expect(inviteFill.g, greaterThan(inviteFill.b));
     final startButton = find.widgetWithText(TextButton, '开始合盘');
     for (final button in [inviteButton, startButton]) {
       final bounds = tester.getRect(button);
       expect(bounds.left, closeTo(leftAvatar.left, .01));
       expect(bounds.right, closeTo(rightAvatar.right, .01));
     }
+    void expectControlsInsideOrbRims(Finder relationButton) {
+      final field = tester.getRect(find.byType(SynastryOrbField));
+      final inset = field.height * synastryOrbRestingInsetFraction;
+      expect(
+        tester.getRect(find.byType(SynastryPairHeader)).top,
+        closeTo(field.top + inset + 14, .01),
+      );
+      expect(
+        tester.getRect(startButton).bottom,
+        closeTo(field.bottom - inset - 14, .01),
+      );
+      expect(
+        tester.getRect(inviteButton).top -
+            tester.getRect(relationButton).bottom,
+        greaterThanOrEqualTo(26),
+      );
+      expect(
+        tester.getRect(startButton).top - tester.getRect(inviteButton).bottom,
+        closeTo(6, .01),
+      );
+    }
+
     expect(
-      (pair.top + tester.getRect(startButton).bottom) / 2,
-      closeTo(tester.getCenter(find.byType(SingleChildScrollView)).dy, .01),
+      find.descendant(
+        of: find.byType(SynastryPairHeader),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNWidgets(2),
     );
-    expect(find.byType(BackdropFilter), findsNWidgets(2));
     expect(find.byIcon(Icons.add_rounded), findsNWidgets(2));
-    expect(tester.getSize(startButton).height, 60);
-    expect(
-      tester.widget<Text>(find.text('开始合盘')).style?.fontSize,
-      greaterThan(tester.widget<Text>(title).style!.fontSize!),
-    );
+    expect(tester.getSize(startButton).height, 88);
+    Color glassTint(Finder button) {
+      final glass = find.ancestor(
+        of: button,
+        matching: find.byType(FrostedGlass),
+      );
+      expect(glass, findsOneWidget);
+      final blur = tester.widget<BackdropFilter>(
+        find.descendant(of: glass, matching: find.byType(BackdropFilter)),
+      );
+      expect(blur.filter, frostedGlassBlur);
+      final decoration =
+          (blur.child! as DecoratedBox).decoration as BoxDecoration;
+      final tint = decoration.color!;
+      expect(tint.a, inExclusiveRange(0, 1));
+      final background = tester
+          .widget<ButtonStyleButton>(button)
+          .style!
+          .backgroundColor!;
+      expect(background.resolve({}), Colors.transparent);
+      expect(background.resolve({WidgetState.disabled}), Colors.transparent);
+      return tint;
+    }
+
+    final glassColor = glassTint(startButton);
     expect(tester.getCenter(find.text('开始合盘')), tester.getCenter(startButton));
     expect(
       find.descendant(of: startButton, matching: find.byType(Icon)),
       findsNothing,
     );
-    expect(
-      find.byKey(const ValueKey(('synastry-start-wire', false))),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey(('synastry-start-wire', true))),
-      findsOneWidget,
-    );
+    final circuit = find.byKey(const ValueKey('synastry-start-circuit'));
+    final outlineCanvas = TestRecordingCanvas();
+    tester
+        .widget<CustomPaint>(circuit)
+        .painter!
+        .paint(outlineCanvas, tester.getSize(circuit));
+    final wire =
+        outlineCanvas.invocations
+                .where((call) => call.invocation.memberName == #drawPath)
+                .single
+                .invocation
+                .positionalArguments[0]
+            as Path;
+    expect(wire.computeMetrics().length, greaterThan(20));
+    expect(wire.getBounds().height, greaterThan(22));
     expect(
       tester.getCenter(find.byIcon(Icons.ios_share_rounded)).dx,
       greaterThan(invite.center.dx),
@@ -428,7 +488,10 @@ void main() {
     expect(find.text('B 方'), findsNothing);
     expect(find.text('唱片盒'), findsNothing);
 
-    final picker = tester.getRect(find.widgetWithText(OutlinedButton, '选择关系'));
+    final pickerButton = find.widgetWithText(OutlinedButton, '选择关系');
+    expectControlsInsideOrbRims(pickerButton);
+    expect(glassTint(pickerButton), glassColor);
+    final picker = tester.getRect(pickerButton);
     expect(picker.width, closeTo(tester.getSize(startButton).width * .69, .01));
     expect(tester.widget<Text>(find.text('选择关系')).textAlign, TextAlign.center);
     Finder mark(SynastryRelationship relationship) =>
@@ -442,6 +505,22 @@ void main() {
     expect(hint.bottom, lessThan(picker.top));
     await _tap(tester, '选择关系');
     final wheel = find.byType(ListWheelScrollView);
+    final glass = find.byKey(const ValueKey('synastry-relationship-glass'));
+    final blur = tester.widget<BackdropFilter>(
+      find.descendant(of: glass, matching: find.byType(BackdropFilter)),
+    );
+    final decoration =
+        (blur.child! as DecoratedBox).decoration as BoxDecoration;
+    expect(decoration.color!.a, lessThan(.65));
+    expect(decoration.boxShadow, isNull);
+    expect(
+      find.descendant(of: glass, matching: find.byType(ClipRRect)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: glass, matching: find.byType(Material)),
+      findsNothing,
+    );
     expect(tester.getCenter(wheel).dx, closeTo(picker.center.dx, .01));
     expect(tester.getCenter(wheel).dy, closeTo(picker.center.dy, .01));
     SynastryOrbField field() => tester.widget(find.byType(SynastryOrbField));
@@ -462,6 +541,8 @@ void main() {
     expect(wheel, findsNothing);
     expect(field().relationship, SynastryRelationship.romance);
     expect(field().preview!.value, isNull);
+    expect(glassTint(startButton), glassColor);
+    expect(glassTint(find.widgetWithText(OutlinedButton, '爱情')), glassColor);
     final heartBounds = tester.getRect(heart);
     final heartSize = tester.getSize(heart);
     expect(heartSize, friendshipSize);
@@ -497,9 +578,24 @@ void main() {
     await tester.drag(wheel, const Offset(0, -124));
     await tester.pumpAndSettle();
     expect(mark(SynastryRelationship.collaboration), findsOneWidget);
-    await _tap(tester, '事业');
+    expect(find.text('事业'), findsNothing);
+    await _tap(tester, '合作');
+    final collaboration = find.widgetWithText(OutlinedButton, '合作');
+    expect(collaboration, findsOneWidget);
+    expect(glassTint(startButton), glassColor);
+    expect(glassTint(collaboration), glassColor);
     expect(mark(SynastryRelationship.collaboration), findsOneWidget);
     expect(tester.getSize(mark(SynastryRelationship.collaboration)), heartSize);
+    for (final size in const [Size(360, 740), Size(390, 844), Size(430, 932)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expectControlsInsideOrbRims(collaboration);
+    }
+    tester.view.physicalSize = const Size(320, 500);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(startButton);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(startButton).bottom, lessThanOrEqualTo(410));
     expect(tester.takeException(), isNull);
   });
 
@@ -558,47 +654,34 @@ void main() {
     await tester.tapAt(const Offset(12, 60));
     await tester.pumpAndSettle();
     expect(tester.widget<TextButton>(start).onPressed, isNull);
-    await _chooseRelationship(tester, '事业');
+    await _chooseRelationship(tester, '合作');
     expect(tester.widget<TextButton>(start).onPressed, isNotNull);
-    final wire = find.byKey(const ValueKey(('synastry-start-wire', false)));
-    (Rect, double) wireGlow() {
+    final circuit = find.byKey(const ValueKey('synastry-start-circuit'));
+    List<Rect> wirePaths() {
       final canvas = TestRecordingCanvas();
       tester
-          .widget<CustomPaint>(wire)
+          .widget<CustomPaint>(circuit)
           .painter!
-          .paint(canvas, tester.getSize(wire));
-      final paths = canvas.invocations
+          .paint(canvas, tester.getSize(circuit));
+      return canvas.invocations
           .map((call) => call.invocation)
           .where((call) => call.memberName == #drawPath)
+          .map((call) => (call.positionalArguments[0] as Path).getBounds())
           .toList();
-      expect(paths, hasLength(2));
-      final outline = (paths.last.positionalArguments[0] as Path).getBounds();
-      final halo = paths.first.positionalArguments;
-      expect((halo[0] as Path).getBounds(), outline);
-      return (outline, (halo[1] as Paint).color.a);
     }
 
-    double labelGlow() =>
-        tester.widget<Text>(find.text('开始合盘')).style!.shadows!.first.color.a;
-    final (restBounds, restGlow) = wireGlow();
-    final restLabelGlow = labelGlow();
+    final resting = wirePaths();
+    expect(resting, hasLength(2));
     dispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 220));
-    final (brightBounds, brightGlow) = wireGlow();
-    final brightLabelGlow = labelGlow();
-    expect(brightBounds, restBounds);
-    expect(brightGlow, greaterThan(restGlow));
-    expect(brightLabelGlow, greaterThan(restLabelGlow));
-    await tester.pump(const Duration(milliseconds: 300));
-    final (_, dipGlow) = wireGlow();
-    final dipLabelGlow = labelGlow();
-    expect(dipGlow, lessThan(brightGlow));
-    expect(dipLabelGlow, lessThan(brightLabelGlow));
-    await tester.pump(const Duration(milliseconds: 160));
-    expect(wireGlow().$2, greaterThan(dipGlow));
-    expect(labelGlow(), greaterThan(dipLabelGlow));
+    await tester.pump(const Duration(milliseconds: 1010));
+    final early = wirePaths();
+    expect(early, hasLength(10));
+    expect(early.take(2), orderedEquals(resting));
+    await tester.pump(const Duration(milliseconds: 500));
+    final later = wirePaths();
+    expect(later[2].center.dx, greaterThan(early[2].center.dx + 4));
     dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
       disableAnimations: true,
     );
@@ -938,6 +1021,21 @@ void main() {
       find.byType(SynastryOrbField),
     );
     expect(field.merge.value, inExclusiveRange(0, 1));
+    final orbPaint = find.descendant(
+      of: find.byType(SynastryOrbField),
+      matching: find.byType(CustomPaint),
+    );
+    final canvas = TestRecordingCanvas();
+    tester
+        .widget<CustomPaint>(orbPaint)
+        .painter!
+        .paint(canvas, tester.getSize(orbPaint));
+    expect(
+      canvas.invocations.any(
+        (call) => call.invocation.memberName == #drawCircle,
+      ),
+      isTrue,
+    );
     expect(find.text('合盘报告'), findsNothing);
     await tester.pump(
       synastryMergeDuration - const Duration(milliseconds: 1601),
@@ -1396,15 +1494,7 @@ void main() {
       final categories = find.byKey(
         const PageStorageKey('synastry-history-categories'),
       );
-      await tester.drag(categories, const Offset(-330, 0));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '收藏'))
-            .selected,
-        isTrue,
-      );
-      expect(find.text('暂无收藏的合盘记录。'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, '收藏'), findsNothing);
       await tester.drag(categories, const Offset(-330, 0));
       await tester.pumpAndSettle();
       final romanceFilter = find.widgetWithText(ChoiceChip, '爱情');
@@ -1478,14 +1568,11 @@ void main() {
     },
   );
 
-  testWidgets('favorites persist and a confirmed deletion removes the book', (
+  testWidgets('confirmed deletion removes a book from search and the shelf', (
     tester,
   ) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final id = 'd' * 64;
     var deleted = false;
-    var listHasBook = true;
     final account = await _fixtureAccount((request) {
       if (request.method == 'DELETE') {
         expect(request.url.path, '/account/reading-history/$id');
@@ -1498,7 +1585,7 @@ void main() {
       }
       return _json({
         'entries': [
-          if (listHasBook && !deleted)
+          if (!deleted)
             _entry(id, SynastryEdition.lover.archiveTitleForPair('青禾', '小远')),
         ],
         'nextCursor': null,
@@ -1520,12 +1607,6 @@ void main() {
     }
 
     final card = find.byKey(ValueKey(id));
-    Finder favoriteStar(IconData icon) => find.descendant(
-      of: card.hitTestable(),
-      matching: find.widgetWithIcon(IconButton, icon),
-    );
-    Future<void> category(String label) =>
-        _tapTarget(tester, find.widgetWithText(ChoiceChip, label));
     Future<void> menu(String action) async {
       await tester.tap(
         find.descendant(
@@ -1538,34 +1619,12 @@ void main() {
     }
 
     await openHistory();
-    await _tapTarget(tester, favoriteStar(Icons.star_border_rounded));
-    final filledStar = favoriteStar(Icons.star_rounded);
-    expect(filledStar, findsOneWidget);
-    expect(
-      tester
-          .widget<Icon>(
-            find.descendant(
-              of: filledStar,
-              matching: find.byIcon(Icons.star_rounded),
-            ),
-          )
-          .color,
-      const Color(0xffd49b1f),
-    );
-    await category('收藏');
+    expect(find.byIcon(Icons.star_border_rounded), findsNothing);
+    expect(find.byTooltip('刷新报告'), findsNothing);
+    await _tapTarget(tester, find.byTooltip('搜索合盘记录'));
+    await tester.enterText(find.byType(TextField), '青禾 小远');
+    await tester.pumpAndSettle();
     expect(card.hitTestable(), findsOneWidget);
-    await _tapTarget(tester, filledStar);
-    expect(find.text('暂无收藏的合盘记录。'), findsOneWidget);
-    await category('全部');
-    expect(favoriteStar(Icons.star_border_rounded), findsOneWidget);
-    await menu('收藏合盘记录');
-    expect(filledStar, findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    listHasBook = false;
-    await openHistory();
-    await category('收藏');
-    expect(card.hitTestable(), findsOneWidget);
-    expect(filledStar, findsOneWidget);
     await menu('删除合盘记录');
     await _tap(tester, '取消');
     expect(deleted, isFalse);
@@ -1573,8 +1632,8 @@ void main() {
     await menu('删除合盘记录');
     await _tap(tester, '删除');
     expect(deleted, isTrue);
-    expect(find.text('暂无收藏的合盘记录。'), findsOneWidget);
-    await category('全部');
+    expect(find.text('没有找到匹配的合盘记录。'), findsOneWidget);
+    await _back(tester);
     expect(card.hitTestable(), findsNothing);
   });
 
@@ -1628,7 +1687,7 @@ void main() {
     expect(find.text('选择封面照片'), findsOneWidget);
     expect(find.text('设置 A 方头像'), findsNothing);
     expect(find.text('设置 B 方头像'), findsNothing);
-    expect(find.text('收藏合盘记录'), findsOneWidget);
+    expect(find.text('收藏合盘记录'), findsNothing);
     expect(find.text('删除合盘记录'), findsOneWidget);
     await tester.tapAt(const Offset(5, 6));
     await tester.pump();
@@ -1666,7 +1725,7 @@ void main() {
     expect(card.hitTestable(), findsOneWidget);
   });
 
-  testWidgets('lists saved reports and retries the same older cursor', (
+  testWidgets('searches all saved reports and retries an older cursor', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -1725,9 +1784,13 @@ void main() {
     expect(first.dx, lessThan(next.dx));
     expect(cursors, [null]);
 
-    await _tap(tester, '加载更多');
+    await _tapTarget(tester, find.byTooltip('搜索合盘记录'));
+    expect(cursors, [null]);
+    await tester.enterText(find.byType(TextField), '第二页');
+    await tester.pumpAndSettle();
+    expect(cursors, [null, cursor]);
     expect(find.text('暂时无法读取报告列表。'), findsOneWidget);
-    expect(find.text('第一页第一篇'), findsOneWidget);
+    expect(find.text('第一页第一篇'), findsNothing);
     await _tap(tester, '加载更多');
     expect(cursors, [null, cursor, cursor]);
 
@@ -1739,11 +1802,16 @@ void main() {
     await _back(tester);
     expect(find.text('第二页合盘'), findsOneWidget);
     expect(cursors, [null, cursor, cursor]);
-    await tester.tap(find.byTooltip('刷新报告'));
+    await tester.enterText(find.byType(TextField), '不存在的姓名');
     await tester.pumpAndSettle();
-    expect(cursors, [null, cursor, cursor, null]);
+    expect(find.text('没有找到匹配的合盘记录。'), findsOneWidget);
     expect(find.text('第二页合盘'), findsNothing);
+    await _tapTarget(tester, find.byTooltip('清空搜索'));
     expect(find.text('第一页第一篇'), findsOneWidget);
+    await _back(tester);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('第一页第一篇'), findsOneWidget);
+    expect(cursors, [null, cursor, cursor]);
     expect(tester.takeException(), isNull);
   });
 

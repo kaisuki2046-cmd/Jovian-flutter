@@ -230,77 +230,90 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     final countText = context
         .uiLabel('已完成 {count} / 6 次')
         .replaceFirst('{count}', values.length.toString());
+    final scene = CoinCastScene(
+      progress: _flight,
+      faces: _moving ? _recorded.lastOrNull : last,
+      previous: last,
+      values: values,
+      moving: _moving,
+      tossing: tossing,
+      flowing: _canAnimate,
+      stageHeightLimit: widget.stageHeightLimit,
+      stageHeadroom: widget.stageHeadroom,
+    );
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              container: true,
-              header: true,
-              child: UiText(
-                '静心凝神，每次投掷时想着问题。',
-                style: theme.textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-            ),
-            const SizedBox(height: 6),
-            UiText(
-              '六爻起卦',
-              style: theme.textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            CoinCastScene(
-              progress: _flight,
-              faces: _moving ? _recorded.lastOrNull : last,
-              previous: last,
-              values: values,
-              moving: _moving,
-              tossing: tossing,
-              flowing: _canAnimate,
-              stageHeightLimit: widget.stageHeightLimit,
-              stageHeadroom: widget.stageHeadroom,
-            ),
-            const SizedBox(height: 12),
-            Center(
-              child: CoinTossButton(
-                label: buttonText,
-                onPressed: ready ? _startToss : null,
-                shake: _shake,
-                tossing: tossing,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Semantics(
-              container: true,
-              liveRegion: true,
-              child: SizedBox(
-                height: last == null && !tossing ? 18 : null,
-                child: Text(
-                  resultText,
-                  textAlign: TextAlign.center,
-                  style: tossing
-                      ? theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        )
-                      : theme.textTheme.bodySmall,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final fixedHeight = constraints.hasBoundedHeight;
+            final compact = fixedHeight && constraints.maxHeight < 420;
+            final shellHeight = fixedHeight
+                ? (constraints.maxHeight * .17).clamp(44.0, 88.0)
+                : 88.0;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  header: true,
+                  child: UiText(
+                    '静心凝神，每次投掷时想着问题。',
+                    style: compact
+                        ? theme.textTheme.bodyMedium
+                        : theme.textTheme.titleMedium,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Semantics(
-              container: true,
-              liveRegion: true,
-              child: Text(
-                countText,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          ],
+                SizedBox(height: compact ? 3 : 6),
+                UiText(
+                  '六爻起卦',
+                  style: theme.textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: compact ? 6 : 10),
+                if (fixedHeight) Expanded(child: scene) else scene,
+                SizedBox(height: compact ? 6 : 12),
+                Center(
+                  child: CoinTossButton(
+                    label: buttonText,
+                    onPressed: ready ? _startToss : null,
+                    shake: _shake,
+                    tossing: tossing,
+                    shellHeight: shellHeight,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: SizedBox(
+                    height: last == null && !tossing ? 18 : null,
+                    child: Text(
+                      resultText,
+                      textAlign: TextAlign.center,
+                      style: tossing
+                          ? theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            )
+                          : theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                    countText,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -18,6 +19,91 @@ import '../src/features/account/settings/model/agreements.dart';
 import '../src/shared/http/json_client.dart';
 
 void main() {
+  for (final (mode, themeColor) in const [
+    (ThemeMode.light, 0xfdfcf8ff),
+    (ThemeMode.dark, 0x191919ff),
+  ]) {
+    testWidgets('${mode.name} tabs share the theme behind the matching orbs', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      final account = _account(
+        (request) async => switch (request.url.path) {
+          '/account/session' => _json({}, 401),
+          '/account/auth/guest' => _json({
+            'id': 'background-guest',
+            'expiresAt': 4102444800000,
+          }),
+          '/account/agreements/catalog' => _json(_catalog),
+          '/account/agreements' => _agreementState(true),
+          _ => _json({}, 404),
+        },
+      );
+      final capture = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: capture,
+          child: JovianApp(
+            account: account,
+            initialTab: JovianTab.messages,
+            themeMode: mode,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<List<int>?> pixels(List<(int, int)> points) =>
+          tester.runAsync(() async {
+            final boundary =
+                capture.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await boundary.toImage();
+            try {
+              final rgba = (await image.toByteData())!;
+              return [
+                for (final (x, y) in points)
+                  rgba.getUint32(4 * (y * image.width + x)),
+              ];
+            } finally {
+              image.dispose();
+            }
+          });
+
+      final margins = [
+        for (final y in [8, 290, 520, 595])
+          for (final x in [4, 385]) (x, y),
+      ];
+      final inbox = await pixels(margins);
+      expect(inbox, everyElement(themeColor));
+      for (final tab in [JovianTab.synastry, JovianTab.account]) {
+        await tester.tap(find.byKey(ValueKey(tab)));
+        await tester.pumpAndSettle();
+        final title = find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text(tab.label),
+        );
+        expect(title.hitTestable(), findsOneWidget);
+        if (tab == JovianTab.synastry) {
+          expect(
+            await pixels([(100, 350), (289, 350)]),
+            everyElement(themeColor),
+          );
+          const edges = [(195, 8), (4, 360), (385, 360), (195, 628)];
+          expect(await pixels(edges), everyElement(isNot(themeColor)));
+        } else {
+          expect(await pixels(margins), inbox);
+        }
+      }
+    });
+  }
+
   testWidgets('history shortcuts return to the profile that opened them', (
     tester,
   ) async {
@@ -42,6 +128,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final toolbar = find.byType(AppBar);
+    Finder title(String label) =>
+        find.descendant(of: toolbar, matching: find.text(label));
+    final profileBar = tester.getRect(toolbar);
+    final profileTitle = tester.getCenter(title('个人中心'));
+    final profileAction = tester.getCenter(
+      find.byIcon(Icons.settings_outlined),
+    );
+    await tester.tap(find.byKey(const ValueKey(JovianTab.messages)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final pageBackground = tester.widget<AppBar>(toolbar).backgroundColor;
+    expect(tester.getRect(toolbar), profileBar);
+    expect(tester.getCenter(title('消息')), profileTitle);
+    expect(
+      tester.getCenter(find.byIcon(Icons.add_box_outlined)),
+      profileAction,
+    );
+    await tester.tap(find.byKey(const ValueKey(JovianTab.account)));
+    await tester.pumpAndSettle();
+
     for (final name in ['命理档案', '合盘记录', '算事记录']) {
       final tile = find.widgetWithText(ListTile, name);
       expect(tester.getSize(tile).height, inInclusiveRange(54.0, 62.0));
@@ -59,7 +166,16 @@ void main() {
     expect(find.text('账户与资料').hitTestable(), findsOneWidget);
 
     await _press(tester, '合盘记录');
-    expect(find.text('合盘记录').hitTestable(), findsOneWidget);
+    final historyTitle = find.text('合盘记录').hitTestable();
+    expect(historyTitle, findsOneWidget);
+    final historyScaffold = find
+        .ancestor(of: historyTitle, matching: find.byType(Scaffold))
+        .first;
+    expect(
+      tester.widget<Scaffold>(historyScaffold).backgroundColor ??
+          Theme.of(tester.element(historyScaffold)).scaffoldBackgroundColor,
+      pageBackground,
+    );
     await tester.tap(find.byType(BackButton).hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('账户与资料').hitTestable(), findsOneWidget);
@@ -211,9 +327,36 @@ void main() {
       await tester.binding.handlePushRoute('/account/appearance');
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, '外观模式'), findsOneWidget);
+      final panel = find.ancestor(
+        of: find.text('底部导航选中框'),
+        matching: find.byType(Card),
+      );
+      final lens = find.byKey(const ValueKey('tab-glass-lens'));
+      final preview = find.descendant(of: panel, matching: lens);
+      Color tint(Finder selection) => tester
+          .widget<ColoredBox>(
+            find.descendant(of: selection, matching: find.byType(ColoredBox)),
+          )
+          .color;
+      expect(tint(preview).a, closeTo(.07, .001));
+      final slider = find.descendant(of: panel, matching: find.byType(Slider));
+      tester.widget<Slider>(slider).onChanged!(55);
+      await tester.pumpAndSettle();
+      expect(find.text('55%'), findsOneWidget);
+      expect(tint(preview).a, closeTo(.55, .001));
+      await tester.tap(find.widgetWithText(ChoiceChip, '雾蓝'));
+      await tester.pumpAndSettle();
+      expect(tint(preview).toARGB32() & 0xffffff, 0x839cbb);
+      await tester.tap(find.widgetWithText(ActionChip, '自定义颜色'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '758572');
+      await _press(tester, '应用');
+      expect(tint(preview).toARGB32() & 0xffffff, 0x758572);
       await tester.binding.handlePushRoute('/account');
       await tester.pumpAndSettle();
       expect(find.text('测试会员'), findsOneWidget);
+      expect(tint(lens).toARGB32() & 0xffffff, 0x758572);
+      expect(tint(lens).a, closeTo(.55, .001));
       expect(tester.takeException(), isNull);
     },
   );

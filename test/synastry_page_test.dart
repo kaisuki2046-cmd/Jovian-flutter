@@ -1,22 +1,33 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../src/bootstrap/destiny.dart' show loadBirthPlaces;
 import '../src/bootstrap/synastry.dart';
 import '../src/features/account/account.dart';
 import '../src/features/account/settings/model/agreements.dart';
 import '../src/features/synastry/control/synastry_page_controller.dart';
+import '../src/features/synastry/model/synastry_birth_time.dart';
 import '../src/features/synastry/model/synastry_relationship.dart';
 import '../src/features/synastry/synastry.dart';
-import '../src/features/synastry/view/synastry_record_box.dart';
+import '../src/features/synastry/view/synastry_orb_field.dart';
+import '../src/features/synastry/view/synastry_pair_header.dart';
+import '../src/features/synastry/view/synastry_report_page.dart'
+    show SynastryCurrentReading;
+import '../src/features/synastry/view/synastry_report_transition.dart';
 import '../src/shared/http/json_client.dart';
 import '../src/ui/interface_language.dart';
+import '../src/ui/theme.dart';
 import 'support/birth_picker_fixture.dart';
 
 const _place = BirthPlace(
@@ -32,7 +43,302 @@ const _place = BirthPlace(
 );
 
 void main() {
-  testWidgets('record dots, swipes and the long-press grid select a cover', (
+  final dispatcher =
+      TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
+  setUp(() {
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+  });
+  tearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+
+  testWidgets('the first relationship preview eases in from the screen edge', (
+    tester,
+  ) async {
+    dispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    final preview = ValueNotifier<double?>(null);
+    addTearDown(preview.dispose);
+    Widget scene([SynastryRelationship? relationship]) => MaterialApp(
+      home: SynastryOrbField(
+        merge: const AlwaysStoppedAnimation(0.0),
+        merging: false,
+        active: false,
+        preview: preview,
+        relationship: relationship,
+      ),
+    );
+    await tester.pumpWidget(scene());
+    final field = find.descendant(
+      of: find.byType(SynastryOrbField),
+      matching: find.byType(CustomPaint),
+    );
+    final size = tester.getSize(field);
+
+    double topRim() {
+      final canvas = TestRecordingCanvas();
+      tester.widget<CustomPaint>(field).painter!.paint(canvas, size);
+      final args = canvas.invocations
+          .map((call) => call.invocation)
+          .where((call) => call.memberName == #drawCircle)
+          .elementAt(4)
+          .positionalArguments;
+      return (args[0] as Offset).dy + (args[1] as double);
+    }
+
+    final rest = topRim();
+    expect(rest, closeTo(size.height * .16, .001));
+    preview.value = 1;
+    await tester.pump();
+    expect(topRim(), closeTo(rest, .001));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(topRim(), inExclusiveRange(rest, size.height / 2));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(topRim(), closeTo(size.height / 2, .001));
+
+    preview.value = 2;
+    final beforeConfirm = topRim();
+    preview.value = null;
+    await tester.pumpWidget(scene(SynastryRelationship.friendship));
+    expect(topRim(), closeTo(beforeConfirm, .001));
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(topRim(), inExclusiveRange(beforeConfirm, size.height / 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(topRim(), closeTo(size.height / 2, .001));
+  });
+
+  testWidgets('equal-sized circular rims meet the center on different phones', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final preview = ValueNotifier<double?>(null);
+    addTearDown(preview.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SynastryOrbField(
+          merge: const AlwaysStoppedAnimation(0.0),
+          merging: false,
+          active: false,
+          preview: preview,
+        ),
+      ),
+    );
+    final paintFinder = find.descendant(
+      of: find.byType(SynastryOrbField),
+      matching: find.byType(CustomPaint),
+    );
+    const directions = [
+      Offset(0, -1),
+      Offset(1, 0),
+      Offset(0, 1),
+      Offset(-1, 0),
+    ];
+    const wheelSlots = [1.0, 3.0, 2.0, 0.0];
+
+    for (final (size, pixelRatio) in const [
+      (Size(320, 568), 2.0),
+      (Size(360, 800), 2.5),
+      (Size(390, 844), 3.0),
+      (Size(430, 932), 3.0),
+      (Size(844, 390), 3.0),
+    ]) {
+      tester.view.devicePixelRatio = pixelRatio;
+      tester.view.physicalSize = size * pixelRatio;
+      await tester.pump();
+      final painter = tester.widget<CustomPaint>(paintFinder).painter!;
+      expect(tester.getSize(paintFinder), size);
+      final screenCenter = size.center(Offset.zero);
+
+      (Offset, double) circleAt(int index, double? wheelPosition) {
+        preview.value = wheelPosition;
+        final canvas = TestRecordingCanvas();
+        painter.paint(canvas, size);
+        final calls = canvas.invocations.map((call) => call.invocation);
+        expect(calls.map((call) => call.memberName), [
+          #save,
+          #clipRect,
+          ...List.filled(8, #drawCircle),
+          #restore,
+        ]);
+        final args = calls
+            .where((call) => call.memberName == #drawCircle)
+            .elementAt(4 + index)
+            .positionalArguments;
+        return (args[0] as Offset, args[1] as double);
+      }
+
+      final (_, primaryRadius) = circleAt(0, null);
+      for (final (index, direction) in directions.indexed) {
+        final slot = wheelSlots[index];
+        final (start, radius) = circleAt(index, null);
+        final (middle, middleRadius) = circleAt(
+          index,
+          slot == 3 ? 2.5 : slot + .5,
+        );
+        final (end, endRadius) = circleAt(index, slot);
+        expect(radius, primaryRadius);
+        expect(middleRadius, radius);
+        expect(endRadius, radius);
+        expect((middle - (start + end) / 2).distance, lessThan(.001));
+        expect(
+          (end - direction * radius - screenCenter).distance,
+          lessThan(.001),
+        );
+      }
+    }
+  });
+
+  test('more unique time clues narrow the estimate', () {
+    const range = SynastryTimeRange(12 * 60, 14 * 60);
+    const knownMinute = 13 * 60 + 17;
+    final answers = <int, BirthTimeAnswer>{};
+    expect(estimateBirthTime(range, answers).confidence, 0);
+
+    BirthTimeEstimate round() {
+      final questions = birthTimeQuestions(range, answers);
+      expect(questions.toSet(), hasLength(10));
+      expect(
+        questions.every((question) => !answers.containsKey(question)),
+        isTrue,
+      );
+      for (final question in questions) {
+        answers[question] = knownMinute < question
+            ? BirthTimeAnswer.yes
+            : BirthTimeAnswer.no;
+      }
+      return estimateBirthTime(range, answers);
+    }
+
+    final first = round();
+    final second = round();
+    expect(second.clueCount, 20);
+    expect(second.confidence, greaterThan(first.confidence));
+    expect(second.minute, closeTo(knownMinute, 1));
+  });
+
+  testWidgets('China-only profiles can use the estimate from two rounds', (
+    tester,
+  ) async {
+    const foreign = BirthPlace(
+      id: 'new-york',
+      name: '纽约',
+      countryCode: 'US',
+      country: '美国',
+      region: '纽约州',
+      city: '纽约',
+      latitude: 40.7,
+      longitude: -74,
+      timeZone: 'America/New_York',
+    );
+    BirthProfile? submitted;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SynastryPage(
+          loadPlaces: () async => [_place, foreign],
+          calculate: (profile, _) async {
+            submitted = profile;
+            return _chart('2026-10-20T09:00:00.000Z');
+          },
+          compare: (_, _, _) async => _comparison,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapAvatar(tester, SynastrySide.a);
+    await _tap(tester, '手动填写 A 方资料');
+    await selectBirthDate(tester, '1990-06-01');
+    await openBirthPicker(tester, '选择出生地点');
+    expect(find.text('浙江省'), findsOneWidget);
+    expect(find.text('美国'), findsNothing);
+    final search = find.widgetWithText(TextField, '搜索城市或区县');
+    await tester.enterText(search, '纽约');
+    await tester.pumpAndSettle();
+    expect(find.text('目录中没有匹配的地点。'), findsOneWidget);
+    await tester.enterText(search, '杭州');
+    await tester.pumpAndSettle();
+    await _tap(tester, '杭州市');
+    await confirmBirthPicker(tester);
+    await _tap(tester, '女');
+
+    expect(find.text('知道出生时间段'), findsNothing);
+    expect(find.text('推测精确出生时间'), findsNothing);
+    await openBirthPicker(tester, '选择出生时间');
+    await _tap(tester, '知道精确出生时间');
+    final wheels = find.byType(ListWheelScrollView);
+    expect(wheels, findsNWidgets(2));
+    final hours =
+        tester.widget<ListWheelScrollView>(wheels.first).controller!
+            as FixedExtentScrollController;
+    final minutes =
+        tester.widget<ListWheelScrollView>(wheels.last).controller!
+            as FixedExtentScrollController;
+    await tester.drag(
+      wheels.first,
+      const Offset(0, -100),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(hours.selectedItem, greaterThan(12));
+    await tester.drag(
+      wheels.last,
+      const Offset(0, -100),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pumpAndSettle();
+    expect(minutes.selectedItem, greaterThan(0));
+    final chosenTime = clockMinuteLabel(
+      hours.selectedItem * 60 + minutes.selectedItem,
+    );
+    await confirmBirthPicker(tester);
+    expect(find.text(chosenTime), findsOneWidget);
+
+    await openBirthPicker(tester, '选择出生时间');
+    await _tap(tester, '知道出生时间段');
+    expect(find.byType(ListWheelScrollView), findsNWidgets(4));
+    await _tap(tester, '使用这个时间段');
+    expect(find.text('12:00–14:00 · 按 13:00 排盘'), findsOneWidget);
+    await openBirthPicker(tester, '选择出生时间');
+    await _tap(tester, '推测精确出生时间');
+
+    final question = find.textContaining(RegExp(r'^\d+\. 出生时间在 '));
+    expect(question, findsNWidgets(10));
+    final firstRound = tester
+        .widgetList<Text>(question)
+        .map((line) => line.data)
+        .toSet();
+    for (var index = 0; index < 10; index++) {
+      await _tapTarget(
+        tester,
+        find.widgetWithText(ChoiceChip, '不确定').at(index),
+      );
+    }
+    await _tap(tester, '查看推测结果');
+    expect(find.text('参考可信度 0%'), findsOneWidget);
+    expect(find.text('累计 10 题 · 0 条明确线索'), findsOneWidget);
+
+    await _tap(tester, '继续测十题');
+    final secondRound = tester
+        .widgetList<Text>(question)
+        .map((line) => line.data)
+        .toSet();
+    expect(secondRound, hasLength(10));
+    expect(secondRound.intersection(firstRound), isEmpty);
+    for (var index = 0; index < 10; index++) {
+      await _tapTarget(tester, find.widgetWithText(ChoiceChip, '是').at(index));
+    }
+    await _tap(tester, '查看推测结果');
+    expect(find.text('累计 20 题 · 10 条明确线索'), findsOneWidget);
+    await _tap(tester, '使用这个时间');
+    expect(find.textContaining('· 推测时间'), findsOneWidget);
+    await _tap(tester, '确认A 方资料');
+    expect(submitted?.place.id, _place.id);
+    final time = submitted?.time as SynastryApproximateTime;
+    expect(time.estimated, isTrue);
+    expect(birthTimeMinute(time), inInclusiveRange(12 * 60, 14 * 60));
+  });
+
+  testWidgets('pair controls sit over the orb field on a narrow screen', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -41,62 +347,441 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData.dark(),
         home: Scaffold(
           extendBody: true,
           bottomNavigationBar: const SizedBox(height: 90),
-          body: SynastryPage(loadPlaces: () async => [_place]),
+          body: SynastryPage(
+            loadPlaces: () async => [_place],
+            calculate: (_, _) async => _chart('1990-06-01T00:00:00.000Z'),
+            compare: (_, _, _) async => _comparison,
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(tester.getRect(find.text('开始合盘')).bottom, lessThan(590));
+    expect(find.byType(SynastryOrbField), findsOneWidget);
+    final bar = find.byType(AppBar);
+    final title = find.text('合盘');
+    final toolbar = tester.widget<AppBar>(bar);
+    final context = tester.element(bar);
+    final scale = jovianPageScale(context);
+    final metrics = jovianTabToolbarActionMetrics(context);
+    final history = find.byTooltip('合盘记录');
+    expect(toolbar.toolbarHeight, 64 * scale);
+    expect(tester.widget<Text>(title).style?.fontSize, 26 * scale);
+    expect(tester.getCenter(title), tester.getRect(bar).center);
+    expect(tester.getRect(history).width, closeTo(metrics.width, .01));
+    expect(tester.getRect(history).right, closeTo(320 - metrics.edge, .01));
     expect(
-      tester.getCenter(find.text('A 方')).dx,
-      lessThan(tester.getCenter(find.text('B 方')).dx),
+      tester.widget<Icon>(find.byIcon(Icons.history_rounded)).size,
+      metrics.iconSize,
     );
-    final dots = find.byKey(const ValueKey('synastry-record-dots'));
-    final track = tester.getRect(dots);
-    Offset dot(SynastryEdition edition) => Offset(
-      track.left +
-          track.width * (edition.index + .5) / SynastryEdition.values.length,
-      track.center.dy,
+    final invite = tester.getRect(find.text('邀请好友合盘'));
+    final start = tester.getRect(find.text('开始合盘'));
+    final leftAvatar = tester.getRect(_avatar(SynastrySide.a));
+    final rightAvatar = tester.getRect(_avatar(SynastrySide.b));
+    expect(start.bottom, lessThan(590));
+    expect(invite.top, greaterThan(leftAvatar.bottom));
+    expect(start.top, greaterThan(invite.bottom));
+    final pair = tester.getRect(find.byType(SynastryPairHeader));
+    expect(pair.center.dx, closeTo(160, .01));
+    final inviteButton = find.widgetWithText(TextButton, '邀请好友合盘');
+    final startButton = find.widgetWithText(TextButton, '开始合盘');
+    for (final button in [inviteButton, startButton]) {
+      final bounds = tester.getRect(button);
+      expect(bounds.left, closeTo(leftAvatar.left, .01));
+      expect(bounds.right, closeTo(rightAvatar.right, .01));
+    }
+    expect(
+      (pair.top + tester.getRect(startButton).bottom) / 2,
+      closeTo(tester.getCenter(find.byType(SingleChildScrollView)).dy, .01),
     );
-    Finder cover(SynastryEdition edition) => find.byKey(ValueKey(edition));
-    expect(cover(SynastryEdition.family), findsOneWidget);
-    await tester.tapAt(dot(SynastryEdition.friend));
-    await tester.pumpAndSettle();
-    expect(cover(SynastryEdition.friend), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNWidgets(2));
+    expect(find.byIcon(Icons.add_rounded), findsNWidgets(2));
+    expect(tester.getSize(startButton).height, 60);
+    expect(
+      tester.widget<Text>(find.text('开始合盘')).style?.fontSize,
+      greaterThan(tester.widget<Text>(title).style!.fontSize!),
+    );
+    expect(tester.getCenter(find.text('开始合盘')), tester.getCenter(startButton));
+    expect(
+      find.descendant(of: startButton, matching: find.byType(Icon)),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey(('synastry-start-wire', false))),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey(('synastry-start-wire', true))),
+      findsOneWidget,
+    );
+    expect(
+      tester.getCenter(find.byIcon(Icons.ios_share_rounded)).dx,
+      greaterThan(invite.center.dx),
+    );
+    expect(leftAvatar.width, closeTo(296 * .38 * .8, .01));
+    expect(rightAvatar.left - leftAvatar.right, closeTo(296 * .048, .01));
+    expect(find.text('A 方'), findsNothing);
+    expect(find.text('B 方'), findsNothing);
+    expect(find.text('唱片盒'), findsNothing);
 
-    await tester.drag(
-      find.byKey(const ValueKey('synastry-record')),
-      const Offset(-110, 0),
+    final picker = tester.getRect(find.widgetWithText(OutlinedButton, '选择关系'));
+    expect(picker.width, closeTo(tester.getSize(startButton).width * .69, .01));
+    expect(tester.widget<Text>(find.text('选择关系')).textAlign, TextAlign.center);
+    Finder mark(SynastryRelationship relationship) =>
+        find.byKey(ValueKey(('synastry-relationship-mark', relationship)));
+    final heart = mark(SynastryRelationship.romance);
+    expect(heart, findsNothing);
+    expect(picker.center.dx, pair.center.dx);
+    final hint = tester.getRect(find.text('点击双方头像输入信息'));
+    expect(hint.center.dx, picker.center.dx);
+    expect(hint.top, greaterThan(pair.bottom));
+    expect(hint.bottom, lessThan(picker.top));
+    await _tap(tester, '选择关系');
+    final wheel = find.byType(ListWheelScrollView);
+    expect(tester.getCenter(wheel).dx, closeTo(picker.center.dx, .01));
+    expect(tester.getCenter(wheel).dy, closeTo(picker.center.dy, .01));
+    SynastryOrbField field() => tester.widget(find.byType(SynastryOrbField));
+    expect(field().preview!.value, 1);
+    expect(mark(SynastryRelationship.friendship), findsOneWidget);
+    final friendshipSize = tester.getSize(
+      mark(SynastryRelationship.friendship),
     );
+    final drag = await tester.startGesture(tester.getCenter(wheel));
+    await drag.moveBy(const Offset(0, -24));
+    await tester.pump();
+    expect(field().relationship, isNull);
+    expect(field().preview!.value, inExclusiveRange(1, 2));
+    expect(heart, findsOneWidget);
+    await drag.up();
     await tester.pumpAndSettle();
-    expect(cover(SynastryEdition.classmate), findsOneWidget);
-    await tester.dragFrom(
-      dot(SynastryEdition.classmate),
-      dot(SynastryEdition.client) - dot(SynastryEdition.classmate),
-    );
+    await _tap(tester, '爱情');
+    expect(wheel, findsNothing);
+    expect(field().relationship, SynastryRelationship.romance);
+    expect(field().preview!.value, isNull);
+    final heartBounds = tester.getRect(heart);
+    final heartSize = tester.getSize(heart);
+    expect(heartSize, friendshipSize);
+    expect(heartBounds.center.dx, pair.center.dx);
+    final gap = rightAvatar.left - leftAvatar.right;
+    expect(heartBounds.width, closeTo((gap * .86).clamp(10.0, 16.0) * 2, .01));
+    await _tap(tester, '爱情');
+    await tester.drag(wheel, const Offset(0, 42));
     await tester.pumpAndSettle();
-    expect(cover(SynastryEdition.client), findsOneWidget);
-    await tester.longPress(dots);
+    expect(field().preview!.value, 1);
+    expect(heart, findsNothing);
+    await tester.tapAt(const Offset(12, 60));
     await tester.pumpAndSettle();
-    expect(find.text('选择关系'), findsOneWidget);
-    expect(find.byType(OutlinedButton), findsNWidgets(22));
-    await _tap(tester, '恋人');
-    expect(cover(SynastryEdition.lover), findsOneWidget);
+    expect(field().preview!.value, isNull);
+    expect(field().relationship, SynastryRelationship.friendship);
+    expect(find.widgetWithText(OutlinedButton, '友情'), findsOneWidget);
+    await _tap(tester, '友情');
+    await tester.drag(wheel, const Offset(0, -42));
+    await tester.pumpAndSettle();
+    expect(field().preview!.value, 2);
+    await tester.tapAt(const Offset(12, 60));
+    await tester.pumpAndSettle();
+    expect(wheel, findsNothing);
+    expect(field().preview!.value, isNull);
+    expect(field().relationship, SynastryRelationship.romance);
+    expect(heart, findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '爱情'), findsOneWidget);
+    await _tap(tester, '爱情');
+    await _tap(tester, '亲情');
+    expect(mark(SynastryRelationship.family), findsOneWidget);
+    expect(tester.getSize(mark(SynastryRelationship.family)), heartSize);
+    await _tap(tester, '亲情');
+    await tester.drag(wheel, const Offset(0, -124));
+    await tester.pumpAndSettle();
+    expect(mark(SynastryRelationship.collaboration), findsOneWidget);
+    await _tap(tester, '事业');
+    expect(mark(SynastryRelationship.collaboration), findsOneWidget);
+    expect(tester.getSize(mark(SynastryRelationship.collaboration)), heartSize);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('test profiles compare locally with the selected relationship', (
+    tester,
+  ) async {
+    final places = (await tester.runAsync(loadBirthPlaces))!;
+    var comparisons = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SynastryPage(
+          useSampleProfiles: true,
+          loadPlaces: () async => places,
+          calculate: (profile, _) async =>
+              _chart(profile.date.utcMidnight.toIso8601String()),
+          compare: (_, _, _) async {
+            comparisons++;
+            return _comparison;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('本人（点击修改）'), findsNothing);
+    final ownerName = find.text('xw211');
+    final partnerName = find.text('Ljoslundr');
+    expect(tester.getTopLeft(ownerName).dy, tester.getTopLeft(partnerName).dy);
+    expect(
+      tester.widget<Text>(ownerName).style,
+      tester.widget<Text>(partnerName).style,
+    );
+    final pair = tester.widget<SynastryPairHeader>(
+      find.byType(SynastryPairHeader),
+    );
+    expect(
+      pair.ownerAvatar,
+      const AssetImage('src/features/synastry/assets/sample-a-sky.jpg'),
+    );
+    expect(
+      pair.partnerAvatar,
+      const AssetImage('src/features/synastry/assets/sample-b-dog.jpg'),
+    );
+    expect(
+      tester.getTopLeft(find.text('选择关系')).dy,
+      greaterThan(tester.getBottomLeft(find.byType(SynastryPairHeader)).dy),
+    );
+    final start = find.widgetWithText(TextButton, '开始合盘');
+    expect(tester.widget<TextButton>(start).onPressed, isNull);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(comparisons, 0);
+    await _tap(tester, '选择关系');
+    expect(find.byType(ListWheelScrollView), findsOneWidget);
+    expect(tester.widget<TextButton>(start).onPressed, isNull);
+    await tester.tapAt(const Offset(12, 60));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextButton>(start).onPressed, isNull);
+    await _chooseRelationship(tester, '事业');
+    expect(tester.widget<TextButton>(start).onPressed, isNotNull);
+    final wire = find.byKey(const ValueKey(('synastry-start-wire', false)));
+    (Rect, double) wireGlow() {
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(wire)
+          .painter!
+          .paint(canvas, tester.getSize(wire));
+      final paths = canvas.invocations
+          .map((call) => call.invocation)
+          .where((call) => call.memberName == #drawPath)
+          .toList();
+      expect(paths, hasLength(2));
+      final outline = (paths.last.positionalArguments[0] as Path).getBounds();
+      final halo = paths.first.positionalArguments;
+      expect((halo[0] as Path).getBounds(), outline);
+      return (outline, (halo[1] as Paint).color.a);
+    }
+
+    double labelGlow() =>
+        tester.widget<Text>(find.text('开始合盘')).style!.shadows!.first.color.a;
+    final (restBounds, restGlow) = wireGlow();
+    final restLabelGlow = labelGlow();
+    dispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    final (brightBounds, brightGlow) = wireGlow();
+    final brightLabelGlow = labelGlow();
+    expect(brightBounds, restBounds);
+    expect(brightGlow, greaterThan(restGlow));
+    expect(brightLabelGlow, greaterThan(restLabelGlow));
+    await tester.pump(const Duration(milliseconds: 300));
+    final (_, dipGlow) = wireGlow();
+    final dipLabelGlow = labelGlow();
+    expect(dipGlow, lessThan(brightGlow));
+    expect(dipLabelGlow, lessThan(brightLabelGlow));
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(wireGlow().$2, greaterThan(dipGlow));
+    expect(labelGlow(), greaterThan(dipLabelGlow));
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    await tester.pump();
+    await _tap(tester, '开始合盘');
+    expect(comparisons, 1);
+
+    expect(find.text('合盘报告'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SynastryCurrentReading),
+        matching: find.text('合作'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('当前使用测试资料，展示本机计算结果。'), findsOneWidget);
+    await tester.tap(find.byTooltip('分享合盘报告'));
+    await tester.pumpAndSettle();
+    expect(find.text('xw211&Ljoslundr').hitTestable(), findsOneWidget);
+
+    await _back(tester);
+    await _back(tester);
+    await tester.tap(find.byTooltip('合盘记录'));
+    await tester.pumpAndSettle();
+    const bookTitle = 'xw211 & Ljoslundr';
+    expect(find.text(bookTitle).hitTestable(), findsOneWidget);
+    expect(
+      find.image(
+        const AssetImage('src/features/synastry/assets/sample-a-sky.jpg'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.image(
+        const AssetImage('src/features/synastry/assets/sample-b-dog.jpg'),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, bookTitle);
+    expect(find.text('双人盘面对照'), findsOneWidget);
+    await _tap(tester, '八字 · 可用');
+    expect(find.text('八字真实对照事实').hitTestable(), findsOneWidget);
+    await _back(tester);
+    await _back(tester);
+
+    await _tap(tester, '开始合盘');
+    expect(comparisons, 2);
+    await _back(tester);
+    await tester.tap(find.byTooltip('合盘记录'));
+    await tester.pumpAndSettle();
+    expect(find.text(bookTitle).hitTestable(), findsNWidgets(2));
+  });
+
+  testWidgets('invites only a selected mutual friend after confirmation', (
+    tester,
+  ) async {
+    const friendId = 'ba7347d5-bcc9-4675-9120-01c85c27350f';
+    const thread = '12a19f51-79be-49ec-8821-d2a3d5a956f2';
+    var sends = 0;
+    final account = await _fixtureAccount((request) {
+      switch (request.url.path) {
+        case '/account/reading-history/latest':
+          return _json(null);
+        case '/social/following':
+          return _json({
+            'items': [
+              {
+                'id': friendId,
+                'displayName': '小满',
+                'follows': true,
+                'followedBy': true,
+                'following': 1,
+                'followers': 1,
+              },
+              {
+                'id': 'fe1cdde4-4831-4149-999c-fac646ade481',
+                'displayName': '单向关注',
+                'follows': true,
+                'followedBy': false,
+                'following': 0,
+                'followers': 1,
+              },
+            ],
+          });
+        case '/social/conversations':
+          expect((jsonDecode(request.body) as Map)['id'], friendId);
+          return _json({
+            'thread': {
+              'id': thread,
+              'kind': 'direct',
+              'updatedAt': 1792490400000,
+              'pinned': false,
+              'unread': 0,
+            },
+          });
+        case '/social/conversations/$thread/messages':
+          sends++;
+          final body = (jsonDecode(request.body) as Map)['body'];
+          expect(body, contains('邀请你一起合盘。'));
+          return _json({
+            'message': {
+              'id': 1,
+              'senderId': friendId,
+              'createdAt': 1792490400000,
+              'body': body,
+            },
+          });
+        default:
+          return fail('Unexpected invitation request: ${request.url.path}');
+      }
+    }, member: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SynastryPage(loadPlaces: () async => [_place], account: account),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, '邀请好友合盘');
+    expect(find.text('单向关注'), findsNothing);
+    await _tap(tester, '小满');
+    expect(sends, 0);
+    await _tap(tester, '发送邀请');
+    expect(sends, 1);
+    expect(find.text('合盘邀请已发送'), findsOneWidget);
   });
 
   testWidgets('both participants switch between locally entered choices', (
     tester,
   ) async {
+    final account = await _fixtureAccount((_) => _json(null));
+    final scope = account.authorizedSession!.scope;
+    const store = ProfileAvatarStore();
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final root = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('jovian-synastry-avatar-'),
+    ))!;
+    messenger.setMockMethodCallHandler(paths, (_) async => root.path);
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(paths, null);
+      await root.delete(recursive: true);
+    });
+    Future<Uint8List> saveAvatar(String file) async {
+      final bytes = await tester.runAsync(() async {
+        final photo = await File(
+          'src/features/synastry/assets/$file',
+        ).readAsBytes();
+        expect(await store.save(scope, photo, () => true), isTrue);
+        return photo;
+      });
+      return bytes!;
+    }
+
+    SynastryPairHeader pair() => tester.widget(find.byType(SynastryPairHeader));
+    Future<void> expectOwnerPhoto(Uint8List expected) async {
+      for (var retry = 0; retry < 20; retry++) {
+        if (pair().ownerAvatar case MemoryImage(
+          :final bytes,
+        ) when bytes.length == expected.length) {
+          break;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(
+        pair().ownerAvatar,
+        isA<MemoryImage>().having(
+          (photo) => photo.bytes.length,
+          'size',
+          expected.length,
+        ),
+      );
+    }
+
+    final initialPhoto = await saveAvatar('sample-a-sky.jpg');
     var calculations = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: SynastryPage(
           loadPlaces: () async => [_place],
+          account: account,
           calculate: (profile, _) async {
             calculations++;
             return _chart(profile.date.utcMidnight.toIso8601String());
@@ -106,9 +791,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await expectOwnerPhoto(initialPhoto);
+    final changedPhoto = await saveAvatar('sample-b-dog.jpg');
+    await expectOwnerPhoto(changedPhoto);
 
     Future<void> openPartner() async {
-      final button = find.text('B 方');
+      final button = _avatar(SynastrySide.b);
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
@@ -139,16 +827,20 @@ void main() {
     await tapSheet('添加对象');
     await _fillProfile(tester, '1992-07-02');
     await _tap(tester, '确认B 方资料');
+    expect(find.text('未命名用户1'), findsOneWidget);
+    expect(find.text('杭州市'), findsNothing);
 
     await openPartner();
     await tapSheet('添加对象');
     await _fillProfile(tester, '1994-03-06');
     await _tap(tester, '确认B 方资料');
+    expect(find.text('未命名用户2'), findsOneWidget);
 
     await openPartner();
     expect(inSheet(first), findsOneWidget);
     expect(inSheet(second), findsOneWidget);
     await tapSheet(first);
+    expect(find.text('未命名用户1'), findsOneWidget);
     await openPartner();
     final firstTile = find.ancestor(
       of: inSheet(first),
@@ -163,22 +855,25 @@ void main() {
     expect(inSheet(second), findsNothing);
     await _back(tester);
 
-    await _tap(tester, 'A 方');
+    await _tapAvatar(tester, SynastrySide.a);
     await _tap(tester, '手动填写 A 方资料');
     await _fillProfile(tester, '1990-06-01');
     await _tap(tester, '确认A 方资料');
-    await _tap(tester, 'A 方');
+    await _tapAvatar(tester, SynastrySide.a);
     await _tap(tester, '添加其他人');
     await tester.enterText(find.byType(TextField).first, '小林');
     await _fillProfile(tester, '1993-04-04');
     await _tap(tester, '确认A 方资料');
     expect(find.text('小林'), findsOneWidget);
-    await _tap(tester, 'A 方');
+    expect(pair().ownerAvatar, isNull);
+    await _tapAvatar(tester, SynastrySide.a);
     await tapSheet('本人');
-    expect(find.text('本人'), findsOneWidget);
-    await _tap(tester, 'A 方');
+    expect(find.text('未命名用户3'), findsOneWidget);
+    await expectOwnerPhoto(changedPhoto);
+    await _tapAvatar(tester, SynastrySide.a);
     await tapSheet('小林');
     expect(find.text('小林'), findsOneWidget);
+    expect(pair().ownerAvatar, isNull);
     expect(calculations, 4);
     expect(tester.takeException(), isNull);
   });
@@ -210,7 +905,7 @@ void main() {
     );
     await tester.pump();
     expect(latestReads, 1);
-    await _tap(tester, 'A 方');
+    await _tapAvatar(tester, SynastrySide.a);
     final start = find.widgetWithText(OutlinedButton, '手动填写 A 方资料');
     expect(tester.widget<OutlinedButton>(start).onPressed, isNotNull);
     await tester.ensureVisible(start);
@@ -223,40 +918,138 @@ void main() {
     pending.complete(_json(_archived('a' * 64, '过期返回')));
     await tester.pumpAndSettle();
     expect(find.text('查看最近报告'), findsNothing);
-    await _tap(tester, 'A 方');
+    await _tapAvatar(tester, SynastrySide.a);
     expect(find.text('1990-06-01 09:20 · 杭州市'), findsOneWidget);
     await _back(tester);
 
-    await _tap(tester, 'B 方');
+    await _tapAvatar(tester, SynastrySide.b);
     await _tap(tester, '我已获准使用 B 方资料进行本次合盘');
     await _tap(tester, '添加对象');
     await _fillProfile(tester, '1992-07-02');
     await _tap(tester, '确认B 方资料');
-    await _tap(tester, '开始合盘');
+    await _chooseRelationship(tester, '亲情');
+    dispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    await tester.pump();
+    await tester.tap(find.text('开始合盘'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1600));
+    final field = tester.widget<SynastryOrbField>(
+      find.byType(SynastryOrbField),
+    );
+    expect(field.merge.value, inExclusiveRange(0, 1));
+    expect(find.text('合盘报告'), findsNothing);
+    await tester.pump(
+      synastryMergeDuration - const Duration(milliseconds: 1601),
+    );
+    expect(find.text('合盘报告'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    await tester.pumpAndSettle();
+    expect(field.merge.value, 1);
     expect(find.text('合盘报告'), findsOneWidget);
     expect(find.text('双人盘面对照'), findsOneWidget);
     expect(comparisons, 1);
-    final overlay = tester.element(find.text('合盘报告'));
-    expect(ModalRoute.of(overlay), isA<RawDialogRoute<void>>());
-    await tester.tap(find.byTooltip('收进唱片盒'));
+    expect(
+      ModalRoute.of(tester.element(find.text('合盘报告'))),
+      isA<RawDialogRoute<void>>(),
+    );
+    final panel = find.byKey(const ValueKey('synastry-report-panel'));
+    final originalWidth = tester.getSize(panel).width;
+    final orb = find.byKey(const ValueKey('synastry-report-dismiss-orb'));
+    final history = tester.getCenter(find.byTooltip('合盘记录'));
+    dispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 680));
-    expect(find.byType(SynastryRecordBox), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭合盘报告'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(tester.getRect(panel).width, lessThan(originalWidth));
+    expect(orb, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 105));
+    expect(panel, findsNothing);
+    expect(orb, findsOneWidget);
+    (Offset, double) orbGeometry() {
+      final canvas = TestRecordingCanvas();
+      final painter = tester.widget<CustomPaint>(orb).painter!;
+      painter.paint(canvas, tester.getSize(orb));
+      final args = canvas.invocations.last.invocation.positionalArguments;
+      return (tester.getTopLeft(orb) + (args[0] as Offset), args[1] as double);
+    }
+
+    final light = find.byKey(const ValueKey('synastry-history-absorb-light'));
+    expect(light, findsNothing);
+    final (earlyCenter, earlyRadius) = orbGeometry();
+    await tester.pump(const Duration(milliseconds: 720));
+    final (arrived, intakeRadius) = orbGeometry();
+    expect(
+      (arrived - history).distance,
+      lessThan((earlyCenter - history).distance * .1),
+    );
+    expect(intakeRadius, lessThan(earlyRadius * .6));
+    expect(tester.getCenter(light), history);
+    final bright = tester.widget<Icon>(light).color!.a;
+    await tester.pump(const Duration(milliseconds: 165));
+    expect(tester.widget<Icon>(light).color!.a, lessThan(bright));
+    await tester.pump(
+      synastryReportDismissDuration - const Duration(milliseconds: 1115),
+    );
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
     await tester.pumpAndSettle();
+    expect(orb, findsNothing);
+    expect(light, findsNothing);
     expect(find.text('合盘报告'), findsNothing);
     expect(find.text('开始合盘').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('history opens immediately with motion enabled', (tester) async {
+    dispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: SynastryPage(loadPlaces: () async => [_place])),
+    );
+    final button = find.byTooltip('合盘记录');
+    final heading = find.text('合盘记录');
+    await tester.tap(button);
+    await tester.pump();
+    expect(heading.hitTestable(), findsOneWidget);
+    final route = ModalRoute.of(tester.element(heading))!;
+    expect(route.transitionDuration, Duration.zero);
+    expect(route.animation!.status, AnimationStatus.completed);
+
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(button.hitTestable(), findsOneWidget);
   });
 
   testWidgets('can retry the latest report without entering birth details', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     var latestReads = 0;
     final account = await _fixtureAccount((request) {
       expect(request.url.path, '/account/reading-history/latest');
       return ++latestReads == 1
           ? _json({'error': 'unavailable'}, 503)
-          : _json(_archived('a' * 64, '恢复后'));
-    });
+          : _json({
+              ..._archived('a' * 64, '恢复后'),
+              'title': SynastryEdition.romance.archiveTitleForPair(
+                'xw211',
+                'Ljoslundr',
+              ),
+            });
+    }, member: true);
     await tester.pumpWidget(
       MaterialApp(
         home: SynastryPage(loadPlaces: () async => [_place], account: account),
@@ -266,7 +1059,25 @@ void main() {
     expect(find.text('暂时无法读取已存合盘。'), findsOneWidget);
     await _tap(tester, '重试读取');
     await _tap(tester, '查看最近报告');
-    expect(find.text('恢复后亲情正文'), findsOneWidget);
+    expect(find.text('恢复后爱情正文'), findsOneWidget);
+    await tester.tap(find.byTooltip('分享合盘报告'));
+    await tester.pumpAndSettle();
+    for (final platform in ['微信好友', '朋友圈', 'QQ好友', 'QQ空间', '微博']) {
+      expect(find.text(platform).hitTestable(), findsOneWidget);
+    }
+    expect(find.text('xw211&Ljoslundr').hitTestable(), findsOneWidget);
+    expect(find.bySemanticsLabel('表情包：是人与人之间的关系'), findsOneWidget);
+    expect(find.text('爱一个人的眼神是藏不住的').hitTestable(), findsOneWidget);
+    final joke = find.textContaining('面包糠呢？');
+    await tester.ensureVisible(joke);
+    expect(joke.hitTestable(), findsOneWidget);
+    final card = find.byKey(const ValueKey('synastry-share-preview'));
+    expect(
+      tester.getTopLeft(find.text('分享至')).dy - tester.getBottomLeft(card).dy,
+      inInclusiveRange(8.0, 38.0),
+    );
+    expect(find.text('系统分享'), findsNothing);
+    expect(find.text('复制预览'), findsNothing);
     expect(find.text('暂时无法读取已存合盘。'), findsNothing);
     expect(latestReads, 2);
   });
@@ -285,8 +1096,11 @@ void main() {
               request.url.path == '/account/reading-history') {
             final report = (jsonDecode(request.body) as Map)['report'] as Map;
             expect((report['sections'] as List).first['title'], '亲情');
-            expect(report['title'], '合盘 · 家人 · Avery & Riley');
-            return _json(_entry('a' * 64, '四类关系归档'));
+            expect(report['title'], '合盘 · 亲情 · Avery & Riley');
+            return _json(_entry('a' * 64, '合盘 · 亲情 · Avery & Riley'));
+          }
+          if (request.url.path == '/account/reading-history') {
+            return _json({'entries': [], 'nextCursor': null});
           }
           return _json(null);
         },
@@ -308,14 +1122,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Person A'), findsOneWidget);
-      await _tap(tester, 'Person A');
+      expect(_avatar(SynastrySide.a), findsOneWidget);
+      await _tapAvatar(tester, SynastrySide.a);
       await _tap(tester, 'Enter person A manually');
       expect(find.text('Person A’s birth details'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'Avery');
       await _fillProfile(tester, '1990-06-01');
       await _tap(tester, 'Confirm person A’s details');
-      await _tap(tester, 'Person B');
+      await _tapAvatar(tester, SynastrySide.b);
       await _tap(
         tester,
         'I have permission to use person B’s details for this comparison',
@@ -325,6 +1139,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'Riley');
       await _fillProfile(tester, '1992-07-02');
       await _tap(tester, 'Confirm person B’s details');
+      await _tap(tester, 'Choose a relationship');
+      await _tap(tester, 'Family');
       final start = find.text('Start comparison');
       await tester.ensureVisible(start);
       await tester.tap(start);
@@ -350,6 +1166,14 @@ void main() {
       await _tap(tester, 'BaZi · Available');
       expect(find.text('八字真实对照事实'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await _back(tester);
+      await tester.tap(find.byTooltip('Compatibility history'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Avery & Riley');
+      expect(
+        find.text('Loaded from saved compatibility readings'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -391,7 +1215,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, 'B 方');
+      await _tapAvatar(tester, SynastrySide.b);
       expect(
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, '添加对象'))
@@ -400,20 +1224,20 @@ void main() {
       );
       await _back(tester);
 
-      await _tap(tester, 'A 方');
+      await _tapAvatar(tester, SynastrySide.a);
       await _tap(tester, '手动填写 A 方资料');
       await _fillProfile(tester, '1990-06-01');
       await _tap(tester, '确认A 方资料');
-      await _tap(tester, 'A 方');
+      await _tapAvatar(tester, SynastrySide.a);
       expect(find.text('1990-06-01 09:20 · 杭州市'), findsOneWidget);
       await _back(tester);
 
-      await _tap(tester, 'B 方');
+      await _tapAvatar(tester, SynastrySide.b);
       await _tap(tester, '我已获准使用 B 方资料进行本次合盘');
       await _tap(tester, '添加对象');
       await _fillProfile(tester, '1992-07-02');
       await _tap(tester, '确认B 方资料');
-      await _tap(tester, 'B 方');
+      await _tapAvatar(tester, SynastrySide.b);
       await _tap(tester, '修改 B 方资料');
       expect(
         find.widgetWithText(OutlinedButton, '1992 年 7 月 2 日'),
@@ -436,10 +1260,11 @@ void main() {
       );
       await selectBirthDate(tester, '1992-07-04');
       await _tap(tester, '确认B 方资料');
-      await _tap(tester, 'B 方');
+      await _tapAvatar(tester, SynastrySide.b);
       expect(find.text('1992-07-04 09:20 · 杭州市'), findsOneWidget);
       await _back(tester);
 
+      await _chooseRelationship(tester, '亲情');
       await _tap(tester, '开始合盘');
       expect(inputs.map((input) => input['mode']), [
         'manual_subject',
@@ -456,7 +1281,7 @@ void main() {
       expect(onlineCalls, 0);
 
       await _back(tester);
-      await _tap(tester, 'A 方');
+      await _tapAvatar(tester, SynastrySide.a);
       await _tap(tester, '修改 A 方资料');
       await selectBirthDate(tester, '1990-06-05');
       final confirm = find.text('确认A 方资料');
@@ -470,12 +1295,12 @@ void main() {
       expect(cancelSeen, isTrue);
       cancelledResult.complete(_chart('1990-06-05T00:00:00.000Z'));
       await tester.pumpAndSettle();
-      await _tap(tester, 'A 方');
+      await _tapAvatar(tester, SynastrySide.a);
       expect(find.text('1990-06-01 09:20 · 杭州市'), findsOneWidget);
       expect(find.text('1990-06-05 09:20 · 杭州市'), findsNothing);
       await _back(tester);
 
-      await _tap(tester, 'B 方');
+      await _tapAvatar(tester, SynastrySide.b);
       await _tap(tester, '我已获准使用 B 方资料进行本次合盘');
       expect(find.text('1992-07-04 09:20 · 杭州市'), findsNothing);
       expect(find.text('双人盘面对照'), findsNothing);
@@ -558,17 +1383,61 @@ void main() {
       expect(find.widgetWithText(ChoiceChip, '亲情'), findsOneWidget);
       expect(find.text('读取本人盘面'), findsNothing);
       await _back(tester);
-      await _tap(tester, '唱片盒');
-      expect(find.text('合盘记录'), findsOneWidget);
-      expect(find.text('小满 & 林舟'), findsOneWidget);
-      await _tap(tester, '恋人');
-      expect(find.text('青禾 & 小远'), findsOneWidget);
-      expect(find.text('小满 & 林舟'), findsNothing);
-      await _tap(tester, '朋友');
-      await _nextRecord(tester);
-      await _tap(tester, '若宁 & 许川');
+      await tester.tap(find.byTooltip('合盘记录'));
       await tester.pumpAndSettle();
-      final collaboration = find.widgetWithText(ChoiceChip, '合作');
+      expect(find.text('合盘记录'), findsOneWidget);
+      expect(find.textContaining('小满 & 林舟'), findsOneWidget);
+      expect(find.textContaining('青禾 & 小远'), findsOneWidget);
+      final first = tester.getTopLeft(find.text('小满 & 林舟'));
+      final next = tester.getTopLeft(find.text('若宁 & 许川'));
+      expect(first.dy, next.dy);
+      expect(first.dx, lessThan(next.dx));
+
+      final categories = find.byKey(
+        const PageStorageKey('synastry-history-categories'),
+      );
+      await tester.drag(categories, const Offset(-330, 0));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '收藏'))
+            .selected,
+        isTrue,
+      );
+      expect(find.text('暂无收藏的合盘记录。'), findsOneWidget);
+      await tester.drag(categories, const Offset(-330, 0));
+      await tester.pumpAndSettle();
+      final romanceFilter = find.widgetWithText(ChoiceChip, '爱情');
+      expect(tester.widget<ChoiceChip>(romanceFilter).selected, isTrue);
+      expect(find.text('小满 & 林舟').hitTestable(), findsNothing);
+      expect(find.text('青禾 & 小远').hitTestable(), findsOneWidget);
+
+      await tester.drag(
+        romanceFilter,
+        const Offset(-330, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '友情'))
+            .selected,
+        isTrue,
+      );
+      expect(find.text('青禾 & 小远').hitTestable(), findsNothing);
+      expect(find.text('若宁 & 许川').hitTestable(), findsOneWidget);
+
+      await tester.drag(categories, const Offset(330, 0));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(romanceFilter).selected, isTrue);
+      await tester.tap(find.widgetWithText(ChoiceChip, '友情'));
+      await tester.pumpAndSettle();
+      expect(find.text('青禾 & 小远'), findsNothing);
+      await _tap(tester, '若宁 & 许川');
+      final collaboration = find.descendant(
+        of: find.byKey(const ValueKey('synastry-report-panel')),
+        matching: find.widgetWithText(ChoiceChip, '合作'),
+      );
       expect(collaboration, findsOneWidget);
       await tester.ensureVisible(collaboration);
       await tester.tap(collaboration);
@@ -585,15 +1454,16 @@ void main() {
       );
       await _back(tester);
       await _back(tester);
-      await _tap(tester, 'A 方');
+      await _tapAvatar(tester, SynastrySide.a);
       await _tap(tester, '手动填写 A 方资料');
       await _fillProfile(tester, '1990-06-01');
       await _tap(tester, '确认A 方资料');
-      await _tap(tester, 'B 方');
+      await _tapAvatar(tester, SynastrySide.b);
       await _tap(tester, '我已获准使用 B 方资料进行本次合盘');
       await _tap(tester, '添加对象');
       await _fillProfile(tester, '1992-07-02');
       await _tap(tester, '确认B 方资料');
+      await _chooseRelationship(tester, '亲情');
       await _tap(tester, '开始合盘');
       await _tap(tester, '前往 AI 授权');
       expect(destinations, [accountDestination(AccountSection.aiPermissions)]);
@@ -608,7 +1478,195 @@ void main() {
     },
   );
 
-  testWidgets('flips through saved records and retries the same older cursor', (
+  testWidgets('favorites persist and a confirmed deletion removes the book', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final id = 'd' * 64;
+    var deleted = false;
+    var listHasBook = true;
+    final account = await _fixtureAccount((request) {
+      if (request.method == 'DELETE') {
+        expect(request.url.path, '/account/reading-history/$id');
+        expect(request.url.queryParameters, {
+          'expectedOwnerId': 'guest-fixture',
+          'kind': 'synastry',
+        });
+        deleted = true;
+        return _json({'deleted': true});
+      }
+      return _json({
+        'entries': [
+          if (listHasBook && !deleted)
+            _entry(id, SynastryEdition.lover.archiveTitleForPair('青禾', '小远')),
+        ],
+        'nextCursor': null,
+      });
+    });
+    Future<void> openHistory() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: _reducedMotion,
+          home: SynastryPage(
+            loadPlaces: () async => [_place],
+            account: account,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('合盘记录'));
+      await tester.pumpAndSettle();
+    }
+
+    final card = find.byKey(ValueKey(id));
+    Finder favoriteStar(IconData icon) => find.descendant(
+      of: card.hitTestable(),
+      matching: find.widgetWithIcon(IconButton, icon),
+    );
+    Future<void> category(String label) =>
+        _tapTarget(tester, find.widgetWithText(ChoiceChip, label));
+    Future<void> menu(String action) async {
+      await tester.tap(
+        find.descendant(
+          of: card.hitTestable(),
+          matching: find.byTooltip('合盘记录选项'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, action);
+    }
+
+    await openHistory();
+    await _tapTarget(tester, favoriteStar(Icons.star_border_rounded));
+    final filledStar = favoriteStar(Icons.star_rounded);
+    expect(filledStar, findsOneWidget);
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: filledStar,
+              matching: find.byIcon(Icons.star_rounded),
+            ),
+          )
+          .color,
+      const Color(0xffd49b1f),
+    );
+    await category('收藏');
+    expect(card.hitTestable(), findsOneWidget);
+    await _tapTarget(tester, filledStar);
+    expect(find.text('暂无收藏的合盘记录。'), findsOneWidget);
+    await category('全部');
+    expect(favoriteStar(Icons.star_border_rounded), findsOneWidget);
+    await menu('收藏合盘记录');
+    expect(filledStar, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    listHasBook = false;
+    await openHistory();
+    await category('收藏');
+    expect(card.hitTestable(), findsOneWidget);
+    expect(filledStar, findsOneWidget);
+    await menu('删除合盘记录');
+    await _tap(tester, '取消');
+    expect(deleted, isFalse);
+    expect(card.hitTestable(), findsOneWidget);
+    await menu('删除合盘记录');
+    await _tap(tester, '删除');
+    expect(deleted, isTrue);
+    expect(find.text('暂无收藏的合盘记录。'), findsOneWidget);
+    await category('全部');
+    expect(card.hitTestable(), findsNothing);
+  });
+
+  testWidgets('a scrolled archive book opens and returns to its own bounds', (
+    tester,
+  ) async {
+    dispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final ids = [for (var i = 0; i < 14; i++) i.toRadixString(16) * 64];
+    final target = ids[7];
+    final account = await _fixtureAccount((request) {
+      if (request.url.path.endsWith(target)) {
+        return _json(_archived(target, '便签'));
+      }
+      return _json({
+        'entries': [
+          for (var i = 0; i < ids.length; i++) _entry(ids[i], '合盘记录 ${i + 1}'),
+        ],
+        'nextCursor': null,
+      });
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.windows),
+        home: SynastryPage(loadPlaces: () async => [_place], account: account),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('合盘记录'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1300));
+    final card = find.byKey(ValueKey(target));
+    await tester.drag(
+      find.byType(CustomScrollView).hitTestable().first,
+      const Offset(0, -270),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(Scrollbar), findsNothing);
+    final origin = tester.getRect(card);
+    expect(origin.height, greaterThan(origin.width));
+
+    final coverMenu = find.descendant(
+      of: card,
+      matching: find.byTooltip('合盘记录选项'),
+    );
+    await tester.tap(coverMenu);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('选择封面照片'), findsOneWidget);
+    expect(find.text('设置 A 方头像'), findsNothing);
+    expect(find.text('设置 B 方头像'), findsNothing);
+    expect(find.text('收藏合盘记录'), findsOneWidget);
+    expect(find.text('删除合盘记录'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 6));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final flight = find.byKey(const ValueKey('synastry-archive-card-flight'));
+    await tester.tap(card);
+    await tester.pump();
+    expect(tester.getRect(flight), origin);
+
+    await tester.pump(const Duration(milliseconds: 360));
+    final mid = tester.getRect(flight);
+    expect(mid.width, inExclusiveRange(origin.width, 374));
+    expect(mid.center, isNot(origin.center));
+    await tester.pump(synastryArchiveOpenDuration);
+    expect(find.text('便签亲情正文').hitTestable(), findsOneWidget);
+    final panel = tester.getRect(flight);
+
+    await tester.tap(find.byTooltip('关闭合盘报告'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 290));
+    expect(
+      tester.getRect(flight).width,
+      inExclusiveRange(origin.width, panel.width),
+    );
+    await tester.pump(const Duration(milliseconds: 285));
+    expect(
+      tester.getRect(flight).center,
+      within(distance: 1, from: origin.center),
+    );
+    await tester.pump(synastryArchiveCloseDuration);
+    await tester.pump();
+    expect(flight, findsNothing);
+    expect(tester.getRect(card), origin);
+    expect(card.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('lists saved reports and retries the same older cursor', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -658,19 +1716,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await _tap(tester, '唱片盒');
+    await tester.tap(find.byTooltip('合盘记录'));
+    await tester.pumpAndSettle();
     expect(find.text('第一页第一篇'), findsOneWidget);
+    final first = tester.getTopLeft(find.text('第一页第一篇'));
+    final next = tester.getTopLeft(find.text('第一页第二篇'));
+    expect(first.dy, next.dy);
+    expect(first.dx, lessThan(next.dx));
     expect(cursors, [null]);
 
     await _tap(tester, '加载更多');
-    expect(find.text('暂时无法读取存档。'), findsOneWidget);
+    expect(find.text('暂时无法读取报告列表。'), findsOneWidget);
     expect(find.text('第一页第一篇'), findsOneWidget);
     await _tap(tester, '加载更多');
     expect(cursors, [null, cursor, cursor]);
 
-    for (var index = 0; index < 4; index++) {
-      await _nextRecord(tester);
-    }
     await _tap(tester, '第二页合盘');
     expect(find.text('第二页亲情正文'), findsOneWidget);
     expect(olderReads, 1);
@@ -679,7 +1739,8 @@ void main() {
     await _back(tester);
     expect(find.text('第二页合盘'), findsOneWidget);
     expect(cursors, [null, cursor, cursor]);
-    await _tap(tester, '刷新报告');
+    await tester.tap(find.byTooltip('刷新报告'));
+    await tester.pumpAndSettle();
     expect(cursors, [null, cursor, cursor, null]);
     expect(find.text('第二页合盘'), findsNothing);
     expect(find.text('第一页第一篇'), findsOneWidget);
@@ -911,6 +1972,7 @@ Future<AccountController> _fixtureAccount(
           '/account/agreements/permission' => _json(agreements(false)),
           final path
               when path.startsWith('/account/reading-history') ||
+                  path.startsWith('/social/') ||
                   path == '/account/synastry-chart-snapshots/latest' =>
             readArchives(request),
           final path => throw StateError('Unexpected path $path'),
@@ -1010,7 +2072,13 @@ http.Response _json(Object? value, [int status = 200]) => http.Response.bytes(
 
 Future<void> _fillProfile(WidgetTester tester, String date) async {
   await selectBirthDate(tester, date);
-  await selectBirthTime(tester, 9, 20);
+  final timePicker = tester.element(find.byKey(const ValueKey('选择出生时间')));
+  final method = timePicker.uiLabel('知道精确出生时间');
+  await openBirthPicker(tester, '选择出生时间');
+  await _tap(tester, method);
+  await scrollBirthWheel(tester, 0, 9);
+  await scrollBirthWheel(tester, 1, 20);
+  await confirmBirthPicker(tester);
   await openBirthPicker(tester, '选择出生地点');
   final context = tester.element(find.byType(TextField).last);
   final search = find.widgetWithText(TextField, context.uiLabel('搜索城市或区县'));
@@ -1022,8 +2090,25 @@ Future<void> _fillProfile(WidgetTester tester, String date) async {
   await _tap(tester, gender);
 }
 
-Future<void> _tap(WidgetTester tester, String label) async {
-  final found = find.text(label);
+Finder _avatar(SynastrySide side) => find
+    .descendant(
+      of: find.byType(SynastryPairHeader),
+      matching: find.byType(InkWell),
+    )
+    .at(side.index);
+
+Future<void> _tapAvatar(WidgetTester tester, SynastrySide side) =>
+    _tapTarget(tester, _avatar(side));
+
+Future<void> _tap(WidgetTester tester, String label) =>
+    _tapTarget(tester, find.text(label));
+
+Future<void> _chooseRelationship(WidgetTester tester, String label) async {
+  await _tap(tester, '选择关系');
+  await _tap(tester, label);
+}
+
+Future<void> _tapTarget(WidgetTester tester, Finder found) async {
   if (found.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
       found,
@@ -1046,11 +2131,3 @@ Widget _reducedMotion(BuildContext context, Widget? child) => MediaQuery(
   data: MediaQuery.of(context).copyWith(disableAnimations: true),
   child: child!,
 );
-
-Future<void> _nextRecord(WidgetTester tester) async {
-  final next = find.byTooltip('下一张唱片');
-  await tester.ensureVisible(next);
-  await tester.pumpAndSettle();
-  await tester.tap(next);
-  await tester.pumpAndSettle();
-}

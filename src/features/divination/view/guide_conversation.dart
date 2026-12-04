@@ -163,6 +163,7 @@ class GuideConversationHistory extends StatefulWidget {
     required this.legacyConversations,
     required this.activeId,
     required this.open,
+    required this.openEarlier,
     required this.openConversation,
     required this.openLegacyConversation,
     required this.back,
@@ -173,6 +174,7 @@ class GuideConversationHistory extends StatefulWidget {
   final List<LegacyGuideConversation> legacyConversations;
   final String? activeId;
   final ValueChanged<String>? open;
+  final ValueChanged<String>? openEarlier;
   final ValueChanged<String>? openConversation;
   final ValueChanged<LegacyGuideConversation>? openLegacyConversation;
   final VoidCallback back;
@@ -221,19 +223,34 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
         for (final turn in transcript.turns)
           if (turn.readingId case final id?) id,
     };
+    final latestLinkedIds = {
+      for (final transcript in widget.transcripts)
+        if (transcript.turns.last.readingId case final id?) id,
+    };
+    final earlierReports = {
+      for (final id in linkedIds.difference(latestLinkedIds))
+        if (readings[id]?.reading.report != null) id,
+    };
     final entries = <_GuideHistoryRow>[
       for (final transcript in widget.transcripts)
         if (_matchesTranscript(transcript, readings))
           (
             id: transcript.id,
-            question: _historyTitle(transcript.turns.first),
+            question: _historyTitle(
+              transcript.turns.any(
+                    (turn) => earlierReports.contains(turn.readingId),
+                  )
+                  ? transcript.turns.last
+                  : transcript.turns.first,
+            ),
             updatedAt: _latestActivity(transcript, readings),
             open: widget.openConversation == null
                 ? null
                 : () => widget.openConversation!(transcript.id),
           ),
       for (final entry in widget.entries)
-        if (!linkedIds.contains(entry.id) &&
+        if ((!linkedIds.contains(entry.id) ||
+                earlierReports.contains(entry.id)) &&
             (_matches(
                   entry.reading.snapshot.question,
                   entry.reading.snapshot.focus,
@@ -244,7 +261,13 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
             id: entry.id,
             question: entry.reading.snapshot.question,
             updatedAt: entry.updatedAt,
-            open: widget.open == null ? null : () => widget.open!(entry.id),
+            open: earlierReports.contains(entry.id)
+                ? widget.openEarlier == null
+                      ? null
+                      : () => widget.openEarlier!(entry.id)
+                : widget.open == null
+                ? null
+                : () => widget.open!(entry.id),
           ),
       for (final conversation in widget.legacyConversations)
         if (_matchesLegacyConversation(conversation))

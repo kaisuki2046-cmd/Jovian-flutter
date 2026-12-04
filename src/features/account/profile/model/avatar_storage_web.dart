@@ -20,14 +20,29 @@ Future<Uint8List?> readAvatarDevice(String key) async {
   }
 }
 
-Future<void> writeAvatarDevice(String key, Uint8List? bytes) async {
+Future<void> writeAvatarDevice(
+  String key,
+  Uint8List? bytes, {
+  String mimeType = 'image/png',
+}) async {
   final storage = web.window.localStorage;
   if (bytes == null) {
     storage.removeItem(key);
   } else {
     storage.setItem(
       key,
-      UriData.fromBytes(bytes, mimeType: 'image/png').toString(),
+      UriData.fromBytes(bytes, mimeType: mimeType).toString(),
     );
+  }
+}
+
+Future<void> clearAvatarDevicePrefix(String prefix) async {
+  final storage = web.window.localStorage;
+  final keys = [
+    for (var i = 0; i < storage.length; i++)
+      if (storage.key(i) case final key? when key.startsWith(prefix)) key,
+  ];
+  for (final key in keys) {
+    storage.removeItem(key);
   }
 }

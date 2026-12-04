@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/app/main.dart';
 import 'support/divination_service_fixture.dart';
+import 'support/tarot_gestures.dart';
 
 void main() {
   final dispatcher =
@@ -45,16 +46,14 @@ void main() {
       await tester.tap(send);
       await tester.pumpAndSettle();
 
-      expect(find.text('第 1 步 · 塔罗选牌'), findsOneWidget);
+      expect(find.text('选取第一张牌'), findsOneWidget);
       for (final position in [40, 38, 39]) {
         final card = find.bySemanticsLabel('选取第 $position 张牌');
         tester.widget<Semantics>(card).properties.onTap!();
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('一键翻牌'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('继续六爻起卦'));
-      await tester.pumpAndSettle();
+      await revealRemainingTarot(tester);
+      await continueTarotWithKeyboard(tester);
       final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
       await tester.ensureVisible(toss);
       await tester.tap(toss);
@@ -79,7 +78,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('新对话'));
       await tester.pumpAndSettle();
-      expect(find.text('有什么事情想知道吗？'), findsOneWidget);
+      expect(find.text('输入你想测算的问题…'), findsOneWidget);
       expect(find.text('我这次面试后续会怎样？'), findsNothing);
       expect(tester.takeException(), isNull);
     },

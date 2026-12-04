@@ -60,7 +60,6 @@ class _DestinyPageState extends State<DestinyPage> {
   AccountBirthFields? _baseline;
   DialogRoute<BirthProfile>? _confirmation;
   bool _editing = false;
-  bool _motionEnabled = true;
 
   @override
   void initState() {
@@ -102,27 +101,7 @@ class _DestinyPageState extends State<DestinyPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const UiText('命理'),
-      actions: [
-        IconButton(
-          isSelected:
-              _motionEnabled && !MediaQuery.disableAnimationsOf(context),
-          tooltip: context.uiLabel(
-            MediaQuery.disableAnimationsOf(context)
-                ? '系统已减少动态效果'
-                : _motionEnabled
-                ? '关闭动效'
-                : '开启动效',
-          ),
-          onPressed: MediaQuery.disableAnimationsOf(context)
-              ? null
-              : () => setState(() => _motionEnabled = !_motionEnabled),
-          icon: const Icon(Icons.play_circle_outline),
-          selectedIcon: const Icon(Icons.pause_circle_outline),
-        ),
-      ],
-    ),
+    appBar: jovianTabToolbar(context, label: '命理'),
     body: SafeArea(
       top: false,
       child: ListenableBuilder(
@@ -133,7 +112,9 @@ class _DestinyPageState extends State<DestinyPage> {
           return ListView(
             controller: _scroll,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: jovianPagePadding,
+            padding: showDashboard
+                ? jovianPagePadding.copyWith(top: 0)
+                : jovianPagePadding,
             children: [
               if (showDashboard) ...[
                 _dashboard(context),
@@ -243,26 +224,13 @@ class _DestinyPageState extends State<DestinyPage> {
 
   Widget _dashboard(BuildContext context) {
     final charts = _controller.reading?.charts ?? _controller.archivedCharts;
-    final hasBirthDetails =
-        _birth.current?.fields.hasData == true || _birth.localProfile != null;
-    final openFortune = widget.openFortune;
     return DestinyDashboard(
-      motion: _motionEnabled && widget.active,
-      chartAction: charts != null
-          ? '查看命盘'
-          : hasBirthDetails
-          ? '核对资料'
-          : '开始解读',
-      onOpenChart: charts != null
-          ? () => _showCharts(context, charts)
-          : _canEdit
-          ? _openEditor
-          : null,
-      hasBirthDetails: hasBirthDetails || _draft != null,
+      key: ValueKey(widget.active),
+      motion: widget.active,
+      onOpenChart: charts == null ? null : () => _showCharts(context, charts),
       onEditBirthDetails: _canEdit
           ? () => _openEditor(useCurrentDraft: true)
           : null,
-      onOpenFortune: openFortune == null ? null : () => openFortune(null),
       onOpenPeriod: widget.openFortunePeriod,
     );
   }
@@ -443,10 +411,7 @@ class _DestinyPageState extends State<DestinyPage> {
             SizedBox(
               width: double.infinity,
               height: 150,
-              child: DestinyStarVisual(
-                motion: _motionEnabled && widget.active,
-                step: step,
-              ),
+              child: DestinyStarVisual(motion: widget.active, step: step),
             ),
             LinearProgressIndicator(value: (step - 1) / 6),
             const SizedBox(height: 12),

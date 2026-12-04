@@ -10,6 +10,7 @@ export function createReadingHistoryStore(db, transaction, getArchiveIdentity) {
     return {
       insert: db.prepare(`INSERT INTO ${table} VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO NOTHING`),
       byId: db.prepare(`SELECT ${fields}, data FROM ${table} WHERE user_id = ? AND kind = ? AND id = ?`),
+      remove: db.prepare(`DELETE FROM ${table} WHERE user_id = ? AND kind = ? AND id = ?`),
       latest: db.prepare(`SELECT ${fields}, data FROM ${table} WHERE user_id = ? AND kind = ? ORDER BY saved_at DESC, rowid DESC LIMIT 1`),
       matching: db.prepare(`SELECT ${fields}, data FROM ${table} WHERE user_id = ? AND kind = ? AND context_key = ? ORDER BY saved_at DESC, rowid DESC LIMIT 1`),
       cursor: db.prepare(`SELECT saved_at, rowid FROM ${table} WHERE user_id = ? AND kind = ? AND id = ?`),
@@ -35,6 +36,14 @@ export function createReadingHistoryStore(db, transaction, getArchiveIdentity) {
       });
     },
     getReadingArchive(owner, kind, id) { return record(tables[owner.kind].byId.get(owner.id, kind, id)); },
+    deleteReadingArchive(owner, token, now, kind, id) {
+      return transaction(() => {
+        const active = getArchiveIdentity(token, now);
+        if (active?.id !== owner.id || active.kind !== owner.kind) return false;
+        tables[owner.kind].remove.run(owner.id, kind, id);
+        return true;
+      });
+    },
     latestReadingArchive(owner, kind, contextKey) {
       const table = tables[owner.kind];
       return record(contextKey === null ? table.latest.get(owner.id, kind) : table.matching.get(owner.id, kind, contextKey));

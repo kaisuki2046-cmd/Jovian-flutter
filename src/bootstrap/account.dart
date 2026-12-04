@@ -4,6 +4,12 @@ import '../features/account/account.dart';
 import '../features/destiny/destiny.dart' show clearLocalDestinyBirthProfile;
 import '../features/divination/divination.dart'
     show clearMemberReadingData, memberReadingTokens;
+import '../features/synastry/model/synastry_archive_favorites.dart'
+    show clearMemberSynastryFavorites;
+import '../features/synastry/model/synastry_book_art.dart'
+    show clearMemberSynastryBookArt;
+import '../features/synastry/model/synastry_sample_archive.dart'
+    show clearMemberSynastrySamples;
 import '../shared/http/credentialed_client.dart'
     if (dart.library.js_interop) '../shared/http/credentialed_client_web.dart';
 import '../shared/http/json_client.dart';
@@ -38,6 +44,9 @@ AccountController? configureAccount({
           clearLocalDestinyBirthProfile(owner),
           clearMemberProfileAvatar(owner),
           clearMemberProfileDetails(owner),
+          clearMemberSynastryBookArt(owner),
+          clearMemberSynastrySamples(owner),
+          clearMemberSynastryFavorites(owner),
         ]);
       },
     ),

@@ -1,8 +1,13 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, PathMetric;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../model/synastry_relationship.dart';
+import 'synastry_connection_paint.dart';
+import 'synastry_orb_field.dart' show synastryReduceMotion;
 
 class SynastryPairHeader extends StatelessWidget {
   const SynastryPairHeader({
@@ -11,167 +16,165 @@ class SynastryPairHeader extends StatelessWidget {
     required this.partner,
     required this.onOwnerPressed,
     required this.onPartnerPressed,
-    this.stageScale = 1,
+    required this.diameter,
+    required this.gap,
+    required this.edition,
+    required this.relationshipPreview,
+    this.ownerAvatar,
+    this.partnerAvatar,
   });
 
   final String owner;
   final String? partner;
+  final ImageProvider? ownerAvatar;
+  final ImageProvider? partnerAvatar;
   final VoidCallback? onOwnerPressed;
   final VoidCallback? onPartnerPressed;
-  final double stageScale;
+  final double diameter;
+  final double gap;
+  final SynastryEdition? edition;
+  final ValueListenable<double?> relationshipPreview;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final diameter =
-            (constraints.maxWidth * .22).clamp(52.0, 88.0) * stageScale;
-        final tileWidth = diameter + 18 * stageScale;
-        final gap =
-            (constraints.maxWidth * .055).clamp(12.0, 24.0) * stageScale;
-        return Stack(
-          alignment: Alignment.topCenter,
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: gap,
           children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _PairOrnaments(
-                    diameter: diameter,
-                    spacing: tileWidth + gap,
-                    line: colors.onSurfaceVariant,
-                    tint: colors.primaryContainer,
-                  ),
-                ),
-              ),
+            _PersonBadge(
+              diameter: diameter,
+              name: owner,
+              avatar: ownerAvatar,
+              tooltip: '选择 A 方',
+              onPressed: onOwnerPressed,
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: gap,
-              children: [
-                _PersonBadge(
-                  width: tileWidth,
-                  diameter: diameter,
-                  role: 'A 方',
-                  name: owner,
-                  icon: Icons.person_outline_rounded,
-                  tooltip: '选择 A 方',
-                  onPressed: onOwnerPressed,
-                ),
-                _PersonBadge(
-                  width: tileWidth,
-                  diameter: diameter,
-                  role: 'B 方',
-                  name: partner ?? context.uiLabel('选择对象'),
-                  icon: partner == null
-                      ? Icons.add_rounded
-                      : Icons.person_outline_rounded,
-                  tooltip: '选择 B 方',
-                  onPressed: onPartnerPressed,
-                ),
-              ],
+            _PersonBadge(
+              diameter: diameter,
+              name: partner,
+              avatar: partnerAvatar,
+              tooltip: '选择 B 方',
+              onPressed: onPartnerPressed,
             ),
           ],
-        );
-      },
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder<double?>(
+              valueListenable: relationshipPreview,
+              builder: (context, position, _) => _PairConnection(
+                diameter: diameter,
+                gap: gap,
+                relationship: position == null
+                    ? edition?.relationship
+                    : SynastryEdition.choices[position.round()].relationship,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
 class _PersonBadge extends StatelessWidget {
   const _PersonBadge({
-    required this.width,
     required this.diameter,
-    required this.role,
     required this.name,
-    required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.avatar,
   });
 
-  final double width;
   final double diameter;
-  final String role;
-  final String name;
-  final IconData icon;
+  final String? name;
+  final ImageProvider? avatar;
   final String tooltip;
   final VoidCallback? onPressed;
+
+  static final _blur = ImageFilter.blur(sigmaX: 8, sigmaY: 8);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isEmptyPartner = icon == Icons.add_rounded;
+    final photo = avatar;
+    final label = context.uiLabel(tooltip);
+    final disc = DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: .68)),
+        image: photo == null
+            ? null
+            : DecorationImage(image: photo, fit: BoxFit.cover),
+        gradient: photo == null
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  colors.surface.withValues(alpha: .78),
+                  colors.surfaceContainerHighest.withValues(alpha: .56),
+                ],
+              )
+            : null,
+      ),
+      child: photo == null
+          ? Icon(
+              Icons.add_rounded,
+              size: diameter * .34,
+              color: colors.onSurfaceVariant,
+            )
+          : null,
+    );
     return SizedBox(
-      width: width,
-      child: Tooltip(
-        message: context.uiLabel(tooltip),
-        excludeFromSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: BorderRadius.circular(18),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: diameter,
-                    height: diameter,
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: colors.outline.withValues(alpha: .48),
-                      ),
-                    ),
-                    child: DecoratedBox(
+      width: diameter,
+      child: Semantics(
+        label: name == null ? label : null,
+        child: Tooltip(
+          message: label,
+          excludeFromSemantics: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onPressed,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: diameter,
+                      height: diameter,
+                      padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: colors.outlineVariant),
-                        gradient: RadialGradient(
-                          center: const Alignment(-.45, -.45),
-                          radius: 1.2,
-                          colors: [
-                            colors.surface,
-                            Color.lerp(
-                              colors.primaryContainer,
-                              colors.onSurface,
-                              isEmptyPartner ? .04 : .13,
-                            )!,
-                          ],
+                        border: Border.all(
+                          color: colors.outline.withValues(alpha: .48),
                         ),
                       ),
-                      child: Icon(
-                        icon,
-                        size: diameter * .45,
-                        color: colors.onSurfaceVariant,
+                      child: photo == null
+                          ? ClipOval(
+                              child: BackdropFilter(filter: _blur, child: disc),
+                            )
+                          : disc,
+                    ),
+                    const SizedBox(height: 7),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Text(
+                        name ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 7),
-                  UiText(
-                    role,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -181,104 +184,279 @@ class _PersonBadge extends StatelessWidget {
   }
 }
 
-class _PairOrnaments extends CustomPainter {
-  const _PairOrnaments({
+double _connectionCenter(double diameter) => 9 + diameter / 2;
+
+class _PairConnection extends StatefulWidget {
+  const _PairConnection({
     required this.diameter,
-    required this.spacing,
-    required this.line,
-    required this.tint,
+    required this.gap,
+    required this.relationship,
   });
 
   final double diameter;
-  final double spacing;
-  final Color line;
-  final Color tint;
+  final double gap;
+  final SynastryRelationship? relationship;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.width / 2;
-    final left = center - spacing / 2;
-    final right = center + spacing / 2;
-    final radius = diameter / 2;
-    final mid = 7 + radius;
-    final ink = Paint()
-      ..color = line.withValues(alpha: .34)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    final wire = Path()
-      ..moveTo(left + radius * .82, mid + radius * .54)
-      ..quadraticBezierTo(center - 11, mid + radius * .89, center, mid + 2)
-      ..quadraticBezierTo(
-        center + 11,
-        mid + radius * .89,
-        right - radius * .82,
-        mid + radius * .54,
-      );
-    canvas.drawPath(wire, ink);
-    canvas.drawPath(
-      Path()
-        ..moveTo(center, mid - 3)
-        ..lineTo(center + 4, mid + 2)
-        ..lineTo(center, mid + 7)
-        ..lineTo(center - 4, mid + 2)
-        ..close(),
-      ink,
-    );
+  State<_PairConnection> createState() => _PairConnectionState();
+}
 
-    final wingWidth = math.min(62.0, left - radius - 15);
-    if (wingWidth < 14) return;
-    final wingHeight = wingWidth * .77;
-    for (final side in [-1.0, 1.0]) {
-      final join = center + side * (spacing / 2 + radius + 5);
-      canvas.save();
-      canvas.translate(join, mid);
-      canvas.scale(side * wingWidth, wingHeight);
-      final outline = Path()
-        ..moveTo(.00, .19)
-        ..cubicTo(.18, -.27, .58, -.02, .91, -.49)
-        ..cubicTo(1.08, -.57, .99, -.15, .79, .03)
-        ..cubicTo(.88, -.01, .94, .08, .76, .22)
-        ..cubicTo(.79, .21, .79, .34, .61, .40)
-        ..cubicTo(.65, .46, .42, .57, .27, .48)
-        ..cubicTo(.04, .43, -.07, .31, .00, .19)
-        ..close();
-      canvas.drawPath(
-        outline,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-            colors: [line.withValues(alpha: .22), tint.withValues(alpha: .66)],
-          ).createShader(const Rect.fromLTRB(0, -.55, 1, .55)),
-      );
-      final featherInk = Paint()
-        ..color = line.withValues(alpha: .32)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1 / wingWidth;
-      canvas.drawPath(outline, featherInk);
-      canvas.drawPath(
-        Path()
-          ..moveTo(.16, .29)
-          ..cubicTo(.41, .36, .69, .11, .79, .03)
-          ..moveTo(.28, .36)
-          ..quadraticBezierTo(.52, .42, .76, .22),
-        featherInk,
-      );
-      canvas.restore();
+class _PairConnectionState extends State<_PairConnection>
+    with SingleTickerProviderStateMixin {
+  late final _trace = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 6900),
+  );
 
-      final star = Offset(
-        join + side * wingWidth * .59,
-        mid - wingHeight * .65,
-      );
-      canvas.drawLine(star.translate(0, -3), star.translate(0, 3), ink);
-      canvas.drawLine(star.translate(-3, 0), star.translate(3, 0), ink);
+  void _updateTrace() {
+    final moving =
+        widget.relationship != null && !synastryReduceMotion(context);
+    if (moving && !_trace.isAnimating) {
+      _trace.repeat();
+    } else if (!moving && _trace.isAnimating) {
+      _trace.stop();
     }
   }
 
   @override
-  bool shouldRepaint(_PairOrnaments oldDelegate) =>
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateTrace();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PairConnection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.relationship != widget.relationship) _updateTrace();
+  }
+
+  @override
+  void dispose() {
+    _trace.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final relationship = widget.relationship;
+    final (ink, glow) = synastryConnectionColors(theme, relationship);
+    final motion = relationship == null || synastryReduceMotion(context)
+        ? null
+        : _trace;
+    final markSize = (widget.gap * .86).clamp(10.0, 16.0) * 2;
+
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _PairConnector(
+          diameter: widget.diameter,
+          gap: widget.gap,
+          ink: ink,
+          glow: glow,
+          trace: motion,
+          markSize: relationship == null ? 0 : markSize,
+        ),
+        child: relationship == null
+            ? null
+            : Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: _connectionCenter(widget.diameter) - markSize / 2,
+                  ),
+                  child: SizedBox.square(
+                    dimension: markSize,
+                    child: CustomPaint(
+                      key: ValueKey((
+                        'synastry-relationship-mark',
+                        relationship,
+                      )),
+                      painter: _RelationshipMark(
+                        relationship: relationship,
+                        trace: motion,
+                        ink: ink,
+                        glow: glow,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _PairConnector extends CustomPainter {
+  _PairConnector({
+    required this.diameter,
+    required this.gap,
+    required this.ink,
+    required this.glow,
+    required this.trace,
+    required this.markSize,
+  }) : super(repaint: trace);
+
+  final double diameter;
+  final double gap;
+  final Color ink;
+  final Color glow;
+  final Animation<double>? trace;
+  final double markSize;
+
+  late final _geometry = _buildGeometry();
+
+  (Path, PathMetric?) _buildGeometry() {
+    final center = diameter + gap / 2;
+    final radius = diameter / 2 - .5;
+    final connection = _connectionCenter(diameter);
+    final mid = connection - 2;
+    const angle = .57;
+    final left = Offset(diameter / 2, mid);
+    final right = Offset(diameter * 1.5 + gap, mid);
+    final inset = Offset(math.cos(angle), math.sin(angle)) * radius;
+    final start = left + inset;
+    final end = right + Offset(-inset.dx, inset.dy);
+    final joint = Offset(center, connection + markSize * .375);
+    final bend = mid + radius * .89;
+    final wire = Path()
+      ..moveTo(start.dx, start.dy)
+      ..quadraticBezierTo(center - 11, bend, joint.dx, joint.dy)
+      ..quadraticBezierTo(center + 11, bend, end.dx, end.dy);
+
+    if (markSize == 0) {
+      wire
+        ..moveTo(center, connection - 5)
+        ..lineTo(center + 4, connection)
+        ..lineTo(center, connection + 5)
+        ..lineTo(center - 4, connection)
+        ..close();
+      return (wire, null);
+    }
+
+    final route = Path()..moveTo(start.dx, start.dy);
+    final leftRing = Rect.fromCircle(center: left, radius: radius);
+    final rightRing = Rect.fromCircle(center: right, radius: radius);
+    const rightAngle = math.pi - angle;
+    route
+      ..arcTo(leftRing, angle, math.pi, false)
+      ..arcTo(leftRing, angle + math.pi, math.pi, false)
+      ..extendWithPath(wire, Offset.zero)
+      ..arcTo(rightRing, rightAngle, -math.pi, false)
+      ..arcTo(rightRing, rightAngle - math.pi, -math.pi, false)
+      ..quadraticBezierTo(center + 11, bend, joint.dx, joint.dy)
+      ..quadraticBezierTo(center - 11, bend, start.dx, start.dy)
+      ..close();
+    return (route, route.computeMetrics().first);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (outline, route) = _geometry;
+    canvas.drawPath(
+      outline,
+      synastryConnectionStroke(ink.withValues(alpha: .34), 1),
+    );
+    if (route == null || trace == null) return;
+    paintSynastryConnectionTrail(
+      canvas,
+      route,
+      ink,
+      glow,
+      head: trace!.value,
+      length: .24,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PairConnector oldDelegate) =>
       diameter != oldDelegate.diameter ||
-      spacing != oldDelegate.spacing ||
-      line != oldDelegate.line ||
-      tint != oldDelegate.tint;
+      gap != oldDelegate.gap ||
+      ink != oldDelegate.ink ||
+      glow != oldDelegate.glow ||
+      trace != oldDelegate.trace ||
+      markSize != oldDelegate.markSize;
+}
+
+class _RelationshipMark extends CustomPainter {
+  _RelationshipMark({
+    required this.relationship,
+    required this.trace,
+    required this.ink,
+    required this.glow,
+  }) : super(repaint: trace);
+
+  final SynastryRelationship relationship;
+  final Animation<double>? trace;
+  final Color ink;
+  final Color glow;
+
+  static final _paths = {
+    SynastryRelationship.romance: Path()
+      ..moveTo(8, 14)
+      ..cubicTo(9.8, 12.15, 14.6, 8.75, 14.6, 5.45)
+      ..cubicTo(14.6, 1.65, 10.3, .7, 8, 4.2)
+      ..cubicTo(5.7, .7, 1.4, 1.65, 1.4, 5.45)
+      ..cubicTo(1.4, 8.75, 6.2, 12.15, 8, 14),
+    SynastryRelationship.friendship: Path()
+      ..moveTo(8, 14)
+      ..quadraticBezierTo(8.4, 8.5, 1.4, 7.8)
+      ..quadraticBezierTo(8.4, 7.1, 8, 2)
+      ..quadraticBezierTo(7.6, 7.1, 14.6, 7.8)
+      ..quadraticBezierTo(7.6, 8.5, 8, 14),
+    SynastryRelationship.collaboration: Path()
+      ..moveTo(8, 14)
+      ..lineTo(6.3, 14)
+      ..lineTo(6.3, 7.8)
+      ..lineTo(1.4, 7.8)
+      ..lineTo(8, 2)
+      ..lineTo(14.6, 7.8)
+      ..lineTo(9.7, 7.8)
+      ..lineTo(9.7, 14)
+      ..close(),
+    SynastryRelationship.family: Path()
+      ..moveTo(8, 14)
+      ..lineTo(3.7, 14)
+      ..lineTo(3.7, 7.5)
+      ..lineTo(1.4, 7.5)
+      ..lineTo(8, 2)
+      ..lineTo(14.6, 7.5)
+      ..lineTo(12.3, 7.5)
+      ..lineTo(12.3, 14)
+      ..close(),
+  };
+  late final _path = _paths[relationship]!;
+  late final _metric = _path.computeMetrics().first;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 16);
+    canvas.drawPath(
+      _path,
+      synastryConnectionStroke(
+        ink.withValues(alpha: trace == null ? .9 : .46),
+        1,
+      ),
+    );
+    if (trace case final motion?) {
+      final head = (motion.value * 3 % 1) * 1.88;
+      paintSynastryConnectionTrail(
+        canvas,
+        _metric,
+        ink,
+        glow,
+        head: head,
+        length: .85,
+        loop: false,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_RelationshipMark oldDelegate) =>
+      relationship != oldDelegate.relationship ||
+      trace != oldDelegate.trace ||
+      ink != oldDelegate.ink ||
+      glow != oldDelegate.glow;
 }

@@ -8,6 +8,7 @@ import '../src/features/divination/requests/reading_history_codec.dart';
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/ritual/tarot_ritual.dart';
 import 'support/divination_service_fixture.dart';
+import 'support/tarot_gestures.dart';
 
 const _selected = [4, 17, 31];
 const _resume = '继续本次仪式';
@@ -183,7 +184,7 @@ void main() {
     expect(find.bySemanticsLabel('翻开关键影响牌'), findsOneWidget);
     expect(find.bySemanticsLabel('翻开趋势牌'), findsOneWidget);
 
-    await _tap(tester, '一键翻牌');
+    await revealRemainingTarot(tester);
     expect(
       (await store.readHistory()).single.revealedTarotSlots,
       _selected.toSet(),

@@ -12,10 +12,114 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/app/main.dart';
 import '../src/features/account/account.dart';
+import '../src/features/account/history/view/personal_report_page.dart'
+    show PersonalReportPage;
 import '../src/features/account/settings/model/agreements.dart';
 import '../src/shared/http/json_client.dart';
 
 void main() {
+  testWidgets('history shortcuts return to the profile that opened them', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final account = _account(
+      (request) async => switch (request.url.path) {
+        '/account/session' => _json({}, 401),
+        '/account/auth/guest' => _json({
+          'id': 'history-guest',
+          'expiresAt': 4102444800000,
+        }),
+        '/account/agreements/catalog' => _json(_catalog),
+        '/account/agreements' => _agreementState(true),
+        _ => _json({}, 404),
+      },
+    );
+    await tester.pumpWidget(
+      JovianApp(account: account, initialTab: JovianTab.account),
+    );
+    await tester.pumpAndSettle();
+
+    for (final name in ['命理档案', '合盘记录', '算事记录']) {
+      final tile = find.widgetWithText(ListTile, name);
+      expect(tester.getSize(tile).height, inInclusiveRange(54.0, 62.0));
+    }
+    await _press(tester, '算事记录');
+    expect(find.text('会话历史').hitTestable(), findsOneWidget);
+    expect(find.text('暂无历史对话'), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭会话历史'));
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+
+    await _press(tester, '算事记录');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+
+    await _press(tester, '合盘记录');
+    expect(find.text('合盘记录').hitTestable(), findsOneWidget);
+    await tester.tap(find.byType(BackButton).hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+
+    await _press(tester, '合盘记录');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+
+    await _press(tester, '算事');
+    await tester.tap(find.byTooltip('会话历史').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('关闭会话历史'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('会话历史').hitTestable(), findsOneWidget);
+    expect(find.text('账户与资料').hitTestable(), findsNothing);
+  });
+
+  testWidgets('destiny report shortcut stays inactive while profile opens it', (
+    tester,
+  ) async {
+    final account = _account(
+      (request) async => switch (request.url.path) {
+        '/account/session' => _json({}, 401),
+        '/account/auth/guest' => _json({
+          'id': 'report-guest',
+          'expiresAt': 4102444800000,
+        }),
+        '/account/agreements/catalog' => _json(_catalog),
+        '/account/agreements' => _agreementState(true),
+        _ => _json({}, 404),
+      },
+    );
+    await tester.pumpWidget(JovianApp(account: account));
+    await tester.pumpAndSettle();
+    final destinyShortcut = find.descendant(
+      of: find.byKey(const ValueKey('destiny-shortcut-switcher')),
+      matching: find.text('命理'),
+    );
+    await tester.ensureVisible(destinyShortcut);
+    await tester.pump();
+    await tester.tap(destinyShortcut);
+    await tester.pumpAndSettle();
+    final shortcut = find.widgetWithText(ListTile, '我的报告');
+    await tester.ensureVisible(shortcut);
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(PersonalReportPage);
+    expect(sheet, findsNothing);
+    expect(shortcut, findsOneWidget);
+    await _press(tester, '个人中心');
+    final profileReport = find.text('我的报告');
+    await tester.ensureVisible(profileReport);
+    await tester.tap(profileReport);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<PersonalReportPage>(sheet).account, same(account));
+  });
+
   testWidgets('profile login opens the welcome page and can return as guest', (
     tester,
   ) async {
@@ -824,7 +928,7 @@ void main() {
     });
     await tester.pumpWidget(JovianApp(account: account));
     await tester.pumpAndSettle();
-    expect(find.text('周期运势'), findsNothing);
+    expect(find.widgetWithText(AppBar, '运势'), findsNothing);
     expect(find.byType(NavigationBar), findsNothing);
     await _press(tester, '阅读并确认协议');
     expect(submitted, isEmpty);
@@ -840,7 +944,7 @@ void main() {
         'source': 'sign-in',
       },
     ]);
-    expect(find.widgetWithText(AppBar, '周期运势'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '运势'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);

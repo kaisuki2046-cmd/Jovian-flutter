@@ -1,169 +1,233 @@
-import 'dart:math' as math;
+import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../bootstrap/fortune.dart' show loadFortuneDisplay;
+import '../../../ui/glyph_style.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/tab_glyph.dart';
 import '../../../ui/theme.dart';
+import '../../fortune/fortune.dart';
+import '../../fortune/model/fortune_daily_note_archive.dart';
+import '../../fortune/model/fortune_note_content.dart';
+import '../../fortune/view/fortune_note_sheet.dart';
+
+part 'destiny_dashboard_glyph.dart';
+part 'destiny_note_deck.dart';
 
 const _forecasts = [
-  (period: FortunePeriod.day, label: '日运', icon: Icons.light_mode_outlined),
-  (period: FortunePeriod.week, label: '周运', icon: Icons.view_week_outlined),
+  (
+    period: FortunePeriod.day,
+    label: '每日运势',
+    icon: _DestinyGlyphIcon(_DestinyGlyph.day),
+    tone: FortunePaperTone.peach,
+  ),
+  (
+    period: FortunePeriod.week,
+    label: '每周运势',
+    icon: _DestinyGlyphIcon(_DestinyGlyph.week),
+    tone: FortunePaperTone.sage,
+  ),
   (
     period: FortunePeriod.month,
-    label: '月运',
-    icon: Icons.calendar_month_outlined,
+    label: '每月运势',
+    icon: _DestinyGlyphIcon(_DestinyGlyph.month),
+    tone: FortunePaperTone.blue,
   ),
-  (period: FortunePeriod.year, label: '年运', icon: Icons.date_range_outlined),
+  (
+    period: FortunePeriod.year,
+    label: '每年运势',
+    icon: _DestinyGlyphIcon(_DestinyGlyph.year),
+    tone: FortunePaperTone.lilac,
+  ),
 ];
 
-typedef _CardFace = ({
-  String? section,
-  String title,
-  String action,
-  IconData icon,
-  VoidCallback? open,
+typedef _Note = ({
+  DateTime today,
+  FortunePeriod period,
+  FortunePeriodSample example,
+  List<FortuneLuckyColor> luckyColors,
+  FortunePaperTone tone,
+  VoidCallback open,
 });
 
-class DestinyDashboard extends StatelessWidget {
+const _dailySlips = [
+  '从一件做得到的小事开始。',
+  '把想说的话说清楚，再听听对方的想法。',
+  '给今天留一点空白，慢一点也可以。',
+  '回头看看已经走了多远，再决定下一步。',
+  '把力气留给今天真正重要的事。',
+  '遇事先问一句，再做决定。',
+  '给自己一段不赶时间的路。',
+];
+
+class DestinyDashboard extends StatefulWidget {
   const DestinyDashboard({
     super.key,
     required this.motion,
-    required this.chartAction,
     required this.onOpenChart,
-    required this.hasBirthDetails,
     required this.onEditBirthDetails,
-    required this.onOpenFortune,
     required this.onOpenPeriod,
   });
 
   final bool motion;
-  final String chartAction;
   final VoidCallback? onOpenChart;
-  final bool hasBirthDetails;
   final VoidCallback? onEditBirthDetails;
-  final VoidCallback? onOpenFortune;
   final ValueChanged<FortunePeriod>? onOpenPeriod;
 
   @override
+  State<DestinyDashboard> createState() => _DestinyDashboardState();
+}
+
+class _DestinyDashboardState extends State<DestinyDashboard>
+    with WidgetsBindingObserver {
+  FortuneDailyNote _dailyNote = FortuneDailyNote.forDate(DateTime.now());
+  DateTime get _today => _dailyNote.date;
+  DateTime? _lastRecordedDate;
+  Timer? _midnight;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshDate();
+  }
+
+  void _refreshDate() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    final date = DateUtils.dateOnly(now);
+    if (_today != date) {
+      setState(() => _dailyNote = FortuneDailyNote.forDate(date));
+    }
+    if (widget.motion && date != _lastRecordedDate) {
+      _lastRecordedDate = date;
+      unawaited(const FortuneDailyNoteArchive().remember(_dailyNote));
+    }
+    final tomorrow = DateUtils.addDaysToDate(date, 1);
+    _midnight = Timer(tomorrow.difference(now), _refreshDate);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshDate();
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _openDailySlip() {
+    final calendar = MaterialLocalizations.of(context);
+    final date = _today;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const UiText('每日一签'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(
+                calendar.formatMediumDate(date),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              UiText(_dailySlips[fortuneDayOrdinal(date) % _dailySlips.length]),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const UiText('关闭'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openFortuneDetails(FortunePeriod period) {
+    if (widget.onOpenPeriod case final open?) {
+      open(period);
+      return;
+    }
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FortunePage(
+            loadDisplay: loadFortuneDisplay,
+            restoredPeriod: period,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final openPeriod = onOpenPeriod;
-    final chartFaces = <_CardFace>[
-      (
-        section: null,
-        title: '本命命盘',
-        action: chartAction,
-        icon: Icons.donut_large_rounded,
-        open: onOpenChart,
-      ),
-      (
-        section: null,
-        title: '出生资料',
-        action: hasBirthDetails ? '核对出生资料' : '填写出生资料',
-        icon: Icons.badge_outlined,
-        open: onEditBirthDetails,
-      ),
-    ];
-    final forecastFaces = <_CardFace>[
-      if (openPeriod != null)
-        for (final forecast in _forecasts)
-          (
-            section: '周期运势',
-            title: forecast.period.label,
-            action: '查看运势',
-            icon: forecast.icon,
-            open: () => openPeriod(forecast.period),
-          )
-      else if (onOpenFortune != null)
+    final today = _today;
+    final dates = {
+      for (final forecast in _forecasts)
+        forecast.period: _periodDate(context, today, forecast.period),
+    };
+    final notes = <_Note>[
+      for (final forecast in _forecasts)
         (
-          section: '周期运势',
-          title: '日、周、月、年',
-          action: '查看运势',
-          icon: Icons.calendar_month_outlined,
-          open: onOpenFortune,
+          today: today,
+          period: forecast.period,
+          example: forecast.period == FortunePeriod.day
+              ? _dailyNote.sample
+              : fortunePeriodSamples[forecast.period]!,
+          luckyColors: forecast.period == FortunePeriod.day
+              ? _dailyNote.luckyColors
+              : const [],
+          tone: forecast.tone,
+          open: () => _openFortuneDetails(forecast.period),
         ),
     ];
-    final today = DateUtils.dateOnly(DateTime.now());
-    final scaledText = MediaQuery.textScalerOf(context).scale(16);
-    const gap = 12.0;
 
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: jovianPageWidth),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final paired =
-                forecastFaces.isNotEmpty && width >= 260 && scaledText <= 21;
-            final cardWidth = paired ? (width - gap) / 2 : width;
-            final cardHeight = math.max(
-              cardWidth.clamp(150.0, 190.0).toDouble(),
-              160 + math.max(0.0, scaledText - 16) * 6,
-            );
-            final rowHeight = (width * .20).clamp(59.0, 78.0).toDouble();
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    SizedBox(
-                      width: cardWidth,
-                      height: cardHeight,
-                      child: _CardStack(
-                        faces: chartFaces,
-                        switchLabel: '切换命盘卡片',
-                        motion: motion,
-                        fill: dark
-                            ? const Color(0xff2c2822)
-                            : const Color(0xfff1ece2),
-                        accent: dark
-                            ? const Color(0xffdfc7a6)
-                            : const Color(0xff6d5336),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _NoteDeck(notes: notes, motion: widget.motion),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Center(
+                child: FilledButton.tonalIcon(
+                  onPressed: widget.onEditBirthDetails,
+                  icon: Builder(
+                    builder: (context) => SizedBox.square(
+                      dimension: 18,
+                      child: TabGlyph(
+                        TabGlyphShape.profile,
+                        color: IconTheme.of(context).color,
                       ),
                     ),
-                    if (forecastFaces.isNotEmpty)
-                      SizedBox(
-                        width: cardWidth,
-                        height: cardHeight,
-                        child: _CardStack(
-                          faces: forecastFaces,
-                          switchLabel: '切换运势卡片',
-                          motion: motion,
-                          fill: dark
-                              ? const Color(0xff26322d)
-                              : const Color(0xffe7eeea),
-                          accent: dark
-                              ? const Color(0xffbdd3c7)
-                              : const Color(0xff3b5b4f),
-                        ),
-                      ),
-                  ],
+                  ),
+                  label: const UiText('修改个人信息'),
                 ),
-                if (openPeriod != null) ...[
-                  const SizedBox(height: 16),
-                  for (final (index, forecast) in _forecasts.indexed)
-                    Padding(
-                      padding: EdgeInsets.only(top: index == 0 ? 0 : 8),
-                      child: _ForecastRow(
-                        label: forecast.label,
-                        date: _periodDate(context, today, forecast.period),
-                        icon: forecast.icon,
-                        minHeight: rowHeight,
-                        emphasized: forecast.period == FortunePeriod.day,
-                        open: () => openPeriod(forecast.period),
-                      ),
-                    ),
-                ],
-              ],
-            );
-          },
+              ),
+            ),
+            _DestinyShortcuts(
+              dates: dates,
+              onOpenForecast: _openFortuneDetails,
+              onOpenDailySlip: _openDailySlip,
+              onOpenChart: widget.onOpenChart,
+            ),
+          ],
         ),
       ),
     );
@@ -175,10 +239,7 @@ class DestinyDashboard extends StatelessWidget {
     FortunePeriod period,
   ) {
     final format = MaterialLocalizations.of(context);
-    final monday = DateUtils.addDaysToDate(
-      today,
-      DateTime.monday - today.weekday,
-    );
+    final monday = fortuneMondayOf(today);
     String numericDay(DateTime date) => '${date.month}.${date.day}';
     return switch (period) {
       FortunePeriod.day => numericDay(today),
@@ -190,304 +251,225 @@ class DestinyDashboard extends StatelessWidget {
   }
 }
 
-class _CardStack extends StatefulWidget {
-  const _CardStack({
-    required this.faces,
-    required this.switchLabel,
-    required this.motion,
-    required this.fill,
-    required this.accent,
+class _DestinyShortcuts extends StatefulWidget {
+  const _DestinyShortcuts({
+    required this.dates,
+    required this.onOpenForecast,
+    required this.onOpenDailySlip,
+    required this.onOpenChart,
   });
 
-  final List<_CardFace> faces;
-  final String switchLabel;
-  final bool motion;
-  final Color fill;
-  final Color accent;
+  final Map<FortunePeriod, String> dates;
+  final ValueChanged<FortunePeriod> onOpenForecast;
+  final VoidCallback onOpenDailySlip;
+  final VoidCallback? onOpenChart;
 
   @override
-  State<_CardStack> createState() => _CardStackState();
+  State<_DestinyShortcuts> createState() => _DestinyShortcutsState();
 }
 
-class _CardStackState extends State<_CardStack> {
-  final _pages = PageController(keepPage: false);
-  var _index = 0;
+enum _DestinyShortcutGroup {
+  chart('命理'),
+  fortune('运势');
 
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  void _advance() {
-    if (!_pages.hasClients) return;
-    final next = (_index + 1) % widget.faces.length;
-    if (!widget.motion || MediaQuery.disableAnimationsOf(context)) {
-      _pages.jumpToPage(next);
-    } else {
-      _pages.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scrolling = ScrollConfiguration.of(context);
-    final multiple = widget.faces.length > 1;
-    return Material(
-      color: widget.fill,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: widget.accent.withValues(alpha: .18)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ScrollConfiguration(
-            behavior: scrolling.copyWith(
-              scrollbars: false,
-              dragDevices: {...scrolling.dragDevices, PointerDeviceKind.mouse},
-            ),
-            child: PageView.builder(
-              controller: _pages,
-              scrollDirection: Axis.vertical,
-              itemCount: widget.faces.length,
-              onPageChanged: (index) => setState(() => _index = index),
-              itemBuilder: (context, index) => _Cover(
-                face: widget.faces[index],
-                accent: widget.accent,
-                hasSwitch: multiple,
-              ),
-            ),
-          ),
-          if (multiple)
-            PositionedDirectional(
-              top: 4,
-              end: 4,
-              child: IconButton(
-                tooltip: context.uiLabel(widget.switchLabel),
-                onPressed: _advance,
-                style: IconButton.styleFrom(
-                  foregroundColor: widget.accent,
-                  minimumSize: const Size.square(40),
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.unfold_more_rounded, size: 20),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Cover extends StatelessWidget {
-  const _Cover({
-    required this.face,
-    required this.accent,
-    required this.hasSwitch,
-  });
-
-  final _CardFace face;
-  final Color accent;
-  final bool hasSwitch;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: hasSwitch ? 24 : 0),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 28),
-              child: Row(
-                children: [
-                  Icon(face.icon, size: 19, color: accent),
-                  if (face.section case final section?) ...[
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: UiText(
-                        section,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          UiText(
-            face.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontSize: 23,
-              height: 1.18,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const Spacer(),
-          FilledButton(
-            onPressed: face.open,
-            style: FilledButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: theme.colorScheme.surface,
-              minimumSize: const Size(44, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-              ),
-            ),
-            child: UiText(
-              face.action,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ForecastRow extends StatelessWidget {
-  const _ForecastRow({
-    required this.label,
-    required this.date,
-    required this.icon,
-    required this.minHeight,
-    required this.emphasized,
-    required this.open,
-  });
+  const _DestinyShortcutGroup(this.label);
 
   final String label;
-  final String date;
-  final IconData icon;
-  final double minHeight;
-  final bool emphasized;
-  final VoidCallback open;
+}
+
+class _DestinyShortcutsState extends State<_DestinyShortcuts> {
+  _DestinyShortcutGroup _selected = _DestinyShortcutGroup.fortune;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
-    final surface = emphasized
-        ? const Color(0xff263c34)
-        : colors.surfaceContainerLow;
-    final ink = emphasized ? const Color(0xfff8f4ea) : colors.onSurface;
-    final strip = emphasized
-        ? const Color(0xff385449)
-        : colors.primaryContainer;
-    final leadingWidth = narrow ? 48.0 : 56.0;
-
-    return Material(
-      color: surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
-        side: BorderSide(
-          color: emphasized ? const Color(0xff3f5b50) : colors.outlineVariant,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          PositionedDirectional(
-            start: 0,
-            top: 0,
-            bottom: 0,
-            width: leadingWidth,
-            child: Ink(
-              color: strip,
-              child: Center(
-                child: Icon(
-                  icon,
-                  size: 23,
-                  color: emphasized
-                      ? const Color(0xffedc993)
-                      : colors.onPrimaryContainer,
-                ),
-              ),
+    final dark = theme.brightness == Brightness.dark;
+    final panel = dark ? colors.surfaceContainerLow : const Color(0xfffdfefe);
+    final shortcuts = _selected == _DestinyShortcutGroup.chart
+        ? [
+            const _DestinyShortcutRow(
+              label: '我的报告',
+              icon: TabGlyph(TabGlyphShape.oracle),
+              tone: FortunePaperTone.blue,
             ),
-          ),
-          InkWell(
-            onTap: open,
-            focusColor: ink.withValues(alpha: .12),
-            hoverColor: ink.withValues(alpha: .07),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: minHeight),
-              child: Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  leadingWidth + 12,
-                  8,
-                  10,
-                  8,
-                ),
-                child: Row(
-                  children: [
+            _DestinyShortcutRow(
+              label: '每日一签',
+              icon: const _DestinyGlyphIcon(_DestinyGlyph.slip),
+              tone: FortunePaperTone.peach,
+              open: widget.onOpenDailySlip,
+            ),
+            if (widget.onOpenChart case final open?)
+              _DestinyShortcutRow(
+                label: '查看命盘',
+                icon: const TabGlyph(TabGlyphShape.chart),
+                tone: FortunePaperTone.sage,
+                open: open,
+              ),
+          ]
+        : [
+            for (final forecast in _forecasts)
+              _DestinyShortcutRow(
+                label: forecast.label,
+                date: widget.dates[forecast.period]!,
+                icon: forecast.icon,
+                tone: forecast.tone,
+                open: () => widget.onOpenForecast(forecast.period),
+              ),
+          ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          key: const ValueKey('destiny-shortcut-switcher'),
+          container: true,
+          label: context.uiLabel('命理入口'),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: dark ? const Color(0xff292d2e) : const Color(0xffedf2f2),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(
+                children: [
+                  for (final group in _DestinyShortcutGroup.values)
                     Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 2,
-                        children: [
-                          UiText(
-                            label,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: ink,
-                              fontWeight: FontWeight.w600,
+                      child: Semantics(
+                        selected: _selected == group,
+                        child: Tooltip(
+                          message: context.uiLabel(group.label),
+                          child: Material(
+                            color: _selected == group
+                                ? dark
+                                      ? colors.surfaceContainerHighest
+                                      : Colors.white
+                                : Colors.transparent,
+                            elevation: _selected == group ? 1.6 : 0,
+                            shadowColor: Colors.black.withValues(alpha: .2),
+                            borderRadius: BorderRadius.circular(20),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => setState(() => _selected = group),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 40,
+                                ),
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                      horizontal: 3,
+                                    ),
+                                    child: UiText(
+                                      group.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: _selected == group
+                                                ? colors.onSurface
+                                                : colors.onSurfaceVariant,
+                                            fontWeight: _selected == group
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                          Text(
-                            date,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: ink,
-                              fontSize: narrow ? 20 : 24,
-                              height: 1.1,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -.4,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 7),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: ink.withValues(alpha: .70),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
+        const SizedBox(height: 12),
+        Material(
+          color: panel,
+          borderRadius: BorderRadius.circular(15),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final (index, shortcut) in shortcuts.indexed) ...[
+                if (index > 0)
+                  Divider(
+                    height: 1,
+                    indent: 62,
+                    endIndent: 12,
+                    color: colors.outlineVariant.withValues(alpha: .37),
+                  ),
+                shortcut,
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DestinyShortcutRow extends StatelessWidget {
+  const _DestinyShortcutRow({
+    required this.label,
+    this.date,
+    required this.icon,
+    required this.tone,
+    this.open,
+  });
+
+  final String label;
+  final String? date;
+  final Widget icon;
+  final FortunePaperTone tone;
+  final VoidCallback? open;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+
+    return ListTile(
+      onTap: open,
+      minTileHeight: 62,
+      minVerticalPadding: 8,
+      horizontalTitleGap: 12,
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 13, 0),
+      leading: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color.alphaBlend(
+            tone.paper(dark).withValues(alpha: dark ? .44 : .41),
+            colors.surface,
+          ),
+          border: Border.all(
+            color: tone.ink(dark).withValues(alpha: dark ? .16 : .19),
+          ),
+        ),
+        child: SizedBox.square(
+          dimension: 37,
+          child: Center(child: SizedBox.square(dimension: 21, child: icon)),
+        ),
       ),
+      title: UiText(label, style: theme.textTheme.titleSmall),
+      subtitle: date == null
+          ? null
+          : Text(
+              date!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+      trailing: open == null
+          ? null
+          : const _DestinyGlyphIcon(_DestinyGlyph.chevron, size: 17),
     );
   }
 }

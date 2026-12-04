@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart';
 import '../control/message_workspace_controller.dart';
 import '../control/social_controller.dart';
 import '../model/message_experience.dart';
@@ -227,23 +228,14 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   @override
   Widget build(BuildContext context) {
     final inbox = _inbox;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final layout = MessageLayout.of(context);
-    final actionWidth = layout.px(72);
-    final edge = layout.px(9);
-    final iconSize = layout.px(34);
+    final (width: actionWidth, :edge, :iconSize) =
+        jovianTabToolbarActionMetrics(context);
     return Scaffold(
       key: _scaffold,
       drawer: _drawer(),
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        toolbarHeight: layout.toolbarHeight,
-        backgroundColor: theme.scaffoldBackgroundColor,
-        foregroundColor: colors.onSurface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
+      appBar: jovianTabToolbar(
+        context,
+        label: '消息',
         leadingWidth: edge + actionWidth * 2,
         leading: Padding(
           padding: EdgeInsetsDirectional.only(start: edge),
@@ -267,16 +259,6 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 ),
               ),
             ],
-          ),
-        ),
-        centerTitle: true,
-        titleSpacing: 4,
-        title: UiText(
-          '消息',
-          style: TextStyle(
-            color: colors.onSurface,
-            fontSize: layout.px(26),
-            fontWeight: FontWeight.w600,
           ),
         ),
         actions: [

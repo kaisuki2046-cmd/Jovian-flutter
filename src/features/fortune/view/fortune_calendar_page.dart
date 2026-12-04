@@ -127,7 +127,11 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const UiText('历法查询')),
+    appBar: jovianTabToolbar(
+      context,
+      label: '历法查询',
+      automaticallyImplyLeading: true,
+    ),
     body: SafeArea(
       top: false,
       child: ListView(

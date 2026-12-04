@@ -1,8 +1,55 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'interface_language.dart';
+
 const jovianPageWidth = 460.0;
 const jovianPagePadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
 const _fontFamily = 'JovianSansSC';
+
+double jovianPageScale(BuildContext context) =>
+    MediaQuery.sizeOf(context).width.clamp(0, jovianPageWidth) / 576;
+
+({double width, double iconSize, double edge}) jovianTabToolbarActionMetrics(
+  BuildContext context,
+) {
+  final scale = jovianPageScale(context);
+  return (width: 72 * scale, iconSize: 34 * scale, edge: 9 * scale);
+}
+
+AppBar jovianTabToolbar(
+  BuildContext context, {
+  required String label,
+  bool automaticallyImplyLeading = false,
+  Color? backgroundColor,
+  double? leadingWidth,
+  Widget? leading,
+  List<Widget>? actions,
+}) {
+  final theme = Theme.of(context);
+  final scale = jovianPageScale(context);
+  return AppBar(
+    automaticallyImplyLeading: automaticallyImplyLeading,
+    centerTitle: true,
+    titleSpacing: 4,
+    toolbarHeight: 64 * scale,
+    backgroundColor: backgroundColor ?? theme.scaffoldBackgroundColor,
+    foregroundColor: theme.colorScheme.onSurface,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    leadingWidth: leadingWidth,
+    leading: leading,
+    actions: actions,
+    title: UiText(
+      label,
+      style: TextStyle(
+        color: theme.colorScheme.onSurface,
+        fontSize: 26 * scale,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
 
 ThemeData jovianTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;

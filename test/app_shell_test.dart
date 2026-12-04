@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,8 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/app/app_shell.dart' show JovianShell;
 import '../src/app/main.dart';
-import '../src/features/divination/view/guide_assistant.dart';
-import '../src/features/divination/view/guide_composer.dart';
+import '../src/features/synastry/view/synastry_orb_field.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/tab_dock.dart';
 import '../src/ui/tab_lens.dart';
@@ -16,46 +17,61 @@ import 'support/birth_picker_fixture.dart';
 Finder _tab(JovianTab value) => find.byKey(ValueKey(value));
 
 void main() {
-  testWidgets('short guide welcome stays visible after session restore', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(844, 390);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
+  testWidgets(
+    'the main pages and dock move together and support both swipes and taps',
+    (tester) async {
+      await tester.pumpWidget(_dockTestApp());
+      await tester.pumpAndSettle();
+      final pages = find.byType(PageView);
+      final navigation = find.byType(NavigationBar);
+      final lens = find.byKey(const ValueKey('tab-glass-lens'));
+      final controller = tester.widget<PageView>(pages).controller!;
+      int selected() => tester.widget<NavigationBar>(navigation).selectedIndex;
+      final width = tester.getSize(pages).width;
+      final synastry = find.byKey(const ValueKey('body-synastry'));
+      final divination = find.byKey(const ValueKey('body-divination'));
+      final initialCenter = tester.getCenter(synastry);
 
-    const footer = ValueKey('landscape-guide-footer');
-    Widget screen(Object revision) => MaterialApp(
-      theme: jovianTheme(Brightness.light),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('对话')),
-        body: GuideThread(
-          sentRevision: 0,
-          latestMessage: revision,
-          messages: [GuideSuggestions(select: (_) {})],
-          composer: const SizedBox(key: footer, height: 114),
-          welcome: const GuideWelcome(),
-        ),
-      ),
-    );
-    final greeting = find.bySemanticsLabel('有什么事情想知道吗？');
-    await tester.pumpWidget(screen('initial'));
-    expect(greeting.hitTestable(), findsOneWidget);
+      final swipe = await tester.startGesture(tester.getCenter(pages));
+      await swipe.moveBy(Offset(-width * .06, 0));
+      await swipe.moveBy(Offset(-width * .6, 0));
+      await tester.pump();
+      expect(controller.page, inExclusiveRange(1.0, 2.0));
+      expect(tester.getCenter(synastry).dx, lessThan(initialCenter.dx));
+      expect(tester.getCenter(divination).dx, greaterThan(initialCenter.dx));
+      final startLens = tester.getCenter(_tab(JovianTab.synastry));
+      final endLens = tester.getCenter(_tab(JovianTab.divination));
+      expect(
+        tester.getCenter(lens).dx,
+        closeTo(Offset.lerp(startLens, endLens, controller.page! - 1)!.dx, 1),
+      );
+      expect(selected(), JovianTab.synastry.index);
+      await swipe.up();
+      await tester.pumpAndSettle();
+      expect(selected(), JovianTab.divination.index);
+      expect(tester.getCenter(divination), initialCenter);
 
-    await tester.pumpWidget(screen('session restored'));
-    await tester.pump();
-    expect(greeting.hitTestable(), findsOneWidget);
-    final assistant = find.byType(GuideAssistantWelcomePortrait);
-    expect(
-      tester.getRect(assistant).bottom,
-      lessThanOrEqualTo(tester.getTopLeft(find.byKey(footer)).dy),
-    );
-    final recentQuestion = find.text('最近什么时候适合搬家？');
-    await tester.ensureVisible(recentQuestion);
-    await tester.pump();
-    expect(recentQuestion.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      final mouseSwipe = await tester.startGesture(
+        tester.getRect(pages).centerLeft.translate(width * .2, 0),
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryMouseButton,
+      );
+      await mouseSwipe.moveBy(Offset(width * .06, 0));
+      await mouseSwipe.moveBy(Offset(width * .6, 0));
+      await mouseSwipe.up();
+      await tester.pumpAndSettle();
+      expect(selected(), JovianTab.synastry.index);
+      expect(controller.page, JovianTab.synastry.index);
+
+      await tester.tap(_tab(JovianTab.messages));
+      await tester.pumpAndSettle();
+      expect(selected(), JovianTab.messages.index);
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('body-messages'))),
+        initialCenter,
+      );
+    },
+  );
 
   testWidgets(
     'page scroll compacts the dock and reverses before reaching top',
@@ -144,7 +160,10 @@ void main() {
       bar.destinations.cast<NavigationDestination>().map((item) => item.label),
       ['命理', '合盘', '算事', '消息', '个人中心'],
     );
-    await tester.tap(find.widgetWithText(FilledButton, '开始解读'));
+    final edit = find.widgetWithText(FilledButton, '修改个人信息');
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
     await tester.pump();
     final date = find.widgetWithText(OutlinedButton, '2000 年 1 月 1 日');
     await selectBirthDate(tester, '2000-01-01');
@@ -152,10 +171,20 @@ void main() {
       await tester.tap(_tab(tab));
       await tester.pumpAndSettle();
       expect(tester.widget<NavigationBar>(navigation).selectedIndex, tab.index);
+      if (tab == JovianTab.divination) {
+        final input = find.byType(TextFormField);
+        final assistant = find.byKey(const ValueKey('guide-assistant-head'));
+        expect(find.byTooltip('会话历史'), findsOneWidget);
+        expect(input, findsOneWidget);
+        final centerX = tester.getCenter(navigation).dx;
+        expect(tester.getCenter(input).dx, closeTo(centerX, 1));
+        expect(tester.getCenter(assistant).dx, closeTo(centerX, 1));
+        continue;
+      }
       expect(
         find.descendant(
           of: find.byType(AppBar),
-          matching: find.text(tab == JovianTab.divination ? '对话' : tab.label),
+          matching: find.text(tab.label),
         ),
         findsOneWidget,
       );
@@ -165,6 +194,27 @@ void main() {
     expect(date, findsOneWidget);
     expect(find.widgetWithText(ListTile, '周期运势'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a direct synastry route paints the entire desktop viewport', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    _disableContinuousGuideMotion(tester);
+    await tester.pumpWidget(const JovianApp(initialTab: JovianTab.synastry));
+    await tester.pumpAndSettle();
+
+    final field = find.byType(SynastryOrbField);
+    expect(tester.getRect(field), const Rect.fromLTWH(0, 0, 1280, 820));
+    await tester.tap(_tab(JovianTab.destiny));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byType(NavigationBar)).width,
+      jovianPageWidth - 2 * tabDockMargin - 10,
+    );
   });
 
   testWidgets(
@@ -307,6 +357,7 @@ void main() {
     expect(resting.width / resting.height, closeTo(1.36, 0.02));
     final start = tester.getCenter(_tab(JovianTab.synastry));
     final target = tester.getCenter(_tab(JovianTab.messages));
+    final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
     final gesture = await tester.startGesture(start);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
@@ -316,6 +367,11 @@ void main() {
     await gesture.moveTo(start.translate(0, -55));
     await tester.pump();
     expect(tester.getRect(lens), pressed);
+    final between = Offset.lerp(start, target, .25)!;
+    await gesture.moveTo(between.translate(0, -50));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(pages.page, closeTo(1.5, .02));
     await gesture.moveTo(target.translate(0, -50));
     await tester.pump();
     final optics = tester.widgetList<BackdropFilter>(lensFilters).toList();
@@ -351,6 +407,7 @@ void main() {
     await firstTouch.up();
     await secondTouch.up();
     await tester.pumpAndSettle();
+    expect(pages.page, JovianTab.messages.index);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.messages.index,
@@ -404,7 +461,9 @@ Widget _dockTestApp() => MaterialApp(
   theme: jovianTheme(Brightness.light),
   home: JovianShell(
     initialTab: JovianTab.synastry,
-    buildPage: (_, _, _, _) => const SizedBox.expand(),
+    buildPage: (_, tab, _, _) => SizedBox.expand(
+      child: Center(key: ValueKey('body-${tab.name}'), child: Text(tab.label)),
+    ),
   ),
 );
 

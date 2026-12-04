@@ -58,7 +58,9 @@ flutter:
     - src/features/divination/assets/ritual/
     - src/features/divination/assets/assistant/
     - src/features/divination/assets/assistant/motion/
+    - src/features/fortune/assets/calendar-assistant-hand-drawn.png
     - src/features/social/assets/orbit.mp4
     - src/features/social/assets/message-emoji-OFL.txt
     - src/features/social/assets/avatars/
+    - src/features/synastry/assets/
     - tool/legacy_compute/native_assets/

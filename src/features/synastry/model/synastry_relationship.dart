@@ -10,6 +10,10 @@ enum SynastryRelationship {
 }
 
 enum SynastryEdition {
+  kinship('亲情', SynastryRelationship.family),
+  friendship('友情', SynastryRelationship.friendship),
+  romance('爱情', SynastryRelationship.romance),
+  collaboration('合作', SynastryRelationship.collaboration),
   lover('恋人', SynastryRelationship.romance),
   partner('伴侣', SynastryRelationship.romance),
   ex('前任', SynastryRelationship.romance),
@@ -35,13 +39,18 @@ enum SynastryEdition {
 
   const SynastryEdition(this.label, this.relationship);
 
+  static const choices = [kinship, friendship, romance, collaboration];
+
   final String label;
   final SynastryRelationship relationship;
 
   String get archiveTitle => '合盘 · $label';
 
   String archiveTitleForPair(String a, String b) =>
-      '$archiveTitle · ${_archiveName(a, 'A 方')} & ${_archiveName(b, 'B 方')}';
+      '$archiveTitle · ${archivePairForNames(a, b)}';
+
+  static String archivePairForNames(String a, String b) =>
+      '${_archiveName(a, 'A 方')} & ${_archiveName(b, 'B 方')}';
 
   String? pairFromArchiveTitle(String title) {
     final prefix = '$archiveTitle · ';

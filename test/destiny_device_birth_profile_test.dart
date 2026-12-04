@@ -48,6 +48,13 @@ Map<String, Object?> _birthFields([String? date = '1998-08-09']) => {
   'gender': date == null ? '' : 'female',
 };
 
+Future<void> _openBirthEditor(WidgetTester tester) async {
+  final edit = find.widgetWithText(FilledButton, '修改个人信息');
+  await tester.ensureVisible(edit);
+  await tester.tap(edit);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -218,7 +225,9 @@ void main() {
       await tester.pumpAndSettle();
 
       Future<void> tap(String label) async {
-        await tester.tap(find.text(label));
+        final button = find.text(label);
+        await tester.ensureVisible(button);
+        await tester.tap(button);
         await tester.pumpAndSettle();
       }
 
@@ -231,15 +240,21 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap('核对资料');
+      await _openBirthEditor(tester);
       await tap('核对出生资料');
       await tap('确认并同步测算');
       expect(calculations, 1);
       expect(reportRequests, 0);
+      final chartTab = find.byTooltip('命理');
+      await tester.ensureVisible(chartTab);
+      await tester.tap(chartTab);
+      await tester.pumpAndSettle();
       expect(find.text('查看命盘'), findsOneWidget);
 
       await grant();
-      await tester.tap(find.text('获取命理解读'));
+      final reportButton = find.text('获取命理解读');
+      await tester.ensureVisible(reportButton);
+      await tester.tap(reportButton);
       await tester.pump();
       expect(reportRequests, 1);
       await account.choose(account.catalog!.ai, purpose, false);
@@ -395,8 +410,7 @@ void main() {
       }
 
       await mount('new-reading');
-      await tester.tap(find.text('核对资料'));
-      await tester.pumpAndSettle();
+      await _openBirthEditor(tester);
       expect(find.text('12 时 · 分钟未知'), findsOneWidget);
       await tester.tap(find.text('核对出生资料'));
       await tester.pumpAndSettle();
@@ -413,7 +427,9 @@ void main() {
       expect(find.text('已保存，下次进入命理页可直接查看。'), findsOneWidget);
       expect(calculations, 1);
       expect(await readLocalDestinyBirthProfile(_member, _places), isNull);
-      await tester.tap(find.text('保存出生资料到本机'));
+      final saveLocally = find.text('保存出生资料到本机');
+      await tester.ensureVisible(saveLocally);
+      await tester.tap(saveLocally);
       await tester.pumpAndSettle();
       expect(find.text('出生资料已保存到本机。'), findsOneWidget);
 
@@ -464,7 +480,10 @@ void main() {
       await tester.tap(find.text('返回入口'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('删除本机档案'));
+      final deleteLocal = find.text('删除本机档案');
+      await tester.ensureVisible(deleteLocal);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteLocal);
       await tester.pumpAndSettle();
       await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
@@ -475,7 +494,10 @@ void main() {
       expect(archive, isNotNull);
       final previousLatestReads = latestReads;
       final previousExactReads = exactReads;
-      await tester.tap(find.text('查看命盘记录'));
+      final archivedChart = find.text('查看命盘记录');
+      await tester.ensureVisible(archivedChart);
+      await tester.pumpAndSettle();
+      await tester.tap(archivedChart);
       await tester.pumpAndSettle();
       expect(find.byType(ArchivedChartsPage), findsOneWidget);
       expect(exactReads, previousExactReads + 1);

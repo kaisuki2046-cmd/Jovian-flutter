@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import '../../../ui/theme.dart';
 
 import 'composer_attachment.dart';
 import 'guide_composer.dart';
-import 'guide_ambient_motion.dart';
 import 'guide_conversation.dart';
+import 'guide_landing.dart';
+import 'guide_report_delivery.dart';
 import 'legacy_reading_archive_view.dart';
 import 'reading_report_dialog.dart';
 import 'ritual/guide_ritual_dialog.dart';
@@ -22,6 +24,8 @@ class GuideForm extends StatefulWidget {
     this.openSynastry,
     this.openAiPermissions,
     this.active = true,
+    this.returnFromHistory,
+    this.onHistoryVisibilityChanged,
     this.attachmentPicker = pickComposerAttachments,
   });
 
@@ -29,6 +33,8 @@ class GuideForm extends StatefulWidget {
   final VoidCallback? openSynastry;
   final VoidCallback? openAiPermissions;
   final bool active;
+  final VoidCallback? returnFromHistory;
+  final ValueChanged<bool>? onHistoryVisibilityChanged;
   final ComposerAttachmentPicker attachmentPicker;
 
   @override
@@ -38,12 +44,12 @@ class GuideForm extends StatefulWidget {
 class _GuideFormState extends State<GuideForm>
     with AutomaticKeepAliveClientMixin {
   final _form = GlobalKey<FormState>();
-  final _followUpForm = GlobalKey<FormState>();
   final _scaffold = GlobalKey<ScaffoldState>();
+  final _historyButton = GlobalKey();
+  final _historyHighlight = ValueNotifier(0.0);
+  bool _historyEntryOpened = false;
   final _question = TextEditingController();
   final _questionFocus = FocusNode();
-  final _followUp = TextEditingController();
-  final _followUpFocus = FocusNode();
   final _ritualChanges = ValueNotifier(0);
   StreamSubscription<void>? _onlineChanges;
   DialogRoute<void>? _ritualRoute;
@@ -55,13 +61,9 @@ class _GuideFormState extends State<GuideForm>
   final _messageFiles = <String, List<ComposerAttachment>>{};
   ({String text, TextEditingValue draft, List<ComposerAttachment> attachments})?
   _pendingQuestion;
-  int _sentRevision = 0;
   final _ownedAttachments = <ComposerAttachment>{};
   final _draftAttachments = <ComposerAttachment>[];
   final _offlineAttachments = <List<ComposerAttachment>>[];
-  final _sentFollowUpAttachments = <int, List<ComposerAttachment>>{};
-  ({int index, String question, List<ComposerAttachment> attachments})?
-  _sendingFollowUp;
   Object? _attachmentSelection;
   String? _attachmentError;
 
@@ -74,11 +76,13 @@ class _GuideFormState extends State<GuideForm>
   void initState() {
     super.initState();
     _attachOnline();
+    _openProfileHistory();
   }
 
   @override
   void didUpdateWidget(GuideForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.returnFromHistory == null) _openProfileHistory();
     if (oldWidget.online != widget.online) {
       unawaited(_onlineChanges?.cancel());
       _onlineChanges = null;
@@ -87,10 +91,25 @@ class _GuideFormState extends State<GuideForm>
     }
     if (oldWidget.active && !widget.active) {
       _removeReportRoute();
+    }
+    if ((oldWidget.active && !widget.active) ||
+        (oldWidget.returnFromHistory != null &&
+            widget.returnFromHistory == null)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !widget.active) _scaffold.currentState?.closeDrawer();
+        if (mounted && (!widget.active || widget.returnFromHistory == null)) {
+          _scaffold.currentState?.closeDrawer();
+        }
       });
     }
+  }
+
+  void _openProfileHistory() {
+    if (widget.returnFromHistory == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.active && widget.returnFromHistory != null) {
+        _openHistory();
+      }
+    });
   }
 
   void _attachOnline() {
@@ -98,18 +117,7 @@ class _GuideFormState extends State<GuideForm>
     if (online == null) return;
     _onlineChanges = online.changes.listen((_) {
       if (!mounted) return;
-      setState(() {
-        final sent = _sendingFollowUp;
-        final followUps = online.reading?.followUps ?? const [];
-        if (sent != null && followUps.length > sent.index) {
-          if (followUps[sent.index].question == sent.question) {
-            _sentFollowUpAttachments[sent.index] = sent.attachments;
-            _draftAttachments.removeWhere(sent.attachments.contains);
-            if (_followUp.text.trim() == sent.question) _followUp.clear();
-          }
-          _sendingFollowUp = null;
-        }
-      });
+      setState(() {});
       _ritualChanges.value++;
       _openFinishedReport();
     });
@@ -121,11 +129,10 @@ class _GuideFormState extends State<GuideForm>
     unawaited(_onlineChanges?.cancel());
     _removeRitualRoute();
     _removeReportRoute();
+    _historyHighlight.dispose();
     _ritualChanges.dispose();
     _question.dispose();
     _questionFocus.dispose();
-    _followUp.dispose();
-    _followUpFocus.dispose();
     _releaseAttachments();
     super.dispose();
   }
@@ -147,7 +154,6 @@ class _GuideFormState extends State<GuideForm>
         draft: _question.value,
         attachments: _takeDraftAttachments(),
       );
-      _sentRevision++;
       _question.clear();
     });
     unawaited(_startOnline(online, question));
@@ -220,7 +226,6 @@ class _GuideFormState extends State<GuideForm>
     final attachments = _takeDraftAttachments();
     setState(() {
       if (online == null) _offlineAttachments.add(attachments);
-      _sentRevision++;
     });
     if (online == null) return;
     final id = await online.addAttachments(_attachmentNames(attachments));
@@ -266,8 +271,7 @@ class _GuideFormState extends State<GuideForm>
     setState(() {
       _draftAttachments.remove(attachment);
       _attachmentError = null;
-      if (_pendingQuestion?.attachments.contains(attachment) != true &&
-          _sendingFollowUp?.attachments.contains(attachment) != true) {
+      if (_pendingQuestion?.attachments.contains(attachment) != true) {
         _ownedAttachments.remove(attachment);
         attachment.release();
       }
@@ -388,11 +392,47 @@ class _GuideFormState extends State<GuideForm>
     if (!widget.active || _reportRoute != null || _ritualRoute != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final navigator = Navigator.of(context, rootNavigator: true);
-    final route = readingReportRoute(context, reading);
+    final owner = widget.online;
+    final isCurrent =
+        reading.report != null && identical(owner?.reading, reading);
+    late final DialogRoute<void> route;
+    route = readingReportRoute(
+      context,
+      reading,
+      history:
+          owner?.history
+              .where((entry) => identical(entry.reading, reading))
+              .firstOrNull ??
+          (isCurrent ? owner?.activeHistoryEntry : null),
+      archiveTarget: () {
+        final anchor = _historyButton.currentContext?.findRenderObject();
+        if (anchor is! RenderBox || !anchor.attached || !anchor.hasSize) {
+          return null;
+        }
+        return anchor.localToGlobal(anchor.size.center(Offset.zero));
+      },
+      onArchiveHighlight: (value) {
+        if (mounted && _reportRoute == route) _historyHighlight.value = value;
+      },
+    );
     _reportRoute = route;
     unawaited(
-      navigator.push(route).then((_) {
-        if (_reportRoute == route) _reportRoute = null;
+      navigator.push(route).then((_) async {
+        if (!mounted || _reportRoute != route) return;
+        bool showingCurrentReport() =>
+            isCurrent &&
+            widget.online == owner &&
+            identical(owner?.reading, reading);
+
+        // Reveal the question page as the report shrinks, while keeping the
+        // route alive long enough to finish the flight to the history button.
+        if (showingCurrentReport() && owner?.busy == false) {
+          await _restart(preserveClosingReport: true);
+        }
+        await route.completed;
+        if (!mounted || _reportRoute != route) return;
+        _reportRoute = null;
+        if (showingCurrentReport()) await _restart();
       }),
     );
   }
@@ -400,6 +440,7 @@ class _GuideFormState extends State<GuideForm>
   void _removeReportRoute() {
     final route = _reportRoute;
     _reportRoute = null;
+    _historyHighlight.value = 0;
     _reportAfterRitual = null;
     _removeDialogRoute(route);
   }
@@ -414,9 +455,10 @@ class _GuideFormState extends State<GuideForm>
   Future<void> _restart({
     bool carryContext = false,
     bool newConversation = false,
+    bool preserveClosingReport = false,
   }) async {
     FocusScope.of(context).unfocus();
-    setState(_clearDraft);
+    setState(() => _clearDraft(preserveClosingReport: preserveClosingReport));
     final online = widget.online;
     await online?.nextQuestion(
       carryContext: carryContext,
@@ -430,31 +472,53 @@ class _GuideFormState extends State<GuideForm>
   void _selectHistory(String id) {
     final online = widget.online;
     if (online == null || online.busy) return;
-    _closeHistory();
+    _closeHistory(selecting: true);
     if (online.activeHistoryId == id) {
-      if (_openLegacyConversation != null)
-        setState(() => _openLegacyConversation = null);
+      setState(() {
+        _openLegacyConversation = null;
+      });
       return;
     }
-    setState(_clearDraft);
+    setState(() {
+      _clearDraft();
+    });
     unawaited(online.openHistory(id));
+  }
+
+  void _openEarlierReport(String id) {
+    final online = widget.online;
+    final reading = online?.archivedHistoryEntry(id)?.reading;
+    if (online?.busy == true || reading?.report == null) return;
+    _closeHistory(selecting: true);
+    _openReport(reading!);
   }
 
   void _selectConversation(String id) {
     final online = widget.online;
     if (online == null || online.busy) return;
-    _closeHistory();
     if (online.activeConversationId == id) {
-      if (_openLegacyConversation != null)
-        setState(() => _openLegacyConversation = null);
+      final latestReading = online.activeTranscript.lastOrNull?.readingId;
+      if (_snapshot == null &&
+          latestReading != null &&
+          online.archivedHistoryEntry(latestReading)?.reading.report != null) {
+        _selectHistory(latestReading);
+        return;
+      }
+      _closeHistory(selecting: true);
+      setState(() {
+        _openLegacyConversation = null;
+      });
       return;
     }
-    setState(_clearDraft);
+    _closeHistory(selecting: true);
+    setState(() {
+      _clearDraft();
+    });
     unawaited(online.openConversation(id));
   }
 
   void _selectLegacyConversation(LegacyGuideConversation conversation) {
-    _closeHistory();
+    _closeHistory(selecting: true);
     setState(() {
       _openLegacyConversation = conversation;
       _legacyResumeError = null;
@@ -481,34 +545,42 @@ class _GuideFormState extends State<GuideForm>
     }
   }
 
-  void _closeHistory() {
+  void _openHistory() {
+    FocusScope.of(context).unfocus();
+    _scaffold.currentState?.openDrawer();
+  }
+
+  void _historyDrawerChanged(bool isOpen) {
+    widget.onHistoryVisibilityChanged?.call(isOpen);
+    if (isOpen) {
+      _historyEntryOpened = false;
+    } else if (mounted && widget.active && !_historyEntryOpened) {
+      widget.returnFromHistory?.call();
+    }
+  }
+
+  void _closeHistory({bool selecting = false}) {
+    _historyEntryOpened = selecting;
     FocusManager.instance.primaryFocus?.unfocus();
     _scaffold.currentState?.closeDrawer();
   }
 
-  void _clearDraft() {
+  void _clearDraft({bool preserveClosingReport = false}) {
     _removeRitualRoute();
-    _removeReportRoute();
+    if (!preserveClosingReport) _removeReportRoute();
     _presentation = null;
     _question.clear();
-    _followUp.clear();
     _pendingQuestion = null;
     _openLegacyConversation = null;
     _messageFiles.clear();
     _releaseAttachments();
     _draftAttachments.clear();
     _offlineAttachments.clear();
-    _sentFollowUpAttachments.clear();
-    _sendingFollowUp = null;
     _attachmentError = null;
   }
 
   void _setSuggestedQuestion(String question) {
     _fillQuestion(_question, _questionFocus, question);
-  }
-
-  void _setSuggestedFollowUp(String question) {
-    _fillQuestion(_followUp, _followUpFocus, question);
   }
 
   void _fillQuestion(
@@ -523,24 +595,27 @@ class _GuideFormState extends State<GuideForm>
     focus.requestFocus();
   }
 
-  Object get _latestMessage => (
-    widget.online?.activeTranscript.lastOrNull?.id,
-    _offlineAttachments.length,
-    widget.online?.activeHistoryEntry?.localAttachments.length,
-    _pendingQuestion?.text,
-    widget.online?.busy,
-    widget.online?.message,
-    widget.online?.reading?.report,
-    widget.online?.reading?.followUps.length,
-  );
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final online = widget.online;
+    final returnFromHistory = widget.returnFromHistory;
+    final showBack =
+        returnFromHistory != null && _openLegacyConversation == null;
+    final (width: actionWidth, :edge, :iconSize) =
+        jovianTabToolbarActionMetrics(context);
+    final deliveringReport =
+        widget.active &&
+        _ritualRoute == null &&
+        _snapshot?.stage == GuideStage.reading &&
+        online?.busy == true &&
+        online?.needsTarotReveal != true &&
+        online?.reading?.report == null;
     return Scaffold(
       key: _scaffold,
+      resizeToAvoidBottomInset: false,
       drawerEnableOpenDragGesture: false,
+      onDrawerChanged: _historyDrawerChanged,
       drawer: GuideConversationHistory(
         entries: online?.history ?? const [],
         transcripts: online?.transcripts ?? const [],
@@ -550,6 +625,7 @@ class _GuideFormState extends State<GuideForm>
             online?.activeConversationId ??
             online?.activeHistoryId,
         open: online?.busy == true ? null : _selectHistory,
+        openEarlier: online?.busy == true ? null : _openEarlierReport,
         openConversation: online?.busy == true ? null : _selectConversation,
         openLegacyConversation: online?.busy == true
             ? null
@@ -557,49 +633,97 @@ class _GuideFormState extends State<GuideForm>
         back: _closeHistory,
       ),
       appBar: AppBar(
-        toolbarHeight: 48,
-        centerTitle: true,
-        titleTextStyle: Theme.of(context).textTheme.titleMedium,
-        title: const UiText('对话'),
-        leading: IconButton(
-          tooltip: context.uiLabel('会话历史'),
-          icon: const Icon(Icons.menu_rounded),
-          onPressed: () {
-            FocusScope.of(context).unfocus();
-            _scaffold.currentState?.openDrawer();
-          },
+        automaticallyImplyLeading: false,
+        forceMaterialTransparency: true,
+        toolbarHeight: 64 * jovianPageScale(context),
+        leadingWidth: edge + actionWidth * (showBack ? 2 : 1),
+        leading: Padding(
+          padding: EdgeInsetsDirectional.only(start: edge),
+          child: Row(
+            children: [
+              if (showBack)
+                SizedBox(
+                  width: actionWidth,
+                  child: BackButton(onPressed: returnFromHistory),
+                ),
+              SizedBox(
+                width: actionWidth,
+                child: _historyAction(context, iconSize),
+              ),
+            ],
+          ),
         ),
+        actionsPadding: EdgeInsetsDirectional.only(end: edge),
         actions: [
-          IconButton(
-            tooltip: context.uiLabel('新对话'),
-            icon: const Icon(Icons.add_comment_outlined),
-            onPressed: online?.busy == true
-                ? null
-                : () => _restart(newConversation: true),
+          SizedBox(
+            width: actionWidth,
+            child: IconButton(
+              tooltip: context.uiLabel('新对话'),
+              icon: Icon(Icons.add_comment_outlined, size: iconSize),
+              onPressed: online?.busy == true
+                  ? null
+                  : () => _restart(newConversation: true),
+            ),
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const GuideDivinationAtmosphere(),
-          SafeArea(top: false, child: _conversationBody()),
-        ],
+      body: SizedBox.expand(
+        child: deliveringReport
+            ? const GuideReportDelivery()
+            : SafeArea(
+                top: false,
+                bottom: _openLegacyConversation != null,
+                child: _pageBody(),
+              ),
       ),
     );
   }
 
-  Widget _conversationBody() {
+  Widget _historyAction(BuildContext context, double iconSize) => IconButton(
+    key: _historyButton,
+    tooltip: context.uiLabel('会话历史'),
+    icon: ValueListenableBuilder<double>(
+      valueListenable: _historyHighlight,
+      child: Icon(Icons.menu_rounded, size: iconSize),
+      builder: (context, highlight, icon) {
+        if (highlight == 0) return icon!;
+        final theme = Theme.of(context);
+        final ink = IconTheme.of(context).color ?? theme.colorScheme.onSurface;
+        final tint = theme.brightness == Brightness.dark
+            ? const Color(0xffefe5ff)
+            : const Color(0xffa395d6);
+        return Icon(
+          Icons.menu_rounded,
+          size: iconSize,
+          color: Color.lerp(ink, tint, highlight * .38),
+          shadows: [
+            Shadow(
+              color: tint.withValues(alpha: highlight * .38),
+              blurRadius: 7,
+            ),
+          ],
+        );
+      },
+    ),
+    onPressed: _openHistory,
+  );
+
+  Widget _pageBody() {
     if (_openLegacyConversation case final conversation?) {
-      return LegacyGuideConversationView(
+      final returnFromHistory = widget.returnFromHistory;
+      return LegacyReadingArchiveView(
         key: ValueKey(conversation.id),
         conversation: conversation,
-        close: () => setState(() => _openLegacyConversation = null),
+        backLabel: returnFromHistory == null ? '返回算事' : '返回个人中心',
+        close:
+            returnFromHistory ??
+            () => setState(() => _openLegacyConversation = null),
         resume: widget.online?.supportsLegacyRecovery == true
             ? _resumeLegacyReading
             : null,
         busy: widget.online?.busy ?? false,
         resumeError: _legacyResumeError,
+        openReport: _openReport,
       );
     }
     final online = widget.online;
@@ -609,50 +733,68 @@ class _GuideFormState extends State<GuideForm>
       final previousQuestion = online?.previousQuestion;
       final transcript =
           online?.activeTranscript ?? const <GuideTranscriptTurn>[];
-      final welcome =
-          !busy &&
-          previousQuestion == null &&
-          _pendingQuestion == null &&
-          transcript.isEmpty &&
-          _offlineAttachments.isEmpty &&
-          online?.questionStopped != true;
-      return GuideThread(
-        key: const ValueKey('guide-question'),
-        latestMessage: _latestMessage,
-        sentRevision: _sentRevision,
-        welcome: welcome ? const GuideWelcome() : null,
-        messages: [
-          if (previousQuestion != null &&
-              !transcript.any((turn) => turn.readingId != null)) ...[
-            GuideQuestionBubble(previousQuestion),
-            const SizedBox(height: 12),
+      final composer = GuideComposer(
+        form: _form,
+        text: _question,
+        focus: _questionFocus,
+        hint: busy && _pendingQuestion != null
+            ? _pendingQuestion!.text
+            : previousQuestion == null
+            ? '输入你想测算的问题…'
+            : '接着上一题问',
+        sendLabel: '发送消息',
+        busy: busy || _attachmentSelection != null,
+        textSendingAvailable: online != null,
+        send: _sendQuestion,
+        stop: online?.canStopUnderstanding == true
+            ? online!.stopUnderstanding
+            : null,
+        suggest: _setSuggestedQuestion,
+        startQuestion: _questionFocus.requestFocus,
+        openSynastry: widget.openSynastry,
+
+        questionBubble: true,
+        actions: [if (online == null) const UiText('算事服务当前未连接，暂时无法发送问题。')],
+        attachments: _draftAttachments,
+        addAttachment: _addAttachment,
+        removeAttachment: _removeAttachment,
+        attachmentError: _attachmentError,
+      );
+      final lastTurn = transcript.lastOrNull;
+      return GuideLanding(
+        center: Column(
+          children: [
+            if (busy && _pendingQuestion != null)
+              Semantics(
+                liveRegion: true,
+                child: const UiText('正在准备塔罗…', textAlign: TextAlign.center),
+              ),
+            if (!busy) ...[
+              if (previousQuestion != null)
+                Text(previousQuestion, textAlign: TextAlign.center),
+              if (lastTurn?.reply != null &&
+                  lastTurn?.readingId == null &&
+                  online?.canRetry != true) ...[
+                ChatTimeLabel(sentAt: lastTurn!.sentAt),
+                Text(lastTurn.question, textAlign: TextAlign.center),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(lastTurn.reply!, textAlign: TextAlign.center),
+                ),
+              ],
+              for (final files in _offlineAttachments)
+                GuideQuestionBubble('', attachments: files),
+              for (final turn in transcript)
+                if (turn.readingId == null && turn.attachmentNames.isNotEmpty)
+                  GuideQuestionBubble(
+                    '',
+                    attachmentNames: turn.attachmentNames,
+                    attachments: _messageFiles[turn.id] ?? const [],
+                  ),
+              ..._feedback(),
+            ],
+            composer,
           ],
-          ..._conversation(),
-          ..._feedback(),
-          if (welcome)
-            GuideSuggestions(select: busy ? null : _setSuggestedQuestion),
-        ],
-        composer: GuideComposer(
-          form: _form,
-          text: _question,
-          focus: _questionFocus,
-          hint: previousQuestion == null ? '输入你想测算的问题…' : '接着上一题问',
-          sendLabel: '发送消息',
-          busy: busy || _attachmentSelection != null,
-          textSendingAvailable: online != null,
-          send: _sendQuestion,
-          stop: online?.canStopUnderstanding == true
-              ? online!.stopUnderstanding
-              : null,
-          suggest: _setSuggestedQuestion,
-          startQuestion: _questionFocus.requestFocus,
-          openSynastry: widget.openSynastry,
-          showAssistant: !welcome,
-          actions: [if (online == null) const UiText('算事服务当前未连接，暂时无法发送问题。')],
-          attachments: _draftAttachments,
-          addAttachment: _addAttachment,
-          removeAttachment: _removeAttachment,
-          attachmentError: _attachmentError,
         ),
       );
     }
@@ -665,220 +807,88 @@ class _GuideFormState extends State<GuideForm>
     };
   }
 
-  Widget _buildRitualPrompt(GuideRitualSnapshot ritual) => GuideThread(
-    key: ValueKey(ritual.stage),
-    latestMessage: _latestMessage,
-    sentRevision: _sentRevision,
-    messages: [
-      ..._conversation(ritual: ritual),
-      ..._feedback(),
-      if (widget.online?.canContinue != false)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton(
-            onPressed: _openRitual,
-            child: const UiText('继续本次仪式'),
-          ),
-        )
-      else
-        guideComposerAction(
-          label: '另问一件事',
-          action: widget.online?.busy == true ? null : _restart,
-        ),
-    ],
-  );
-
-  List<Widget> _conversation({GuideRitualSnapshot? ritual}) {
+  Widget _buildRitualPrompt(GuideRitualSnapshot ritual) {
     final online = widget.online;
-    final turns = online?.activeTranscript ?? const <GuideTranscriptTurn>[];
-    final stamps = chatTimeLabels(turns.map((turn) => turn.sentAt));
     final activeId = online?.activeHistoryId;
-    final activeIndex = ritual == null || activeId == null
-        ? -1
-        : turns.lastIndexWhere((turn) => turn.readingId == activeId);
-    final pending = ritual == null ? _pendingQuestion : null;
-    final last = turns.lastOrNull;
-    // The optimistic bubble displays the matching stored turn with its local attachments.
-    final pendingIndex =
-        pending != null &&
-            last != null &&
-            last.reply == null &&
-            last.readingId == null &&
-            last.question == pending.text
-        ? turns.length - 1
-        : -1;
-    return [
-      for (final files in _offlineAttachments) ...[
-        GuideQuestionBubble('', attachments: files),
-        const SizedBox(height: 12),
-      ],
-      for (var index = 0; index < turns.length; index++)
-        if (index != activeIndex && index != pendingIndex) ...[
-          if (stamps[index] case final sentAt?) ChatTimeLabel(sentAt: sentAt),
-          ..._transcriptTurn(turns[index], online),
-        ],
-      if (ritual != null) ...[
-        if (activeIndex >= 0)
-          if (stamps[activeIndex] case final sentAt?)
-            ChatTimeLabel(sentAt: sentAt),
-        ..._questionContext(
-          ritual,
-          activeIndex >= 0 ? turns[activeIndex] : null,
-        ),
-      ],
-      if (pending != null) ...[
-        if (pendingIndex >= 0)
-          if (stamps[pendingIndex] case final sentAt?)
-            ChatTimeLabel(sentAt: sentAt),
-        GuideQuestionBubble(pending.text, attachments: pending.attachments),
-        const SizedBox(height: 12),
-      ],
-    ];
-  }
-
-  List<Widget> _transcriptTurn(
-    GuideTranscriptTurn turn,
-    OnlineGuideController? online,
-  ) {
-    final saved = turn.readingId == null
-        ? null
-        : online?.archivedHistoryEntry(turn.readingId!);
-    final previous = saved?.reading;
-    final report = previous?.report;
-    return [
-      GuideQuestionBubble(
-        turn.question,
-        attachmentNames: turn.attachmentNames,
-        attachments: _messageFiles[turn.id] ?? const [],
-      ),
-      const SizedBox(height: 8),
-      if (turn.reply case final reply?) GuideConversationReply(body: reply),
-      if (previous != null &&
-          (report != null || previous.snapshot.chart != null))
-        ReadingReportEntry(
-          label: report != null ? '查看此前解读' : '查看三套盘面',
-          onPressed: () => _openReport(previous),
-        ),
-      if (saved != null &&
-          (saved.reading.followUps.isNotEmpty ||
-              saved.localAttachments.isNotEmpty))
-        ExpansionTile(
-          key: ValueKey(turn.id),
-          title: const UiText('查看此前追问'),
-          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GuideFollowUpList(
-              followUps: saved.reading.followUps,
-              evidence: saved.reading.evidence,
-              history: saved,
+    final turn = online?.activeTranscript.reversed
+        .where((turn) => turn.readingId == activeId)
+        .firstOrNull;
+    final clarification = online?.activeTranscript.reversed
+        .where((turn) => turn.clarificationQuestion != null)
+        .firstOrNull
+        ?.reply;
+    return GuideLanding(
+      center: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(ritual.question, textAlign: TextAlign.center),
+          ),
+          if (clarification != null)
+            Text(clarification, textAlign: TextAlign.center),
+          if (turn != null && turn.attachmentNames.isNotEmpty)
+            GuideQuestionBubble(
+              '',
+              attachmentNames: turn.attachmentNames,
+              attachments: _messageFiles[turn.id] ?? const [],
             ),
-          ],
-        ),
-      const SizedBox(height: 12),
-    ];
+          if (widget.online?.canContinue != false)
+            TextButton(onPressed: _openRitual, child: const UiText('继续本次仪式'))
+          else
+            TextButton(onPressed: _restart, child: const UiText('另问一件事')),
+        ],
+      ),
+    );
   }
-
-  List<Widget> _questionContext(
-    GuideRitualSnapshot ritual,
-    GuideTranscriptTurn? turn,
-  ) => [
-    GuideQuestionBubble(
-      turn?.question ?? ritual.question,
-      attachmentNames: turn?.attachmentNames ?? const [],
-      attachments: _messageFiles[turn?.id] ?? const [],
-    ),
-    if (ritual.focus.trim().isNotEmpty && ritual.focus != ritual.question) ...[
-      const SizedBox(height: 8),
-      GuideConversationReply(heading: '确认的关注点', body: ritual.focus),
-    ],
-    const SizedBox(height: 16),
-  ];
 
   Widget _buildResult(GuideRitualSnapshot ritual) {
     final online = widget.online;
     final reading = online?.reading;
-    final report = reading?.report;
-    final busy = online?.busy ?? false;
-    final hasReport = report != null;
-    final live = online?.canContinue == true;
-    final canFollowUp = live && hasReport && reading!.followUps.length < 8;
-    final nextQuestionActions = [
-      if (hasReport)
-        guideComposerAction(
-          label: '接着上一题问',
-          action: busy ? null : () => _restart(carryContext: true),
-        ),
-      guideComposerAction(label: '另问一件事', action: busy ? null : _restart),
-    ];
-    return GuideThread(
-      key: ValueKey(('guide-result', online?.activeHistoryId)),
-      latestMessage: _latestMessage,
-      sentRevision: _sentRevision,
-      messages: [
-        ..._conversation(ritual: ritual),
-        if (!hasReport) ..._feedback(),
-        if (online != null && busy && !hasReport)
-          const GuideConversationReply(body: '正在解读…'),
-        if (live &&
-            online != null &&
-            !busy &&
-            reading?.report == null &&
-            !online.canRetry) ...[
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: online.requestReport,
-            child: const UiText('获取解读'),
-          ),
-        ],
-        if (reading != null && (hasReport || (!busy && ritual.chart != null)))
-          ReadingReportEntry(
-            key: ValueKey(online?.activeHistoryId),
-            label: hasReport ? '查看解读报告' : '查看三套盘面',
-            onPressed: () => _openReport(reading),
-          ),
-        if (hasReport) ...[
-          const SizedBox(height: 20),
-          GuideFollowUpList(
-            followUps: reading!.followUps,
-            evidence: reading.evidence,
-            attachments: _sentFollowUpAttachments,
-            history: online?.activeHistoryEntry,
-            noteFiles: _messageFiles,
-          ),
-          ..._feedback(),
-          if (live && !canFollowUp) const UiText('这次算事的追问已达上限，可以另问一件事。'),
-        ],
-      ],
-      composer: canFollowUp
-          ? GuideComposer(
-              form: _followUpForm,
-              text: _followUp,
-              focus: _followUpFocus,
-              hint: '围绕这次结果继续问',
-              sendLabel: '发送追问',
-              send: _sendFollowUp,
-              busy: busy || _attachmentSelection != null,
-              showAssistant: true,
-              suggest: _setSuggestedFollowUp,
-              startQuestion: _restart,
-              openSynastry: widget.openSynastry,
-              attachments: _draftAttachments,
-              addAttachment: _addAttachment,
-              removeAttachment: _removeAttachment,
-              attachmentError: _attachmentError,
-              actions: nextQuestionActions,
-            )
-          : Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: nextQuestionActions,
-                ),
+    final busy = online?.busy == true;
+    final hasReport = reading?.report != null;
+    return GuideLanding(
+      center: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Column(
+          children: [
+            Text(ritual.question, textAlign: TextAlign.center),
+            if (!hasReport &&
+                ritual.focus.trim().isNotEmpty &&
+                ritual.focus != ritual.question) ...[
+              const UiText('确认的关注点'),
+              Text(ritual.focus, textAlign: TextAlign.center),
+            ],
+            if (!hasReport || online?.message != null) ..._feedback(),
+            if (online?.canContinue == true &&
+                !busy &&
+                !hasReport &&
+                !online!.canRetry)
+              TextButton(
+                onPressed: online.requestReport,
+                child: const UiText('获取解读'),
               ),
-            ),
+            if (reading != null &&
+                (hasReport || (!busy && ritual.chart != null)))
+              ReadingReportEntry(
+                key: ValueKey(online?.activeHistoryId),
+                label: hasReport ? '查看解读报告' : '查看三套盘面',
+                onPressed: () => _openReport(reading),
+              ),
+            if (!busy)
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  if (hasReport)
+                    TextButton(
+                      onPressed: () => _restart(carryContext: true),
+                      child: const UiText('接着上一题问'),
+                    ),
+                  TextButton(onPressed: _restart, child: const UiText('另问一件事')),
+                ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -893,46 +903,46 @@ class _GuideFormState extends State<GuideForm>
     return OutlinedButton(onPressed: open, child: const UiText('前往 AI 授权'));
   }
 
-  Widget _failedStartCard(OnlineGuideController online, String focus) =>
-      GuideAssistantMessage(
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _failedStartCard(OnlineGuideController online, String focus) {
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Semantics(
+          container: true,
+          header: true,
+          child: const UiText('AI 辅助确认'),
+        ),
+        ReportBody(focus, chat: true),
+        if (online.message case final message?)
+          Semantics(liveRegion: true, child: UiText(message)),
+        Wrap(
           spacing: 8,
+          runSpacing: 4,
           children: [
-            Semantics(
-              container: true,
-              header: true,
-              child: const UiText('AI 辅助确认'),
+            ?_permissionAction(online),
+            OutlinedButton(
+              onPressed: _attachmentSelection != null
+                  ? null
+                  : () => _retryOnline(online),
+              child: const UiText('重试算事'),
             ),
-            ReportBody(focus, chat: true),
-            if (online.message case final message?)
-              Semantics(liveRegion: true, child: UiText(message)),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                ?_permissionAction(online),
-                OutlinedButton(
-                  onPressed: _attachmentSelection != null
-                      ? null
-                      : () => _retryOnline(online),
-                  child: const UiText('重试算事'),
-                ),
-                TextButton(
-                  onPressed: _attachmentSelection != null
-                      ? null
-                      : () {
-                          online.editFailedStart();
-                          setState(() => _pendingQuestion = null);
-                          _questionFocus.requestFocus();
-                        },
-                  child: const UiText('修改问题'),
-                ),
-              ],
+            TextButton(
+              onPressed: _attachmentSelection != null
+                  ? null
+                  : () {
+                      online.editFailedStart();
+                      setState(() => _pendingQuestion = null);
+                      _questionFocus.requestFocus();
+                    },
+              child: const UiText('修改问题'),
             ),
           ],
         ),
-      );
+      ],
+    );
+    return content;
+  }
 
   List<Widget> _feedback() {
     final online = widget.online;
@@ -956,7 +966,7 @@ class _GuideFormState extends State<GuideForm>
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Semantics(
             liveRegion: true,
-            child: GuideConversationReply(body: message),
+            child: UiText(message, textAlign: TextAlign.center),
           ),
         ),
       if (online.canRetry && !online.busy) ...[
@@ -969,33 +979,5 @@ class _GuideFormState extends State<GuideForm>
         ),
       ],
     ];
-  }
-
-  Future<void> _sendFollowUp() async {
-    final online = widget.online;
-    final reading = online?.reading;
-    if (_attachmentSelection != null ||
-        online == null ||
-        online.busy ||
-        reading == null)
-      return;
-    final question = _followUp.text.trim();
-    final index = reading.followUps.length;
-    if (question.isEmpty && _draftAttachments.isNotEmpty) {
-      await _sendAttachments();
-      return;
-    }
-    if (_followUpForm.currentState?.validate() != true) return;
-    FocusScope.of(context).unfocus();
-    _sendingFollowUp = (
-      index: index,
-      question: question,
-      attachments: List.of(_draftAttachments),
-    );
-    _sentRevision++;
-    await online.followUp(
-      question,
-      attachmentNames: _attachmentNames(_sendingFollowUp!.attachments),
-    );
   }
 }

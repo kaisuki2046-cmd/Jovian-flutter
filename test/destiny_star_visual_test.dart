@@ -25,7 +25,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('本命命盘'), findsOneWidget);
+    final note = find.byKey(const ValueKey('destiny-note-front'));
+    expect(
+      find.descendant(of: note, matching: find.text('每日运势')),
+      findsOneWidget,
+    );
     expect(find.byType(DestinyStarVisual), findsNothing);
     expect(find.byType(Image), findsNothing);
 
@@ -89,11 +93,8 @@ void main() {
             children: [
               DestinyDashboard(
                 motion: false,
-                chartAction: '查看命盘',
                 onOpenChart: () {},
-                hasBirthDetails: true,
                 onEditBirthDetails: () => opened = true,
-                onOpenFortune: null,
                 onOpenPeriod: (_) {},
               ),
             ],
@@ -102,9 +103,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('切换命盘卡片'));
+    final edit = find.widgetWithText(FilledButton, '修改个人信息');
+    await tester.ensureVisible(edit);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '核对出生资料'));
+    await tester.tap(edit);
     expect(opened, isTrue);
     expect(tester.takeException(), isNull);
   });

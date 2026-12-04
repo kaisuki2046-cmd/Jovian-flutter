@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
@@ -24,6 +25,10 @@ import 'app_navigation.dart';
 import 'app_shell.dart';
 
 export 'app_shell.dart' show JovianTab;
+
+final _useSynastrySamples = const bool.hasEnvironment('JOVIAN_SYNASTRY_DEMO')
+    ? const bool.fromEnvironment('JOVIAN_SYNASTRY_DEMO')
+    : kIsWeb && const {'localhost', '127.0.0.1', '::1'}.contains(Uri.base.host);
 
 void main() {
   final account = configureAccount();
@@ -222,7 +227,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
       };
       final viewport = InterfaceLanguageScope(
         onChanged: _changeLanguage,
-        child: JovianViewport(child: nav),
+        child: nav,
       );
       return switch (widget.updates) {
         final updates? => AppUpdateHost(
@@ -246,8 +251,13 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         account: widget.account,
         onlineGuide: widget.onlineGuide,
         tab: location.tab,
+        profileHistory: location.profileHistory,
+        openProfileHistory: _navigation.openProfileHistory,
+        closeProfileHistory: _navigation.closeProfileHistory,
         showDock:
             location.sections.lastOrNull?.section != AccountSection.reports,
+        allowPageSwipe:
+            location.sections.isEmpty && location.profileHistory == null,
         onTabSelected: _navigation.selectTab,
         openFortune: _navigation.openFortune,
         openWelcome: _navigation.openWelcome,
@@ -344,7 +354,11 @@ class _AppHome extends StatefulWidget {
     required this.account,
     required this.onlineGuide,
     required this.tab,
+    required this.profileHistory,
+    required this.openProfileHistory,
+    required this.closeProfileHistory,
     required this.showDock,
+    required this.allowPageSwipe,
     required this.onTabSelected,
     required this.openFortune,
     required this.openWelcome,
@@ -357,7 +371,11 @@ class _AppHome extends StatefulWidget {
   final AccountController? account;
   final OnlineGuideController? onlineGuide;
   final JovianTab tab;
+  final ProfileHistory? profileHistory;
+  final ValueChanged<ProfileHistory> openProfileHistory;
+  final ValueChanged<ProfileHistory> closeProfileHistory;
   final bool showDock;
+  final bool allowPageSwipe;
   final ValueChanged<JovianTab> onTabSelected;
   final void Function(String? archiveId, {FortunePeriod? period}) openFortune;
   final VoidCallback openWelcome;
@@ -375,10 +393,16 @@ class _AppHomeState extends State<_AppHome> {
   OnlineGuideController? _guide;
   final _socialReads = ValueNotifier(0);
   bool _messageDetailsVisible = false;
+  bool _guideHistoryVisible = false;
 
   void _updateMessageDock(bool hasDetail) {
     if (!mounted || _messageDetailsVisible == hasDetail) return;
     setState(() => _messageDetailsVisible = hasDetail);
+  }
+
+  void _updateGuideHistoryVisibility(bool visible) {
+    if (!mounted || _guideHistoryVisible == visible) return;
+    setState(() => _guideHistoryVisible = visible);
   }
 
   @override
@@ -399,6 +423,7 @@ class _AppHomeState extends State<_AppHome> {
     _guide?.dispose();
     setState(() {
       _scope = scope;
+      _guideHistoryVisible = false;
       _guide = scope == null
           ? null
           : configureOnlineGuide(
@@ -427,12 +452,21 @@ class _AppHomeState extends State<_AppHome> {
     super.dispose();
   }
 
+  VoidCallback? _historyReturn(ProfileHistory history) =>
+      widget.profileHistory != history
+      ? null
+      : () =>
+            Router.neglect(context, () => widget.closeProfileHistory(history));
+
   @override
   Widget build(BuildContext context) => JovianShell(
     initialTab: widget.tab,
     showDock:
         widget.showDock &&
         (widget.tab != JovianTab.messages || !_messageDetailsVisible),
+    allowPageSwipe:
+        widget.allowPageSwipe &&
+        (widget.tab != JovianTab.divination || !_guideHistoryVisible),
     onTabSelected: widget.onTabSelected,
     buildPage: (context, tab, active, selectTab) => switch (tab) {
       JovianTab.destiny => DestinyPage(
@@ -449,6 +483,9 @@ class _AppHomeState extends State<_AppHome> {
       ),
       JovianTab.synastry => SynastryPage(
         key: ValueKey(_scope),
+        active: active,
+        returnFromHistory: _historyReturn(ProfileHistory.synastry),
+        useSampleProfiles: _useSynastrySamples,
         loadPlaces: loadBirthPlaces,
         account: widget.account,
         calculate: configureSynastryChart(),
@@ -469,6 +506,8 @@ class _AppHomeState extends State<_AppHome> {
             ? null
             : _openGuidePermissions,
         active: active,
+        returnFromHistory: _historyReturn(ProfileHistory.divination),
+        onHistoryVisibilityChanged: _updateGuideHistoryVisibility,
       ),
       JovianTab.messages => _sectionNavigator(
         context,
@@ -489,8 +528,11 @@ class _AppHomeState extends State<_AppHome> {
           active: active,
           child: AccountPage(
             account: account,
-            active: active,
             openMessages: () => selectTab(JovianTab.messages),
+            openSynastryHistory: () =>
+                widget.openProfileHistory(ProfileHistory.synastry),
+            openDivinationHistory: () =>
+                widget.openProfileHistory(ProfileHistory.divination),
             openWelcome: widget.openWelcome,
             themeMode: widget.themeMode,
             onThemeModeChanged: widget.onThemeModeChanged,
@@ -536,7 +578,7 @@ class _ModuleStatusPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tab.label)),
+    appBar: jovianTabToolbar(context, label: tab.label),
     body: SafeArea(
       top: false,
       child: Padding(

@@ -85,6 +85,18 @@ class ReportHistoryApi {
     return record == null ? null : ArchivedReport.fromJson(record, kind);
   }
 
+  Future<void> deleteSynastry(String owner, String id) async {
+    final receipt = await _account.request(
+      [_history(ReportKind.synastry), id],
+      method: 'DELETE',
+      authenticated: true,
+      query: _owner(owner, ReportKind.synastry),
+    );
+    if (receipt['deleted'] != true) {
+      throw const FormatException('Invalid deletion receipt.');
+    }
+  }
+
   Future<ReportEntry> save(
     String owner,
     ReportKind kind,

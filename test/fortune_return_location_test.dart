@@ -14,6 +14,7 @@ import '../src/features/fortune/control/fortune_online.dart';
 import '../src/features/fortune/model/online_fortune.dart';
 import '../src/features/fortune/requests/fortune_report_api.dart';
 import '../src/features/fortune/view/fortune_page.dart';
+import '../src/features/fortune/view/fortune_period_pager.dart';
 import '../src/shared/http/json_client.dart';
 import '../src/ui/interface_language.dart';
 import 'support/fortune_local_fixture.dart';
@@ -26,7 +27,7 @@ final _today = DateTime.utc(2026, 11, 11, 12);
 final _returnAt = DateTime.utc(2026, 3, 10, 18, 25).millisecondsSinceEpoch;
 
 void main() {
-  testWidgets('large English period labels wrap and can select a forecast', (
+  testWidgets('large English period labels fit and can select a forecast', (
     tester,
   ) async {
     _viewport(tester, const Size(320, 700));
@@ -48,16 +49,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final current = find.widgetWithText(ChoiceChip, 'Today');
-    final year = find.widgetWithText(ChoiceChip, 'This year');
-    expect(find.byType(ChoiceChip), findsNWidgets(4));
-    expect(
-      tester.getTopLeft(year).dy,
-      greaterThan(tester.getTopLeft(current).dy),
-    );
-    expect(tester.widget<ChoiceChip>(current).selected, isTrue);
+    final periods = find.byKey(const ValueKey('fortune-period-switcher'));
+    for (final label in ['Today', 'This week', 'This month', 'This year']) {
+      final text = find.descendant(of: periods, matching: find.text(label));
+      expect(text, findsOneWidget);
+      final bounds = tester.getRect(text);
+      expect(bounds.left, greaterThanOrEqualTo(16));
+      expect(bounds.right, lessThanOrEqualTo(304));
+    }
+    expect(_selectedPeriod(tester), FortunePeriod.day);
     await _tap(tester, 'This year');
-    expect(tester.widget<ChoiceChip>(year).selected, isTrue);
+    expect(_selectedPeriod(tester), FortunePeriod.year);
     expect(find.text('Jan 1, 2026 to Dec 31, 2026'), findsOneWidget);
     expect(find.textContaining('Date time zone'), findsOneWidget);
 
@@ -365,8 +367,7 @@ void main() {
       await _tap(tester, '同意授权');
       await tester.pageBack();
       await tester.pumpAndSettle();
-      final year = find.widgetWithText(ChoiceChip, '本年');
-      expect(tester.widget<ChoiceChip>(year).selected, isTrue);
+      expect(_selectedPeriod(tester), FortunePeriod.year);
     }
 
     await authorize();
@@ -442,7 +443,7 @@ void main() {
         );
         await _tap(tester, '返回命理');
         expect(find.text('命理'), findsOneWidget);
-        expect(find.text('周期运势'), findsNothing);
+        expect(find.widgetWithText(AppBar, '运势'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -609,6 +610,9 @@ void _viewport(WidgetTester tester, Size size) {
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
 }
+
+FortunePeriod _selectedPeriod(WidgetTester tester) =>
+    tester.widget<FortunePeriodPager>(find.byType(FortunePeriodPager)).period;
 
 Future<void> _tap(WidgetTester tester, String label) async {
   final finder = find.text(label);

@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph_style.dart';
+
 enum TabGlyphShape { chart, match, oracle, message, profile }
 
 class TabGlyph extends StatelessWidget {
-  const TabGlyph(this.shape, {super.key, this.selected = false});
+  const TabGlyph(this.shape, {super.key, this.selected = false, this.color});
 
   final TabGlyphShape shape;
   final bool selected;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
@@ -15,12 +18,12 @@ class TabGlyph extends StatelessWidget {
   );
 
   CustomPainter artwork(Brightness brightness, {bool? filled}) {
-    final dark = brightness == Brightness.dark;
     final selected = filled ?? this.selected;
-    final color = selected
-        ? (dark ? const Color(0xff73b3ff) : const Color(0xff176ce4))
-        : (dark ? const Color(0xffaeb0b7) : const Color(0xff61666c));
-    return _TabGlyphPainter(shape, color, selected);
+    return _TabGlyphPainter(
+      shape,
+      color ?? jovianGlyphColor(brightness, selected: selected),
+      selected,
+    );
   }
 }
 
@@ -35,18 +38,8 @@ class _TabGlyphPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 24, size.height / 24);
     final fill = Paint()..color = color;
-    final outline = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.65
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final highlight = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    final outline = jovianGlyphOutline(color);
+    final highlight = jovianGlyphOutline(Colors.white, width: 1.5);
     final detail = selected ? highlight : outline;
     switch (shape) {
       case TabGlyphShape.chart:
@@ -55,7 +48,7 @@ class _TabGlyphPainter extends CustomPainter {
           selected ? 10 : 8.6,
           selected ? fill : outline,
         );
-        canvas.drawPath(_spark(12, 12, selected ? 5.8 : 4.4), detail);
+        canvas.drawPath(jovianGlyphSpark(12, 12, selected ? 5.8 : 4.4), detail);
         if (!selected) {
           canvas.drawLine(
             const Offset(12, 1.8),
@@ -138,7 +131,7 @@ class _TabGlyphPainter extends CustomPainter {
             canvas.drawLine(Offset(x, 11), Offset(x + 0.1, 11), highlight);
           }
         } else {
-          canvas.drawPath(_spark(12, 11, 3.6), outline);
+          canvas.drawPath(jovianGlyphSpark(12, 11, 3.6), outline);
         }
       case TabGlyphShape.profile:
         canvas.drawCircle(
@@ -159,21 +152,10 @@ class _TabGlyphPainter extends CustomPainter {
           shoulders.quadraticBezierTo(3.5, 20.9, 3.5, 19.8);
           shoulders.close();
         } else {
-          canvas.drawPath(_spark(19.3, 6.2, 3), outline);
+          canvas.drawPath(jovianGlyphSpark(19.3, 6.2, 3), outline);
         }
         canvas.drawPath(shoulders, selected ? fill : outline);
     }
-  }
-
-  Path _spark(double x, double y, double radius) {
-    final bend = radius * 0.17;
-    return Path()
-      ..moveTo(x, y - radius)
-      ..quadraticBezierTo(x + bend, y - bend, x + radius, y)
-      ..quadraticBezierTo(x + bend, y + bend, x, y + radius)
-      ..quadraticBezierTo(x - bend, y + bend, x - radius, y)
-      ..quadraticBezierTo(x - bend, y - bend, x, y - radius)
-      ..close();
   }
 
   @override

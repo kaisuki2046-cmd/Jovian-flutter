@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
@@ -5,10 +7,92 @@ import 'package:material_ui/material_ui.dart';
 import '../src/app/app_navigation.dart';
 import '../src/app/main.dart';
 import '../src/features/account/account.dart';
+import '../src/features/fortune/model/fortune_daily_note_archive.dart';
+import '../src/features/fortune/model/fortune_note_content.dart';
+import '../src/features/fortune/view/fortune_month_calendar.dart';
+import '../src/features/fortune/view/fortune_note_history_page.dart';
+import '../src/features/fortune/view/fortune_note_sheet.dart';
+import '../src/features/fortune/view/fortune_period_overview.dart'
+    show FortunePeriodOverview;
+import '../src/features/fortune/view/fortune_period_pager.dart';
 import '../src/features/social/view/message_components.dart';
 import 'support/birth_picker_fixture.dart';
 
 void main() {
+  test(
+    'the earliest saved version of a daily note survives repeat views',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      const archive = FortuneDailyNoteArchive();
+      final earlier = FortuneDailyNote.forDate(DateTime(2026, 11, 26));
+      final first = FortuneDailyNote.forDate(DateTime(2026, 11, 27));
+      final repeated = FortuneDailyNote(
+        date: first.date,
+        sample: fortunePeriodSamples[FortunePeriod.week]!,
+        luckyColors: const [],
+      );
+      await Future.wait([archive.remember(first), archive.remember(earlier)]);
+      await archive.remember(repeated);
+      final saved = await archive.read();
+      expect(saved.map((note) => note.date), [first.date, earlier.date]);
+      expect(saved.first.sample, first.sample);
+      expect(saved.first.luckyColors, first.luckyColors);
+    },
+  );
+
+  testWidgets(
+    'daily note history has two columns and separates months by year',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 680);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final today = DateTime(2026, 1, 2);
+      final past = DateTime(2025, 12, 31);
+      final notes = [
+        today,
+        past,
+        DateTime(2025, 12, 30),
+      ].map(FortuneDailyNote.forDate).toList();
+      for (final note in notes) {
+        await const FortuneDailyNoteArchive().remember(note);
+      }
+      await tester.pumpWidget(
+        MaterialApp(home: FortuneNoteHistoryPage(today: today)),
+      );
+      await tester.pumpAndSettle();
+      final page = find.byType(FortuneNoteHistoryPage);
+      final format = MaterialLocalizations.of(tester.element(page));
+      final currentMonth = find.text(format.formatMonthYear(today)).first;
+      final previousMonth = find.text(format.formatMonthYear(past)).first;
+      final cards = [
+        for (final note in notes)
+          find.byKey(ValueKey(('fortune-history-note', note.dateKey))),
+      ];
+      expect(
+        tester.getBottomLeft(currentMonth).dy,
+        lessThan(tester.getTopLeft(cards[0]).dy),
+      );
+      expect(
+        tester.getBottomLeft(cards[0]).dy,
+        lessThan(tester.getTopLeft(previousMonth).dy),
+      );
+      expect(
+        tester.getBottomLeft(previousMonth).dy,
+        lessThan(tester.getTopLeft(cards[1]).dy),
+      );
+      expect(tester.getTopLeft(cards[1]).dy, tester.getTopLeft(cards[2]).dy);
+      expect(
+        tester.getTopLeft(cards[1]).dx,
+        lessThan(tester.getTopLeft(cards[2]).dx),
+      );
+    },
+  );
+
   test(
     'public paths round trip and a fortune archive stays out of the URL',
     () async {
@@ -50,37 +134,406 @@ void main() {
   );
 
   testWidgets(
-    'destiny cards swipe independently and open the chosen forecast',
+    'destiny notes track a swipe, wrap, and open the selected forecast',
     (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 680);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final platform = tester.binding.platformDispatcher;
-      platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-        disableAnimations: true,
-      );
-      addTearDown(platform.clearAccessibilityFeaturesTestValue);
       await tester.pumpWidget(const JovianApp());
       await tester.pumpAndSettle();
 
-      expect(find.text('本命命盘'), findsOneWidget);
-      expect(find.text('今日'), findsOneWidget);
-      await tester.drag(find.text('本命命盘'), const Offset(0, -132));
-      await tester.pumpAndSettle();
-      expect(find.text('出生资料'), findsOneWidget);
-      expect(find.text('今日'), findsOneWidget);
+      _expectModuleTitle(tester, '命理');
+      expect(find.byTooltip('关闭动效'), findsNothing);
+      expect(find.text('开始解读'), findsNothing);
+      final todayNote = find.byKey(const ValueKey('destiny-note-front'));
+      final pager = find.byType(FortunePeriodPager);
+      final periods = find.byKey(const ValueKey('fortune-period-switcher'));
+      Finder dot(FortunePeriod period) =>
+          find.byKey(ValueKey(('fortune-period-dot', period)));
+      void expectActiveDot(FortunePeriod activePeriod) {
+        final activeDot = dot(activePeriod);
+        final activeStyle =
+            tester.widget<AnimatedContainer>(activeDot).decoration
+                as BoxDecoration;
+        final otherColors = <Color?>{};
+        for (final period in FortunePeriod.values.where(
+          (item) => item != activePeriod,
+        )) {
+          final inactiveDot = dot(period);
+          expect(tester.getSize(activeDot).width, 8);
+          expect(tester.getSize(inactiveDot).width, 4);
+          final style =
+              tester.widget<AnimatedContainer>(inactiveDot).decoration
+                  as BoxDecoration;
+          otherColors.add(style.color);
+        }
+        expect(otherColors, hasLength(1));
+        expect(activeStyle.color, isNot(otherColors.single));
+      }
 
-      await tester.tap(find.byTooltip('切换运势卡片'));
-      await tester.pumpAndSettle();
-      expect(find.text('本周'), findsOneWidget);
-      expect(find.text('出生资料'), findsOneWidget);
+      void expectPeriodPage(String label) {
+        _expectModuleTitle(tester, '运势');
+        final appBar = find.widgetWithText(AppBar, '运势');
+        expect(
+          tester.getCenter(periods).dx,
+          closeTo(tester.getCenter(appBar).dx, 1),
+        );
+        final selected = tester.widget<FortunePeriodPager>(pager).period;
+        expect(
+          selected,
+          FortunePeriod.values[const ['今日', '本周', '本月', '本年'].indexOf(label)],
+        );
+      }
 
-      await tester.tap(find.text('月运'));
+      Future<void> finishFortuneTransition() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+      }
+
+      final detailPages = find.byKey(const ValueKey('fortune-period-swipe'));
+      final activePeriod = find.byKey(const ValueKey('fortune-period-active'));
+      Finder detailText(String text) =>
+          find.descendant(of: activePeriod, matching: find.text(text));
+
+      const topics = ['出行建议', '桃花运', '财运'];
+      void expectNoteTopics(String title, {bool daily = false}) {
+        for (final label in [...topics, '宜', '忌', title]) {
+          expect(
+            find.descendant(of: todayNote, matching: find.text(label)),
+            findsOneWidget,
+          );
+        }
+        expect(find.text('幸运色'), daily ? findsOneWidget : findsNothing);
+        final outings = find.byKey(const ValueKey('destiny-note-outings'));
+        expect(
+          tester.getCenter(outings).dx,
+          closeTo(tester.getCenter(todayNote).dx, 1),
+        );
+        expect(find.text('大吉'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+
+      expectNoteTopics('每日运势', daily: true);
+      final date = find.byKey(const ValueKey('destiny-note-date'));
+      final originalSheet = tester.widget<FortuneNoteSheet>(
+        find.descendant(of: todayNote, matching: find.byType(FortuneNoteSheet)),
+      );
+      expect(
+        tester.widget<Text>(date).data,
+        MaterialLocalizations.of(
+          tester.element(date),
+        ).formatMediumDate(DateTime.now()),
+      );
+      expect(find.text('示例'), findsNothing);
+      expectActiveDot(FortunePeriod.day);
+      Color? activeDotColor() =>
+          (tester.widget<AnimatedContainer>(dot(FortunePeriod.day)).decoration
+                  as BoxDecoration)
+              .color;
+      final lightPaperDot = activeDotColor();
+      final dateInk = tester.widget<Text>(date).style?.color;
+      final platform = tester.binding.platformDispatcher;
+      addTearDown(platform.clearPlatformBrightnessTestValue);
+      platform.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+      expect(Theme.of(tester.element(todayNote)).brightness, Brightness.dark);
+      expect(activeDotColor(), lightPaperDot);
+      expect(tester.widget<Text>(date).style?.color, dateInk);
+      platform.clearPlatformBrightnessTestValue();
+      await tester.pumpAndSettle();
+
+      final paper = tester.getSize(todayNote);
+      expect(paper.width / 320, inInclusiveRange(.79, .84));
+      expect(paper.height / paper.width, closeTo(1.26, .03));
+      final sheetBounds = tester.getRect(todayNote);
+      final assistant = tester.getRect(
+        find.byKey(const ValueKey('destiny-note-assistant')),
+      );
+      final leftCallouts = tester.getRect(
+        find.byKey(const ValueKey('destiny-note-left-callouts')),
+      );
+      final rightCallouts = tester.getRect(
+        find.byKey(const ValueKey('destiny-note-right-callouts')),
+      );
+      expect(leftCallouts.left, lessThan(sheetBounds.left));
+      expect(rightCallouts.right, greaterThan(sheetBounds.right));
+      expect(leftCallouts.right, lessThan(assistant.left));
+      expect(rightCallouts.left, greaterThan(assistant.right));
+      expect(assistant.height, lessThanOrEqualTo(paper.height / 2));
+      final details = find.text('点击查看详细');
+      expect(tester.getCenter(details).dx, closeTo(sheetBounds.center.dx, 1));
+      await tester.tap(details);
+      await finishFortuneTransition();
+      expectPeriodPage('今日');
+      final calendar = find.byKey(const ValueKey('fortune-month-calendar'));
+      expect(calendar, findsNothing);
+      expect(find.text('行动建议'), findsOneWidget);
+      for (final title in ['幸运色', ...topics]) {
+        expect(detailText(title), findsOneWidget);
+      }
+      final sageLabel = tester.getCenter(detailText('鼠尾草绿'));
+      final pearlLabel = tester.getCenter(detailText('珍珠白'));
+      expect(sageLabel.dy, closeTo(pearlLabel.dy, 1));
+      expect(sageLabel.dx, lessThan(pearlLabel.dx));
+      final markerColors = <Color?>{};
+      final iconColors = <Color?>{};
+      for (var index = 0; index < 9; index++) {
+        final marker = find.descendant(
+          of: activePeriod,
+          matching: find.byKey(ValueKey(('fortune-timeline-marker', index))),
+        );
+        final box = tester.widget<DecoratedBox>(
+          find.descendant(of: marker, matching: find.byType(DecoratedBox)),
+        );
+        markerColors.add((box.decoration as BoxDecoration).color);
+        iconColors.add(
+          tester
+              .widget<Icon>(
+                find.descendant(of: marker, matching: find.byType(Icon)),
+              )
+              .color,
+        );
+      }
+      expect(markerColors, hasLength(9));
+      expect(iconColors, hasLength(9));
+      expect(find.text('大吉'), findsNothing);
+      expect(find.byType(Scrollbar), findsNothing);
+      final history = detailText('历史便签');
+      expect(
+        tester.getTopLeft(history).dy,
+        lessThan(tester.getTopLeft(detailText('幸运色')).dy),
+      );
+      await tester.tap(history);
+      await finishFortuneTransition();
+      _expectModuleTitle(tester, '历史便签');
+      final dateKey = originalSheet.date.toIso8601String().split('T').first;
+      final newest = find.byKey(ValueKey(('fortune-history-note', dateKey)));
+      final newestSheet = find.descendant(
+        of: newest,
+        matching: find.byType(FortuneNoteSheet),
+      );
+      final archived = tester.widget<FortuneNoteSheet>(newestSheet);
+      expect(archived.sample, originalSheet.sample);
+      expect(archived.luckyColors, originalSheet.luckyColors);
+      expect(archived.tone, originalSheet.tone);
+      expect(archived.date, originalSheet.date);
+      expect(archived.sideOverhang, originalSheet.sideOverhang);
+      expect(archived.assistantMaxHeight, originalSheet.assistantMaxHeight);
+      final cell = tester.getRect(newest);
+      for (final text in [
+        '桃花运',
+        archived.sample.romance.summary,
+        '财运',
+        archived.sample.finances.summary,
+        '幸运色',
+        for (final color in archived.luckyColors) color.label,
+      ]) {
+        final textInNote = find.descendant(
+          of: newestSheet,
+          matching: find.text(text),
+        );
+        expect(textInNote, findsOneWidget);
+        expect(cell.contains(tester.getTopLeft(textInNote)), isTrue);
+        expect(cell.contains(tester.getBottomRight(textInNote)), isTrue);
+      }
+      final oldest = find.byKey(const ValueKey(('fortune-history-sample', 3)));
+      final archive = find.byType(CustomScrollView);
+      await tester.dragUntilVisible(
+        oldest.hitTestable(),
+        archive,
+        const Offset(0, -170),
+      );
+      await tester.tap(oldest);
+      await finishFortuneTransition();
+      expect(find.text('把一天过得松快些。'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(FortunePeriodOverview),
+          matching: find.text('燕麦黄'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(BackButton).hitTestable());
+      await finishFortuneTransition();
+      await tester.tap(find.byType(BackButton).hitTestable());
+      await finishFortuneTransition();
+      final dayTab = find.descendant(of: periods, matching: find.text('今日'));
+      final monthTab = find.descendant(of: periods, matching: find.text('本月'));
+      final stripBounds = tester.getRect(periods);
+      void expectStripFixed() {
+        final bounds = tester.getRect(periods);
+        expect(bounds.left, closeTo(stripBounds.left, .5));
+        expect(bounds.top, closeTo(stripBounds.top, .5));
+        expect(bounds.size, stripBounds.size);
+      }
+
+      final contentCenter = tester.getCenter(history);
+      final dayCenter = tester.getCenter(dayTab);
+      final slotWidth = (tester.getCenter(monthTab).dx - dayCenter.dx) / 2;
+      final railDrag = await tester.startGesture(
+        dayCenter + const Offset(16, 0),
+      );
+      await railDrag.moveBy(const Offset(24, 0));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      final month = find.widgetWithText(ChoiceChip, '本月');
-      expect(tester.widget<ChoiceChip>(month).selected, isTrue);
+      expect(
+        tester.getCenter(history).dx,
+        closeTo(
+          contentCenter.dx - 24 * tester.getSize(detailPages).width / slotWidth,
+          1,
+        ),
+      );
+      await railDrag.moveBy(Offset(2 * slotWidth - 24, 0));
+      await tester.pump();
+      expect(tester.getCenter(history).dx, lessThan(contentCenter.dx - 150));
+      expectStripFixed();
+      expect(
+        tester.widget<FortunePeriodPager>(pager).period,
+        FortunePeriod.day,
+      );
+      await railDrag.up();
+      await finishFortuneTransition();
+      expectPeriodPage('本月');
+      expect(detailText('历史便签'), findsNothing);
+      expect(detailText('先安排行程，再推进手头的事。'), findsOneWidget);
+      final today = tester.widget<FortuneMonthCalendar>(calendar).today;
+      Finder calendarDay(DateTime date) => find.byKey(
+        ValueKey(('fortune-calendar-day', date.year, date.month, date.day)),
+      );
+      expect(calendarDay(today), findsOneWidget);
+      expect(
+        tester.getBottomLeft(calendar).dy,
+        lessThan(tester.getTopLeft(detailText('先安排行程，再推进手头的事。')).dy),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('fortune-calendar-next-month')),
+      );
+      await tester.pump();
+      expect(
+        calendarDay(DateTime.utc(today.year, today.month + 1)),
+        findsOneWidget,
+      );
+      expect(calendarDay(today), findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('fortune-calendar-previous-month')),
+      );
+      await tester.pump();
+      expect(calendarDay(today), findsOneWidget);
+      await tester.tap(dayTab);
+      await finishFortuneTransition();
+      expectPeriodPage('今日');
+      expect(calendar, findsNothing);
+      final contentDrag = await tester.startGesture(
+        tester.getCenter(detailPages),
+      );
+      await contentDrag.moveBy(const Offset(-110, 0));
+      await tester.pump();
+      expect(tester.getCenter(history).dx, closeTo(contentCenter.dx - 110, 1));
+      expectStripFixed();
+      await contentDrag.up();
+      await finishFortuneTransition();
+      expectPeriodPage('本周');
+      expect(calendar, findsNothing);
+      expect(find.text('本周运势分布'), findsOneWidget);
+      await tester.tap(find.byType(BackButton).hitTestable());
+      await tester.pumpAndSettle();
+
+      final chart = find.descendant(
+        of: find.byKey(const ValueKey('destiny-shortcut-switcher')),
+        matching: find.text('命理'),
+      );
+      await tester.ensureVisible(chart);
+      await tester.pumpAndSettle();
+      await tester.tap(chart);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, '我的报告'), findsOneWidget);
+      final dailySlip = find.widgetWithText(ListTile, '每日一签');
+      await tester.ensureVisible(dailySlip);
+      await tester.pumpAndSettle();
+      await tester.tap(dailySlip);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AlertDialog, '每日一签'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, '关闭'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, '每周运势'), findsNothing);
+      await tester.tap(find.byTooltip('运势'));
+      await tester.pumpAndSettle();
+      for (final title in ['每日运势', '每周运势', '每月运势', '每年运势']) {
+        expect(find.widgetWithText(ListTile, title), findsOneWidget);
+      }
+
+      final yearDot = dot(FortunePeriod.year);
+      await tester.ensureVisible(yearDot);
+      await tester.pumpAndSettle();
+      await tester.tap(yearDot);
+      await tester.pumpAndSettle();
+      expectActiveDot(FortunePeriod.year);
+      expectNoteTopics('每年运势');
+      expect(tester.getSize(todayNote), paper);
+      expect(find.text('错峰旅行、早定假期'), findsOneWidget);
+      await tester.tap(todayNote);
+      await finishFortuneTransition();
+      expectPeriodPage('本年');
+      for (final title in topics) {
+        expect(detailText(title), findsOneWidget);
+      }
+      expect(detailText('幸运色'), findsNothing);
+      await tester.tap(find.byType(BackButton).hitTestable());
+      await tester.pumpAndSettle();
+      expectNoteTopics('每日运势', daily: true);
+
+      final start = tester.getCenter(todayNote);
+      final swipe = await tester.startGesture(start);
+      await swipe.moveBy(const Offset(-78, 0));
+      await tester.pump();
+      expect(tester.getCenter(todayNote).dx, lessThan(start.dx - 35));
+      await swipe.up();
+      await tester.pumpAndSettle();
+      expectActiveDot(FortunePeriod.week);
+      expectNoteTopics('每周运势');
+      expect(tester.getSize(todayNote), paper);
+      expect(find.text('周末短游、和朋友碰面'), findsOneWidget);
+      await tester.tap(todayNote);
+      await finishFortuneTransition();
+      expectPeriodPage('本周');
+      expect(find.text('本周运势分布'), findsOneWidget);
+      for (final title in topics) {
+        expect(detailText(title), findsOneWidget);
+      }
+      expect(detailText('幸运色'), findsNothing);
+      await tester.tap(find.byType(BackButton).hitTestable());
+      await tester.pumpAndSettle();
+      expectActiveDot(FortunePeriod.day);
+
+      await tester.tap(dot(FortunePeriod.month));
+      await tester.pumpAndSettle();
+      expectActiveDot(FortunePeriod.month);
+      expectNoteTopics('每月运势');
+      expect(tester.getSize(todayNote), paper);
+      expect(find.text('提前订票、留出周末'), findsOneWidget);
+
+      final weeklyShortcut = find.widgetWithText(ListTile, '每周运势');
+      await tester.ensureVisible(weeklyShortcut);
+      await tester.pumpAndSettle();
+      await tester.tap(weeklyShortcut);
+      await finishFortuneTransition();
+      expectPeriodPage('本周');
+      expect(find.text('本周运势分布'), findsOneWidget);
+      await tester.drag(
+        detailPages,
+        const Offset(-233, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await finishFortuneTransition();
+      expectPeriodPage('本月');
+      for (final title in topics) {
+        expect(detailText(title), findsOneWidget);
+      }
+      expect(detailText('幸运色'), findsNothing);
+      expect(find.text('先安排行程，再推进手头的事。'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -177,8 +630,8 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    final year = find.widgetWithText(ChoiceChip, '本年');
-    expect(tester.widget<ChoiceChip>(year).selected, isTrue);
+    final pager = find.byType(FortunePeriodPager);
+    expect(tester.widget<FortunePeriodPager>(pager).period, FortunePeriod.year);
 
     await tester.binding.handlePushRoute(
       '/modules/fortune?aiPermissions=month',
@@ -188,8 +641,10 @@ void main() {
     await tester.binding.handlePushRoute('/modules/fortune');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    final month = find.widgetWithText(ChoiceChip, '本月');
-    expect(tester.widget<ChoiceChip>(month).selected, isTrue);
+    expect(
+      tester.widget<FortunePeriodPager>(pager).period,
+      FortunePeriod.month,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -275,17 +730,22 @@ void main() {
       await tester.pumpWidget(const JovianApp());
       await tester.pumpAndSettle();
       expect(_selection(tester), JovianTab.synastry.index);
+      _expectModuleTitle(tester, '合盘');
 
       await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.widgetWithText(FilledButton, '开始解读'));
+      final edit = find.widgetWithText(FilledButton, '修改个人信息');
+      await tester.ensureVisible(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
       await tester.pump();
       final birthDate = find.widgetWithText(OutlinedButton, '2000 年 1 月 1 日');
       await selectBirthDate(tester, '2000-01-01');
       await tester.binding.handlePushRoute('/messages');
       await tester.pumpAndSettle();
       expect(_selection(tester), JovianTab.messages.index);
+      _expectModuleTitle(tester, '消息');
       expect(birthDate, findsNothing);
 
       await tester.tap(find.widgetWithText(MessageConversationRow, '岑宁'));
@@ -303,6 +763,19 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+void _expectModuleTitle(WidgetTester tester, String label) {
+  final bar = find.widgetWithText(AppBar, label);
+  expect(bar, findsOneWidget);
+  final title = find.descendant(of: bar, matching: find.text(label));
+  final center = tester.getCenter(bar);
+  expect(tester.getCenter(title).dx, closeTo(center.dx, 1));
+  expect(tester.getCenter(title).dy, closeTo(center.dy, 1));
+  final scale =
+      MediaQuery.sizeOf(tester.element(bar)).width.clamp(0, 460) / 576;
+  expect(tester.widget<AppBar>(bar).toolbarHeight, closeTo(64 * scale, .01));
+  expect(tester.widget<Text>(title).style?.fontSize, closeTo(26 * scale, .01));
 }
 
 int _selection(WidgetTester tester) =>

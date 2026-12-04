@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,10 +13,14 @@ import 'theme.dart' show jovianPageWidth;
 
 const tabDockMargin = 14.0;
 const _trayPadding = 5.0;
+const _verticalMargin = 12.0;
 const _rowHeight = 56.0;
 const _trayHeight = _rowHeight + 2 * _trayPadding;
 const _minSlotWidth = 48.0;
 const _lensAspectRatio = 1.36;
+
+double tabDockHeightWithSafeArea(double bottomInset) =>
+    _trayHeight + math.max(_verticalMargin, bottomInset);
 
 typedef _LensContact = ({
   double x,
@@ -31,12 +36,16 @@ class JovianTabDock extends StatefulWidget {
     required this.destinations,
     required this.select,
     this.collapse = 0,
+    this.previewPage,
+    this.bodyPage,
   });
 
   final int selected;
   final List<NavigationDestination> destinations;
   final ValueChanged<int> select;
   final double collapse;
+  final ValueChanged<double?>? previewPage;
+  final ValueListenable<double?>? bodyPage;
 
   @override
   State<JovianTabDock> createState() => _JovianTabDockState();
@@ -121,7 +130,9 @@ class _JovianTabDockState extends State<JovianTabDock>
   void _interruptDrag() {
     _cancelled = true;
     _suppressTap = true;
+    final wasDragging = _latest?.dragging == true;
     _clear();
+    if (wasDragging) widget.previewPage?.call(null);
   }
 
   void _end(PointerEvent event, int Function(double) slotAt) {
@@ -131,6 +142,7 @@ class _JovianTabDockState extends State<JovianTabDock>
     if (event is PointerCancelEvent) _suppressTap = true;
     _clear();
     if (confirmed) _confirmTab(slotAt(event.localPosition.dx));
+    if (drag) widget.previewPage?.call(null);
     if (_pointers.isEmpty) {
       final held = _heldCollapse;
       _heldCollapse = null;
@@ -142,7 +154,7 @@ class _JovianTabDockState extends State<JovianTabDock>
     }
   }
 
-  void _move(PointerMoveEvent event) {
+  void _move(PointerMoveEvent event, double Function(double) pageAt) {
     final previous = _latest;
     if (_cancelled || previous == null || !_pointers.contains(event.pointer))
       return;
@@ -158,6 +170,7 @@ class _JovianTabDockState extends State<JovianTabDock>
       dragging: true,
       time: event.timeStamp,
     );
+    widget.previewPage?.call(pageAt(x));
     _queuePaint();
     _idle?.cancel();
     _idle = Timer(const Duration(milliseconds: 88), _relax);
@@ -286,7 +299,12 @@ class _JovianTabDockState extends State<JovianTabDock>
         );
     return SafeArea(
       top: false,
-      minimum: EdgeInsets.fromLTRB(margin, 12, margin, 12),
+      minimum: EdgeInsets.fromLTRB(
+        margin,
+        _verticalMargin,
+        margin,
+        _verticalMargin,
+      ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final dockWidth = math.min(
@@ -302,10 +320,12 @@ class _JovianTabDockState extends State<JovianTabDock>
             baseWidth,
             (baseWidth / _lensAspectRatio).clamp(22.0, rowHeight),
           );
-          double slotCenter(int index) =>
+          double slotCenter(num index) =>
               _trayPadding + (index + .5) * slotWidth;
           int slotAt(double x) =>
               ((x - _trayPadding) / slotWidth).floor().clamp(0, length - 1);
+          double pageAt(double x) =>
+              ((x - _trayPadding) / slotWidth - .5).clamp(0.0, length - 1.0);
           return SizedBox(
             height: _trayHeight,
             child: Align(
@@ -313,14 +333,14 @@ class _JovianTabDockState extends State<JovianTabDock>
               child: Listener(
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: _press,
-                onPointerMove: _move,
+                onPointerMove: (event) => _move(event, pageAt),
                 onPointerUp: (event) => _end(event, slotAt),
                 onPointerCancel: (event) => _end(event, slotAt),
                 child: SizedBox(
                   width: dockWidth,
                   height: trayHeight,
-                  child: ValueListenableBuilder(
-                    valueListenable: _contact,
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_contact, widget.bodyPage]),
                     child: Positioned.fill(
                       child: Padding(
                         padding: const EdgeInsets.all(_trayPadding),
@@ -352,10 +372,12 @@ class _JovianTabDockState extends State<JovianTabDock>
                         ),
                       ),
                     ),
-                    builder: (context, contact, navigation) {
+                    builder: (context, navigation) {
+                      final contact = _contact.value;
                       final dragging = contact?.dragging == true;
+                      final bodyPage = widget.bodyPage?.value;
                       final index = contact == null
-                          ? widget.selected
+                          ? bodyPage ?? widget.selected
                           : slotAt(contact.x);
                       final target = TabLensPose(
                         dragging ? contact!.x : slotCenter(index),
@@ -365,7 +387,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                       return TweenAnimationBuilder<TabLensPose>(
                         tween: _LensPoseTween(target),
                         duration: Duration(
-                          milliseconds: reduced || dragging
+                          milliseconds: reduced || dragging || bodyPage != null
                               ? 0
                               : contact != null
                               ? 108

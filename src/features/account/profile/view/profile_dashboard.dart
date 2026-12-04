@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/uid_copy_button.dart';
 
-import '../../../social/social.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../../history/view/archived_charts_page.dart';
 import '../../history/view/personal_report_page.dart';
 import '../../model/account_section.dart';
+import '../../view/account_entry_card.dart';
 import '../../view/account_section_links.dart';
 import '../model/profile_details.dart';
 import 'profile_avatar.dart';
@@ -21,15 +21,17 @@ class ProfileDashboard extends StatelessWidget {
     required this.account,
     required this.openSettings,
     this.openMessages,
+    this.openSynastryHistory,
+    this.openDivinationHistory,
     this.onUpgrade,
-    this.active = true,
   });
 
   final AccountController account;
   final VoidCallback openSettings;
   final VoidCallback? openMessages;
+  final VoidCallback? openSynastryHistory;
+  final VoidCallback? openDivinationHistory;
   final VoidCallback? onUpgrade;
-  final bool active;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -45,8 +47,7 @@ class ProfileDashboard extends StatelessWidget {
           auth != null &&
           account.agreementState?.requiredAccepted == false;
       final guest = owner?.kind == AccountKind.guest;
-      final memberId = account.socialMemberId;
-      final member = memberId == null ? null : owner;
+      final member = account.socialMemberId == null ? null : owner;
       final colors = Theme.of(context).colorScheme;
       void open(AccountSection section, Widget Function() page) =>
           AccountSectionLinks.openPage(context, section, page);
@@ -67,14 +68,14 @@ class ProfileDashboard extends StatelessWidget {
               children: [
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: IconButton.filledTonal(
+                  child: IconButton(
                     tooltip: context.uiLabel('设置'),
                     onPressed: openSettings,
-                    icon: const Icon(Icons.settings_outlined, size: 21),
+                    icon: const Icon(Icons.settings_outlined),
+                    iconSize: 17,
                     style: IconButton.styleFrom(
                       fixedSize: const Size.square(44),
                       minimumSize: const Size.square(44),
-                      backgroundColor: colors.primaryContainer,
                       foregroundColor: colors.onSurface,
                     ),
                   ),
@@ -115,15 +116,6 @@ class ProfileDashboard extends StatelessWidget {
                             : () => edit(ProfileDetailsTab.signature),
                         openAccount: guest ? onUpgrade : null,
                       ),
-                      if (memberId != null)
-                        _Relationships(
-                          key: ValueKey((account, memberId)),
-                          account: account,
-                          memberId: memberId,
-                          active: active,
-                        )
-                      else if (guest)
-                        const _RelationshipRow(),
                       if (details != null && edit != null)
                         _ProfileTags(
                           details: details,
@@ -171,7 +163,7 @@ class ProfileDashboard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Semantics(
                     header: true,
@@ -183,32 +175,45 @@ class ProfileDashboard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  _ProfileSurface(
-                    radius: 18,
-                    child: Column(
-                      children: [
-                        if (editProfile != null) ...[
-                          ListTile(
-                            leading: const Icon(Icons.person_outline),
-                            title: const UiText('基础个人资料'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: editProfile,
-                          ),
-                          const Divider(height: 1, indent: 16, endIndent: 16),
-                        ],
-                        ListTile(
-                          leading: const Icon(Icons.auto_awesome_outlined),
-                          title: const UiText('命理档案'),
-                          subtitle: const UiText('查看已保存的命盘数据'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => open(
-                            AccountSection.charts,
-                            () => ArchivedChartsPage(account: account),
-                          ),
-                        ),
-                      ],
+                  if (editProfile != null) ...[
+                    AccountEntryCard(
+                      compact: true,
+                      icon: Icons.person_outline,
+                      title: '基础个人资料',
+                      onTap: editProfile,
+                    ),
+                    const SizedBox(height: 9),
+                  ],
+                  AccountEntryCard(
+                    compact: true,
+                    icon: Icons.auto_awesome_outlined,
+                    title: '命理档案',
+                    subtitle: '查看已保存的命盘数据',
+                    onTap: () => open(
+                      AccountSection.charts,
+                      () => ArchivedChartsPage(account: account),
                     ),
                   ),
+                  if (openSynastryHistory case final openHistory?) ...[
+                    const SizedBox(height: 9),
+                    AccountEntryCard(
+                      compact: true,
+                      icon: Icons.history_rounded,
+                      title: '合盘记录',
+                      subtitle: '查看已保存的合盘报告',
+                      onTap: openHistory,
+                    ),
+                  ],
+                  if (openDivinationHistory case final openHistory?) ...[
+                    const SizedBox(height: 9),
+                    AccountEntryCard(
+                      compact: true,
+                      icon: Icons.chat_bubble_outline,
+                      title: '算事记录',
+                      subtitle: '查看过往对话与解读',
+                      onTap: openHistory,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -438,113 +443,5 @@ class _Shortcut extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-class _RelationshipRow extends StatelessWidget {
-  const _RelationshipRow({this.counts, this.open});
-
-  final SocialCounts? counts;
-  final ValueChanged<SocialList>? open;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final openList = open;
-    final style = TextButton.styleFrom(
-      minimumSize: const Size(60, 44),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      backgroundColor: colors.primaryContainer,
-      foregroundColor: colors.onSurface,
-      disabledBackgroundColor: colors.primaryContainer,
-      disabledForegroundColor: colors.onSurfaceVariant,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    );
-    return Wrap(
-      spacing: 12,
-      runSpacing: 6,
-      children: [
-        for (final (direction, title, count) in [
-          (SocialList.following, '关注', counts?.following),
-          (SocialList.followers, '粉丝', counts?.followers),
-        ])
-          TextButton(
-            style: style,
-            onPressed: openList == null ? null : () => openList(direction),
-            child: Text('${context.uiLabel(title)} ${count ?? '—'}'),
-          ),
-      ],
-    );
-  }
-}
-
-class _Relationships extends StatefulWidget {
-  const _Relationships({
-    super.key,
-    required this.account,
-    required this.memberId,
-    required this.active,
-  });
-
-  final AccountController account;
-  final String memberId;
-  final bool active;
-
-  @override
-  State<_Relationships> createState() => _RelationshipsState();
-}
-
-class _RelationshipsState extends State<_Relationships> {
-  late Future<SocialCounts> _counts = _load();
-
-  Future<SocialCounts> _load() =>
-      SocialController.forMember(widget.account, widget.memberId).counts();
-
-  void _refresh() {
-    final counts = _load();
-    setState(() {
-      _counts = counts;
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _Relationships oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.active && widget.active) _counts = _load();
-  }
-
-  Future<void> _open(SocialList direction) async {
-    await AccountSectionLinks.openPage(
-      context,
-      direction == SocialList.following
-          ? AccountSection.following
-          : AccountSection.followers,
-      () =>
-          SocialConnectionsPage(account: widget.account, direction: direction),
-    );
-    if (mounted && widget.account.socialMemberId == widget.memberId) _refresh();
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<SocialCounts>(
-    future: _counts,
-    builder: (context, snapshot) {
-      final counts = snapshot.hasError ? null : snapshot.data;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _RelationshipRow(counts: counts, open: _open),
-          if (snapshot.hasError)
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const UiText('暂时无法读取关注与粉丝数量。'),
-                TextButton(onPressed: _refresh, child: const UiText('重试')),
-              ],
-            ),
-        ],
-      );
-    },
   );
 }

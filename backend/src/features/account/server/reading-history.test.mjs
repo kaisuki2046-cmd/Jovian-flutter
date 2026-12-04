@@ -13,9 +13,9 @@ function request(store) {
     authProvider: { namespace: 'archive-test', async exchangeSocial({ authorizationCode }) {
       return { subject: authorizationCode, displayName: '虚构测试账号' };
     } } });
-  return async (path, token, body) => {
+  return async (path, token, body, method = body === undefined ? 'GET' : 'POST') => {
     const input = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(withSignInAgreement(path, body)))]), {
-      url: '/account' + path, method: body === undefined ? 'GET' : 'POST', socket: { remoteAddress: '127.0.0.1' },
+      url: '/account' + path, method, socket: { remoteAddress: '127.0.0.1' },
       headers: { 'x-app-client': 'native', authorization: 'Bearer ' + token, 'content-type': 'application/json' },
     });
     let status, result;
@@ -68,6 +68,19 @@ test('private fortune and synastry archives survive restart, deduplicate, pagina
     assert.equal((await send('/reading-history' + query('fortune'), member.token)).status, 401);
     const restored = (await send('/auth/social/qq', '', { authorizationCode: 'synthetic-owner' })).body;
     assert.equal((await send('/reading-history/' + first.body.id + query('fortune'), restored.token)).body.id, first.body.id);
+    const synastryPath = '/reading-history/' + synastry.body.id;
+    const remove = (path, token) => send(path, token, undefined, 'DELETE');
+    assert.equal((await remove(synastryPath + query('synastry'), member.token)).status, 401);
+    assert.equal((await remove(synastryPath + query('synastry'), other.token)).status, 403);
+    await remove(synastryPath + '?kind=synastry&expectedOwnerId=' + other.user.id, other.token);
+    assert.equal((await send(synastryPath + query('synastry'), restored.token)).status, 200);
+    assert.equal((await remove('/reading-history/' + first.body.id + query('fortune'), restored.token)).status, 400);
+    assert.deepEqual(await remove(synastryPath + query('synastry'), restored.token), {
+      status: 200, body: { deleted: true },
+    });
+    assert.equal((await send(synastryPath + query('synastry'), restored.token)).status, 404);
+    assert.deepEqual((await send('/reading-history' + query('synastry'), restored.token)).body.entries, []);
+    assert.equal((await send('/reading-history/' + first.body.id + query('fortune'), restored.token)).status, 200);
     const guest = (await send('/auth/guest', '', {})).body;
     assert.equal((await send('/reading-history', guest.token, { expectedOwnerId: guest.id, report: fortune })).status, 200);
     await send('/auth/logout', guest.token, {});

@@ -21,20 +21,22 @@ class AccountPage extends StatefulWidget {
     super.key,
     required this.account,
     this.standalone = false,
-    this.active = true,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.openMessages,
+    this.openSynastryHistory,
+    this.openDivinationHistory,
     this.openWelcome,
     this.onWelcomeExit,
   });
 
   final AccountController account;
   final bool standalone;
-  final bool active;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
   final VoidCallback? openMessages;
+  final VoidCallback? openSynastryHistory;
+  final VoidCallback? openDivinationHistory;
   final VoidCallback? openWelcome;
   final VoidCallback? onWelcomeExit;
 
@@ -105,7 +107,11 @@ class _AccountPageState extends State<AccountPage> {
         child: Scaffold(
           appBar: showDashboard || widget.standalone
               ? null
-              : AppBar(title: const UiText('个人中心')),
+              : jovianTabToolbar(
+                  context,
+                  label: '个人中心',
+                  automaticallyImplyLeading: true,
+                ),
           body: SafeArea(
             top: showDashboard || widget.standalone,
             child: Align(
@@ -160,7 +166,8 @@ class _AccountPageState extends State<AccountPage> {
                           account: _account,
                           openSettings: _openSettings,
                           openMessages: widget.openMessages,
-                          active: widget.active,
+                          openSynastryHistory: widget.openSynastryHistory,
+                          openDivinationHistory: widget.openDivinationHistory,
                           onUpgrade: widget.openWelcome ?? _beginUpgrade,
                         )
                       else if (widget.standalone && !innerWelcome)

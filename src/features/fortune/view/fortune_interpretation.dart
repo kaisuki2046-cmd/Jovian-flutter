@@ -5,6 +5,8 @@ import '../../../ui/report_body.dart';
 import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
 import 'fortune_display_labels.dart';
+import 'fortune_period_overview.dart';
+import 'fortune_timeline.dart';
 
 class FortuneInterpretation extends StatefulWidget {
   const FortuneInterpretation({
@@ -60,7 +62,7 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
         !invalidLocation &&
         (report == null || hasLocation || fortune.generationError != null);
 
-    return _FortuneCard(
+    final controls = _FortuneCard(
       title: '运势解读',
       children: [
         if (target != null)
@@ -147,18 +149,50 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
                 ? '正在存档…'
                 : '暂未存档',
           ),
-          for (final MapEntry(:key, :value)
-              in fortuneSectionTitles.entries) ...[
-            const SizedBox(height: 4),
-            ReportHeading(context.uiLabel(value)),
-            ReportBody(report.sections[key]!),
-          ],
           if (fortune.needsSave)
             OutlinedButton(
               onPressed: fortune.busy ? null : fortune.retrySave,
               child: const UiText('重试存档'),
             ),
         ],
+      ],
+    );
+    if (report == null) return controls;
+    final tone = FortunePaperTone.forPeriod(report.period);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        controls,
+        FortuneTimeline(
+          accent: tone.accent,
+          paper: tone.notePaper,
+          items: [
+            for (final MapEntry(:key, :value) in fortuneSectionTitles.entries)
+              FortuneTimelineItem(
+                icon: switch (key) {
+                  'wealth' => Icons.account_balance_wallet_rounded,
+                  'romance' => Icons.favorite_rounded,
+                  _ => Icons.auto_awesome_rounded,
+                },
+                title: UiText(value),
+                featured: key == 'overall',
+                tone: switch (key) {
+                  'wealth' => FortuneTimelineTone.lime,
+                  'romance' => FortuneTimelineTone.coral,
+                  _ => null,
+                },
+                minimumMarkerHeight: switch (key) {
+                  'overall' => 72,
+                  'wealth' => 56,
+                  _ => 46,
+                },
+                markerCoverage: key == 'romance' ? .48 : .72,
+                gapAfter: key == 'overall' ? 17 : 30,
+                child: ReportBody(report.sections[key]!),
+              ),
+          ],
+        ),
       ],
     );
   }

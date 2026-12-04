@@ -117,7 +117,7 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
 
     try {
       if (request.method === 'OPTIONS' && request.headers.origin === webOrigin) {
-        response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+        response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
         response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
         return reply(response, 204);
       }
@@ -187,6 +187,10 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       }
       if (route === 'POST /account/reading-history') {
         return reply(response, 200, await readingHistory.save(token, () => readBody(request, maxArchiveBody)));
+      }
+      if (request.method === 'DELETE' && path.startsWith('/account/reading-history/')) {
+        return reply(response, 200, readingHistory.remove(token, url.searchParams,
+          path.slice('/account/reading-history/'.length)));
       }
       if (request.method === 'GET' && (path === '/account/reading-history' || path.startsWith('/account/reading-history/'))) {
         return reply(response, 200, readingHistory.get(token, url.searchParams,

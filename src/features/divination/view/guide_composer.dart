@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,137 +9,9 @@ import '../../../ui/interface_language.dart';
 import 'composer_attachment.dart';
 import 'composer_attachment_view.dart';
 import 'guide_assistant.dart';
-import 'guide_ambient_motion.dart';
 
-const guideSuggestedQuestions = ['这次面试会顺利吗？', '这段感情接下来会怎么发展？', '最近什么时候适合搬家？'];
-
-class GuideWelcome extends StatelessWidget {
-  const GuideWelcome({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final viewport = MediaQuery.sizeOf(context);
-    final portraitSize = math.min(
-      204.0,
-      math.min((viewport.width - 36) * .55, viewport.height * .34),
-    );
-    final welcomeInset = (viewport.height / 3 - 104 - portraitSize / 2).clamp(
-      14.0,
-      84.0,
-    );
-    final bubbleColor = theme.brightness == Brightness.dark
-        ? const Color(0xffdddfdc)
-        : colors.surfaceContainerLow;
-    const bubbleLine = Color(0xffdfddd4);
-    return Padding(
-      padding: EdgeInsets.only(top: welcomeInset, bottom: 12),
-      child: Column(
-        children: [
-          GuideSpeechDrift(
-            child: Column(
-              children: [
-                DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: bubbleColor,
-                    shape: const StadiumBorder(
-                      side: BorderSide(color: bubbleLine),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 10,
-                    ),
-                    child: GuideAssistantGreeting(
-                      text: context.uiLabel('有什么事情想知道吗？'),
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: const Color(0xff292824),
-                        fontSize: 18,
-                      ),
-                    ),
-                  ),
-                ),
-                Transform.translate(
-                  offset: const Offset(0, -5),
-                  child: Transform.rotate(
-                    angle: math.pi / 4,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: bubbleColor,
-                        border: const Border(
-                          right: BorderSide(color: bubbleLine),
-                          bottom: BorderSide(color: bubbleLine),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: portraitSize,
-            child: const GuideAssistantWelcomePortrait(),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class GuideSuggestions extends StatelessWidget {
-  const GuideSuggestions({super.key, required this.select});
-
-  final ValueChanged<String>? select;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: UiText(
-            '为你推荐',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const SizedBox(height: 5),
-        for (final question in guideSuggestedQuestions)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 5),
-            child: OutlinedButton(
-              onPressed: select == null
-                  ? null
-                  : () => select!(context.uiLabel(question)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: colors.onSurface,
-                backgroundColor: colors.surfaceContainerLow.withValues(
-                  alpha: .78,
-                ),
-                minimumSize: const Size(44, 40),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
-                ),
-                side: BorderSide(color: colors.outlineVariant),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: UiText(question, textAlign: TextAlign.start),
-            ),
-          ),
-      ],
-    );
-  }
-}
+const _bubbleIconSize = 44.0;
+final _composerGlassBlur = ImageFilter.blur(sigmaX: 8, sigmaY: 8);
 
 class GuideComposer extends StatelessWidget {
   const GuideComposer({
@@ -162,6 +34,7 @@ class GuideComposer extends StatelessWidget {
     this.actions = const [],
     this.showAssistant = false,
     this.textSendingAvailable = true,
+    this.questionBubble = false,
   });
 
   final GlobalKey<FormState> form;
@@ -174,6 +47,7 @@ class GuideComposer extends StatelessWidget {
   final VoidCallback? stop;
   final bool busy;
   final bool showAssistant;
+  final bool questionBubble;
   final ValueChanged<String> suggest;
   final VoidCallback startQuestion;
   final VoidCallback? openSynastry;
@@ -189,10 +63,164 @@ class GuideComposer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final inputText = Theme.of(context).textTheme.bodyLarge;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final inputText = theme.textTheme.bodyLarge;
+    final bubbleSize = (theme.textTheme.labelMedium?.fontSize ?? 24) * .88;
+    final overDarkGlow = questionBubble && theme.brightness == Brightness.dark;
+    const glowInk = Color(0xfffff8fc);
+    const glowShadows = [Shadow(color: Color(0xb31b1621), blurRadius: 6)];
+    final standardHint = questionBubble && hint == '输入你想测算的问题…';
+    final bubbleText = (inputText ?? const TextStyle()).copyWith(
+      height: 1.12,
+      fontSize: bubbleSize,
+      color: overDarkGlow ? glowInk : null,
+      shadows: overDarkGlow ? glowShadows : null,
+    );
+    final hintInk = overDarkGlow
+        ? const Color(0xfff1e9f0)
+        : colors.onSurfaceVariant;
+    final menu = _GuideComposerMenu(
+      busy: busy,
+      showAssistant: showAssistant,
+      bare: questionBubble,
+      text: text,
+      inputFocus: focus,
+      addAttachment: addAttachment,
+      startQuestion: startQuestion,
+      openSynastry: openSynastry,
+      suggest: suggest,
+    );
+    final sendButton = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: text,
+      builder: (context, draft, _) {
+        if (stop == null && draft.text.trim().isEmpty && attachments.isEmpty) {
+          return const SizedBox(width: 8);
+        }
+        final tooltip = context.uiLabel(stop == null ? sendLabel : '停止');
+        final action = stop ?? (_canSend(draft.text) ? send : null);
+        final icon = Icon(
+          stop == null ? Icons.arrow_upward_rounded : Icons.stop_rounded,
+          size: questionBubble ? 20 : null,
+        );
+        return questionBubble
+            ? IconButton(
+                tooltip: tooltip,
+                onPressed: action,
+                color: colors.onSurfaceVariant,
+                icon: icon,
+              )
+            : IconButton.filled(
+                tooltip: tooltip,
+                onPressed: action,
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.onSurface,
+                  foregroundColor: colors.surface,
+                ),
+                icon: icon,
+              );
+      },
+    );
+
+    Widget buildInput(BuildContext context) => TextFormField(
+      controller: text,
+      focusNode: focus,
+      enabled: questionBubble || !busy,
+      readOnly: busy,
+      canRequestFocus: !busy,
+      style: questionBubble ? bubbleText : inputText,
+      textAlign: TextAlign.start,
+      decoration: InputDecoration(
+        hint: standardHint && focus?.hasFocus != true
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  context.uiLabel(hint),
+                  softWrap: false,
+                  style: bubbleText.copyWith(color: hintInk),
+                ),
+              )
+            : null,
+        hintText: standardHint || (questionBubble && focus?.hasFocus == true)
+            ? null
+            : context.uiLabel(hint),
+        hintStyle: TextStyle(
+          color: hintInk,
+          shadows: overDarkGlow ? glowShadows : null,
+        ),
+        hintMaxLines: standardHint ? 1 : null,
+        isCollapsed: questionBubble,
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
+        errorMaxLines: 3,
+        counterText: '',
+        contentPadding: EdgeInsets.symmetric(vertical: questionBubble ? 0 : 12),
+      ),
+      minLines: 1,
+      maxLines: 4,
+      maxLength: guideQuestionMaxLength,
+      textInputAction: TextInputAction.send,
+      validator: (input) => validateGuideQuestion(input ?? ''),
+      onFieldSubmitted: (value) {
+        if (_canSend(value)) send();
+      },
+    );
+    Widget buildBubbleInput(BuildContext context, Widget? _) => LayoutBuilder(
+      builder: (context, constraints) {
+        final label = context.uiLabel('输入你想测算的问题…');
+        final measurement = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+          text: TextSpan(text: label, style: bubbleText),
+        )..layout();
+        const chromeWidth = _bubbleIconSize * 2 + 16;
+        final width = math.min(
+          constraints.maxWidth,
+          measurement.width + chromeWidth,
+        );
+        measurement.dispose();
+        return Align(
+          child: SizedBox(
+            width: width,
+            child: Row(
+              key: const ValueKey('guide-composer-row'),
+              children: [
+                SizedBox.square(dimension: _bubbleIconSize, child: menu),
+                Expanded(child: buildInput(context)),
+                SizedBox.square(dimension: _bubbleIconSize, child: sendButton),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    final field = Form(
+      key: form,
+      child: Semantics(
+        label: context.uiLabel('你的问题'),
+        child: questionBubble
+            ? ListenableBuilder(
+                listenable: focus ?? text,
+                builder: buildBubbleInput,
+              )
+            : buildInput(context),
+      ),
+    );
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 5, 14, 10),
+      padding: EdgeInsets.fromLTRB(
+        questionBubble ? 4 : 14,
+        5,
+        questionBubble ? 4 : 14,
+        10,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -214,105 +242,39 @@ class GuideComposer extends StatelessWidget {
               attachments: attachments,
               remove: busy ? null : removeAttachment,
             ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _GuideComposerMenu(
-                busy: busy,
-                showAssistant: showAssistant,
-                text: text,
-                inputFocus: focus,
-                addAttachment: addAttachment,
-                startQuestion: startQuestion,
-                openSynastry: openSynastry,
-                suggest: suggest,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(color: colors.outlineVariant),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(14, 2, 5, 2),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Form(
-                            key: form,
-                            child: Semantics(
-                              label: context.uiLabel('你的问题'),
-                              child: TextFormField(
-                                controller: text,
-                                focusNode: focus,
-                                enabled: !busy,
-                                style: inputText,
-                                decoration: InputDecoration(
-                                  hintText: context.uiLabel(hint),
-                                  hintStyle: TextStyle(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                  filled: false,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  disabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  errorBorder: InputBorder.none,
-                                  focusedErrorBorder: InputBorder.none,
-                                  errorMaxLines: 3,
-                                  counterText: '',
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                ),
-                                minLines: 1,
-                                maxLines: 4,
-                                maxLength: guideQuestionMaxLength,
-                                textInputAction: TextInputAction.send,
-                                validator: (input) =>
-                                    validateGuideQuestion(input ?? ''),
-                                onFieldSubmitted: (value) {
-                                  if (_canSend(value)) send();
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: text,
-                          builder: (context, draft, _) {
-                            if (stop == null &&
-                                draft.text.trim().isEmpty &&
-                                attachments.isEmpty) {
-                              return const SizedBox(width: 8);
-                            }
-                            return IconButton.filled(
-                              tooltip: context.uiLabel(
-                                stop == null ? sendLabel : '停止',
-                              ),
-                              onPressed:
-                                  stop ?? (_canSend(draft.text) ? send : null),
-                              style: IconButton.styleFrom(
-                                backgroundColor: colors.onSurface,
-                                foregroundColor: colors.surface,
-                              ),
-                              icon: Icon(
-                                stop == null
-                                    ? Icons.arrow_upward_rounded
-                                    : Icons.stop_rounded,
-                              ),
-                            );
-                          },
-                        ),
-                      ],
+          if (questionBubble)
+            field
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                menu,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        14,
+                        2,
+                        5,
+                        2,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(child: field),
+                          sendButton,
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );
@@ -323,6 +285,7 @@ class _GuideComposerMenu extends StatefulWidget {
   const _GuideComposerMenu({
     required this.busy,
     required this.showAssistant,
+    required this.bare,
     required this.text,
     required this.inputFocus,
     required this.addAttachment,
@@ -333,6 +296,7 @@ class _GuideComposerMenu extends StatefulWidget {
 
   final bool busy;
   final bool showAssistant;
+  final bool bare;
   final TextEditingController text;
   final FocusNode? inputFocus;
   final ValueChanged<ComposerAttachmentKind> addAttachment;
@@ -349,7 +313,9 @@ class _GuideComposerMenuState extends State<_GuideComposerMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return MenuAnchor(
       onClose: () {
         if (_shortcuts) setState(() => _shortcuts = false);
@@ -393,204 +359,84 @@ class _GuideComposerMenuState extends State<_GuideComposerMenu> {
                 child: const UiText('快捷提问'),
               ),
             ],
-      builder: (context, menu, _) => IconButton(
-        tooltip: context.uiLabel('添加附件或快捷提问'),
-        onPressed: widget.busy
-            ? null
-            : () {
-                if (menu.isOpen) {
-                  menu.close();
-                } else {
-                  FocusScope.of(context).unfocus();
-                  menu.open();
-                }
-              },
-        style: IconButton.styleFrom(
-          minimumSize: const Size.square(44),
-          backgroundColor: widget.showAssistant
+      builder: (context, menu, _) {
+        final button = IconButton(
+          tooltip: context.uiLabel('添加附件或快捷提问'),
+          onPressed: widget.busy
               ? null
-              : colors.surfaceContainerLow,
-          foregroundColor: colors.onSurface,
-        ),
-        icon: widget.showAssistant
-            ? ListenableBuilder(
-                listenable: Listenable.merge([widget.text, widget.inputFocus]),
-                builder: (context, _) => GuideAssistantComposerPortrait(
-                  listening:
-                      !widget.busy &&
-                      widget.inputFocus?.hasFocus == true &&
-                      widget.text.text.isNotEmpty,
-                  dimmed: widget.busy,
+              : () {
+                  if (menu.isOpen) {
+                    menu.close();
+                  } else {
+                    FocusScope.of(context).unfocus();
+                    menu.open();
+                  }
+                },
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(_bubbleIconSize),
+            backgroundColor: widget.showAssistant || widget.bare
+                ? null
+                : colors.surfaceContainerLow,
+            foregroundColor: widget.bare
+                ? dark
+                      ? Colors.white
+                      : colors.onSurfaceVariant
+                : colors.onSurface,
+          ),
+          icon: widget.showAssistant
+              ? ListenableBuilder(
+                  listenable: Listenable.merge([
+                    widget.text,
+                    widget.inputFocus,
+                  ]),
+                  builder: (context, _) => GuideAssistantComposerPortrait(
+                    listening:
+                        !widget.busy &&
+                        widget.inputFocus?.hasFocus == true &&
+                        widget.text.text.isNotEmpty,
+                    dimmed: widget.busy,
+                  ),
+                )
+              : Icon(Icons.add_rounded, size: widget.bare ? 20 : null),
+        );
+        if (!widget.bare) return button;
+        final radius = BorderRadius.circular(12);
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            IgnorePointer(
+              child: ClipRRect(
+                borderRadius: radius,
+                child: BackdropFilter(
+                  filter: _composerGlassBlur,
+                  child: DecoratedBox(
+                    key: const ValueKey('guide-attachment-glass'),
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: dark ? .26 : .72),
+                      ),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.white.withValues(alpha: dark ? .20 : .48),
+                          Colors.white.withValues(alpha: dark ? .07 : .14),
+                        ],
+                      ),
+                    ),
+                    child: const SizedBox.square(dimension: 34),
+                  ),
                 ),
-              )
-            : const Icon(Icons.add_rounded),
-      ),
+              ),
+            ),
+            button,
+          ],
+        );
+      },
     );
   }
 }
-
-class GuideThread extends StatefulWidget {
-  const GuideThread({
-    super.key,
-    required this.messages,
-    required this.latestMessage,
-    required this.sentRevision,
-    this.composer,
-    this.welcome,
-  });
-
-  final List<Widget> messages;
-  final Object latestMessage;
-  final int sentRevision;
-  final Widget? composer;
-  final GuideWelcome? welcome;
-
-  @override
-  State<GuideThread> createState() => _GuideThreadState();
-}
-
-class _GuideThreadState extends State<GuideThread> {
-  final _scroll = ScrollController();
-  bool _showLatest = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_updateLatestButton);
-  }
-
-  @override
-  void didUpdateWidget(GuideThread oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final welcoming = widget.welcome != null;
-    final shouldScroll = welcoming
-        ? oldWidget.welcome == null
-        : widget.sentRevision != oldWidget.sentRevision ||
-              (widget.latestMessage != oldWidget.latestMessage && !_showLatest);
-    if (shouldScroll) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scroll.hasClients) return;
-        final position = _scroll.position;
-        _scroll.jumpTo(
-          widget.welcome == null
-              ? position.maxScrollExtent
-              : position.minScrollExtent,
-        );
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _updateLatestButton() {
-    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return;
-    final show = _scroll.position.extentAfter > 80;
-    if (show != _showLatest) setState(() => _showLatest = show);
-  }
-
-  void _goToLatest() {
-    final end = _scroll.position.maxScrollExtent;
-    if (MediaQuery.disableAnimationsOf(context) ||
-        MediaQuery.accessibleNavigationOf(context)) {
-      _scroll.jumpTo(end);
-    } else {
-      unawaited(
-        _scroll.animateTo(
-          end,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => GuideAssistantFlight(
-    welcoming: widget.welcome != null,
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: NotificationListener<ScrollMetricsNotification>(
-                      onNotification: (_) {
-                        _updateLatestButton();
-                        return false;
-                      },
-                      child: LayoutBuilder(
-                        builder: (context, viewport) => SingleChildScrollView(
-                          controller: _scroll,
-                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: (viewport.maxHeight - 16).clamp(
-                                0,
-                                double.infinity,
-                              ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: widget.welcome == null
-                                  ? MainAxisAlignment.start
-                                  : MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (widget.welcome case final stage?) stage,
-                                Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: widget.messages,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_showLatest && widget.welcome == null)
-                    PositionedDirectional(
-                      end: 16,
-                      bottom: 8,
-                      child: IconButton.filledTonal(
-                        tooltip: '返回最新消息',
-                        onPressed: _goToLatest,
-                        icon: const Icon(Icons.arrow_downward_rounded),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (widget.composer case final footer?) footer,
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-Widget guideComposerAction({
-  required String label,
-  required VoidCallback? action,
-}) => TextButton(
-  onPressed: action,
-  style: TextButton.styleFrom(
-    minimumSize: const Size(44, 40),
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  ),
-  child: Text(label),
-);
 
 class GuideAssistantMessage extends StatelessWidget {
   const GuideAssistantMessage({super.key, required this.content});

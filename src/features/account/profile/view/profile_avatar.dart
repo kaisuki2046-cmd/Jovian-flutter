@@ -11,10 +11,18 @@ import '../control/profile_photo.dart';
 import '../model/avatar_storage.dart';
 
 class ProfileAvatar extends StatefulWidget {
-  const ProfileAvatar({super.key, required this.account, required this.scope});
+  const ProfileAvatar({
+    super.key,
+    required this.account,
+    required this.scope,
+    this.diameter = 104,
+    this.editable = true,
+  });
 
   final AccountController account;
   final String? scope;
+  final double diameter;
+  final bool editable;
 
   @override
   State<ProfileAvatar> createState() => _ProfileAvatarState();
@@ -71,10 +79,10 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         final photo = ready ? snapshot.data : null;
         final avatar = _AvatarCircle(
           key: const ValueKey('profile-avatar'),
-          diameter: 104,
+          diameter: widget.diameter,
           photo: photo,
         );
-        if (!ready) return avatar;
+        if (!ready || !widget.editable) return avatar;
         return Tooltip(
           message: context.uiLabel('更换头像'),
           child: Material(

@@ -18,7 +18,8 @@ export 'history/view/personal_report_page.dart' show personalReportRoute;
 export 'model/account_section.dart'
     show AccountSection, AccountDestination, accountDestination;
 export 'profile/model/profile_preview.dart' show VisitorProfile;
-export 'profile/model/avatar_storage.dart' show clearMemberProfileAvatar;
+export 'profile/model/avatar_storage.dart'
+    show ProfileAvatarStore, clearMemberProfileAvatar;
 export 'profile/model/profile_details_store.dart'
     show clearMemberProfileDetails;
 export 'profile/view/public_birth_details.dart' show PublicBirthDetails;

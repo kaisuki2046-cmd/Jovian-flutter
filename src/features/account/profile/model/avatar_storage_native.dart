@@ -5,6 +5,8 @@ import 'package:path_provider/path_provider.dart';
 
 import 'legacy_android_profile.dart';
 
+bool _hasLegacyAvatar(String key) => key.startsWith('jovian.avatar.v1.');
+
 Future<File> _avatarFile(String key) async {
   final support = await getApplicationSupportDirectory();
   final slash = Platform.pathSeparator;
@@ -17,6 +19,7 @@ Future<Uint8List?> readAvatarDevice(String key) async {
     if (await file.length() > 512 * 1024) return null;
     return await file.readAsBytes();
   } on PathNotFoundException {
+    if (!_hasLegacyAvatar(key)) return null;
     final name = await readLegacyAndroidProfile(key);
     if (name == null) return null;
     final directory = file.parent.parent;
@@ -31,11 +34,15 @@ Future<Uint8List?> readAvatarDevice(String key) async {
   }
 }
 
-Future<void> writeAvatarDevice(String key, Uint8List? bytes) async {
+Future<void> writeAvatarDevice(
+  String key,
+  Uint8List? bytes, {
+  String mimeType = 'image/png',
+}) async {
   final file = await _avatarFile(key);
   final temporary = File('${file.path}.new');
   if (bytes == null) {
-    await clearLegacyAndroidProfile(key);
+    if (_hasLegacyAvatar(key)) await clearLegacyAndroidProfile(key);
     await _delete(file);
     await _delete(temporary);
     return;
@@ -46,6 +53,16 @@ Future<void> writeAvatarDevice(String key, Uint8List? bytes) async {
     await temporary.rename(file.path);
   } finally {
     await _delete(temporary);
+  }
+}
+
+Future<void> clearAvatarDevicePrefix(String prefix) async {
+  final directory = (await _avatarFile(prefix)).parent;
+  if (!await directory.exists()) return;
+  await for (final file in directory.list(followLinks: false)) {
+    if (file is File && file.uri.pathSegments.last.startsWith(prefix)) {
+      await _delete(file);
+    }
   }
 }
 

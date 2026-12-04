@@ -48,6 +48,29 @@ class ReportHistoryController extends ChangeNotifier {
     await _readPage(cursor);
   }
 
+  Future<void> deleteSynastry(String id) async {
+    try {
+      await _api.deleteSynastry(owner, id);
+    } catch (error) {
+      if (!_closed) _checkIdentity(error);
+      rethrow;
+    }
+    if (_closed || locked) return;
+    final current = page;
+    if (current != null) {
+      page = ReportHistoryPage(
+        current.entries.where((entry) => entry.id != id).toList(),
+        current.nextCursor,
+      );
+    }
+    if (selected == id) closeDetail();
+    if (loading || current?.nextCursor == id) {
+      unawaited(refresh());
+    } else {
+      notifyListeners();
+    }
+  }
+
   Future<void> _readPage([String? cursor]) async {
     final revision = ++_pageRevision;
     locked = false;

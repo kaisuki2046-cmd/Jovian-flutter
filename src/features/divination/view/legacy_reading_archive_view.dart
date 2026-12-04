@@ -3,18 +3,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
-import 'guide_conversation.dart';
+import 'guide_conversation.dart' show GuideConversationReply, GuideFollowUpList;
 import 'hexagram_card.dart';
 import 'meihua_page.dart';
 import 'reading_report.dart';
 import 'reading_report_dialog.dart';
 import 'tarot_cards.dart';
 
-class LegacyGuideConversationView extends StatelessWidget {
-  const LegacyGuideConversationView({
+class LegacyReadingArchiveView extends StatelessWidget {
+  const LegacyReadingArchiveView({
     super.key,
     required this.conversation,
     required this.close,
+    required this.openReport,
+    this.backLabel = '返回算事',
     this.resume,
     this.busy = false,
     this.resumeError,
@@ -22,6 +24,8 @@ class LegacyGuideConversationView extends StatelessWidget {
 
   final LegacyGuideConversation conversation;
   final VoidCallback close;
+  final String backLabel;
+  final ValueChanged<OnlineReading> openReport;
   final ValueChanged<LegacyGuideMessage>? resume;
   final bool busy;
   final String? resumeError;
@@ -29,9 +33,10 @@ class LegacyGuideConversationView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final stamps = chatTimeLabels(
-      conversation.messages.map((message) => message.sentAt),
-    );
+    final readings = conversation.messages
+        .where((message) => message.archive != null || message.reading != null)
+        .toList();
+    final stamps = chatTimeLabels(readings.map((message) => message.sentAt));
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -44,7 +49,7 @@ class LegacyGuideConversationView extends StatelessWidget {
                 child: TextButton.icon(
                   onPressed: busy ? null : close,
                   icon: const Icon(Icons.arrow_back),
-                  label: const UiText('返回当前对话'),
+                  label: UiText(backLabel),
                 ),
               ),
             ),
@@ -60,13 +65,11 @@ class LegacyGuideConversationView extends StatelessWidget {
                         style: theme.textTheme.titleLarge,
                       ),
                     ),
-                  if (resume == null || !conversation.messages.any(_unfinished))
-                    const UiText('旧版记录仅供回看。'),
+                  if (readings.isEmpty) const UiText('这条记录没有可查看的报告。'),
                   if (resumeError case final error?)
                     Semantics(liveRegion: true, child: UiText(error)),
                   const SizedBox(height: 16),
-                  for (final (index, message)
-                      in conversation.messages.indexed) ...[
+                  for (final (index, message) in readings.indexed) ...[
                     if (stamps[index] case final sentAt?)
                       ChatTimeLabel(sentAt: sentAt),
                     Padding(
@@ -75,7 +78,10 @@ class LegacyGuideConversationView extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _LegacyMessage(message: message),
+                          _LegacyReading(
+                            message: message,
+                            openReport: openReport,
+                          ),
                           if (resume case final restore?
                               when _unfinished(message))
                             Align(
@@ -108,53 +114,18 @@ bool _unfinished(LegacyGuideMessage message) {
       (revealed != null && revealed.length < snapshot.selectedSlots.length);
 }
 
-class _LegacyMessage extends StatelessWidget {
-  const _LegacyMessage({required this.message});
-
-  final LegacyGuideMessage message;
-
-  @override
-  Widget build(BuildContext context) => switch (message.kind) {
-    LegacyGuideMessageKind.user => GuideQuestionBubble(
-      message.text,
-      attachmentNames: message.attachmentNames,
-    ),
-    LegacyGuideMessageKind.assistant => GuideConversationReply(
-      body: message.text,
-    ),
-    LegacyGuideMessageKind.preview => GuideConversationReply(
-      heading: context.uiLabel('模拟结果'),
-      body: message.text,
-    ),
-    LegacyGuideMessageKind.question => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        GuideQuestionBubble(message.text),
-        if (message.focus case final focus?)
-          GuideConversationReply(
-            heading: context.uiLabel('确认的关注点'),
-            body: focus,
-          ),
-        if (message.error case final error?)
-          GuideConversationReply(body: error),
-      ],
-    ),
-    LegacyGuideMessageKind.reading => _LegacyReading(message: message),
-  };
-}
-
 class _LegacyReading extends StatelessWidget {
-  const _LegacyReading({required this.message});
+  const _LegacyReading({required this.message, required this.openReport});
 
   final LegacyGuideMessage message;
+  final ValueChanged<OnlineReading> openReport;
 
   @override
   Widget build(BuildContext context) {
     final archive = message.archive;
     final reading = message.reading?.reading;
     if (archive == null && reading == null) {
-      return GuideQuestionBubble(message.text);
+      return const SizedBox.shrink();
     }
     final title = switch (archive?.method) {
       LegacyGuideMethod.tarot => '旧版塔罗',
@@ -170,7 +141,7 @@ class _LegacyReading extends StatelessWidget {
         if (archive != null)
           _OldReport(archive: archive)
         else if (reading != null)
-          _CombinedReport(reading: reading),
+          _CombinedReport(reading: reading, openReport: openReport),
       ],
     );
   }
@@ -232,9 +203,10 @@ class _OldReport extends StatelessWidget {
 }
 
 class _CombinedReport extends StatelessWidget {
-  const _CombinedReport({required this.reading});
+  const _CombinedReport({required this.reading, required this.openReport});
 
   final OnlineReading reading;
+  final ValueChanged<OnlineReading> openReport;
 
   @override
   Widget build(BuildContext context) {
@@ -246,17 +218,11 @@ class _CombinedReport extends StatelessWidget {
       children: [
         if (snapshot.focus.trim().isNotEmpty &&
             snapshot.focus != snapshot.question)
-          GuideConversationReply(
-            heading: context.uiLabel('确认的关注点'),
-            body: snapshot.focus,
-          ),
+          Text(snapshot.focus),
         if (report != null || snapshot.chart != null)
           ReadingReportEntry(
             label: report != null ? '查看解读报告' : '查看三套盘面',
-            onPressed: () => Navigator.of(
-              context,
-              rootNavigator: true,
-            ).push(readingReportRoute(context, reading)),
+            onPressed: () => openReport(reading),
           ),
         if (reading.followUps.isNotEmpty)
           GuideFollowUpList(

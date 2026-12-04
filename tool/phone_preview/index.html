@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="application-name" content="Jovian Phone Preview">
+    <link rel="icon" href="/favicon.png">
+    <title>木星环手机模拟器</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --surface: light-dark(#f8f7f2, #272726);
+        --background: light-dark(#e9e8e0, #191919);
+        --ink: light-dark(#272720, #f0eee7);
+        --muted: light-dark(#66665b, #bbb9b0);
+        --line: light-dark(#d0cfc2, #4d4b45);
+        font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        height: 100dvh;
+        background: var(--background);
+        color: var(--ink);
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 22px;
+        padding: 12px clamp(12px, 3vw, 28px);
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+      }
+      h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+      .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+      label { font-size: 13px; color: var(--muted); }
+      button, select {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0 10px;
+        min-height: 36px;
+        font: inherit;
+        font-size: 13px;
+      }
+      button:hover { filter: brightness(.92); }
+      :focus-visible { outline: 2px solid #6686bb; outline-offset: 2px; }
+      .controls output { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+      main { display: grid; place-items: center; overflow: hidden; }
+      .footprint { position: relative; }
+      .phone {
+        position: absolute;
+        inset: 0 auto auto 0;
+        border: 6px solid #32322e;
+        border-radius: 30px;
+        overflow: hidden;
+        box-shadow: 0 12px 34px #10100f3d;
+        background: #fdfcf8;
+        transform-origin: top left;
+      }
+      iframe { display: block; border: 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>木星环手机模拟器</h1>
+      <div class="controls" aria-label="手机预览设置">
+        <label for="size">手机尺寸</label>
+        <select id="size">
+          <option value="320x680">小屏</option>
+          <option value="390x844" selected>标准</option>
+          <option value="430x932">大屏</option>
+        </select>
+        <button id="rotate" type="button" aria-pressed="false">横屏</button>
+        <button id="reload" type="button">刷新应用</button>
+        <output id="dimensions" aria-live="polite"></output>
+      </div>
+    </header>
+    <main id="stage" aria-label="木星环手机预览">
+      <div id="footprint" class="footprint">
+        <div id="phone" class="phone">
+          <iframe id="app" title="木星环应用" allow="clipboard-write"></iframe>
+        </div>
+      </div>
+    </main>
+    <script>
+      const size = document.querySelector('#size');
+      const rotate = document.querySelector('#rotate');
+      const dimensions = document.querySelector('#dimensions');
+      const stage = document.querySelector('#stage');
+      const footprint = document.querySelector('#footprint');
+      const phone = document.querySelector('#phone');
+      const app = document.querySelector('#app');
+      const settingsKey = 'jovian.phonePreview.v1';
+      let landscape = false;
+      try {
+        const saved = JSON.parse(localStorage.getItem(settingsKey));
+        if (Array.from(size.options).some(option => option.value === saved?.size)) {
+          size.value = saved.size;
+          landscape = saved.landscape === true;
+        }
+      } catch { /* The preview also works without saved preferences. */ }
+
+      function layout() {
+        const [portraitWidth, portraitHeight] = size.value.split('x').map(Number);
+        const width = landscape ? portraitHeight : portraitWidth;
+        const height = landscape ? portraitWidth : portraitHeight;
+        app.width = width;
+        app.height = height;
+        const frameWidth = width + 12;
+        const frameHeight = height + 12;
+        const scale = Math.max(.01, Math.min(1,
+          (stage.clientWidth - 26) / frameWidth,
+          (stage.clientHeight - 26) / frameHeight));
+        footprint.style.width = `${frameWidth * scale}px`;
+        footprint.style.height = `${frameHeight * scale}px`;
+        phone.style.transform = `scale(${scale})`;
+        rotate.textContent = landscape ? '竖屏' : '横屏';
+        rotate.setAttribute('aria-pressed', String(landscape));
+        dimensions.value = `${width} × ${height}`;
+      }
+
+      function saveLayout() {
+        try { localStorage.setItem(settingsKey, JSON.stringify({size: size.value, landscape})); }
+        catch { /* Ignore disabled storage. */ }
+        layout();
+      }
+
+      function loadApp(defaultRoute = '#/synastry') {
+        const route = app.contentWindow?.location.hash || defaultRoute;
+        app.src = `/?preview=${Date.now()}${route}`;
+      }
+
+      size.addEventListener('change', saveLayout);
+      rotate.addEventListener('click', () => { landscape = !landscape; saveLayout(); });
+      document.querySelector('#reload').addEventListener('click', () => loadApp(''));
+      new ResizeObserver(layout).observe(stage);
+      layout();
+      loadApp();
+    </script>
+  </body>
+</html>

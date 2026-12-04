@@ -13,29 +13,237 @@ final _reportBackdrop = ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18);
 
 DialogRoute<void> readingReportRoute(
   BuildContext context,
-  OnlineReading reading,
-) => DialogRoute<void>(
-  context: context,
-  barrierLabel: context.uiLabel('关闭报告'),
-  barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: .42),
-  animationStyle: MediaQuery.disableAnimationsOf(context)
-      ? AnimationStyle.noAnimation
-      : null,
-  builder: (_) => Stack(
-    fit: StackFit.expand,
-    children: [
-      IgnorePointer(
-        child: ClipRect(
-          child: BackdropFilter(
-            filter: _reportBackdrop,
-            child: const SizedBox.expand(),
-          ),
-        ),
-      ),
-      ReadingReportDialog(reading: reading),
-    ],
-  ),
+  OnlineReading reading, {
+  Offset? Function()? archiveTarget,
+  ValueChanged<double>? onArchiveHighlight,
+  GuideHistoryEntry? history,
+}) => _ReadingReportRoute(
+  context,
+  reading,
+  archiveTarget,
+  onArchiveHighlight,
+  history,
 );
+
+class _ReadingReportRoute extends DialogRoute<void> {
+  _ReadingReportRoute(
+    BuildContext context,
+    OnlineReading reading,
+    this.archiveTarget,
+    this.onArchiveHighlight,
+    GuideHistoryEntry? history,
+  ) : reducedMotion = MediaQuery.disableAnimationsOf(context),
+      super(
+        context: context,
+        barrierLabel: context.uiLabel('关闭报告'),
+        barrierColor: Theme.of(
+          context,
+        ).colorScheme.scrim.withValues(alpha: .42),
+        builder: (_) => ReadingReportDialog(reading: reading, history: history),
+      );
+
+  final bool reducedMotion;
+  final Offset? Function()? archiveTarget;
+  final ValueChanged<double>? onArchiveHighlight;
+  double _openAtDismissal = 1;
+
+  @override
+  Duration get transitionDuration =>
+      reducedMotion ? Duration.zero : const Duration(milliseconds: 460);
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reducedMotion ? Duration.zero : const Duration(milliseconds: 1900);
+
+  @override
+  Curve get barrierCurve => Curves.easeInQuad;
+
+  @override
+  bool didPop(void result) {
+    _openAtDismissal = animation?.value ?? 1;
+    final popped = super.didPop(result);
+    if (popped && !reducedMotion && onArchiveHighlight != null) {
+      animation?.addListener(_updateArchiveHighlight);
+    }
+    return popped;
+  }
+
+  double _dismissalProgress(double value) => _openAtDismissal > 0
+      ? (1 - value / _openAtDismissal).clamp(0.0, 1.0)
+      : 0.0;
+
+  void _updateArchiveHighlight() {
+    final progress = _dismissalProgress(animation!.value);
+    final light = const Interval(
+      .85,
+      .925,
+      curve: Curves.easeOutSine,
+    ).transform(progress);
+    final fade = const Interval(
+      .925,
+      1,
+      curve: Curves.easeInOutSine,
+    ).transform(progress);
+    onArchiveHighlight?.call(light * (1 - fade));
+  }
+
+  @override
+  void dispose() {
+    animation?.removeListener(_updateArchiveHighlight);
+    super.dispose();
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) => AnimatedBuilder(
+        animation: animation,
+        child: RepaintBoundary(child: child),
+        builder: (context, child) {
+          final size = constraints.biggest;
+          final origin = size.center(Offset.zero);
+          final closing =
+              animation.status == AnimationStatus.reverse && !reducedMotion;
+          final open = closing ? _openAtDismissal : animation.value;
+          final entered = Curves.easeOutCubic.transform(open);
+          final closingProgress = closing
+              ? _dismissalProgress(animation.value)
+              : 0.0;
+          double stage(
+            double start,
+            double end, [
+            Curve curve = Curves.easeInOutSine,
+          ]) => Interval(start, end, curve: curve).transform(closingProgress);
+
+          final fold = stage(0, .24, Curves.easeOutCubic);
+          final softening = stage(.04, .24);
+          final dissolve = stage(.06, .25);
+          final condensation = stage(0, .26, Curves.easeOutCubic);
+          final flight = stage(.23, .83, Curves.easeOutCubic);
+          final intake = stage(.72, .90, Curves.easeInQuad);
+          final sourceOffset = Offset(0, size.height * .95 * (1 - entered));
+          final start = origin + sourceOffset;
+          final target = closing ? _archivePosition(context, size) : start;
+          final flightEnd = Offset.lerp(target, start, .04)!;
+          final lift = Offset(
+            start.dx - (target.dx - start.dx).sign * size.shortestSide * .09,
+            ui.lerpDouble(start.dy, target.dy, .32)!,
+          );
+          final approach = Offset.lerp(target, start, .22)!;
+          final remaining = 1 - flight;
+          final flightPosition =
+              start * (remaining * remaining * remaining) +
+              lift * (3 * flight * remaining * remaining) +
+              approach * (3 * flight * flight * remaining) +
+              flightEnd * (flight * flight * flight);
+          final position = Offset.lerp(flightPosition, target, intake)!;
+          final reportOpacity =
+              const Interval(0, .70).transform(open) * (1 - dissolve);
+          final blurOpacity = open * (1 - stage(.02, .32));
+          final orbOpacity = stage(.05, .24) * (1 - stage(.81, .91));
+          final diameter = ui.lerpDouble(
+            ui.lerpDouble(
+              ui.lerpDouble(size.shortestSide * .66, 66, condensation)!,
+              28,
+              flight,
+            )!,
+            2,
+            intake,
+          )!;
+          final stretch = 4 * intake * (1 - intake);
+          final reportScale = .80 + .20 * entered;
+
+          return IgnorePointer(
+            ignoring: closing,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                IgnorePointer(
+                  child: Opacity(
+                    opacity: blurOpacity,
+                    child: ClipRect(
+                      child: BackdropFilter(
+                        filter: _reportBackdrop,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+                if (reportOpacity > 0)
+                  Opacity(
+                    opacity: reportOpacity,
+                    child: Transform.translate(
+                      offset: sourceOffset + position - start,
+                      child: Transform.scale(
+                        scaleX: reportScale * (1 - .85 * fold),
+                        scaleY: reportScale * (1 - .93 * fold),
+                        child: ImageFiltered(
+                          enabled: softening > .01,
+                          imageFilter: ui.ImageFilter.blur(
+                            sigmaX: softening * 13,
+                            sigmaY: softening * 18,
+                          ),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (orbOpacity > 0)
+                  Positioned(
+                    key: const ValueKey('guide-report-archive-orb'),
+                    left: position.dx - diameter / 2,
+                    top: position.dy - diameter / 2,
+                    width: diameter,
+                    height: diameter,
+                    child: Opacity(
+                      opacity: orbOpacity,
+                      child: Transform.rotate(
+                        angle: (target - position).direction,
+                        child: Transform.scale(
+                          scaleX: 1 + .36 * stretch,
+                          scaleY: 1 - .18 * stretch,
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  Color(0xfffffbf5),
+                                  Color(0xfbf3c2da),
+                                  Color(0xa8ccaaf3),
+                                  Color(0x428cbbea),
+                                  Color(0x008cbbea),
+                                ],
+                                stops: [0, .18, .44, .72, 1],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Offset _archivePosition(BuildContext context, Size size) {
+    final overlay = navigator?.overlay?.context.findRenderObject();
+    final anchor = archiveTarget?.call();
+    if (anchor != null && overlay is RenderBox) {
+      return overlay.globalToLocal(anchor);
+    }
+    final padding = MediaQuery.paddingOf(context);
+    return Offset(size.width - padding.right - 28, padding.top + 24);
+  }
+}
 
 IconData _methodIcon(ReadingReportMethod method) => switch (method) {
   ReadingReportMethod.tarot => Icons.style_outlined,
@@ -86,9 +294,10 @@ class ReadingReportEntry extends StatelessWidget {
 }
 
 class ReadingReportDialog extends StatelessWidget {
-  const ReadingReportDialog({super.key, required this.reading});
+  const ReadingReportDialog({super.key, required this.reading, this.history});
 
   final OnlineReading reading;
+  final GuideHistoryEntry? history;
 
   @override
   Widget build(BuildContext context) {
@@ -246,6 +455,9 @@ class ReadingReportDialog extends StatelessWidget {
                           method: method,
                           report: report,
                           chart: snapshot.chart,
+                          historyNotes: method == ReadingReportMethod.tarot
+                              ? _historyNotes()
+                              : null,
                         ),
                     ],
                   ),
@@ -257,6 +469,36 @@ class ReadingReportDialog extends StatelessWidget {
       ),
     );
   }
+
+  Widget? _historyNotes() {
+    final followUps = reading.followUps;
+    final notes = history?.localAttachments ?? const <GuideReadingAttachment>[];
+    if (followUps.isEmpty && notes.isEmpty) return null;
+    return ExpansionTile(
+      title: const UiText('历史追问'),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index <= followUps.length; index++) ...[
+          for (final note in notes.where((note) => note.after == index))
+            for (final name in note.names) Text(name),
+          if (index < followUps.length) ...[
+            const Divider(),
+            Text(followUps[index].question),
+            for (final name
+                in history?.followUpAttachmentNames[index] ?? const <String>[])
+              Text(name),
+            const SizedBox(height: 8),
+            GuideFollowUpReply(
+              followUp: followUps[index],
+              evidence: reading.evidence,
+              flat: true,
+            ),
+          ],
+        ],
+      ],
+    );
+  }
 }
 
 class _ReportPage extends StatelessWidget {
@@ -264,11 +506,13 @@ class _ReportPage extends StatelessWidget {
     required this.method,
     required this.report,
     required this.chart,
+    this.historyNotes,
   });
 
   final ReadingReportMethod method;
   final ProReport? report;
   final GuideChart? chart;
+  final Widget? historyNotes;
 
   @override
   Widget build(BuildContext context) {
@@ -351,6 +595,10 @@ class _ReportPage extends StatelessWidget {
               collapsedBackgroundColor: colors.surface.withValues(alpha: .70),
               children: [ReadingReportDetails(paragraphs: details)],
             ),
+          ],
+          if (historyNotes != null) ...[
+            const SizedBox(height: 18),
+            historyNotes!,
           ],
         ],
       ),

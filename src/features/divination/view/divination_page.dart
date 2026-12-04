@@ -10,12 +10,16 @@ class DivinationPage extends StatelessWidget {
     this.openSynastry,
     this.openAiPermissions,
     this.active = true,
+    this.returnFromHistory,
+    this.onHistoryVisibilityChanged,
   });
 
   final OnlineGuideController? onlineGuide;
   final VoidCallback? openSynastry;
   final VoidCallback? openAiPermissions;
   final bool active;
+  final VoidCallback? returnFromHistory;
+  final ValueChanged<bool>? onHistoryVisibilityChanged;
 
   @override
   Widget build(BuildContext context) => GuideForm(
@@ -24,5 +28,7 @@ class DivinationPage extends StatelessWidget {
     openSynastry: openSynastry,
     openAiPermissions: openAiPermissions,
     active: active,
+    returnFromHistory: returnFromHistory,
+    onHistoryVisibilityChanged: onHistoryVisibilityChanged,
   );
 }

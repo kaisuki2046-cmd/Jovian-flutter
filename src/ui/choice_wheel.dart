@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,6 +60,7 @@ class _ChoiceWheelState extends State<ChoiceWheel> {
     final itemHeight = MediaQuery.textScalerOf(
       context,
     ).scale(21).clamp(42.0, 84.0);
+    final behavior = ScrollConfiguration.of(context);
     final selected = widget.selected;
     final radius = BorderRadius.circular(12);
     return Focus(
@@ -99,36 +101,44 @@ class _ChoiceWheelState extends State<ChoiceWheel> {
                         ),
                       ),
                     ),
-                    ListWheelScrollView.useDelegate(
-                      controller: _scroll,
-                      physics: const FixedExtentScrollPhysics(),
-                      itemExtent: itemHeight,
-                      onSelectedItemChanged: widget.onSelected,
-                      childDelegate: ListWheelChildBuilderDelegate(
-                        childCount: widget.values.length,
-                        builder: (context, index) => Semantics(
-                          selected: index == selected,
-                          button: true,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _select(index),
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                child: Text(
-                                  widget.values[index],
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: index == selected
-                                        ? colors.onPrimaryContainer
-                                        : colors.onSurfaceVariant,
-                                    fontWeight: index == selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w400,
+                    ScrollConfiguration(
+                      behavior: behavior.copyWith(
+                        dragDevices: {
+                          ...behavior.dragDevices,
+                          PointerDeviceKind.mouse,
+                        },
+                      ),
+                      child: ListWheelScrollView.useDelegate(
+                        controller: _scroll,
+                        physics: const FixedExtentScrollPhysics(),
+                        itemExtent: itemHeight,
+                        onSelectedItemChanged: widget.onSelected,
+                        childDelegate: ListWheelChildBuilderDelegate(
+                          childCount: widget.values.length,
+                          builder: (context, index) => Semantics(
+                            selected: index == selected,
+                            button: true,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _select(index),
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  child: Text(
+                                    widget.values[index],
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: index == selected
+                                          ? colors.onPrimaryContainer
+                                          : colors.onSurfaceVariant,
+                                      fontWeight: index == selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
+                                    ),
                                   ),
                                 ),
                               ),

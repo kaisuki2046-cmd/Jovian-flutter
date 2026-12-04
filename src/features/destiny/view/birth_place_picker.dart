@@ -6,11 +6,23 @@ import '../../../ui/interface_language.dart';
 Future<BirthPlace?> pickBirthPlace(
   BuildContext context,
   List<BirthPlace> places,
-  BirthPlace? current,
-) => showDialog<BirthPlace>(
-  context: context,
-  builder: (_) => _BirthPlacePicker(places: places, current: current),
-);
+  BirthPlace? current, {
+  String? countryCode,
+}) {
+  final available = countryCode == null
+      ? places
+      : places.where((place) => place.countryCode == countryCode).toList();
+  return showDialog<BirthPlace>(
+    context: context,
+    builder: (_) => _BirthPlacePicker(
+      places: available,
+      current: countryCode == null || current?.countryCode == countryCode
+          ? current
+          : null,
+      country: countryCode == null ? null : available.firstOrNull?.country,
+    ),
+  );
+}
 
 String birthPlaceSearchKey(String value) =>
     value.replaceAll(RegExp(r'[\s·・/／,，]+'), '').toLowerCase();
@@ -20,10 +32,15 @@ bool birthPlaceMatches(BirthPlace place, String query) =>
     place.adminCode?.toLowerCase() == query;
 
 class _BirthPlacePicker extends StatefulWidget {
-  const _BirthPlacePicker({required this.places, required this.current});
+  const _BirthPlacePicker({
+    required this.places,
+    required this.current,
+    this.country,
+  });
 
   final List<BirthPlace> places;
   final BirthPlace? current;
+  final String? country;
 
   @override
   State<_BirthPlacePicker> createState() => _BirthPlacePickerState();
@@ -37,7 +54,8 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
       current.country,
       current.region,
       current.city,
-    ],
+    ] else if (widget.country case final country?)
+      country,
   ];
   late BirthPlace? _selected = widget.current;
   String _query = '';
@@ -161,7 +179,8 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                                 setState(() => _query = value),
                           ),
                           const SizedBox(height: 8),
-                          if (!searching && _path.isNotEmpty)
+                          if (!searching &&
+                              _path.length > (widget.country == null ? 0 : 1))
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: TextButton.icon(

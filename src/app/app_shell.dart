@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,11 +32,13 @@ class JovianShell extends StatefulWidget {
     required this.buildPage,
     this.onTabSelected,
     this.showDock = true,
+    this.allowPageSwipe = true,
   });
 
   final JovianTab initialTab;
   final ValueChanged<JovianTab>? onTabSelected;
   final bool showDock;
+  final bool allowPageSwipe;
   final Widget Function(
     BuildContext context,
     JovianTab tab,
@@ -49,11 +53,23 @@ class JovianShell extends StatefulWidget {
 
 class _JovianShellState extends State<JovianShell> {
   late JovianTab _active = widget.initialTab;
-  late final Set<JovianTab> _visited = {_active};
+  late final _pages = PageController(
+    initialPage: _active.index,
+    keepPage: false,
+  );
   final _dockCollapse = ValueNotifier(0.0);
+  final _bodyPage = ValueNotifier<double?>(null);
   double _nextCollapse = 0;
   double _scrollDelta = 0;
   int? _dockFrame;
+  bool _pageDragged = false;
+  double? _dockPreview;
+  bool _dockSettling = false;
+
+  bool get _canSwipe =>
+      widget.showDock &&
+      widget.allowPageSwipe &&
+      MediaQuery.viewInsetsOf(context).bottom == 0;
 
   @override
   void didUpdateWidget(covariant JovianShell oldWidget) {
@@ -79,7 +95,60 @@ class _JovianShellState extends State<JovianShell> {
     _scrollDelta = 0;
     _queueDockCollapse(0);
     _active = next;
-    _visited.add(next);
+    _pageDragged = false;
+    _bodyPage.value = null;
+    if (_pages.hasClients && _dockPreview == null && !_dockSettling) {
+      _pages.jumpToPage(next.index);
+    }
+  }
+
+  bool _trackPageSwipe(ScrollNotification notification) {
+    final metrics = notification.metrics;
+    if (notification.depth != 0 || metrics is! PageMetrics) return false;
+    if (notification is ScrollUpdateNotification) {
+      _pageDragged |= notification.dragDetails != null;
+      if (_pageDragged) _bodyPage.value = metrics.page;
+    }
+    if (notification is ScrollEndNotification && _pageDragged) {
+      _pageDragged = false;
+      _bodyPage.value = null;
+      final page = metrics.page;
+      if (_canSwipe && _dockPreview == null && page != null) {
+        final index = page.round().clamp(0, JovianTab.values.length - 1);
+        _select(JovianTab.values[index]);
+      }
+    }
+    return false;
+  }
+
+  void _previewDockPage(double? page) {
+    if (page != null) {
+      if (!_pages.hasClients || !_canSwipe || _pageDragged) return;
+      _dockPreview = page;
+      _pages.jumpTo(page * _pages.position.viewportDimension);
+      // Keep the fractional page in place until the dock drag ends.
+      _pages.position.hold(() {});
+      return;
+    }
+    if (_dockPreview == null) return;
+    _dockPreview = null;
+    _dockSettling = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _dockSettling = false;
+      if (_dockPreview != null || _pageDragged || !_pages.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _pages.jumpToPage(_active.index);
+      } else {
+        unawaited(
+          _pages.animateToPage(
+            _active.index,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    });
   }
 
   bool _trackDockScroll(ScrollUpdateNotification notification) {
@@ -117,41 +186,54 @@ class _JovianShellState extends State<JovianShell> {
   void dispose() {
     if (_dockFrame case final frame?)
       SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
+    _pages.dispose();
     _dockCollapse.dispose();
+    _bodyPage.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final behavior = ScrollConfiguration.of(context);
     return Scaffold(
       extendBody: !keyboardVisible,
       resizeToAvoidBottomInset: false,
-      body: IndexedStack(
-        index: _active.index,
-        children: [
-          for (final tab in JovianTab.values)
-            _visited.contains(tab)
-                ? TickerMode(
-                    enabled: tab == _active,
-                    child: ExcludeFocus(
-                      excluding: tab != _active,
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _trackPageSwipe,
+        child: PageView.builder(
+          controller: _pages,
+          physics: _canSwipe ? null : const NeverScrollableScrollPhysics(),
+          scrollBehavior: behavior.copyWith(
+            dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
+          ),
+          itemCount: JovianTab.values.length,
+          itemBuilder: (context, index) {
+            final tab = JovianTab.values[index];
+            final active = tab == _active;
+            return _KeptTab(
+              child: TickerMode(
+                enabled: active,
+                child: ExcludeFocus(
+                  excluding: !active,
+                  child: ExcludeSemantics(
+                    excluding: !active,
+                    child: IgnorePointer(
+                      ignoring: !active,
                       child: NotificationListener<ScrollUpdateNotification>(
                         onNotification: (event) =>
                             widget.showDock &&
-                            tab == _active &&
+                            active &&
                             _trackDockScroll(event),
-                        child: widget.buildPage(
-                          context,
-                          tab,
-                          tab == _active,
-                          _select,
-                        ),
+                        child: widget.buildPage(context, tab, active, _select),
                       ),
                     ),
-                  )
-                : const SizedBox.shrink(),
-        ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
       bottomNavigationBar: keyboardVisible || !widget.showDock
           ? null
@@ -160,6 +242,8 @@ class _JovianShellState extends State<JovianShell> {
               builder: (context, collapse, _) => JovianTabDock(
                 collapse: collapse,
                 selected: _active.index,
+                bodyPage: _bodyPage,
+                previewPage: _previewDockPage,
                 select: (index) => _select(JovianTab.values[index]),
                 destinations: [
                   for (final tab in JovianTab.values)
@@ -179,10 +263,35 @@ class _JovianShellState extends State<JovianShell> {
   }
 }
 
-class JovianViewport extends StatelessWidget {
-  const JovianViewport({super.key, required this.child});
+class _KeptTab extends StatefulWidget {
+  const _KeptTab({required this.child});
 
   final Widget child;
+
+  @override
+  State<_KeptTab> createState() => _KeptTabState();
+}
+
+class _KeptTabState extends State<_KeptTab> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+class JovianViewport extends StatelessWidget {
+  const JovianViewport({
+    super.key,
+    required this.child,
+    this.fullWidth = false,
+  });
+
+  final Widget child;
+  final bool fullWidth;
 
   static const _maxContentWidth = 720.0;
 
@@ -196,7 +305,9 @@ class JovianViewport extends StatelessWidget {
         bottom: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final width = math.min(_maxContentWidth, constraints.maxWidth);
+            final width = fullWidth
+                ? constraints.maxWidth
+                : math.min(_maxContentWidth, constraints.maxWidth);
             final size = Size(width, constraints.maxHeight);
             return Center(
               child: SizedBox.fromSize(

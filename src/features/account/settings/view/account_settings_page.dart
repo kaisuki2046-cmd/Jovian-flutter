@@ -9,6 +9,7 @@ import '../../auth/view/identity_preview_page.dart';
 import '../../model/account_section.dart';
 import '../../profile/view/profile_editor_page.dart';
 import '../../profile/view/profile_preview_page.dart';
+import '../../view/account_entry_card.dart';
 import '../../view/account_section_links.dart';
 import '../control/app_update_controller.dart';
 import 'account_permissions.dart';
@@ -117,7 +118,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
               children: [
                 if (account.authorizedSession case final member?
                     when member.kind == AccountKind.member) ...[
-                  _SettingsEntry(
+                  AccountEntryCard(
                     title: '基础个人资料',
                     icon: Icons.person_outline,
                     onTap: () => _open(
@@ -127,7 +128,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                   ),
                   const SizedBox(height: 9),
                 ],
-                _SettingsEntry(
+                AccountEntryCard(
                   title: '账户与安全',
                   subtitle: '查看登录方式',
                   icon: Icons.shield_outlined,
@@ -137,7 +138,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 9),
-                _SettingsEntry(
+                AccountEntryCard(
                   title: '隐私设置',
                   subtitle: '管理 AI 数据共享授权',
                   icon: Icons.privacy_tip_outlined,
@@ -147,7 +148,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 9),
-                _SettingsEntry(
+                AccountEntryCard(
                   title: '协议与政策',
                   subtitle: '查看现行版本和确认记录',
                   icon: Icons.description_outlined,
@@ -168,14 +169,14 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                       ),
                     ),
                   ),
-                  _SettingsEntry(
+                  AccountEntryCard(
                     title: '外观模式',
                     subtitle: _modeLabel(_themeMode),
                     icon: Icons.tonality_outlined,
                     onTap: _openAppearance,
                   ),
                   const SizedBox(height: 9),
-                  _SettingsEntry(
+                  AccountEntryCard(
                     title: '语言',
                     subtitle: context.uiLanguage.displayName,
                     icon: Icons.language_outlined,
@@ -184,7 +185,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                   ),
                 ],
                 const SizedBox(height: 12),
-                _SettingsEntry(
+                AccountEntryCard(
                   title: '关于木星环',
                   subtitle: version.trim().isEmpty
                       ? '查看版本信息'
@@ -213,47 +214,6 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-class _SettingsEntry extends StatelessWidget {
-  const _SettingsEntry({
-    required this.title,
-    this.subtitle,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String title;
-  final String? subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        minTileHeight: 69,
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(13),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, color: colors.onSurface, size: 21),
-        ),
-        title: UiText(title, style: theme.textTheme.titleMedium),
-        subtitle: subtitle == null ? null : UiText(subtitle!),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
       ),
     );
   }
@@ -295,7 +255,7 @@ class AccountPrivacyPage extends StatelessWidget {
       ];
       final entries = [
         if (member != null) ...[
-          _SettingsEntry(
+          AccountEntryCard(
             title: '个人信息权利',
             icon: Icons.assignment_ind_outlined,
             onTap: () => AccountSectionLinks.openPage(
@@ -305,7 +265,7 @@ class AccountPrivacyPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 9),
-          _SettingsEntry(
+          AccountEntryCard(
             title: '预览他人可见内容',
             icon: Icons.visibility_outlined,
             onTap: () => AccountSectionLinks.openPage(
@@ -314,7 +274,7 @@ class AccountPrivacyPage extends StatelessWidget {
               () => ProfilePreviewPage(account: account, owner: member.id),
             ),
           ),
-          _SettingsEntry(
+          AccountEntryCard(
             title: '社交隐私',
             icon: Icons.manage_accounts_outlined,
             onTap: () => AccountSectionLinks.openPage(
@@ -457,7 +417,7 @@ class AccountAboutPage extends StatelessWidget {
                   AgreementDirectory(catalog: account.catalog),
             ),
             const SizedBox(height: 12),
-            _SettingsEntry(
+            AccountEntryCard(
               title: '协议与政策',
               icon: Icons.description_outlined,
               onTap: () => AccountSectionLinks.openPage(

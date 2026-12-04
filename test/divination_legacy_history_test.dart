@@ -381,18 +381,12 @@ void main() {
       await tester.tap(find.widgetWithText(ListTile, '原历史里的会话名'));
       await tester.pumpAndSettle();
 
-      expect(find.text('原来问的是工作。'), findsOneWidget);
-      expect(
-        tester
-            .widgetList<ChatTimeLabel>(find.byType(ChatTimeLabel))
-            .map((widget) => widget.sentAt.millisecondsSinceEpoch),
-        [1700000000000, 1700000540000],
-      );
-      expect(find.text('旧笔记.txt'), findsOneWidget);
+      expect(find.text('原来问的是工作。'), findsNothing);
+      expect(find.text('旧笔记.txt'), findsNothing);
       expect(find.text('file:///not-to-be-opened.txt'), findsNothing);
       expect(find.text('do-not-import'), findsNothing);
-      expect(find.text('旧助手先请补充细节。'), findsOneWidget);
-      expect(find.text('旧提问重点'), findsOneWidget);
+      expect(find.text('旧助手先请补充细节。'), findsNothing);
+      expect(find.text('旧提问重点'), findsNothing);
       expect(find.byType(TextFormField), findsNothing);
       expect(find.text('修改问题'), findsNothing);
       expect(find.byTooltip('发送追问'), findsNothing);
@@ -402,7 +396,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('存档时的判断。'), findsOneWidget);
       expect(service.calls, isEmpty);
-      final back = find.text('返回当前对话');
+      final back = find.text('返回算事');
       await tester.ensureVisible(back);
       await tester.tap(back);
       await tester.pumpAndSettle();
@@ -413,8 +407,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, '旧文字会话'));
       await tester.pumpAndSettle();
-      expect(find.text('我有个还没有说清楚的问题。'), findsOneWidget);
-      expect(find.text('可以补充实际遇到的情况吗？'), findsOneWidget);
+      expect(find.text('我有个还没有说清楚的问题。'), findsNothing);
+      expect(find.text('可以补充实际遇到的情况吗？'), findsNothing);
+      expect(find.text('这条记录没有可查看的报告。'), findsOneWidget);
       expect(find.byType(ChatTimeLabel), findsNothing);
       expect(find.byType(TextFormField), findsNothing);
       expect(service.calls, isEmpty);

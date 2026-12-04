@@ -1,330 +1,184 @@
-import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
-
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import '../../account/account.dart';
 import '../control/synastry_page_controller.dart';
 import '../model/synastry_relationship.dart';
-import 'synastry_record_box.dart';
+import 'synastry_orb_field.dart';
+import 'synastry_report_transition.dart';
+import 'synastry_share_sheet.dart';
 
 RawDialogRoute<void> synastryReportRoute(
   BuildContext context, {
-  required SynastryEdition edition,
   required Widget content,
-  Rect? Function()? boxBounds,
-  VoidCallback? onCollecting,
+  required AccountController? account,
+  required ValueGetter<bool> sharePreviewAvailable,
+  required ValueGetter<String?> sharePair,
+  required Listenable shareChanges,
+  ValueGetter<Offset?>? historyTarget,
+  SynastryArchiveCardFlight? archiveCard,
 }) {
   final navigator = Navigator.of(context);
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
-  return RawDialogRoute<void>(
-    barrierDismissible: false,
+  final motion = !synastryReduceMotion(context);
+  final cardFlight = motion ? archiveCard : null;
+  final orbColor = motion && historyTarget != null
+      ? nextSynastryOrbColor()
+      : null;
+  return _ReportRoute(
+    barrierLabel: MaterialLocalizations.of(context).closeButtonTooltip,
     barrierColor: Theme.of(context).colorScheme.shadow.withValues(alpha: .32),
-    transitionDuration: _reduceMotion(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 250),
-    pageBuilder: (_, _, _) => themes.wrap(
+    transitionDuration: cardFlight != null
+        ? synastryArchiveOpenDuration
+        : motion
+        ? const Duration(milliseconds: 250)
+        : Duration.zero,
+    shrinkToCard: cardFlight != null,
+    flyOnClose: orbColor != null,
+    pageBuilder: (context, animation, _) => themes.wrap(
       _ReportDialog(
-        edition: edition,
-        boxBounds: boxBounds,
-        onCollecting: onCollecting,
+        account: account,
+        sharePreviewAvailable: sharePreviewAvailable,
+        sharePair: sharePair,
+        shareChanges: shareChanges,
         content: content,
+        animation: animation,
+        historyTarget: motion ? historyTarget : null,
+        orbColor: orbColor,
+        archiveCard: cardFlight,
       ),
     ),
-    transitionBuilder: (_, animation, _, child) => FadeTransition(
-      opacity: animation,
-      child: SlideTransition(
-        position: animation.drive(
-          Tween(
-            begin: const Offset(0, .022),
-            end: Offset.zero,
-          ).chain(CurveTween(curve: Curves.easeOutCubic)),
-        ),
-        child: child,
-      ),
-    ),
+    transitionBuilder: (_, _, _, child) => child,
   );
 }
 
-bool _reduceMotion(BuildContext context) =>
-    MediaQuery.disableAnimationsOf(context) ||
-    MediaQuery.accessibleNavigationOf(context);
-
-class _ReportDialog extends StatefulWidget {
-  const _ReportDialog({
-    required this.edition,
-    required this.content,
-    this.boxBounds,
-    this.onCollecting,
+class _ReportRoute extends RawDialogRoute<void> {
+  _ReportRoute({
+    required super.pageBuilder,
+    required super.barrierLabel,
+    required super.barrierColor,
+    required super.transitionDuration,
+    required super.transitionBuilder,
+    required this.flyOnClose,
+    required this.shrinkToCard,
   });
 
-  final SynastryEdition edition;
-  final Widget content;
-  final Rect? Function()? boxBounds;
-  final VoidCallback? onCollecting;
+  final bool flyOnClose;
+  final bool shrinkToCard;
 
   @override
-  State<_ReportDialog> createState() => _ReportDialogState();
+  Duration get reverseTransitionDuration {
+    if (shrinkToCard) return synastryArchiveCloseDuration;
+    if (flyOnClose) return synastryReportDismissDuration;
+    return super.reverseTransitionDuration;
+  }
+
+  @override
+  Curve get barrierCurve => flyOnClose
+      ? const Interval(.63, 1, curve: Curves.easeIn)
+      : super.barrierCurve;
 }
 
-class _ReportDialogState extends State<_ReportDialog>
-    with SingleTickerProviderStateMixin {
-  final _sceneKey = GlobalKey();
-  final _paperKey = GlobalKey();
-  late final _collect = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1250),
+class _ReportDialog extends StatelessWidget {
+  const _ReportDialog({
+    required this.content,
+    required this.account,
+    required this.sharePreviewAvailable,
+    required this.sharePair,
+    required this.shareChanges,
+    required this.animation,
+    required this.historyTarget,
+    required this.orbColor,
+    required this.archiveCard,
+  });
+
+  final Widget content;
+  final AccountController? account;
+  final ValueGetter<bool> sharePreviewAvailable;
+  final ValueGetter<String?> sharePair;
+  final Listenable shareChanges;
+  final Animation<double> animation;
+  final ValueGetter<Offset?>? historyTarget;
+  final Color? orbColor;
+  final SynastryArchiveCardFlight? archiveCard;
+
+  Future<void> _share(BuildContext context) => showSynastryShareSheet(
+    context,
+    account: account,
+    previewAvailable: sharePreviewAvailable,
+    readPair: sharePair,
+    changes: shareChanges,
   );
-  Rect? _paper;
-  Rect? _case;
-  bool _closing = false;
-
-  @override
-  void dispose() {
-    _collect.dispose();
-    super.dispose();
-  }
-
-  Future<void> _close() async {
-    if (_closing || ModalRoute.of(context)?.isCurrent != true) return;
-    _closing = true;
-    final scene = _sceneKey.currentContext?.findRenderObject();
-    final paper = _paperKey.currentContext?.findRenderObject();
-    widget.onCollecting?.call();
-    if (!_reduceMotion(context) && scene is RenderBox && paper is RenderBox) {
-      final origin = scene.localToGlobal(Offset.zero);
-      final size = scene.size;
-      final available = widget.boxBounds?.call()?.shift(-origin);
-      final width = math.min(245.0, size.width * .72);
-      final fallback = Rect.fromLTWH(
-        size.width - width - 15,
-        size.height * .12,
-        width,
-        width * 196 / 340,
-      );
-      _case =
-          available != null &&
-              available.top >= 4 &&
-              available.bottom <= size.height
-          ? available
-          : fallback;
-      _paper = paper.localToGlobal(Offset.zero) - origin & paper.size;
-      try {
-        await _collect.forward().orCancel;
-      } on TickerCanceled {
-        return;
-      }
-    }
-    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop();
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final radius = BorderRadius.circular(24);
-    final paper = LayoutBuilder(
-      builder: (context, constraints) => Center(
-        child: Semantics(
-          scopesRoute: true,
-          namesRoute: true,
-          explicitChildNodes: true,
-          label: context.uiLabel('合盘报告'),
-          child: SizedBox(
-            key: _paperKey,
-            width: math.min(640.0, math.max(0.0, constraints.maxWidth - 16)),
-            height: constraints.maxWidth < 600
-                ? math.max(0.0, constraints.maxHeight - 16)
-                : math.min(790.0, math.max(0.0, constraints.maxHeight - 24)),
-            child: Material(
-              key: const ValueKey('synastry-report-panel'),
-              color: colors.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: radius,
-                side: BorderSide(color: colors.outlineVariant),
-              ),
-              elevation: 16,
-              shadowColor: colors.shadow.withValues(alpha: .36),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 9, 9, 7),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: UiText(
-                            '合盘报告',
-                            style: theme.textTheme.titleLarge,
-                          ),
-                        ),
-                        IconButton(
-                          key: const ValueKey('synastry-collect-report'),
-                          tooltip: context.uiLabel('收进唱片盒'),
-                          onPressed: _close,
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, color: colors.outlineVariant),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      key: const PageStorageKey('synastry-report-paper'),
-                      padding: const EdgeInsets.fromLTRB(13, 14, 13, 18),
-                      child: widget.content,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    return SynastryReportTransition(
+      animation: animation,
+      historyTarget: historyTarget,
+      orbColor: orbColor,
+      archiveCard: archiveCard,
+      child: Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: context.uiLabel('合盘报告'),
+        child: Material(
+          key: const ValueKey('synastry-report-panel'),
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: colors.outlineVariant),
           ),
-        ),
-      ),
-    );
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _close();
-      },
-      child: Shortcuts(
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
-        },
-        child: Actions(
-          actions: {
-            DismissIntent: CallbackAction<DismissIntent>(
-              onInvoke: (_) => _close(),
-            ),
-          },
-          child: SafeArea(
-            child: AnimatedBuilder(
-              animation: _collect,
-              child: paper,
-              builder: (context, child) {
-                final t = _collect.value;
-                final collapse = _phase(t, 0, .34);
-                return Stack(
-                  key: _sceneKey,
-                  fit: StackFit.expand,
+          elevation: 16,
+          shadowColor: colors.shadow.withValues(alpha: .36),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 9, 9, 7),
+                child: Row(
                   children: [
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        excludeFromSemantics: true,
-                        onTap: _close,
-                        child: t == 0 && !_reduceMotion(context)
-                            ? BackdropFilter(
-                                filter: ImageFilter.blur(
-                                  sigmaX: 3.5,
-                                  sigmaY: 3.5,
-                                ),
-                                child: const SizedBox.expand(),
-                              )
-                            : const SizedBox.expand(),
-                      ),
+                    Expanded(
+                      child: UiText('合盘报告', style: theme.textTheme.titleLarge),
                     ),
-                    if (t < .34)
-                      IgnorePointer(
-                        ignoring: t > 0,
-                        child: Opacity(
-                          opacity: 1 - collapse,
-                          child: Transform.scale(
-                            scale: 1 - .51 * collapse,
-                            alignment: Alignment.center,
-                            child: child,
-                          ),
+                    ListenableBuilder(
+                      listenable: shareChanges,
+                      builder: (context, _) => Tooltip(
+                        message: context.uiLabel('分享合盘报告'),
+                        child: TextButton(
+                          onPressed: sharePreviewAvailable()
+                              ? () => _share(context)
+                              : null,
+                          child: const UiText('分享'),
                         ),
                       ),
-                    if (_case case final recordCase? when t > 0)
-                      ..._putAway(recordCase, t),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _putAway(Rect recordCase, double t) {
-    final paper = _paper!;
-    final travel = _phase(t, .28, .66);
-    final insert = _phase(t, .64, .89);
-    final lid = _phase(t, .86, 1);
-    final slot = Offset(
-      recordCase.left + recordCase.width * 159 / 340,
-      recordCase.top + recordCase.height * 115 / 196,
-    );
-    final width = recordCase.width * 102 / 340;
-    final initialWidth = math.min(166.0, paper.width * .49);
-    final jacketSize = initialWidth + (width - initialWidth) * travel;
-    final atLip = slot.translate(0, -width * .52);
-    final location = Offset.lerp(
-      paper.center,
-      atLip,
-      travel,
-    )!.translate(0, width * 1.20 * insert);
-    final rect = Rect.fromCenter(
-      center: location,
-      width: jacketSize,
-      height: jacketSize,
-    );
-    final visibleHeight = insert == 0
-        ? rect.height
-        : math.min(rect.height, math.max(0.0, slot.dy - rect.top));
-    return [
-      if (t > .3)
-        Positioned.fromRect(
-          rect: recordCase,
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: _phase(t, .30, .48) * (1 - _phase(t, .94, 1)),
-              child: SynastryRecordBox(
-                edition: widget.edition,
-                hasRecord: false,
-                progress: 1 - lid,
-              ),
-            ),
-          ),
-        ),
-      if (visibleHeight > 0)
-        Positioned(
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: visibleHeight,
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: _phase(t, .10, .33),
-              child: ClipRect(
-                child: OverflowBox(
-                  alignment: Alignment.topCenter,
-                  minHeight: jacketSize,
-                  maxHeight: jacketSize,
-                  child: Transform.rotate(
-                    angle: -.16 * travel * (1 - insert),
-                    child: SynastryJacket(
-                      edition: widget.edition,
-                      size: jacketSize,
                     ),
-                  ),
+                    IconButton(
+                      tooltip: context.uiLabel('关闭合盘报告'),
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
                 ),
               ),
-            ),
+              Divider(height: 1, color: colors.outlineVariant),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const PageStorageKey('synastry-report-paper'),
+                  padding: const EdgeInsets.fromLTRB(13, 14, 13, 18),
+                  child: content,
+                ),
+              ),
+            ],
           ),
         ),
-    ];
+      ),
+    );
   }
 }
-
-double _phase(double time, double start, double end) =>
-    Interval(start, end, curve: Curves.easeInOutCubic).transform(time);
 
 class SynastryCurrentReading extends StatelessWidget {
   const SynastryCurrentReading({
@@ -359,6 +213,8 @@ class SynastryCurrentReading extends StatelessWidget {
           if (controller.busy || controller.restoringLatest)
             LinearProgressIndicator(semanticsLabel: context.uiLabel('正在处理合盘')),
           if (controller.message case final message?) _Notice(message),
+          if (chart != null && controller.usesApproximateBirthTime)
+            const _Notice('本次合盘使用了暂估的出生时间，盘面会随实际时间变化。'),
           if (report != null) ...[
             SynastryReadingPaper(
               key: ObjectKey(report),
@@ -376,7 +232,13 @@ class SynastryCurrentReading extends StatelessWidget {
               ),
           ],
           if (chart != null) ...[
-            if (report == null) ...[
+            if (report == null && controller.usesSampleProfiles) ...[
+              UiText(
+                edition.relationship.label,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const _Notice('当前使用测试资料，展示本机计算结果。'),
+            ] else if (report == null) ...[
               if (hasSession &&
                   (!controller.summaryConfigured || needsPermission))
                 OutlinedButton(
@@ -500,10 +362,12 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 11,
           children: [
-            SynastryReportHeading(
-              edition: widget.edition,
-              title: '合盘解读',
-              subtitle: subtitle,
+            UiText('合盘解读', style: theme.textTheme.titleLarge),
+            Text(
+              subtitle,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
             if (widget.fromArchive)
               UiText(

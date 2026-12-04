@@ -4,18 +4,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../src/features/divination/view/guide_assistant_sprite.dart';
+import '../src/app/app_shell.dart';
 import '../src/features/divination/view/guide_form.dart';
+import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/ui/interface_language.dart';
+import '../src/ui/theme.dart';
 import 'support/divination_service_fixture.dart';
 
 void main() {
-  final welcome = find.byKey(const ValueKey('guide-assistant-welcome'));
-  final response = find.byKey(const ValueKey('guide-assistant-response'));
-  final flying = find.byKey(const ValueKey('guide-assistant-flight'));
-  final dock = find.byKey(const ValueKey('guide-assistant-composer'));
+  final landing = find.byKey(const ValueKey('guide-landing-scroll'));
+  final head = find.byKey(const ValueKey('guide-assistant-head'));
+  final glow = find.byKey(const ValueKey('guide-question-glow'));
+  final field = find.byType(TextFormField);
 
-  testWidgets('touch reacts and carries the portrait to the phone composer', (
+  testWidgets('the simplified landing sends directly from the input', (
     tester,
   ) async {
     _screen(tester, const Size(360, 720));
@@ -23,172 +25,143 @@ void main() {
     final service = DivinationServiceFixture()..understanding = ready.future;
     final online = service.connect(DivinationRecoveryFixture());
     addTearDown(online.dispose);
-    await tester.pumpWidget(MaterialApp(home: GuideForm(online: online)));
-    await tester.pump();
-    final intro = find.byKey(const ValueKey('guide-assistant-clip-intro'));
-    final idle = find.byKey(const ValueKey('guide-assistant-clip-idle'));
-    final tapClip = find.byKey(const ValueKey('guide-assistant-clip-tap'));
-    final speech = find.byKey(const ValueKey('guide-speech-drift'));
-    final gold = find.byKey(const ValueKey('guide-gold-flecks'));
-    expect(intro, findsOneWidget);
-    final initialSpeech = tester
-        .widget<Transform>(speech)
-        .transform
-        .entry(1, 3);
-    final initialGold = tester.widget<CustomPaint>(gold).painter!;
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: GuideForm(online: online),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('guide-prompt-lanes')), findsNothing);
     expect(
-      tester.widget<Transform>(speech).transform.entry(1, 3),
-      isNot(initialSpeech),
+      find.byKey(const ValueKey('guide-question-drop-target')),
+      findsNothing,
+    );
+    expect(find.text('拖给小助手'), findsNothing);
+    final history = find.byTooltip('会话历史');
+    final newQuestion = find.byTooltip('新对话');
+    expect(tester.getCenter(history).dx, lessThan(180));
+    expect(tester.getCenter(newQuestion).dx, greaterThan(180));
+    final icon = tester.widget<Icon>(
+      find.descendant(of: history, matching: find.byType(Icon)),
     );
     expect(
-      tester.widget<CustomPaint>(gold).painter!.shouldRepaint(initialGold),
+      icon.size,
+      jovianTabToolbarActionMetrics(tester.element(history)).iconSize,
+    );
+    expect(
+      tester.widget<AppBar>(find.byType(AppBar)).forceMaterialTransparency,
       isTrue,
     );
-    await tester.pump(const Duration(milliseconds: 3650));
-    expect(idle, findsOneWidget);
 
-    await tester.tap(welcome);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 210));
+    final portrait = find.descendant(of: head, matching: find.byType(Image));
+    final portraitSize = tester.getSize(portrait);
+    expect(portraitSize.width, lessThan(360 * .84));
+    expect(portraitSize.aspectRatio, closeTo(1, .001));
     expect(
-      tester.widget<Transform>(response).transform.entry(0, 0),
-      greaterThan(1),
+      tester.getTopLeft(head).dy,
+      greaterThan(tester.getRect(field).bottom),
     );
-    expect(tapClip, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1000));
-    expect(idle, findsOneWidget);
-    expect(tester.widget<Transform>(response).transform.entry(0, 0), 1);
 
-    final origin = tester.getCenter(welcome);
-    final actorState = tester.state(find.byType(GuideAssistantSprite));
-    await tester.enterText(
-      find.byType(TextFormField),
-      divinationFixtureQuestion,
+    final add = find.byTooltip('添加附件或快捷提问');
+    final glass = find.byKey(const ValueKey('guide-attachment-glass'));
+    final editable = find.byType(EditableText);
+    final row = find.byKey(const ValueKey('guide-composer-row'));
+    expect(tester.getRect(row).contains(tester.getCenter(add)), isTrue);
+    expect(tester.getCenter(add), tester.getCenter(glass));
+    expect(tester.getCenter(add).dy, closeTo(tester.getCenter(editable).dy, 2));
+    expect(
+      tester.getRect(editable).left,
+      closeTo(tester.getRect(add).right, 4),
     );
-    await tester.pump();
+
+    const question = '这次合作我该怎么推进？';
+    await tester.enterText(field, question);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('发送消息'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(flying, findsOneWidget);
-    expect(welcome, findsNothing);
-    expect(tester.widget<Opacity>(dock).opacity, 0);
-    expect(tester.state(find.byType(GuideAssistantSprite)), same(actorState));
-    final first =
-        tester.getCenter(dock) +
-        tester.widget<CompositedTransformFollower>(flying).offset;
-    expect((first - origin).distance, lessThan(100));
-
-    await tester.pump(const Duration(milliseconds: 300));
-    final terminal = tester.getCenter(dock);
-    expect(
-      tester.widget<CompositedTransformFollower>(flying).offset.distance,
-      lessThan((first - terminal).distance),
-    );
-
-    await tester.pump(const Duration(milliseconds: 280));
-    await tester.pump();
-    expect(flying, findsNothing);
-    expect(tester.widget<Opacity>(dock).opacity, .45);
-    expect(tester.state(find.byType(GuideAssistantSprite)), same(actorState));
-
+    await tester.pumpAndSettle();
+    expect(service.calls, contains('POST /reading/understand'));
+    expect(landing, findsOneWidget);
+    expect(find.text('正在准备塔罗…'), findsOneWidget);
     ready.complete();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(tester.widget<Opacity>(dock).opacity, 1);
-    expect(service.understood, [divinationFixtureQuestion]);
-    await tester.enterText(find.byType(TextFormField), '补充一下具体情况');
-    await tester.pump();
-    expect(
-      find.byKey(const ValueKey('guide-assistant-clip-listening')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byTooltip('添加附件或快捷提问'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('添加图片'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(service.understood, [question]);
+    expect(find.byType(GuideRitualDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'desktop keyboard can activate the assistant and motion is optional',
-    (tester) async {
-      _screen(tester, const Size(1100, 850));
-      final dispatcher = tester.binding.platformDispatcher;
-      dispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(accessibleNavigation: true);
-      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
-      final ready = Completer<void>();
-      final service = DivinationServiceFixture()..understanding = ready.future;
-      final online = service.connect(DivinationRecoveryFixture());
-      addTearDown(online.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: const [interfaceStringsDelegate],
-          home: GuideForm(online: online),
+  testWidgets('the keyboard overlays the landing without moving its contents', (
+    tester,
+  ) async {
+    _screen(tester, const Size(320, 640));
+    final service = DivinationServiceFixture();
+    final online = service.connect(DivinationRecoveryFixture());
+    addTearDown(online.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [interfaceStringsDelegate],
+        home: JovianShell(
+          initialTab: JovianTab.divination,
+          buildPage: (context, tab, active, select) =>
+              tab == JovianTab.divination
+              ? GuideForm(online: online, active: active)
+              : const SizedBox.shrink(),
         ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 4200));
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      for (var i = 0; i < 3; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-      }
-      expect(
-        FocusManager.instance.primaryFocus?.context
-            ?.findAncestorWidgetOfExactType<InkWell>()
-            ?.key,
-        const ValueKey('guide-assistant-welcome'),
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 175));
-      expect(
-        tester.widget<Transform>(response).transform.entry(0, 0),
-        greaterThan(1),
-      );
+    final input = find.byType(TextField);
+    final decoration = tester.widget<TextField>(input).decoration!;
+    expect(decoration.hintMaxLines, 1);
+    expect(decoration.hint, isA<FittedBox>());
+    final dock = find.byType(NavigationBar);
+    expect(dock, findsOneWidget);
+    final sprite = tester.getRect(
+      find.descendant(of: head, matching: find.byType(Image)),
+    );
+    final eyesBottom = sprite.top + sprite.height * .65;
+    expect(eyesBottom, lessThan(tester.getTopLeft(dock).dy - 10));
 
-      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(welcome);
-      await tester.pump(const Duration(milliseconds: 175));
-      expect(tester.widget<Transform>(response).transform.entry(0, 0), 1);
-      expect(find.byKey(const ValueKey('guide-gold-flecks')), findsNothing);
+    const question = 'How can I make progress on this project?';
+    await tester.enterText(field, question);
+    await tester.pumpAndSettle();
+    final focus = tester.widget<TextField>(input).focusNode!;
+    expect(focus.hasFocus, isTrue);
+    expect(tester.widget<TextField>(input).decoration!.hint, isNull);
+    final inputFrame = tester.getRect(field);
+    final glowFrame = tester.getRect(glow);
+    final assistantFrame = tester.getRect(head);
 
-      const example = 'Will my interview go well?';
-      await tester.tap(find.text(example));
-      await tester.pumpAndSettle();
-      final field = tester.widget<TextFormField>(find.byType(TextFormField));
-      expect(field.controller!.text, example);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-        isTrue,
-      );
-      await tester.tap(find.byTooltip('Send message'));
-      await tester.pump();
-      expect(flying, findsNothing);
-      expect(tester.widget<Opacity>(dock).opacity, .45);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Stop'));
-      await tester.pumpAndSettle();
-      ready.complete();
-      await tester.pumpAndSettle();
-      expect(field.controller!.text, example);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(dock, findsNothing);
+    expect(tester.getRect(field), inputFrame);
+    expect(tester.getRect(glow), glowFrame);
+    expect(tester.getRect(head), assistantFrame);
+    expect(inputFrame.bottom, lessThan(320));
+    expect(focus.hasFocus, isTrue);
+    expect(tester.widget<TextFormField>(field).controller!.text, question);
+
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(service.understood, [question]);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 void _screen(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
+  final dispatcher = tester.binding.platformDispatcher;
+  dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+    disableAnimations: true,
+  );
+  addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 }

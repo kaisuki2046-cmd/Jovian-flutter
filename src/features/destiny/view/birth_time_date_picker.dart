@@ -73,36 +73,49 @@ Future<BirthTime?> pickBirthTime(
   BuildContext context,
   BirthTime? current, {
   required bool requireKnownTime,
+  String title = '选择出生时间',
 }) => _pick<BirthTime>(
   context,
-  title: '选择出生时间',
+  title: title,
   initial: requireKnownTime
       ? BirthTime(hour: current?.hour ?? 12, minute: current?.minute ?? 0)
       : current ?? const BirthTime(),
   note: requireKnownTime && current?.timeKnown != true
       ? '请核对实际出生的小时和分钟，再确认。'
       : null,
-  wheels: (context, time, select) => [
-    _numberWheel(
-      context,
-      '小时',
-      0,
-      23,
-      time.hour,
-      (hour) => select(BirthTime(hour: hour, minute: time.minute)),
-      unknown: !requireKnownTime,
-    ),
-    _numberWheel(
-      context,
-      '分钟',
-      0,
-      59,
-      time.minute,
-      (minute) => select(BirthTime(hour: time.hour, minute: minute)),
-      unknown: !requireKnownTime,
-    ),
-  ],
+  wheels: (context, time, select) => birthTimeWheels(
+    context,
+    time,
+    select,
+    requireKnownTime: requireKnownTime,
+  ),
 );
+
+List<Widget> birthTimeWheels(
+  BuildContext context,
+  BirthTime time,
+  ValueChanged<BirthTime> select, {
+  required bool requireKnownTime,
+}) => [
+  _numberWheel(
+    context,
+    '小时',
+    0,
+    23,
+    time.hour,
+    (hour) => select(BirthTime(hour: hour, minute: time.minute)),
+    unknown: !requireKnownTime,
+  ),
+  _numberWheel(
+    context,
+    '分钟',
+    0,
+    59,
+    time.minute,
+    (minute) => select(BirthTime(hour: time.hour, minute: minute)),
+    unknown: !requireKnownTime,
+  ),
+];
 
 Widget _numberWheel(
   BuildContext context,

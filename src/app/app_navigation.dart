@@ -8,6 +8,16 @@ import '../features/account/account.dart';
 import 'app_browser_history.dart';
 import 'app_shell.dart';
 
+enum ProfileHistory {
+  synastry(JovianTab.synastry, '/account/synastry-history'),
+  divination(JovianTab.divination, '/account/divination-history');
+
+  const ProfileHistory(this.tab, this.path);
+
+  final JovianTab tab;
+  final String path;
+}
+
 class JovianLocation {
   const JovianLocation(
     this.tab, {
@@ -17,6 +27,7 @@ class JovianLocation {
     this.fortunePermissionsPeriod,
     this.legacyFortuneLink = false,
     this.welcome = false,
+    this.profileHistory,
     this.sections = const [],
   });
 
@@ -27,6 +38,7 @@ class JovianLocation {
   final FortunePeriod? fortunePermissionsPeriod;
   final bool legacyFortuneLink;
   final bool welcome;
+  final ProfileHistory? profileHistory;
   final List<AccountDestination> sections;
 
   @override
@@ -39,6 +51,7 @@ class JovianLocation {
       fortunePermissionsPeriod == other.fortunePermissionsPeriod &&
       legacyFortuneLink == other.legacyFortuneLink &&
       welcome == other.welcome &&
+      profileHistory == other.profileHistory &&
       listEquals(sections, other.sections);
 
   @override
@@ -50,6 +63,7 @@ class JovianLocation {
     fortunePermissionsPeriod,
     legacyFortuneLink,
     welcome,
+    profileHistory,
     Object.hashAll(sections),
   );
 }
@@ -185,6 +199,11 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
     }
     if (path == '/welcome')
       return const JovianLocation(JovianTab.destiny, welcome: true);
+    for (final history in ProfileHistory.values) {
+      if (history.path == path) {
+        return JovianLocation(history.tab, profileHistory: history);
+      }
+    }
     final section = _accountSection(path);
     if (section == AccountSection.socialProfile) {
       final query = information.uri.queryParameters;
@@ -246,6 +265,9 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
 
   @override
   RouteInformation restoreRouteInformation(JovianLocation configuration) {
+    if (configuration.profileHistory case final history?) {
+      return RouteInformation(uri: Uri(path: history.path));
+    }
     final sections = configuration.sections;
     if (sections.isNotEmpty) {
       final target = sections.last;
@@ -457,6 +479,13 @@ class JovianRouter extends RouterDelegate<JovianLocation>
   void selectTab(JovianTab tab) =>
       _navigate(JovianLocation(tab, sections: sectionsFor(tab)));
 
+  void openProfileHistory(ProfileHistory history) =>
+      _navigate(JovianLocation(history.tab, profileHistory: history));
+
+  void closeProfileHistory(ProfileHistory history) {
+    if (_location.profileHistory == history) selectTab(JovianTab.account);
+  }
+
   void openFortune(String? archiveId, {FortunePeriod? period}) => _navigate(
     JovianLocation(
       JovianTab.destiny,
@@ -559,6 +588,10 @@ class JovianRouter extends RouterDelegate<JovianLocation>
   @override
   Future<bool> popRoute() async {
     if (await super.popRoute()) return true;
+    if (_location.profileHistory case final history?) {
+      closeProfileHistory(history);
+      return true;
+    }
     if (_location.tab == JovianTab.destiny) return false;
     selectTab(JovianTab.destiny);
     return true;
@@ -576,47 +609,50 @@ class JovianRouter extends RouterDelegate<JovianLocation>
   Widget build(BuildContext context) {
     final welcomeOrigin = _location.welcome ? _welcomeOrigin : null;
     final underneath = welcomeOrigin ?? _location;
-    return Navigator(
-      key: navigatorKey,
-      pages: [
-        MaterialPage<void>(
-          key: const ValueKey('jovian-home'),
-          name: underneath.tab.path,
-          child: shell(underneath),
-        ),
-        if (underneath.fortunePath case final path?)
+    return JovianViewport(
+      fullWidth: _location.tab == JovianTab.synastry,
+      child: Navigator(
+        key: navigatorKey,
+        pages: [
           MaterialPage<void>(
-            key: _fortuneKey,
-            name: path,
-            child: fortune(
-              underneath.archiveId,
-              underneath.fortunePermissionsPeriod ?? underneath.fortunePeriod,
+            key: const ValueKey('jovian-home'),
+            name: underneath.tab.path,
+            child: shell(underneath),
+          ),
+          if (underneath.fortunePath case final path?)
+            MaterialPage<void>(
+              key: _fortuneKey,
+              name: path,
+              child: fortune(
+                underneath.archiveId,
+                underneath.fortunePermissionsPeriod ?? underneath.fortunePeriod,
+              ),
             ),
-          ),
-        if (underneath.fortunePermissionsPeriod != null)
-          MaterialPage<void>(
-            key: _fortunePermissionsKey,
-            child: fortunePermissions(),
-          ),
-        if (welcomeOrigin != null)
-          MaterialPage<void>(
-            key: _welcomeKey,
-            name: '/welcome',
-            child: shell(_location),
-          ),
-      ],
-      onDidRemovePage: (page) {
-        if (page.key == _welcomeKey && _location.welcome) {
-          Router.neglect(context, closeWelcome);
-        }
-        if (page.key == _fortunePermissionsKey &&
-            _location.fortunePermissionsPeriod != null) {
-          Router.neglect(context, () => _setFortunePermissions(null));
-        }
-        if (page.key == _fortuneKey && _location.fortunePath != null) {
-          Router.neglect(context, () => selectTab(JovianTab.destiny));
-        }
-      },
+          if (underneath.fortunePermissionsPeriod != null)
+            MaterialPage<void>(
+              key: _fortunePermissionsKey,
+              child: fortunePermissions(),
+            ),
+          if (welcomeOrigin != null)
+            MaterialPage<void>(
+              key: _welcomeKey,
+              name: '/welcome',
+              child: shell(_location),
+            ),
+        ],
+        onDidRemovePage: (page) {
+          if (page.key == _welcomeKey && _location.welcome) {
+            Router.neglect(context, closeWelcome);
+          }
+          if (page.key == _fortunePermissionsKey &&
+              _location.fortunePermissionsPeriod != null) {
+            Router.neglect(context, () => _setFortunePermissions(null));
+          }
+          if (page.key == _fortuneKey && _location.fortunePath != null) {
+            Router.neglect(context, () => selectTab(JovianTab.destiny));
+          }
+        },
+      ),
     );
   }
 }

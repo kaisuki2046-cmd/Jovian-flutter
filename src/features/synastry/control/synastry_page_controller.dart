@@ -1,12 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:jovian_destiny/jovian_destiny.dart';
 
 import '../../../shared/http/json_client.dart';
 import '../../account/account.dart';
+import '../model/synastry_archive_favorites.dart';
+import '../model/synastry_birth_time.dart';
+import '../model/synastry_book_art.dart';
 import '../model/synastry_relationship.dart';
+import '../model/synastry_sample_archive.dart';
+import 'synastry_book_photo.dart';
 
 typedef SynastryChartReader =
     Future<Map<String, Object?>> Function(
@@ -46,12 +52,14 @@ class SynastryPageController extends ChangeNotifier {
     this.calculate,
     this.compare,
     this.summarize,
+    this.sampleHistoryEnabled = false,
   });
 
   final AccountController? account;
   final SynastryChartReader? calculate;
   final SynastryComparisonReader? compare;
   final SynastrySummaryReader? summarize;
+  final bool sampleHistoryEnabled;
   var _work = Completer<void>();
   Completer<void>? _latestRestore;
   var _disposed = false;
@@ -67,22 +75,39 @@ class SynastryPageController extends ChangeNotifier {
   BirthProfile? _ownerProfile;
   Map<String, Object?>? _ownerChart;
   String _ownerAlias = '';
+  int? _ownerUnnamedNumber;
+  int _nextUnnamedNumber = 1;
   final _manualProfiles = <SynastrySide, BirthProfile>{};
+  final _sampleProfiles = <SynastrySide, BirthProfile>{};
   final _people = {
     for (final side in SynastrySide.values)
-      side: <BirthProfile, ({Map<String, Object?> chart, String name})>{},
+      side:
+          <
+            BirthProfile,
+            ({Map<String, Object?> chart, String name, int? unnamedNumber})
+          >{},
   };
 
   BirthProfile? manualProfile(SynastrySide side) => _manualProfiles[side];
+  bool isSampleProfile(BirthProfile profile) =>
+      _sampleProfiles.containsValue(profile);
+  bool get usesSampleProfiles => _manualProfiles.values.any(isSampleProfile);
+  bool get usesApproximateBirthTime => _manualProfiles.values.any(
+    (profile) => profile.time is SynastryApproximateTime,
+  );
   Iterable<BirthProfile> people(SynastrySide side) => _people[side]!.keys;
   String personName(SynastrySide side, BirthProfile profile) =>
       side == SynastrySide.a && identical(profile, _ownerProfile)
       ? _ownerAlias
       : _people[side]![profile]?.name ?? '';
 
-  String get ownerName => _ownerAlias.isNotEmpty
-      ? _ownerAlias
-      : (member ? account?.authorizedSession?.displayName.trim() ?? '' : '');
+  int? get ownerUnnamedNumber => _ownerUnnamedNumber;
+  int? unnamedPersonNumber(SynastrySide side, BirthProfile profile) =>
+      _people[side]![profile]?.unnamedNumber;
+
+  String get _accountName =>
+      member ? account?.authorizedSession?.displayName.trim() ?? '' : '';
+  String get ownerName => _ownerAlias.isNotEmpty ? _ownerAlias : _accountName;
 
   String _recordName(SynastrySide side) {
     if (side == SynastrySide.a && aIsOwner) return ownerName;
@@ -94,28 +119,78 @@ class SynastryPageController extends ChangeNotifier {
   bool aFromArchive = false;
   Map<String, Object?>? result;
   String? report;
+  String? reportPair;
+  bool get sharePreviewAvailable =>
+      report?.trim().isNotEmpty == true ||
+      (result != null && usesSampleProfiles);
+
+  String? get sharePreviewPair =>
+      reportPair ??
+      (result != null && usesSampleProfiles
+          ? SynastryEdition.archivePairForNames(
+              _recordName(SynastrySide.a),
+              _recordName(SynastrySide.b),
+            )
+          : null);
+
   SynastryEdition? reportEdition;
   DateTime? savedAt;
   bool reportFromArchive = false;
   ReportHistoryController? _history;
   String? _historyScope;
+  final _sampleArchives = <String, Map<String, SynastrySampleArchive>>{};
+  final _removedSamples = <String, Set<String>>{};
+  final _favorites = <String, Map<String, ReportEntry?>>{};
+  final _recentlySaved = <String, ArchivedReport>{};
+  final _archiveRandom = Random();
+  String? _recentScope;
 
   ReportHistoryController? get history {
     final scope = _historyScope;
     return scope != null && _scope(scope) ? _history : null;
   }
 
+  String? get archiveScope {
+    if (account?.sessionChanging == true) return null;
+    return account?.authorizedSession?.scope ??
+        (sampleHistoryEnabled ? 'device:synastry-samples' : null);
+  }
+
+  Iterable<SynastrySampleArchive> get sampleArchives =>
+      _sampleArchives[archiveScope]?.values ?? const [];
+
+  Iterable<ArchivedReport> get recentArchives =>
+      _recentScope == archiveScope ? _recentlySaved.values : const [];
+
+  bool isFavorite(String id) =>
+      _favorites[archiveScope]?.containsKey(id) ?? false;
+
+  Iterable<ReportEntry> get favoriteArchives =>
+      _favorites[archiveScope]?.values.nonNulls ?? const [];
+
   Map<String, Object?>? _draft;
   bool get needsSave => _draft != null;
 
-  bool get canCompare =>
-      allowed && a != null && b != null && compare != null && !busy;
+  bool get canCompare {
+    final partner = manualProfile(SynastrySide.b);
+    return (allowed || (partner != null && isSampleProfile(partner))) &&
+        a != null &&
+        b != null &&
+        compare != null &&
+        !busy;
+  }
+
   bool get member => account?.socialMemberId != null;
   bool get hasSession => account?.authorizedSession != null;
   bool get canCalculate => calculate != null && compare != null;
   bool get summaryConfigured => summarize != null;
   bool get canGenerateSummary =>
-      summaryConfigured && hasSession && _canShare && allowed && !busy;
+      summaryConfigured &&
+      hasSession &&
+      _canShare &&
+      allowed &&
+      !usesSampleProfiles &&
+      !busy;
   bool get needsPermission => hasSession && !_canShare;
   bool get _canShare =>
       account?.agreementState?.permissions['synastry.cloud_interpretation'] ==
@@ -138,6 +213,7 @@ class SynastryPageController extends ChangeNotifier {
     _cancelLatestRestore();
     result = null;
     report = null;
+    reportPair = null;
     reportEdition = null;
     savedAt = null;
     reportFromArchive = false;
@@ -148,16 +224,24 @@ class SynastryPageController extends ChangeNotifier {
     allowed = confirmed;
     if (!confirmed) {
       _invalidate();
-      b = null;
-      _manualProfiles.remove(SynastrySide.b);
-      _people[SynastrySide.b]!.clear();
+      final people = _people[SynastrySide.b]!;
+      final sample = _sampleProfiles[SynastrySide.b];
+      final demo = people[sample];
+      people.clear();
+      if (sample != null && demo != null) {
+        people[sample] = demo;
+        _manualProfiles[SynastrySide.b] = sample;
+      } else {
+        _manualProfiles.remove(SynastrySide.b);
+      }
+      b = demo?.chart;
     }
     notifyListeners();
   }
 
   void selectPerson(SynastrySide side, BirthProfile profile) {
     final person = _people[side]![profile];
-    if ((side == SynastrySide.b && !allowed) ||
+    if ((side == SynastrySide.b && !allowed && !isSampleProfile(profile)) ||
         busy ||
         person == null ||
         identical(profile, _manualProfiles[side])) {
@@ -211,6 +295,54 @@ class SynastryPageController extends ChangeNotifier {
       account?.sessionChanging == false &&
       account?.authorizedSession?.scope == scope;
 
+  Future<void> loadSampleProfiles(
+    Future<List<BirthPlace>> Function() loadPlaces,
+  ) async {
+    final read = calculate;
+    if (read == null || busy || _sampleProfiles.isNotEmpty) return;
+    final job = _start();
+    try {
+      final places = await loadPlaces();
+      if (!_current(job)) return;
+      final profiles = {
+        SynastrySide.a: BirthProfile(
+          date: const BirthDate(1994, 4, 18),
+          time: const BirthTime(hour: 9, minute: 20),
+          place: places.firstWhere((place) => place.id == 'CN-330100'),
+          gender: BirthGender.female,
+        ),
+        SynastrySide.b: BirthProfile(
+          date: const BirthDate(1992, 9, 12),
+          time: const BirthTime(hour: 16, minute: 35),
+          place: places.firstWhere((place) => place.id == 'CN-320500'),
+          gender: BirthGender.male,
+        ),
+      };
+      final charts = await Future.wait(
+        profiles.values.map((profile) => read(profile, job.future)),
+      );
+      if (!_current(job)) return;
+      if (charts.any(_unknownTime))
+        throw const FormatException('Incomplete sample chart.');
+      _sampleProfiles.addAll(profiles);
+      for (final side in SynastrySide.values) {
+        final profile = profiles[side]!;
+        final chart = charts[side.index];
+        _people[side]![profile] = (
+          chart: chart,
+          name: side == SynastrySide.a ? 'xw211' : 'Ljoslundr',
+          unnamedNumber: null,
+        );
+        _manualProfiles[side] = profile;
+        _setChart(side, chart, isOwner: false);
+      }
+    } catch (_) {
+      if (_current(job)) message = '测试资料加载失败，请刷新重试。';
+    } finally {
+      _finish(job);
+    }
+  }
+
   Future<bool> setManual(
     SynastrySide side,
     BirthProfile profile, {
@@ -233,15 +365,29 @@ class SynastryPageController extends ChangeNotifier {
       final previous = _manualProfiles[side];
       final isOwner =
           side == SynastrySide.a && (asOwner ?? (aIsOwner && !addPerson));
+      final alias = name.trim();
       if (isOwner) {
         _ownerProfile = profile;
         _ownerChart = chart;
-        _ownerAlias = name.trim();
+        _ownerAlias = alias;
+        if (alias.isEmpty && _accountName.isEmpty) {
+          _ownerUnnamedNumber ??= _nextUnnamedNumber++;
+        }
         ownChartStatus = OwnSynastryChartStatus.idle;
       } else {
         final choices = _people[side]!;
-        if (!addPerson) choices.remove(previous);
-        choices[profile] = (chart: chart, name: name.trim());
+        final previousNumber = addPerson
+            ? null
+            : choices[previous]?.unnamedNumber;
+        if (!addPerson && previous != null && !isSampleProfile(previous)) {
+          choices.remove(previous);
+        }
+        choices[profile] = (
+          chart: chart,
+          name: alias,
+          unnamedNumber:
+              previousNumber ?? (alias.isEmpty ? _nextUnnamedNumber++ : null),
+        );
       }
       _manualProfiles[side] = profile;
       _setChart(side, chart, isOwner: isOwner);
@@ -364,6 +510,13 @@ class SynastryPageController extends ChangeNotifier {
   }
 
   void openHistory() {
+    final scope = archiveScope;
+    if (!_disposed && scope != null) {
+      unawaited(_restoreFavorites(scope));
+    }
+    if (!_disposed && sampleHistoryEnabled && scope != null) {
+      unawaited(_restoreSamples(scope));
+    }
     final client = account;
     final session = client?.authorizedSession;
     if (_disposed ||
@@ -384,8 +537,91 @@ class SynastryPageController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> compareCharts() async {
+  Future<void> _restoreSamples(String scope) async {
+    try {
+      final samples = await SynastrySampleArchiveStore(scope).read();
+      if (_disposed || archiveScope != scope || samples.isEmpty) return;
+      final inMemory = _sampleArchives.putIfAbsent(scope, () => {});
+      for (final archive in samples) {
+        if (_removedSamples[scope]?.contains(archive.entry.id) != true) {
+          inMemory.putIfAbsent(archive.entry.id, () => archive);
+        }
+      }
+      notifyListeners();
+    } catch (_) {
+      // The current session remains available if device storage is unavailable.
+    }
+  }
+
+  Future<void> _restoreFavorites(String scope) async {
+    if (_favorites.containsKey(scope)) return;
+    try {
+      final entries = await SynastryArchiveFavorites(scope).read();
+      if (!_archiveCurrent(scope) || _favorites.containsKey(scope)) return;
+      _favorites[scope] = entries;
+      notifyListeners();
+    } catch (_) {
+      // The reports remain available if device storage is unavailable.
+    }
+  }
+
+  bool _archiveCurrent(String scope) => !_disposed && archiveScope == scope;
+
+  Future<void> setArchiveFavorite(
+    String scope,
+    ReportEntry entry,
+    bool favorite,
+  ) async {
+    if (!_archiveCurrent(scope)) return;
+    final saved = await SynastryArchiveFavorites(scope).update(
+      entry,
+      favorite: favorite,
+      sample: _sampleArchives[scope]?.containsKey(entry.id) == true,
+      isCurrent: () => _archiveCurrent(scope),
+    );
+    if (saved == null || !_archiveCurrent(scope)) return;
+    _favorites[scope] = saved;
+    notifyListeners();
+  }
+
+  Future<void> deleteArchive(String scope, ReportEntry entry) async {
+    if (!_archiveCurrent(scope)) return;
+    final id = entry.id;
+    final samples = _sampleArchives[scope];
+    if (samples?.containsKey(id) == true) {
+      await SynastrySampleArchiveStore(
+        scope,
+      ).remove(id, () => _archiveCurrent(scope));
+      if (!_archiveCurrent(scope)) return;
+      samples!.remove(id);
+      _removedSamples.putIfAbsent(scope, () => {}).add(id);
+    } else {
+      final remote = history;
+      if (remote == null || remote.locked) {
+        throw StateError('History unavailable.');
+      }
+      await remote.deleteSynastry(id);
+      if (!_archiveCurrent(scope)) return;
+      if (_recentScope == scope) _recentlySaved.remove(id);
+    }
+    _favorites[scope]?.remove(id);
+    notifyListeners();
+    unawaited(
+      setArchiveFavorite(scope, entry, false).catchError((Object _) {}),
+    );
+    final artwork = SynastryBookArtStore(scope);
+    for (final part in SynastryBookArt.values) {
+      unawaited(
+        artwork
+            .save(id, part, null, isCurrent: () => _archiveCurrent(scope))
+            .onError((_, _) => false),
+      );
+    }
+  }
+
+  Future<void> compareCharts({SynastryEdition? edition}) async {
     if (!canCompare) return;
+    final scope = archiveScope;
     _invalidate();
     final job = _start();
     try {
@@ -394,12 +630,85 @@ class SynastryPageController extends ChangeNotifier {
         {'mode': 'manual_subject', 'chart': b},
         job.future,
       );
-      if (_current(job)) result = calculated;
+      if (_current(job)) {
+        result = calculated;
+        if (sampleHistoryEnabled &&
+            scope != null &&
+            archiveScope == scope &&
+            usesSampleProfiles) {
+          _archiveSample(scope, calculated, edition ?? SynastryEdition.family);
+        }
+      }
     } catch (_) {
       if (_current(job)) message = '盘面比较失败，请核对双方资料。';
     } finally {
       _finish(job);
     }
+  }
+
+  void _archiveSample(
+    String scope,
+    Map<String, Object?> calculated,
+    SynastryEdition edition,
+  ) {
+    final comparison = calculated['comparison'];
+    final sections = comparison is Map ? comparison['sections'] : null;
+    if (sections is! List) return;
+    bool isSample(SynastrySide side) {
+      final profile = manualProfile(side);
+      return profile != null && isSampleProfile(profile);
+    }
+
+    final now = DateTime.now().toUtc();
+    final id =
+        'sample-${now.microsecondsSinceEpoch}-${_archiveRandom.nextInt(1 << 30)}';
+    final archive = SynastrySampleArchive(
+      ReportEntry(
+        id,
+        edition.archiveTitleForPair(
+          _recordName(SynastrySide.a),
+          _recordName(SynastrySide.b),
+        ),
+        now,
+        now,
+      ),
+      {
+        'comparison': {
+          'sections': [
+            for (final section in sections)
+              if (section case {
+                'system': final String system,
+                'coverage': final String coverage,
+                'evidence': final List evidence,
+              })
+                {
+                  'system': system,
+                  'coverage': coverage,
+                  if (section['limitation'] case final String detail)
+                    'limitation': detail,
+                  'evidence': [
+                    for (final fact in evidence)
+                      if (fact case {'observation': final String text})
+                        {'observation': text},
+                  ],
+                },
+          ],
+        },
+      },
+      firstSample: isSample(SynastrySide.a),
+      secondSample: isSample(SynastrySide.b),
+    );
+    _sampleArchives.putIfAbsent(scope, () => {})[id] = archive;
+    if (!archive.firstSample && aIsOwner && _scope(scope)) {
+      unawaited(
+        _rememberArchiveOwner(scope, id, () => !_disposed && _scope(scope)),
+      );
+    }
+    unawaited(
+      SynastrySampleArchiveStore(scope)
+          .add(archive, () => !_disposed && archiveScope == scope)
+          .catchError((Object _) {}),
+    );
   }
 
   String? get _comparisonContext {
@@ -423,6 +732,7 @@ class SynastryPageController extends ChangeNotifier {
         !_scope(session.scope) ||
         busy ||
         !allowed ||
+        usesSampleProfiles ||
         result == null) {
       return;
     }
@@ -458,6 +768,7 @@ class SynastryPageController extends ChangeNotifier {
     final request = result?['summaryRequest'];
     if (busy ||
         !allowed ||
+        usesSampleProfiles ||
         request is! Map<String, Object?> ||
         summarize == null)
       return;
@@ -520,6 +831,9 @@ class SynastryPageController extends ChangeNotifier {
       report = sections
           .map((row) => "## ${row['title']}\n\n${row['body']}")
           .join('\n\n');
+      final aName = _recordName(SynastrySide.a);
+      final bName = _recordName(SynastrySide.b);
+      reportPair = SynastryEdition.archivePairForNames(aName, bName);
       reportEdition = edition;
       reportFromArchive = false;
       if (sections.length != SynastryRelationship.values.length) {
@@ -529,12 +843,7 @@ class SynastryPageController extends ChangeNotifier {
       _draft = {
         'version': 1,
         'kind': 'synastry',
-        'title':
-            edition?.archiveTitleForPair(
-              _recordName(SynastrySide.a),
-              _recordName(SynastrySide.b),
-            ) ??
-            '双人合盘 · 四种关系',
+        'title': edition?.archiveTitleForPair(aName, bName) ?? '双人合盘 · 四种关系',
         'contextKey': context,
         'calculatedAt': DateTime.fromMillisecondsSinceEpoch(
           DateTime.now().millisecondsSinceEpoch,
@@ -590,7 +899,16 @@ class SynastryPageController extends ChangeNotifier {
       if (current()) {
         _draft = null;
         savedAt = receipt.savedAt;
-        if (history case final currentHistory?) {
+        final scope = account?.authorizedSession?.scope;
+        if (report case final body? when scope != null) {
+          if (_recentScope != scope) _recentlySaved.clear();
+          _recentScope = scope;
+          _recentlySaved[receipt.id] = ArchivedReport(receipt, body);
+        }
+        if (aIsOwner && scope != null) {
+          unawaited(_rememberArchiveOwner(scope, receipt.id, current));
+        }
+        if (history case final currentHistory? when current()) {
           unawaited(currentHistory.refresh());
         }
       }
@@ -599,9 +917,30 @@ class SynastryPageController extends ChangeNotifier {
     }
   }
 
+  Future<void> _rememberArchiveOwner(
+    String scope,
+    String reportId,
+    bool Function() current,
+  ) async {
+    try {
+      final photo = await const ProfileAvatarStore().read(scope);
+      if (photo == null || !current()) return;
+      await SynastryBookArtStore(scope).save(
+        reportId,
+        SynastryBookArt.first,
+        await thumbnailSynastryBookPhoto(photo),
+        isCurrent: current,
+        useExisting: true,
+      );
+    } catch (_) {
+      // Device photos are optional even after the report has been saved.
+    }
+  }
+
   void _showSaved(ArchivedReport archive) {
     report = archive.body;
     reportEdition = SynastryEdition.fromArchiveTitle(archive.entry.title);
+    reportPair = reportEdition?.pairFromArchiveTitle(archive.entry.title);
     savedAt = archive.entry.savedAt;
     reportFromArchive = true;
     _draft = null;

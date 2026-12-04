@@ -78,7 +78,7 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
     _readerOpen = true;
     unawaited(history.select(entry.id));
     final route = MaterialPageRoute<void>(
-      builder: (_) => _reader(entry, history),
+      builder: (context) => _reader(context, entry, history),
     );
     await Navigator.of(context).push(route);
     await route.completed;
@@ -91,9 +91,17 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
     }
   }
 
-  Widget _reader(ReportEntry entry, ReportHistoryController history) =>
+  Widget _reader(
+    BuildContext context,
+    ReportEntry entry,
+    ReportHistoryController history,
+  ) =>
       Scaffold(
-        appBar: AppBar(title: const UiText('运势解读')),
+        appBar: jovianTabToolbar(
+          context,
+          label: '运势解读',
+          automaticallyImplyLeading: true,
+        ),
         body: SafeArea(
           top: false,
           child: ListenableBuilder(

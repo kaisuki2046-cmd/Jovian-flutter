@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/ui/interface_language.dart';
 import 'support/divination_service_fixture.dart';
+import 'support/tarot_gestures.dart';
 
 void main() {
   testWidgets('the narrow Tarot ritual localizes labels and reveal actions', (
@@ -62,14 +63,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Step 2 · Tarot selection'), findsOneWidget);
-    expect(find.text('Choose three Tarot cards'), findsOneWidget);
+    expect(find.text('Choose the first card'), findsOneWidget);
+    expect(find.text('Present situation'), findsWidgets);
     expect(
-      find.text('Swipe sideways and choose the cards that feel right'),
+      find.text('Pause to widen the fan, then pull a card outward'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Browse left'), findsOneWidget);
-    expect(find.byTooltip('Browse right'), findsOneWidget);
     expect(find.byTooltip('Pause ritual').hitTestable(), findsOneWidget);
     expect(find.bySemanticsLabel('78-card deck'), findsOneWidget);
     expect(
@@ -95,10 +94,7 @@ void main() {
     expect(find.text('Reveal three Tarot cards'), findsOneWidget);
     final quickReading = find.text('Quick card reading');
     expect(quickReading, findsNothing);
-    expect(
-      find.text('Tap each card to reveal it, or reveal all three'),
-      findsOneWidget,
-    );
+    expect(find.text('Tap each card to reveal it'), findsOneWidget);
     final first = find.bySemanticsLabel('Reveal Present situation');
     await tester.ensureVisible(first);
     tester.widget<Semantics>(first).properties.onTap!();
@@ -107,12 +103,10 @@ void main() {
     expect(revealed.single, {39});
     expect(quickReading, findsNothing);
 
-    final all = find.text('Reveal all');
-    await tester.ensureVisible(all);
-    await tester.tap(all);
-    await tester.pumpAndSettle();
+    await revealRemainingTarot(tester, english: true);
     expect(revealed, [
       {39},
+      {39, 38},
       {39, 38, 37},
     ]);
     expect(quickReading, findsOneWidget);
@@ -128,9 +122,9 @@ void main() {
         findsOneWidget,
       );
     }
-    final reading = find.text('View reading');
+    final reading = find.text('Swipe up to view the reading');
     await tester.ensureVisible(reading);
-    await tester.tap(reading);
+    await continueTarotWithKeyboard(tester);
     expect(paused, 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

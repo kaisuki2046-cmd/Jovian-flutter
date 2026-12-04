@@ -75,6 +75,7 @@ class DivinationServiceFixture {
   Map<String, Object?>? reportPayload;
   int? losePickResponseAtStep;
   Future<void>? understanding;
+  Future<void>? reportReply;
   Future<void>? followUpReply;
   Future<void>? pickReply;
   bool failNextPick = false;
@@ -178,6 +179,7 @@ class DivinationServiceFixture {
         if (expired) return _json({'error': 'not_found'}, status: 404);
         return _json(_state());
       case 'POST /reading/report':
+        await reportReply;
         if (failReport) {
           failReport = false;
           return _json({'error': 'pro_model_unavailable'}, status: 503);

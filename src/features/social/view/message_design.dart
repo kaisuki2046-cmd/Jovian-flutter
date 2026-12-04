@@ -20,10 +20,8 @@ Color groupChatBackground(ThemeData theme) => Color.alphaBlend(
 class MessageLayout {
   const MessageLayout._(this._scale);
 
-  factory MessageLayout.of(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    return MessageLayout._(width.clamp(0, jovianPageWidth) / 576);
-  }
+  factory MessageLayout.of(BuildContext context) =>
+      MessageLayout._(jovianPageScale(context));
 
   final double _scale;
 

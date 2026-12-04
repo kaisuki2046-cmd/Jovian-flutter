@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/app/main.dart';
 import '../src/features/account/account.dart';
+import '../src/features/account/profile/view/profile_editor_page.dart';
 import '../src/features/account/settings/model/agreements.dart';
 import '../src/shared/http/json_client.dart';
 
@@ -185,7 +186,11 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _scrollTap(WidgetTester tester, Finder finder) async {
-  await tester.scrollUntilVisible(finder, 160);
+  final editorScroll = find.descendant(
+    of: find.byType(ProfileEditorPage),
+    matching: find.byType(Scrollable),
+  );
+  await tester.scrollUntilVisible(finder, 160, scrollable: editorScroll);
   await Scrollable.ensureVisible(tester.element(finder), alignment: 0.4);
   await tester.pumpAndSettle();
   await tester.tap(finder.hitTestable());

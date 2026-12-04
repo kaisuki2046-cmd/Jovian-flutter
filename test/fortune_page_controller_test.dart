@@ -142,7 +142,10 @@ void main() {
     expect(find.text('2026年11月11日 · UTC'), findsOneWidget);
 
     forecastAvailable = true;
-    await tester.tap(find.text('重试读取'));
+    final retry = find.text('重试读取');
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(find.text('已发布的 overall'), findsOneWidget);
     expect(find.text('已经保存的正文。'), findsNothing);

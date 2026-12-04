@@ -12,6 +12,14 @@ export function createReadingHistoryControl({ store, now, limit }) {
     return identity;
   }
   return {
+    remove(token, query, id) {
+      const kind = query.get('kind');
+      const identity = owner(token, query.get('expectedOwnerId'), kind);
+      if (kind !== 'synastry' || !validId(id)) fail(400);
+      limit('reading-archive:' + identity.id, 60);
+      if (!store.deleteReadingArchive(identity, token, now(), kind, id)) fail(401);
+      return { deleted: true };
+    },
     async save(token, read) {
       if (!store.getArchiveIdentity(token, now())) fail(401);
       const { expectedOwnerId, report: input } = await read();

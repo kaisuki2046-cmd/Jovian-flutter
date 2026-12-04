@@ -211,7 +211,7 @@ void main() {
       expect(find.text('已保存周运势'), findsNothing);
       await tester.tap(find.text(language.label('查看已存解读')));
       await tester.pumpAndSettle();
-      expect(find.text(language.label('周期运势')), findsOneWidget);
+      expect(find.widgetWithText(AppBar, language.label('运势')), findsOneWidget);
       expect(find.text(language.label('收起已存解读')), findsOneWidget);
       expect(listRequests, [null]);
       await tester.tap(find.text('已保存周运势'));
@@ -300,7 +300,7 @@ void main() {
       expect(find.text(language.label('当前账号会话已变化，请返回周期运势。')), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(find.text(language.label('周期运势')), findsOneWidget);
+      expect(find.widgetWithText(AppBar, language.label('运势')), findsOneWidget);
       expect(find.text(language.label('查看已存解读')), findsNothing);
       expect(tester.takeException(), isNull);
     },

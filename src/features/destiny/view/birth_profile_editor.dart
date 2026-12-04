@@ -16,6 +16,9 @@ class BirthProfileEditor extends StatefulWidget {
     this.busy = false,
     this.requireKnownTime = false,
     this.initialDraft = const BirthProfileDraft(),
+    this.countryCode,
+    this.timePicker,
+    this.timeLabel,
   });
 
   final Future<List<BirthPlace>> Function() loadPlaces;
@@ -24,6 +27,9 @@ class BirthProfileEditor extends StatefulWidget {
   final bool busy;
   final bool requireKnownTime;
   final BirthProfileDraft initialDraft;
+  final String? countryCode;
+  final Future<BirthTime?> Function(BuildContext, BirthTime?)? timePicker;
+  final String Function(BuildContext, BirthTime)? timeLabel;
 
   @override
   State<BirthProfileEditor> createState() => _BirthProfileEditorState();
@@ -33,7 +39,13 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
   late BirthDate? _date = widget.initialDraft.date;
   late BirthTime? _time = widget.initialDraft.time;
   late Future<List<BirthPlace>> _places = widget.loadPlaces();
-  late BirthPlace? _place = widget.initialDraft.place;
+  late BirthPlace? _place = switch (widget.initialDraft.place) {
+    final place?
+        when widget.countryCode == null ||
+            place.countryCode == widget.countryCode =>
+      place,
+    _ => null,
+  };
   late BirthGender? _gender = widget.initialDraft.gender;
   String? _error;
 
@@ -67,7 +79,7 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
                     action: '选择出生时间',
                     value: _time == null
                         ? null
-                        : birthTimeLabel(context, _time!),
+                        : (widget.timeLabel ?? birthTimeLabel)(context, _time!),
                     hint: '选择出生时间',
                     pick: _pickTime,
                   ),
@@ -189,17 +201,24 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
   }
 
   Future<void> _pickTime() async {
-    final time = await pickBirthTime(
-      context,
-      _time,
-      requireKnownTime: widget.requireKnownTime,
-    );
+    final time =
+        await (widget.timePicker?.call(context, _time) ??
+            pickBirthTime(
+              context,
+              _time,
+              requireKnownTime: widget.requireKnownTime,
+            ));
     if (!mounted || time == null || widget.busy) return;
     _update(() => _time = time);
   }
 
   Future<void> _pickPlace(List<BirthPlace> places) async {
-    final place = await pickBirthPlace(context, places, _place);
+    final place = await pickBirthPlace(
+      context,
+      places,
+      _place,
+      countryCode: widget.countryCode,
+    );
     if (!mounted || place == null || widget.busy) return;
     _update(() => _place = place);
   }

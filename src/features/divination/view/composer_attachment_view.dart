@@ -20,6 +20,13 @@ class ComposerAttachmentTray extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final title = theme.textTheme.labelMedium;
+    final caption = theme.textTheme.labelSmall;
+    final tileHeight =
+        24 +
+        scaler.scale(title?.fontSize ?? 12) * (title?.height ?? 1.2) +
+        scaler.scale(caption?.fontSize ?? 11) * (caption?.height ?? 1.2);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -36,7 +43,7 @@ class ComposerAttachmentTray extends StatelessWidget {
           label: '待发送附件',
           container: true,
           child: SizedBox(
-            height: 62,
+            height: tileHeight.clamp(62.0, double.infinity),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: attachments.length,

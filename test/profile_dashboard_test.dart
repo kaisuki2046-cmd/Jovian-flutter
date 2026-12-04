@@ -20,7 +20,6 @@ import '../src/shared/http/json_client.dart';
 
 const _memberId = '00000000-0000-0000-0000-000000000001';
 const _guestId = '00000000-0000-0000-0000-000000000002';
-const _friendId = '00000000-0000-0000-0000-000000000003';
 
 class _Storage implements NativeSessionStorage {
   String? token = 'fixture';
@@ -85,26 +84,6 @@ AccountController _fixture(
             return _json(_permissions(accepted));
           case 'POST /account/agreements/confirmation':
             return _json(_permissions(true));
-          case 'GET /social/me':
-            expect(request.headers['authorization'], 'Bearer fixture');
-            return _json({
-              'following': 2,
-              'followers': 3,
-              'discoverable': true,
-            });
-          case 'GET /social/following':
-            return _json({
-              'items': [
-                {
-                  'id': _friendId,
-                  'displayName': '苍蓝',
-                  'following': 0,
-                  'followers': 1,
-                  'follows': true,
-                  'followedBy': false,
-                },
-              ],
-            });
           case 'GET /account/destiny-history':
             expect(
               request.url.queryParameters['expectedOwnerId'],
@@ -179,7 +158,7 @@ void main() {
   });
 
   testWidgets(
-    'English narrow dashboard preserves counts, accessible UID, and shortcuts',
+    'English narrow dashboard preserves accessible UID and shortcuts',
     (tester) async {
       final paths = <String>[];
       final account = _fixture(paths);
@@ -210,7 +189,11 @@ void main() {
       final avatar = tester.getRect(
         find.byKey(const ValueKey('profile-avatar')),
       );
-      final gear = tester.getRect(find.byTooltip('Settings'));
+      final settings = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == 'Settings',
+      );
+      final gear = tester.getRect(settings);
+      expect(tester.widget<IconButton>(settings).iconSize, 17);
       expect(avatar.size, const Size.square(104));
       expect(gear.bottom, lessThan(avatar.top));
       expect(gear.right, greaterThan(avatar.right));
@@ -224,7 +207,8 @@ void main() {
       await tester.tap(find.text('Messages'));
       expect(openedMessages, isTrue);
       expect(find.text('若水'), findsOneWidget);
-      expect(find.text('Followers 3'), findsOneWidget);
+      expect(find.textContaining('Followers'), findsNothing);
+      expect(find.textContaining('Following'), findsNothing);
       expect(find.bySemanticsLabel('Copy UID 12345678'), findsOneWidget);
       await tester.longPress(find.text('UID 12345678'));
       await tester.pumpAndSettle();
@@ -232,11 +216,6 @@ void main() {
       expect(clipboard, [
         {'text': '12345678'},
       ]);
-      await tester.tap(find.text('Following 2'));
-      await tester.pumpAndSettle();
-      expect(find.text('苍蓝'), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
       final dispatcher = tester.binding.platformDispatcher;
       dispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
@@ -298,8 +277,7 @@ void main() {
       await tester.tap(find.text('Birth chart profile'));
       await tester.pumpAndSettle();
       expect(find.text('No saved charts yet.'), findsOneWidget);
-      expect(paths.where((route) => route == 'GET /social/me'), hasLength(2));
-      expect(paths, contains('GET /social/following'));
+      expect(paths.where((route) => route.contains('/social/')), isEmpty);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add a bio'));
@@ -536,6 +514,8 @@ void main() {
       expect(upgraded, isTrue);
       expect(find.text('我的报告'), findsOneWidget);
       expect(find.text('命理档案'), findsOneWidget);
+      expect(find.textContaining('关注'), findsNothing);
+      expect(find.textContaining('粉丝'), findsNothing);
       expect(paths.where((route) => route.contains('/social/')), isEmpty);
       await tester.tap(find.byTooltip('设置'));
       await tester.pumpAndSettle();

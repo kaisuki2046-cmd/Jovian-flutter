@@ -1,0 +1,616 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart' show Drag, PointerDeviceKind;
+import 'package:material_ui/material_ui.dart';
+
+import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart';
+import '../../account/history/control/report_history_controller.dart';
+import '../../account/history/model/report_history.dart';
+import '../control/synastry_page_controller.dart';
+import '../model/synastry_relationship.dart';
+import '../model/synastry_sample_archive.dart';
+import 'synastry_history_book.dart';
+import 'synastry_orb_field.dart' show synastryReduceMotion;
+import 'synastry_report_page.dart';
+import 'synastry_report_transition.dart';
+
+class SynastryHistoryPage extends StatefulWidget {
+  const SynastryHistoryPage({
+    super.key,
+    required this.controller,
+    required this.comparison,
+    this.openAccount,
+  });
+
+  final SynastryPageController controller;
+  final Widget Function(BuildContext, Map<String, Object?>) comparison;
+  final VoidCallback? openAccount;
+
+  @override
+  State<SynastryHistoryPage> createState() => _SynastryHistoryPageState();
+}
+
+enum _ShelfFilter {
+  all('全部', Icons.grid_view_rounded),
+  favorites('收藏', Icons.bookmark_border_rounded),
+  romance('爱情', Icons.favorite_border_rounded, SynastryRelationship.romance),
+  friendship('友情', Icons.auto_awesome_rounded, SynastryRelationship.friendship),
+  family('亲情', Icons.home_outlined, SynastryRelationship.family),
+  collaboration(
+    '合作',
+    Icons.work_outline_rounded,
+    SynastryRelationship.collaboration,
+  );
+
+  const _ShelfFilter(this.label, this.icon, [this.relationship]);
+
+  final String label;
+  final IconData icon;
+  final SynastryRelationship? relationship;
+}
+
+class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
+  final _pages = PageController();
+  final _filterKeys = List.generate(
+    _ShelfFilter.values.length,
+    (_) => GlobalKey(),
+  );
+  int _filterIndex = 0;
+  Drag? _filterDrag;
+  String? _openCard;
+  bool _reading = false;
+
+  @override
+  void dispose() {
+    _filterDrag?.cancel();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  Future<void> _favorite(String scope, ReportEntry entry) async {
+    final controller = widget.controller;
+    try {
+      await controller.setArchiveFavorite(
+        scope,
+        entry,
+        !controller.isFavorite(entry.id),
+      );
+    } catch (_) {
+      if (mounted && controller.archiveScope == scope) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: UiText('暂时无法更新收藏，请重试。')));
+      }
+    }
+  }
+
+  Future<void> _delete(String scope, ReportEntry entry) async {
+    final controller = widget.controller;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const UiText('删除合盘记录'),
+        content: const UiText('删除后无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const UiText('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const UiText('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || controller.archiveScope != scope)
+      return;
+    try {
+      await controller.deleteArchive(scope, entry);
+    } catch (_) {
+      if (mounted && controller.archiveScope == scope) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: UiText('暂时无法删除合盘记录，请重试。')));
+      }
+    }
+  }
+
+  void _selectFilter(int index) {
+    if (!_pages.hasClients) return;
+    if (synastryReduceMotion(context)) {
+      _pages.jumpToPage(index);
+    } else {
+      unawaited(
+        _pages.animateToPage(
+          index,
+          duration: const Duration(milliseconds: 230),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  void _filterChanged(int index) {
+    if (_filterIndex == index) return;
+    setState(() => _filterIndex = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _filterKeys[index].currentContext;
+      if (!mounted || _filterIndex != index || chip == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          chip,
+          alignment: .5,
+          duration: synastryReduceMotion(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 170),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    });
+  }
+
+  Future<void> _read(
+    BuildContext context,
+    ReportHistoryController? history,
+    String scope,
+    ReportEntry entry,
+    SynastryArchiveCardFlight? cardFlight,
+  ) async {
+    if (_reading || history?.selected != null) return;
+    final controller = widget.controller;
+    final sample = controller.sampleArchives
+        .where((record) => record.entry.id == entry.id)
+        .firstOrNull;
+    final recent = controller.recentArchives
+        .where((record) => record.entry.id == entry.id)
+        .firstOrNull;
+    final remote = sample == null && recent == null ? history : null;
+    if (sample == null && recent == null && remote == null) return;
+    bool current() =>
+        mounted &&
+        controller.archiveScope == scope &&
+        (sample != null ||
+            (identical(controller.history, history) &&
+                history?.locked != true));
+    ArchivedReport? report() => current() ? recent ?? remote?.report : null;
+    final edition = SynastryEdition.fromArchiveTitle(entry.title);
+    final updates = Listenable.merge([controller, controller.account, history]);
+    final route = synastryReportRoute(
+      context,
+      account: controller.account,
+      sharePreviewAvailable: () =>
+          current() &&
+          (sample != null || report()?.body.trim().isNotEmpty == true),
+      sharePair: () => edition.pairFromArchiveTitle(entry.title),
+      shareChanges: updates,
+      archiveCard: cardFlight,
+      content: ListenableBuilder(
+        listenable: updates,
+        builder: (context, _) {
+          if (!current()) {
+            return const UiText('合盘报告暂不可用。');
+          }
+          if (sample != null) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                const UiText('当前使用测试资料，展示本机计算结果。'),
+                widget.comparison(context, sample.comparison),
+              ],
+            );
+          }
+          if (report() case final saved?) {
+            return SynastryReadingPaper(
+              body: saved.body,
+              edition: edition,
+              savedAt: saved.entry.savedAt,
+              fromArchive: true,
+            );
+          }
+          if (remote?.detailError case final error?) {
+            return Column(
+              children: [
+                UiText(error),
+                TextButton(
+                  onPressed: () => remote!.select(entry.id),
+                  child: const UiText('重试读取'),
+                ),
+              ],
+            );
+          }
+          return const LinearProgressIndicator();
+        },
+      ),
+    );
+    _reading = true;
+    if (cardFlight != null) setState(() => _openCard = entry.id);
+    if (remote != null) unawaited(remote.select(entry.id));
+    try {
+      await Navigator.of(context).push(route);
+      await route.completed;
+    } finally {
+      _reading = false;
+      if (remote != null && !remote.disposed) remote.closeDetail();
+      if (mounted && cardFlight != null) setState(() => _openCard = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      widget.controller,
+      widget.controller.account,
+    ]),
+    builder: (context, _) {
+      final history = widget.controller.history;
+      return history == null
+          ? _layout(context, null)
+          : ListenableBuilder(
+              listenable: history,
+              builder: (context, _) => _layout(context, history),
+            );
+    },
+  );
+
+  Widget _layout(BuildContext context, ReportHistoryController? history) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final scope = widget.controller.archiveScope;
+    return Scaffold(
+      backgroundColor: dark ? colors.surface : colors.surfaceContainerLow,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+                  child: Row(
+                    children: [
+                      const BackButton(),
+                      const SizedBox(width: 2),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: UiText(
+                            '合盘记录',
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      if (history != null)
+                        IconButton(
+                          tooltip: context.uiLabel('刷新报告'),
+                          onPressed: history.loading ? null : history.refresh,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                    ],
+                  ),
+                ),
+                if (scope != null) _filters(theme),
+                Expanded(
+                  child: scope == null
+                      ? _signInPrompt(context)
+                      : _recordPages(history, scope),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filters(ThemeData theme) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onHorizontalDragStart: (details) {
+      if (!_pages.hasClients) return;
+      _filterDrag = _pages.position.drag(details, () => _filterDrag = null);
+    },
+    onHorizontalDragUpdate: (details) => _filterDrag?.update(details),
+    onHorizontalDragEnd: (details) => _filterDrag?.end(details),
+    onHorizontalDragCancel: () => _filterDrag?.cancel(),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final (index, filter) in _ShelfFilter.values.indexed)
+            ChoiceChip(
+              key: _filterKeys[index],
+              selected: _filterIndex == index,
+              showCheckmark: false,
+              selectedColor: theme.colorScheme.primary,
+              backgroundColor: theme.brightness == Brightness.dark
+                  ? theme.colorScheme.surfaceContainerHigh
+                  : theme.colorScheme.surface,
+              shape: const StadiumBorder(),
+              side: BorderSide.none,
+              iconTheme: IconThemeData(
+                size: 16,
+                color: _filterIndex == index
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              avatar: Icon(filter.icon),
+              label: UiText(filter.label),
+              labelStyle: theme.textTheme.labelLarge?.copyWith(
+                color: _filterIndex == index
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.onSurface,
+              ),
+              onSelected: (_) => _selectFilter(index),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _signInPrompt(BuildContext context) => Center(
+    child: Padding(
+      padding: jovianPagePadding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const UiText('登录或恢复游客会话后，可以查看报告。'),
+          if (widget.openAccount case final openAccount?)
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                openAccount();
+              },
+              child: const UiText('登录'),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _recordPages(ReportHistoryController? history, String scope) {
+    final behavior = ScrollConfiguration.of(context);
+    return ScrollConfiguration(
+      behavior: behavior.copyWith(
+        scrollbars: false,
+        dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
+      ),
+      child: PageView.builder(
+        key: const PageStorageKey('synastry-history-categories'),
+        controller: _pages,
+        onPageChanged: _filterChanged,
+        itemCount: _ShelfFilter.values.length,
+        itemBuilder: (_, index) =>
+            _records(history, scope, _ShelfFilter.values[index]),
+      ),
+    );
+  }
+
+  Widget _records(
+    ReportHistoryController? history,
+    String scope,
+    _ShelfFilter filter,
+  ) {
+    final controller = widget.controller;
+    final samples = {
+      for (final item in controller.sampleArchives) item.entry.id: item,
+    };
+    final favoritesOnly = filter == _ShelfFilter.favorites;
+    final entries =
+        {
+          if (favoritesOnly && history != null && !history.locked)
+            for (final item in controller.favoriteArchives) item.id: item,
+          for (final item in history?.page?.entries ?? const <ReportEntry>[])
+            item.id: item,
+          for (final item in controller.recentArchives)
+            if (history?.locked != true) item.entry.id: item.entry,
+          for (final item in samples.values) item.entry.id: item.entry,
+        }.values.indexed.toList()..sort((a, b) {
+          final newest = b.$2.savedAt.compareTo(a.$2.savedAt);
+          return newest == 0 ? a.$1.compareTo(b.$1) : newest;
+        });
+    final records =
+        [
+              for (final (position, (_, entry)) in entries.indexed)
+                (
+                  position: position,
+                  entry: entry,
+                  edition: SynastryEdition.matchArchiveTitle(entry.title),
+                ),
+            ]
+            .where(
+              (item) => switch (filter) {
+                _ShelfFilter.all => true,
+                _ShelfFilter.favorites => controller.isFavorite(item.entry.id),
+                _ => item.edition?.relationship == filter.relationship,
+              },
+            )
+            .toList();
+    final hasMore = !favoritesOnly && history?.page?.nextCursor != null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
+        final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final width = ((constraints.maxWidth - 68) / 2).clamp(56.0, 165.0);
+        final height = width * 1.33 + 40 * (textScale - 1);
+        bool current() =>
+            mounted &&
+            identical(controller.history, history) &&
+            controller.archiveScope == scope;
+        return CustomScrollView(
+          key: PageStorageKey((scope, filter)),
+          slivers: [
+            if (history?.loading == true)
+              const SliverToBoxAdapter(child: LinearProgressIndicator()),
+            if (history?.listError case final error?)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: jovianPagePadding,
+                  child: UiText(error),
+                ),
+              ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+              sliver: SliverList.builder(
+                itemCount: (records.length + 1) ~/ 2,
+                itemBuilder: (context, row) {
+                  final start = row * 2;
+                  final rowItems = records.skip(start).take(2).toList();
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 22),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            for (final item in rowItems)
+                              Expanded(
+                                child: Center(
+                                  child: SizedBox(
+                                    width: width,
+                                    height: height,
+                                    child: SynastryHistoryBook(
+                                      key: ValueKey(item.entry.id),
+                                      entry: item.entry,
+                                      edition: item.edition,
+                                      position: item.position,
+                                      scope: scope,
+                                      firstPortrait:
+                                          samples[item.entry.id]?.firstSample ==
+                                              true
+                                          ? const AssetImage(
+                                              synastrySamplePortraitA,
+                                            )
+                                          : null,
+                                      secondPortrait:
+                                          samples[item.entry.id]
+                                                  ?.secondSample ==
+                                              true
+                                          ? const AssetImage(
+                                              synastrySamplePortraitB,
+                                            )
+                                          : null,
+                                      isCurrent: current,
+                                      hidden: _openCard == item.entry.id,
+                                      favorite: controller.isFavorite(
+                                        item.entry.id,
+                                      ),
+                                      onFavorite: () =>
+                                          _favorite(scope, item.entry),
+                                      onDelete: () =>
+                                          _delete(scope, item.entry),
+                                      onRead: (flight) => _read(
+                                        context,
+                                        history,
+                                        scope,
+                                        item.entry,
+                                        flight,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (rowItems.length == 1) const Spacer(),
+                          ],
+                        ),
+                        const _ShelfLedge(),
+                        const SizedBox(height: 7),
+                        Row(
+                          children: [
+                            for (final item in rowItems)
+                              Expanded(
+                                child: Text(
+                                  MaterialLocalizations.of(
+                                    context,
+                                  ).formatMediumDate(
+                                    item.entry.savedAt.toLocal(),
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            if (rowItems.length == 1) const Spacer(),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (history?.loading != true &&
+                history?.listError == null &&
+                records.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: jovianPagePadding,
+                  child: UiText(switch (filter) {
+                    _ShelfFilter.all => '暂无合盘报告。',
+                    _ShelfFilter.favorites => '暂无收藏的合盘记录。',
+                    _ when hasMore => '已加载的记录中暂无此类报告。',
+                    _ => '暂无此类合盘报告。',
+                  }, textAlign: TextAlign.center),
+                ),
+              ),
+            if (hasMore && history != null)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: TextButton(
+                    onPressed: history.loading ? null : history.more,
+                    child: const UiText('加载更多'),
+                  ),
+                ),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ShelfLedge extends StatelessWidget {
+  const _ShelfLedge();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final lip = dark ? const Color(0xff3a3433) : const Color(0xffd4c8b7);
+    final top = dark ? const Color(0xff4b4543) : const Color(0xffe8dfd1);
+    return Container(
+      height: 7,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(2),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, top, lip],
+          stops: const [0, .40, .41],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: dark ? .34 : .16),
+            blurRadius: 9,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+    );
+  }
+}

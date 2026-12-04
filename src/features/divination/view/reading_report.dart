@@ -125,11 +125,13 @@ class GuideFollowUpReply extends StatefulWidget {
     required this.followUp,
     required this.evidence,
     this.label,
+    this.flat = false,
   });
 
   final ReadingFollowUp followUp;
   final List<ReadingEvidence> evidence;
   final String? label;
+  final bool flat;
 
   @override
   State<GuideFollowUpReply> createState() => _GuideFollowUpReplyState();
@@ -146,49 +148,48 @@ class _GuideFollowUpReplyState extends State<GuideFollowUpReply> {
       for (final item in widget.evidence)
         if (turn.evidenceIds.contains(item.id)) item,
     ];
-    return GuideAssistantMessage(
-      content: SelectionArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 10,
-          children: [
-            if (widget.label case final label?)
-              UiText(label, style: theme.textTheme.labelMedium),
+    final content = SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          if (widget.label case final label?)
+            UiText(label, style: theme.textTheme.labelMedium),
+          Semantics(
+            header: true,
+            child: Text(turn.answer, style: theme.textTheme.titleMedium),
+          ),
+          if (turn.explanation case final explanation?)
+            ReportBody(explanation, chat: true),
+          if (turn.nextSteps.isNotEmpty) ...[
+            const Divider(height: 1),
             Semantics(
               header: true,
-              child: Text(turn.answer, style: theme.textTheme.titleMedium),
+              child: UiText('下一步', style: theme.textTheme.titleSmall),
             ),
-            if (turn.explanation case final explanation?)
-              ReportBody(explanation, chat: true),
-            if (turn.nextSteps.isNotEmpty) ...[
+            for (final step in turn.nextSteps) Text('• $step'),
+          ],
+          if (sources.isNotEmpty) ...[
+            Semantics(
+              expanded: _showSources,
+              child: TextButton(
+                onPressed: () => setState(() => _showSources = !_showSources),
+                child: Text(_showSources ? '收起解读依据' : '查看解读依据'),
+              ),
+            ),
+            if (_showSources) ...[
               const Divider(height: 1),
-              Semantics(
-                header: true,
-                child: UiText('下一步', style: theme.textTheme.titleSmall),
+              for (final source in sources) _EvidenceSource(source: source),
+              UiText(
+                '说明为 Jovian 整理，参考链接指向原文。',
+                style: theme.textTheme.bodySmall,
               ),
-              for (final step in turn.nextSteps) Text('• $step'),
-            ],
-            if (sources.isNotEmpty) ...[
-              Semantics(
-                expanded: _showSources,
-                child: TextButton(
-                  onPressed: () => setState(() => _showSources = !_showSources),
-                  child: Text(_showSources ? '收起解读依据' : '查看解读依据'),
-                ),
-              ),
-              if (_showSources) ...[
-                const Divider(height: 1),
-                for (final source in sources) _EvidenceSource(source: source),
-                UiText(
-                  '说明为 Jovian 整理，参考链接指向原文。',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
             ],
           ],
-        ),
+        ],
       ),
     );
+    return widget.flat ? content : GuideAssistantMessage(content: content);
   }
 }
 

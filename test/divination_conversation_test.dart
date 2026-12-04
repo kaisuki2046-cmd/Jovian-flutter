@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
     show LogicalKeyboardKey, MethodCall, MethodChannel, SystemChannels;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -18,8 +16,6 @@ import '../src/features/divination/requests/reading_recovery.dart';
 import '../src/features/divination/view/divination_page.dart';
 import '../src/features/divination/view/composer_attachment.dart';
 import '../src/features/divination/view/composer_attachment_view.dart';
-import '../src/features/divination/view/guide_composer.dart';
-import '../src/features/divination/view/guide_conversation.dart';
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/liuyao_form.dart';
 import '../src/features/divination/view/meihua_page.dart';
@@ -29,6 +25,7 @@ import '../src/ui/chat_time_label.dart';
 import '../src/ui/interface_language.dart';
 
 import 'support/divination_service_fixture.dart';
+import 'support/tarot_gestures.dart';
 
 void main() {
   final dispatcher =
@@ -382,49 +379,18 @@ void main() {
       service.transmitted.clear();
       final online = service.connect(store());
       addTearDown(online.dispose);
-      var picks = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: GuideForm(
-            online: online,
-            attachmentPicker: (_) async {
-              final name = picks++ == 0
-                  ? 'follow-up-only.txt'
-                  : 'follow-up-context.txt';
-              return [
-                ComposerAttachment(
-                  file: XFile.fromData(
-                    Uint8List(1),
-                    path: 'local-only-path${Platform.pathSeparator}$name',
-                    name: name,
-                  ),
-                  kind: ComposerAttachmentKind.file,
-                ),
-              ];
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(service.calls, ['GET /reading']);
-      await _openAttachmentMenu(tester, '添加文件');
-      await _send(tester, label: '发送追问');
-      expect(service.calls, ['GET /reading']);
-      expect(find.text('follow-up-only.txt'), findsOneWidget);
-      await _openAttachmentMenu(tester, '添加文件');
-      await tester.enterText(
-        find.byType(TextFormField),
+      await online.restore();
+      await online.addAttachments(['follow-up-only.txt']);
+      await online.followUp(
         divinationFixtureFollowUp,
+        attachmentNames: ['follow-up-context.txt'],
       );
-      await _send(tester, label: '发送追问');
       expect(service.calls, ['GET /reading', 'POST /reading/follow-up']);
       expect(service.transmitted, [
         {},
         {'step': 0, 'question': divinationFixtureFollowUp},
       ]);
-      expect(find.text('follow-up-only.txt'), findsOneWidget);
-      expect(find.text('follow-up-context.txt'), findsOneWidget);
-      expect(find.text('先确认后续时间。'), findsOneWidget);
+
       final cached = (await const FlutterSecureStorage().readAll()).values
           .join();
       expect(cached, isNot(contains('local-only-path')));
@@ -441,6 +407,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, divinationFixtureDetails));
       await tester.pumpAndSettle();
+      await _tap(tester, '查看解读报告');
+      await _tap(tester, '历史追问');
       expect(find.text('follow-up-only.txt'), findsOneWidget);
       expect(find.text('follow-up-context.txt'), findsOneWidget);
       expect(find.byType(ComposerAttachmentTile), findsNothing);
@@ -502,20 +470,31 @@ void main() {
       final recovery = DivinationRecoveryFixture();
       final online = service.connect(recovery);
       addTearDown(online.dispose);
-      await tester.pumpWidget(_app(online));
+      var dockTaps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            extendBody: true,
+            body: DivinationPage(onlineGuide: online),
+            bottomNavigationBar: SizedBox(
+              height: 60,
+              child: TextButton(
+                onPressed: () => dockTaps++,
+                child: const Text('测试导航'),
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('有什么事情想知道吗？'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('guide-landing-scroll')),
+        findsOneWidget,
+      );
       expect(find.byType(TabBar), findsNothing);
       expect(find.byTooltip('发送消息'), findsNothing);
-      await _tap(tester, '这次面试会顺利吗？');
-      expect(
-        tester
-            .widget<TextFormField>(find.byType(TextFormField))
-            .controller
-            ?.text,
-        '这次面试会顺利吗？',
-      );
       await tester.enterText(
         find.byType(TextFormField),
         divinationFixtureQuestion,
@@ -536,8 +515,8 @@ void main() {
         tester.widget<Semantics>(card).properties.onTap!();
         await tester.pumpAndSettle();
       }
-      await _tap(tester, '一键翻牌');
-      await _tap(tester, '继续六爻起卦');
+      await revealRemainingTarot(tester);
+      await continueTarotWithKeyboard(tester);
       final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
       for (var index = 0; index < 6; index++) {
         await tester.ensureVisible(toss);
@@ -548,11 +527,85 @@ void main() {
       expect(find.text(divinationFixtureFocus), findsOneWidget);
       expect(find.text('解读暂不可用，可以稍后重试。'), findsOneWidget);
       expect(find.text('查看三套盘面'), findsOneWidget);
-      await _tap(tester, '重试');
+      final generating = Completer<void>();
+      service.reportReply = generating.future;
+      final retry = find.text('重试');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('正在生成报告'), findsOneWidget);
+      expect(find.byType(ReadingReportDialog), findsNothing);
+      final waiting = find.byKey(const ValueKey('guide-report-water'));
+      expect(tester.getRect(waiting), const Rect.fromLTWH(0, 0, 320, 680));
+      expect(find.byKey(const ValueKey('guide-landing-scroll')), findsNothing);
+      await tester.tapAt(const Offset(160, 650));
+      expect(dockTaps, 0);
+      final water = tester.getCenter(waiting);
+      final touch = await tester.startGesture(water - const Offset(60, 40));
+      await tester.pump(const Duration(milliseconds: 540));
+      await touch.moveTo(
+        water + const Offset(40, 90),
+        timeStamp: const Duration(milliseconds: 540),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      await touch.up();
+      expect(find.text('正在生成报告'), findsOneWidget);
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
+      await tester.pump();
+      generating.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(ReadingReportDialog), findsOneWidget);
       expect(find.text('塔罗对照报告。'), findsOneWidget);
-      await _closeReport(tester);
-      expect(find.text('查看解读报告'), findsOneWidget);
+      final report = find.byKey(const ValueKey('reading-report-dialog'));
+      final orb = find.byKey(const ValueKey('guide-report-archive-orb'));
+      final history = find.byTooltip('会话历史', skipOffstage: false).first;
+      final menu = tester.getCenter(history);
+      final historyIcon = find.descendant(
+        of: history,
+        matching: find.byIcon(Icons.menu_rounded, skipOffstage: false),
+        skipOffstage: false,
+      );
+      expect(menu.dx, lessThan(160));
+      final closingDuration = ModalRoute.of(
+        tester.element(report),
+      )!.reverseTransitionDuration;
+      final openTop = tester.getTopLeft(report).dy;
+      await tester.tap(find.byTooltip('关闭报告'));
+      await tester.pump();
+      await tester.pump(closingDuration * .10);
+      expect(tester.getTopLeft(report).dy, greaterThan(openTop));
+      expect(orb, findsOneWidget);
+      final startDiameter = tester.getSize(orb).width;
+      await tester.pump(closingDuration * .16);
+      expect(report, findsNothing);
+      expect(tester.getSize(orb).width, lessThan(startDiameter));
+      expect(find.byType(TextFormField, skipOffstage: false), findsOneWidget);
+      final launch = tester.getCenter(orb);
+      await tester.pump(closingDuration * .18);
+      final earlyTravel = (tester.getCenter(orb) - launch).distance;
+      await tester.pump(closingDuration * .18);
+      final approach = tester.getCenter(orb);
+      await tester.pump(closingDuration * .18);
+      final lateTravel = (tester.getCenter(orb) - approach).distance;
+      expect(earlyTravel, greaterThan(lateTravel * 2));
+      final approachDiameter = tester.getSize(orb).width;
+      await tester.pump(closingDuration * .07);
+      expect((tester.getCenter(orb) - menu).distance, lessThan(12));
+      expect(tester.getSize(orb).width, lessThan(approachDiameter));
+      await tester.pump(closingDuration * .055);
+      expect(orb, findsNothing);
+      expect(tester.widget<Icon>(historyIcon).shadows, isNotEmpty);
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pumpAndSettle();
+      expect(orb, findsNothing);
+      expect(tester.widget<Icon>(historyIcon).shadows, isNull);
+      expect(find.text('查看此前解读'), findsNothing);
+      expect(find.text('对话'), findsNothing);
       expect(
         service.understood.last,
         '$divinationFixtureQuestion；补充：$divinationFixtureDetails',
@@ -563,45 +616,26 @@ void main() {
         2,
       );
 
-      final compose = find.byType(TextFormField);
-      await tester.ensureVisible(compose);
-      await tester.enterText(compose, divinationFixtureFollowUp);
-      await _send(tester, label: '发送追问');
-      expect(find.text(divinationFixtureFollowUp), findsOneWidget);
-      expect(find.text('先确认后续时间。'), findsOneWidget);
-      expect(find.text('• 整理面试问题。'), findsOneWidget);
-
-      final restart = find.text('另问一件事');
-      await tester.ensureVisible(restart);
-      final paragraph = tester.renderObject<RenderParagraph>(restart);
-      expect(
-        paragraph.getBoxesForSelection(
-          const TextSelection(baseOffset: 0, extentOffset: 5),
-        ),
-        hasLength(1),
-      );
-      await _tap(tester, '另问一件事');
-      expect(find.text('查看此前解读'), findsOneWidget);
+      expect(find.text('查看此前解读'), findsNothing);
       expect(find.byType(TextFormField), findsOneWidget);
-      await tester.tap(find.byTooltip('新对话'));
-      await tester.pumpAndSettle();
-      expect(find.text('有什么事情想知道吗？'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('guide-landing-scroll')),
+        findsOneWidget,
+      );
       expect(find.text(divinationFixtureDetails), findsNothing);
 
       await tester.tap(find.byTooltip('会话历史'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, '搜索对话'), '确认后续');
       await tester.pumpAndSettle();
       await _tap(tester, divinationFixtureQuestion);
       await _tap(tester, '查看解读报告');
       expect(find.text('塔罗对照报告。'), findsOneWidget);
       await _closeReport(tester);
-      expect(find.text('先确认后续时间。'), findsOneWidget);
+      expect(find.text('对话'), findsNothing);
       expect(find.byType(TextFormField), findsOneWidget);
       expect(service.calls.last, 'GET /reading');
       expect(
         service.calls.where((call) => call == 'POST /reading/follow-up').length,
-        1,
+        0,
       );
       final other = DivinationServiceFixture().connect(
         DivinationRecoveryFixture(),
@@ -675,7 +709,7 @@ void main() {
     expect(service.transmitted.last, firstStart);
     expect(online.activeTranscript, hasLength(2));
     expect(online.activeTranscript.last.question, divinationFixtureDetails);
-    expect(find.text('第 1 步 · 塔罗选牌'), findsOneWidget);
+    expect(find.text('选取第一张牌'), findsOneWidget);
   });
 
   testWidgets(
@@ -764,7 +798,7 @@ void main() {
       'POST /reading',
     ]);
     expect(online.activeTranscript, hasLength(1));
-    expect(find.text('第 1 步 · 塔罗选牌'), findsOneWidget);
+    expect(find.text('选取第一张牌'), findsOneWidget);
   });
 
   testWidgets('stopping question analysis restores the original draft', (
@@ -801,20 +835,9 @@ void main() {
     await tester.tap(find.byTooltip('发送消息'));
     await tester.pump();
 
-    expect(find.text('正在理解你的问题…'), findsOneWidget);
-    expect(
-      tester.widget<ChatTimeLabel>(find.byType(ChatTimeLabel)).sentAt,
-      online.activeTranscript.single.sentAt,
-    );
-    final pendingBubble = find.widgetWithText(
-      GuideQuestionBubble,
-      divinationFixtureDetails,
-    );
-    expect(pendingBubble, findsOneWidget);
-    expect(
-      tester.getBottomLeft(find.byType(ChatTimeLabel)).dy,
-      lessThanOrEqualTo(tester.getTopLeft(pendingBubble).dy),
-    );
+    expect(find.text('正在准备塔罗…'), findsOneWidget);
+    expect(find.text(divinationFixtureDetails), findsOneWidget);
+    expect(find.text('对话'), findsNothing);
     expect(service.calls, ['POST /reading/understand']);
     await tester.tap(find.byTooltip('停止'));
     await tester.pumpAndSettle();
@@ -1071,56 +1094,48 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a restored earlier reading keeps its time next to its question',
-    (tester) async {
-      final service = DivinationServiceFixture()..failReport = false;
-      final recovery = DivinationRecoveryFixture();
-      final initial = service.connect(recovery);
-      const earlier = '原来这个面试还有下一轮吗？';
-      const later = '大概要等多久才有消息？';
-      await initial.start(earlier, automatic: true);
-      final earlierRecovery = (await recovery.read())!;
-      await initial.nextQuestion();
-      await initial.start(later, automatic: false);
-      final started = DateTime(2026, 11, 27, 11, 20);
-      for (final (index, turn) in initial.activeTranscript.indexed) {
-        await recovery.writeTranscriptTurn((
-          id: turn.id,
-          conversationId: turn.conversationId,
-          sentAt: started.add(Duration(minutes: index * 2)),
-          question: turn.question,
-          attachmentNames: turn.attachmentNames,
-          reply: turn.reply,
-          clarificationQuestion: turn.clarificationQuestion,
-          previousQuestion: turn.previousQuestion,
-          readingId: turn.readingId,
-        ));
-      }
-      await recovery.write(earlierRecovery);
-      initial.dispose();
-      service.expired = true;
-      final restored = service.connect(recovery);
-      addTearDown(restored.dispose);
-      await tester.pumpWidget(_app(restored));
-      await tester.pumpAndSettle();
+  testWidgets('a restored report opens without displaying the old transcript', (
+    tester,
+  ) async {
+    final service = DivinationServiceFixture()..failReport = false;
+    final recovery = DivinationRecoveryFixture();
+    final initial = service.connect(recovery);
+    const earlier = '原来这个面试还有下一轮吗？';
+    const later = '大概要等多久才有消息？';
+    await initial.start(earlier, automatic: true);
+    final earlierRecovery = (await recovery.read())!;
+    await initial.nextQuestion();
+    await initial.start(later, automatic: false);
+    final started = DateTime(2026, 11, 27, 11, 20);
+    for (final (index, turn) in initial.activeTranscript.indexed) {
+      await recovery.writeTranscriptTurn((
+        id: turn.id,
+        conversationId: turn.conversationId,
+        sentAt: started.add(Duration(minutes: index * 2)),
+        question: turn.question,
+        attachmentNames: turn.attachmentNames,
+        reply: turn.reply,
+        clarificationQuestion: turn.clarificationQuestion,
+        previousQuestion: turn.previousQuestion,
+        readingId: turn.readingId,
+      ));
+    }
+    await recovery.write(earlierRecovery);
+    initial.dispose();
+    service.expired = true;
+    final restored = service.connect(recovery);
+    addTearDown(restored.dispose);
+    await tester.pumpWidget(_app(restored));
+    await tester.pumpAndSettle();
 
-      expect(restored.reading?.snapshot.question, earlier);
-      final stamp = find.byType(ChatTimeLabel);
-      expect(tester.widget<ChatTimeLabel>(stamp).sentAt, started);
-      final earlierBubble = find.widgetWithText(GuideQuestionBubble, earlier);
-      final laterBubble = find.widgetWithText(GuideQuestionBubble, later);
-      expect(
-        tester.getTopLeft(stamp).dy,
-        greaterThan(tester.getBottomLeft(laterBubble).dy),
-      );
-      expect(
-        tester.getBottomLeft(stamp).dy,
-        lessThanOrEqualTo(tester.getTopLeft(earlierBubble).dy),
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(restored.reading?.snapshot.question, earlier);
+    expect(find.text(earlier), findsOneWidget);
+    expect(find.text(later), findsNothing);
+    expect(find.text('对话'), findsNothing);
+    await _tap(tester, '查看解读报告');
+    expect(find.byType(ReadingReportDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('continuing the previous question starts a contextual reading', (
     tester,
@@ -1142,7 +1157,7 @@ void main() {
     final firstConversation = online.activeConversationId;
     expect(firstConversation, isNotNull);
 
-    expect(find.text('围绕这次结果继续问'), findsOneWidget);
+    expect(find.text('围绕这次结果继续问'), findsNothing);
     await _tap(tester, '接着上一题问');
     expect(find.text('接着上一题问'), findsOneWidget);
     expect(find.text(divinationFixtureDetails), findsOneWidget);
@@ -1164,7 +1179,10 @@ void main() {
     ]);
     await tester.tap(find.byTooltip('暂停仪式'));
     await tester.pumpAndSettle();
-    await _tap(tester, '查看此前解读');
+    expect(find.text('查看此前解读'), findsNothing);
+    await tester.tap(find.byTooltip('会话历史'));
+    await tester.pumpAndSettle();
+    await _tap(tester, divinationFixtureDetails);
     expect(find.text('塔罗对照报告。'), findsOneWidget);
     await _closeReport(tester);
 
@@ -1172,11 +1190,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('会话历史'));
     await tester.pumpAndSettle();
-    expect(find.byType(ListTile), findsOneWidget);
-    await _tap(tester, divinationFixtureDetails);
+    expect(find.byType(ListTile), findsNWidgets(2));
+    await _tap(tester, nextQuestion);
     expect(online.activeConversationId, firstConversation);
     expect(find.text(nextQuestion), findsOneWidget);
-    expect(find.text('查看此前解读'), findsOneWidget);
+    expect(find.text('查看此前解读'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -1197,7 +1215,7 @@ void main() {
       await _tap(tester, '另问一件事');
       expect(online.activeConversationId, originalConversation);
       expect(online.previousQuestion, isNull);
-      expect(find.text('查看此前解读'), findsOneWidget);
+      expect(find.text('查看此前解读'), findsNothing);
 
       final restored = service.connect(recovery);
       addTearDown(restored.dispose);
@@ -1207,7 +1225,7 @@ void main() {
       expect(restored.activeConversationId, originalConversation);
       expect(restored.previousQuestion, isNull);
       expect(find.byType(TextFormField), findsOneWidget);
-      expect(find.text('查看此前解读'), findsOneWidget);
+      expect(find.text('查看此前解读'), findsNothing);
 
       const unrelatedQuestion = '下个月适合搬家吗？';
       await tester.enterText(find.byType(TextFormField), unrelatedQuestion);
@@ -1240,66 +1258,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets('return to latest preserves reading position until requested', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 570));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final reply = Completer<void>();
-    final service = DivinationServiceFixture()
-      ..failReport = false
-      ..followUpReply = reply.future;
-    final recovery = DivinationRecoveryFixture();
-    final initial = service.connect(recovery);
-    await initial.start(divinationFixtureDetails, automatic: true);
-    for (var index = 1; index <= 8; index++) {
-      await initial.addAttachments(['面试记录 $index.txt']);
-    }
-    initial.dispose();
-    final online = service.connect(recovery);
-    addTearDown(online.dispose);
-    await tester.pumpWidget(_app(online));
-    await tester.pumpAndSettle();
-
-    final thread = find.descendant(
-      of: find.byType(GuideThread),
-      matching: find.byType(SingleChildScrollView),
-    );
-    final position = tester
-        .widget<SingleChildScrollView>(thread)
-        .controller!
-        .position;
-    final latest = find.byTooltip('返回最新消息');
-    expect(position.pixels, 0);
-    expect(latest, findsOneWidget);
-    await tester.tap(latest);
-    await tester.pumpAndSettle();
-    expect(position.extentAfter, closeTo(0, 1));
-    expect(latest, findsNothing);
-
-    await tester.enterText(
-      find.byType(TextFormField),
-      divinationFixtureFollowUp,
-    );
-    await tester.pump();
-    await tester.tap(find.byTooltip('发送追问'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-    position.jumpTo(30);
-    await tester.pump();
-    expect(latest, findsOneWidget);
-    reply.complete();
-    await tester.pumpAndSettle();
-    expect(position.pixels, closeTo(30, 1));
-
-    await tester.tap(latest);
-    await tester.pumpAndSettle();
-    expect(position.extentAfter, closeTo(0, 1));
-    expect(latest, findsNothing);
-    expect(find.text('先确认后续时间。').hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets(
     'the report swipes between illustrated readings and folds their original details',
@@ -1467,8 +1425,10 @@ void main() {
       await _tap(tester, '查看详细解释');
       expect(find.text(tarotDetail), findsNothing);
       await _closeReport(tester);
-      await _tap(tester, '另问一件事');
-      await _tap(tester, '查看此前解读');
+      await tester.tap(find.byTooltip('会话历史'));
+      await tester.pumpAndSettle();
+      await _tap(tester, divinationFixtureDetails);
+      await _tap(tester, '查看解读报告');
       expect(find.text(tarotReading), findsOneWidget);
       expect(find.byType(TarotReveal), findsOneWidget);
       expect(find.text(tarotDetail), findsNothing);
@@ -1569,18 +1529,15 @@ void main() {
     await _tap(tester, divinationFixtureDetails);
     expect(service.calls, ['GET /reading']);
     expect(find.text('查看解读报告'), findsOneWidget);
-    expect(find.text('先确认后续时间。'), findsOneWidget);
-    expect(find.text('时间参考'), findsOneWidget);
-    expect(find.text('根据本次盘面，先跟进日程。'), findsOneWidget);
-    expect(find.text('下一步'), findsOneWidget);
     expect(find.text('这次算事已过期，可以发起新问题。'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
     await _tap(tester, '查看解读报告');
     expect(find.text('塔罗对照报告。'), findsOneWidget);
-    await _tap(tester, '梅花易数');
-    expect(find.byType(MeihuaResult), findsOneWidget);
-    expect(find.text('梅花对照报告。'), findsOneWidget);
-    await _closeReport(tester);
+    await _tap(tester, '历史追问');
+    expect(find.text('先确认后续时间。'), findsOneWidget);
+    expect(find.text('时间参考'), findsOneWidget);
+    expect(find.text('根据本次盘面，先跟进日程。'), findsOneWidget);
+    expect(find.text('下一步'), findsOneWidget);
     await _tap(tester, '查看解读依据');
     expect(find.text('本次参考文献'), findsOneWidget);
     expect(find.text('未引用文献'), findsNothing);
@@ -1589,6 +1546,10 @@ void main() {
     expect(opened, divinationFixtureEvidenceUrl);
     await _tap(tester, '复制参考链接');
     expect(copied, divinationFixtureEvidenceUrl);
+    await _tap(tester, '梅花易数');
+    expect(find.byType(MeihuaResult), findsOneWidget);
+    expect(find.text('梅花对照报告。'), findsOneWidget);
+    await _closeReport(tester);
     expect(service.calls, ['GET /reading']);
     expect(tester.takeException(), isNull);
   });
@@ -1617,7 +1578,7 @@ void main() {
 
       understanding.complete();
       await tester.pumpAndSettle();
-      final tarot = find.text('第 1 步 · 塔罗选牌');
+      final tarot = find.text('选取第一张牌');
       expect(tarot, findsNothing);
       await tester.tap(find.byKey(const ValueKey(JovianTab.divination)));
       await tester.pumpAndSettle();

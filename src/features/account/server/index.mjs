@@ -72,7 +72,7 @@ const deletionRetry = setInterval(() => {
   handler.retryPendingDeletions();
   void handler.retryPendingSynastryGuestEnds();
 }, 60_000);
-guestCleanup.unref();
+expiryCleanup.unref();
 deletionRetry.unref();
 const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handler);
 server.listen(port, host, () => {

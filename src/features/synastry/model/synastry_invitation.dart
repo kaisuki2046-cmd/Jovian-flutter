@@ -6,8 +6,11 @@ const _externalInviteLead = '我邀请你一起合盘，点这里查看邀请。
 final _inviteId = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
 final _inviteToken = RegExp(r'^[A-Za-z0-9_-]{43}$');
 
+// Invitation requests share native account sessions on both mobile platforms.
 bool get supportsSynastryInvitations =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 class SynastryInviteLink {
   const SynastryInviteLink.direct(this.value) : external = false;
@@ -132,6 +135,8 @@ class SynastryInvitation {
       state = SynastryInviteState.values.byName(json['state'] as String),
       role = SynastryInviteRole.values.byName(json['role'] as String),
       external = json['channel'] == 'external',
+      shareLink = json['shareLink'] == true,
+      sharedPair = json['sharedPair'] == true,
       counterpart = json['counterpart'] as String?,
       expiresAt = DateTime.tryParse(json['expiresAt'] as String? ?? ''),
       link = json['link'] is String
@@ -144,6 +149,7 @@ class SynastryInvitation {
       otherAi = json['otherAi'] == true,
       aiAvailable = json['aiAvailable'] == true,
       generationFailed = json['generationFailed'] == true,
+      generationBusy = json['generationBusy'] == true,
       report = (json['report'] as Map<String, Object?>?)
           ?.cast<String, String>(),
       basis = json['basis'] as Map<String, Object?>? ?? const {},
@@ -156,6 +162,9 @@ class SynastryInvitation {
   final SynastryInviteState state;
   final SynastryInviteRole role;
   final bool external;
+  // New links and the result for one recipient use different actions.
+  final bool shareLink;
+  final bool sharedPair;
   final String? counterpart;
   final DateTime? expiresAt;
   final Uri? link;
@@ -166,6 +175,7 @@ class SynastryInvitation {
   final bool otherAi;
   final bool aiAvailable;
   final bool generationFailed;
+  final bool generationBusy;
   final Map<String, String>? report;
   final Map<String, Object?> basis;
   final List<SynastryInviteContact> applicants;

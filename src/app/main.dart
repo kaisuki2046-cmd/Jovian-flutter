@@ -47,6 +47,7 @@ void main() {
           invite: Uri.base,
           openApp: openSynastryWebLink,
           install: synastryInstallUrl,
+          iosInstall: synastryIosInstallUrl,
           openInstall: openSynastryWebLink,
         ),
       ),
@@ -413,7 +414,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
     if (!supportsSynastryInvitations) {
       return const _ModuleStatusPage(
         tab: JovianTab.synastry,
-        message: '请在 Android 版木星环打开合盘邀请。',
+        message: '请在手机版木星环打开合盘邀请。',
       );
     }
     return bindings == null

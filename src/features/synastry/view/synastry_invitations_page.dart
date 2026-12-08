@@ -10,7 +10,7 @@ import '../control/synastry_page_controller.dart';
 import '../model/synastry_invitation.dart';
 import '../model/synastry_relationship.dart';
 
-class SynastryInvitationsPage extends StatelessWidget {
+class SynastryInvitationsPage extends StatefulWidget {
   const SynastryInvitationsPage({
     super.key,
     required this.bindings,
@@ -18,6 +18,7 @@ class SynastryInvitationsPage extends StatelessWidget {
     this.calculate,
     this.channel,
     this.link,
+    this.openingRecord = false,
   });
 
   final SynastryInviteBindings bindings;
@@ -25,60 +26,87 @@ class SynastryInvitationsPage extends StatelessWidget {
   final SynastryChartReader? calculate;
   final SynastryInviteChannel? channel;
   final SynastryInviteLink? link;
+  // Saved external results use record IDs. The service still checks the session.
+  final bool openingRecord;
+
+  @override
+  State<SynastryInvitationsPage> createState() =>
+      _SynastryInvitationsPageState();
+}
+
+class _SynastryInvitationsPageState extends State<SynastryInvitationsPage> {
+  SynastryInviteLink? _onboardingLink;
+
+  Future<void> _enter(Future<void> Function(BuildContext) open) async {
+    // Track actual entry from this page rather than an account restoring on launch.
+    _onboardingLink = widget.link;
+    await open(context);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: bindings.sessionChanges,
+    listenable: widget.bindings.sessionChanges,
     builder: (context, _) {
+      final bindings = widget.bindings;
+      final link = widget.link;
+      final channel = widget.channel;
       if (!supportsSynastryInvitations) {
         return Scaffold(
           appBar: AppBar(title: const Text('合盘邀请')),
-          body: const _InviteContent(children: [Text('请在 Android 版木星环打开邀请。')]),
+          body: const _InviteContent(children: [Text('请在手机版木星环打开邀请。')]),
         );
       }
       final identity = bindings.currentIdentity();
       final external = link?.external == true;
       final compose = channel != null;
       if (identity == null ||
-          (identity.guest && (compose || link?.external == false))) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('合盘邀请')),
-          body: _InviteContent(
-            children: [
-              Text(external ? '登录或以游客身份继续本次邀请。' : '请登录并完成账号设置后继续。'),
-              if (external && bindings.openGuest != null)
-                FilledButton(
-                  onPressed: () => bindings.openGuest!(context),
-                  child: const Text('以游客身份参与'),
-                ),
-              if (bindings.openSignIn case final open?)
-                OutlinedButton(
-                  onPressed: () => open(context),
-                  child: const Text('前往登录'),
-                ),
-              if (!compose && link == null)
-                TextButton(
-                  onPressed: () async {
-                    final target = await showDialog<SynastryInviteLink>(
-                      context: context,
-                      builder: (_) =>
-                          _PasteInvite(origin: bindings.externalOrigin),
-                    );
-                    if (!context.mounted || target == null) return;
-                    Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => SynastryInvitationsPage(
-                          bindings: bindings,
-                          loadPlaces: loadPlaces,
-                          calculate: calculate,
-                          link: target,
+          (identity.guest &&
+              (compose ||
+                  (link?.external == false && !widget.openingRecord)))) {
+        return PopScope<void>(
+          canPop: !external,
+          child: Scaffold(
+            appBar: AppBar(
+              automaticallyImplyLeading: !external,
+              title: const Text('合盘邀请'),
+            ),
+            body: _InviteContent(
+              children: [
+                Text(external ? '登录或以游客身份继续本次邀请。' : '请登录并完成账号设置后继续。'),
+                if (external && bindings.openGuest != null)
+                  FilledButton(
+                    onPressed: () => _enter(bindings.openGuest!),
+                    child: const Text('以游客身份参与'),
+                  ),
+                if (bindings.openSignIn case final open?)
+                  OutlinedButton(
+                    onPressed: () => _enter(open),
+                    child: const Text('前往登录'),
+                  ),
+                if (!compose && link == null)
+                  TextButton(
+                    onPressed: () async {
+                      final target = await showDialog<SynastryInviteLink>(
+                        context: context,
+                        builder: (_) =>
+                            _PasteInvite(origin: bindings.externalOrigin),
+                      );
+                      if (!context.mounted || target == null) return;
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => SynastryInvitationsPage(
+                            bindings: bindings,
+                            loadPlaces: widget.loadPlaces,
+                            calculate: widget.calculate,
+                            link: target,
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: const Text('粘贴邀请链接'),
-                ),
-            ],
+                      );
+                    },
+                    child: const Text('粘贴邀请链接'),
+                  ),
+              ],
+            ),
           ),
         );
       }
@@ -88,8 +116,9 @@ class SynastryInvitationsPage extends StatelessWidget {
         identity: identity,
         link: link,
         channel: channel,
-        calculate: calculate,
-        loadPlaces: loadPlaces,
+        calculate: widget.calculate,
+        loadPlaces: widget.loadPlaces,
+        onboarding: external && _onboardingLink == link,
       );
     },
   );
@@ -104,6 +133,7 @@ class _SignedInInvitations extends StatefulWidget {
     required this.channel,
     required this.calculate,
     required this.loadPlaces,
+    required this.onboarding,
   });
 
   final SynastryInviteBindings bindings;
@@ -112,6 +142,7 @@ class _SignedInInvitations extends StatefulWidget {
   final SynastryInviteChannel? channel;
   final SynastryChartReader? calculate;
   final Future<List<BirthPlace>> Function() loadPlaces;
+  final bool onboarding;
 
   @override
   State<_SignedInInvitations> createState() => _SignedInInvitationsState();
@@ -215,6 +246,25 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     }
   }
 
+  Future<void> _submitSharedChart() async {
+    final guest = widget.identity.guest;
+    final chart = await _readManualChart(nickname: guest);
+    if (!_sameIdentity || chart == null) return;
+    final confirmed = await _confirm(
+      '确认本次合盘和 AI 授权',
+      '我确认此命盘属于我，并同意在本次合盘中使用盘面，由 AI 根据匹配依据生成报告。你和发起人都可以查看本次报告和依据。'
+          '${guest ? '\n\n发起人也会看到你填写的昵称。游客会话结束后，发起人仍可查看已完成的结果。' : ''}',
+      '确认并生成报告',
+    );
+    if (!_sameIdentity || !confirmed) return;
+    final nickname = chart.remove('nickname');
+    await _controller.act(SynastryInviteAction.claim, {
+      'chart': {...chart, 'consent': true},
+      'aiConsent': true,
+      if (guest) ...{'nickname': nickname, 'retainForOwner': true},
+    });
+  }
+
   Future<void> _chooseChart({required bool forDetail}) async {
     if (widget.identity.guest) {
       final chart = await _readManualChart();
@@ -305,6 +355,20 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     if (mounted && pasted != null) await _controller.open(pasted);
   }
 
+  bool get _holdInvitation {
+    if (!widget.onboarding) return false;
+    final item = _controller.detail;
+    if (item == null) return _controller.error == null;
+    // Terminal and unrecognized links leave the back action available.
+    return (item.shareLink &&
+            item.role == SynastryInviteRole.visitor &&
+            item.state == SynastryInviteState.pending) ||
+        (item.sharedPair &&
+            item.role == SynastryInviteRole.recipient &&
+            (item.state == SynastryInviteState.active ||
+                item.state == SynastryInviteState.generating));
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _controller,
@@ -317,31 +381,36 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
         ),
         InviteScreen.detail => ('合盘邀请', _detailWidgets()),
       };
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(labels.$1),
-          actions: [
-            if (_controller.screen != InviteScreen.compose)
-              IconButton(
-                tooltip: '刷新',
-                onPressed: _controller.busy
-                    ? null
-                    : _controller.screen == InviteScreen.detail
-                    ? _controller.refresh
-                    : _controller.loadRecords,
-                icon: const Icon(Icons.refresh),
-              ),
-          ],
-        ),
-        body: _InviteContent(
-          children: [
-            if (_controller.busy) const LinearProgressIndicator(),
-            if (_controller.error case final error?)
-              Semantics(liveRegion: true, child: Text(error)),
-            if (_controller.notice case final notice?)
-              Semantics(liveRegion: true, child: Text(notice)),
-            ...labels.$2,
-          ],
+      final holdInvitation = _holdInvitation;
+      return PopScope<void>(
+        canPop: !holdInvitation,
+        child: Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: !holdInvitation,
+            title: Text(labels.$1),
+            actions: [
+              if (_controller.screen != InviteScreen.compose)
+                IconButton(
+                  tooltip: '刷新',
+                  onPressed: _controller.busy
+                      ? null
+                      : _controller.screen == InviteScreen.detail
+                      ? _controller.refresh
+                      : _controller.loadRecords,
+                  icon: const Icon(Icons.refresh),
+                ),
+            ],
+          ),
+          body: _InviteContent(
+            children: [
+              if (_controller.busy) const LinearProgressIndicator(),
+              if (_controller.error case final error?)
+                Semantics(liveRegion: true, child: Text(error)),
+              if (_controller.notice case final notice?)
+                Semantics(liveRegion: true, child: Text(notice)),
+              ...labels.$2,
+            ],
+          ),
         ),
       );
     },
@@ -361,6 +430,10 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
       Card(
         child: ListTile(
           title: Text(switch (item.role) {
+            SynastryInviteRole.owner when item.shareLink => '我分享的链接',
+            SynastryInviteRole.owner when item.sharedPair =>
+              '与 ${item.counterpart ?? '木星环用户'} 的合盘',
+            SynastryInviteRole.recipient when item.sharedPair => '我的分享合盘报告',
             SynastryInviteRole.owner => '我发起的邀请',
             SynastryInviteRole.recipient => '我收到的邀请',
             _ => '我申请的邀请',
@@ -379,6 +452,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
                           loadPlaces: widget.loadPlaces,
                           calculate: widget.calculate,
                           link: SynastryInviteLink.direct(item.id!),
+                          openingRecord: true,
                         ),
                       ),
                     )
@@ -444,8 +518,13 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
         onChanged: _chart == null || _controller.busy
             ? null
             : (checked) => setState(() => _consent = checked == true),
-        title: const Text('我确认此命盘属于我，并同意用于本次合盘'),
+        title: Text(
+          _external
+              ? '我确认此命盘属于我，同意在使用本链接的合盘中使用，并授权 AI 根据匹配依据生成报告'
+              : '我确认此命盘属于我，并同意用于本次合盘',
+        ),
       ),
+      if (_external && _controller.needsAiPermission) ..._aiSettingsWidgets(),
       FilledButton(
         onPressed:
             _controller.busy || !_consent || (!_external && _recipient == null)
@@ -461,11 +540,11 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     if (await _confirm(
           '预览邀请',
           recipient == null
-              ? '创建后会打开系统分享面板，分享邀请文案和链接。链接有效期为 24 小时。收到链接的人可在 Android 版木星环申请，由你确认一位参与者。'
+              ? '创建后会打开系统分享面板。链接在 24 小时内可供多人使用，对方填写资料并授权后即可生成各自的报告。你可以在「邀请记录」中回看。'
               : '发送给 ${recipient.name}\n\n$synastryInviteMessageLead\n\n只有对方账号可以接受。邀请有效期为 24 小时。',
           recipient == null ? '创建并分享' : '创建并发送',
         ) &&
-        mounted) {
+        _sameIdentity) {
       await _controller.create(recipient: recipient, chart: _chart!);
       final link = _controller.detail?.link;
       if (recipient == null && _sameIdentity && link != null)
@@ -489,7 +568,11 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     final date = expiry == null ? null : MaterialLocalizations.of(context);
     return [
       Text(
-        pending && applicant ? '已提交申请，等待发起方确认' : item.state.label,
+        pending && item.shareLink
+            ? (owner ? '分享链接可用' : '填写资料，开始合盘')
+            : pending && applicant
+            ? '已提交申请，等待发起方确认'
+            : item.state.label,
         style: Theme.of(context).textTheme.headlineSmall,
       ),
       if (item.counterpart case final name?) Text('对方 · $name'),
@@ -502,7 +585,18 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
         _button('拒绝邀请', SynastryInviteAction.decline),
       ],
       if (pending && item.external && item.role == SynastryInviteRole.visitor)
-        if (widget.identity.guest)
+        if (item.shareLink) ...[
+          const Text('发起人已选好命盘。提交并授权后，你和发起人都可以查看本次报告。'),
+          if (!item.aiAvailable || _controller.needsAiPermission)
+            ..._aiSettingsWidgets()
+          else if (widget.calculate != null)
+            FilledButton(
+              onPressed: _controller.busy ? null : _submitSharedChart,
+              child: Text(widget.identity.guest ? '填写昵称和出生资料' : '填写我的出生资料'),
+            )
+          else
+            const Text('当前环境暂时无法排盘，请稍后重试。'),
+        ] else if (widget.identity.guest)
           if (widget.calculate != null)
             FilledButton(
               onPressed: _controller.busy ? null : _applyAsGuest,
@@ -526,7 +620,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
               icon: const Icon(Icons.share_outlined),
               label: const Text('分享邀请'),
             ),
-          if (item.applicants.isEmpty) const Text('暂无接受申请。'),
+          if (!item.shareLink && item.applicants.isEmpty) const Text('暂无接受申请。'),
         ],
         for (final person in item.applicants)
           ListTile(
@@ -538,7 +632,9 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
             ),
           ),
       ],
-      if (active || (pending && owner)) ...[
+      if (!item.sharedPair &&
+          !item.shareLink &&
+          (active || (pending && owner))) ...[
         Text(item.ownChart ? '你已确认命盘用途。' : '请选择本次使用的命盘。'),
         if (!widget.identity.guest || widget.calculate != null)
           OutlinedButton(
@@ -554,24 +650,28 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
             onPressed: _controller.busy ? null : _authorize,
             child: const Text('确认本次合盘 AI 授权'),
           )
-        else ...[
-          const Text('请先开启个人设置中的合盘 AI 授权。'),
-          if (widget.bindings.openAiSettings case final open?)
-            OutlinedButton(
-              onPressed: _controller.busy
-                  ? null
-                  : () async {
-                      await open(context);
-                      if (mounted) await _controller.refresh();
-                    },
-              child: const Text('打开 AI 授权设置'),
-            ),
-        ],
+        else
+          ..._aiSettingsWidgets(),
       ],
-      if (active) ...[
+      if (active && item.sharedPair && item.generationFailed) ...[
+        if (item.generationBusy)
+          Text(recipient ? '生成繁忙，资料已保存。请稍后刷新并重试。' : '生成繁忙，接收者可以稍后重试。')
+        else
+          Text(recipient ? '报告生成未完成，可以从这里重试。' : '报告生成未完成，接收者可以重试。'),
+        if (recipient)
+          _button(
+            item.generationBusy ? '刷新并重试' : '重试生成报告',
+            SynastryInviteAction.generate,
+            primary: true,
+          ),
+      ],
+      if (active && !item.sharedPair) ...[
         Text(item.otherChart ? '对方已确认命盘。' : '等待对方确认命盘。'),
         Text(item.otherAi ? '对方已确认 AI 授权。' : '等待对方确认 AI 授权。'),
-        if (item.generationFailed) const Text('报告生成未完成。发起方可以重新开始。'),
+        if (item.generationBusy)
+          const Text('生成繁忙，资料已保存。发起方可以稍后重试。')
+        else if (item.generationFailed)
+          const Text('报告生成未完成。发起方可以重新开始。'),
         if (owner)
           FilledButton(
             onPressed:
@@ -582,7 +682,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
                     item.otherAi
                 ? () => _controller.act(SynastryInviteAction.generate)
                 : null,
-            child: const Text('开始合盘'),
+            child: Text(item.generationBusy ? '刷新并重试' : '开始合盘'),
           ),
       ],
       if (generating) const LinearProgressIndicator(),
@@ -592,13 +692,34 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
         for (final category in SynastryRelationship.values)
           _reportSection(item, category),
       ],
-      if (owner && (pending || active || generating))
-        _button('取消邀请', SynastryInviteAction.cancel),
-      if ((owner || recipient) &&
+      if (owner && !item.sharedPair && (pending || active || generating))
+        _button(item.shareLink ? '停止分享' : '取消邀请', SynastryInviteAction.cancel),
+      if (!item.shareLink &&
+          (owner || recipient) &&
           (active || generating || ready || (pending && owner)))
         _button('撤回本次授权', SynastryInviteAction.revoke),
     ];
   }
+
+  List<Widget> _aiSettingsWidgets() => [
+    const Text('请先开启个人设置中的合盘 AI 授权。'),
+    if (widget.bindings.openAiSettings case final open?)
+      OutlinedButton(
+        onPressed: _controller.busy
+            ? null
+            : () async {
+                await open(context);
+                if (!_sameIdentity) return;
+                _controller.needsAiPermission = false;
+                if (_controller.screen == InviteScreen.detail) {
+                  await _controller.refresh();
+                } else {
+                  setState(() => _controller.error = null);
+                }
+              },
+        child: const Text('打开 AI 授权设置'),
+      ),
+  ];
 
   Widget _reportSection(
     SynastryInvitation item,
@@ -649,6 +770,9 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     Future<void> handle() async {
       final prompt = switch (action) {
         SynastryInviteAction.revoke => '撤回后双方都无法再查看报告正文和依据。',
+        SynastryInviteAction.cancel
+            when _controller.detail?.shareLink == true =>
+          '停止后，链接不再接受新提交。已经提交的合盘仍可生成和查看。',
         SynastryInviteAction.cancel => '取消后对方无法再接受或继续合盘。',
         _ => null,
       };

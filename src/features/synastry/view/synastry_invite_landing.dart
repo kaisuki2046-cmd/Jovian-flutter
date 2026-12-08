@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,12 +10,14 @@ class SynastryInviteLanding extends StatefulWidget {
     required this.invite,
     required this.openApp,
     this.install,
+    this.iosInstall,
     this.openInstall,
   });
 
   final Uri invite;
   final Future<void> Function(Uri invite) openApp;
   final Uri? install;
+  final Uri? iosInstall;
   final Future<void> Function(Uri install)? openInstall;
 
   @override
@@ -41,48 +45,63 @@ class _SynastryInviteLandingState extends State<SynastryInviteLanding> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('木星环 · 合盘邀请')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            shrinkWrap: true,
-            children: [
-              Text(
-                '你收到一份合盘邀请',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                '请用 Android 版木星环打开邀请。还没安装时可以先下载。若微信或 QQ 内无法打开，请从右上角菜单用系统浏览器打开。',
-              ),
-              const SizedBox(height: 16),
-              FilledButton(onPressed: _open, child: const Text('打开木星环')),
-              if (widget.install case final install?)
+  Widget build(BuildContext context) {
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    final installLinks = [
+      if (widget.install case final url? when !ios)
+        (url, android ? '下载木星环' : '下载 Android 版'),
+      if (widget.iosInstall case final url? when !android) (url, '安装 iOS 版'),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('木星环 · 合盘邀请')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              shrinkWrap: true,
+              children: [
+                Text(
+                  '你收到一份合盘邀请',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  ios
+                      ? '如果链接停在网页，可以用 Safari 打开，或复制后在木星环的邀请记录中粘贴。'
+                      : '请用手机版木星环打开邀请。若微信或 QQ 内无法打开，可以从右上角菜单用系统浏览器打开。',
+                ),
+                const SizedBox(height: 16),
+                // Safari can keep a link to this same page in the browser.
+                if (!ios)
+                  FilledButton(onPressed: _open, child: const Text('打开木星环')),
+                if (ios && widget.iosInstall == null)
+                  const Text('iOS 安装入口暂未开放。'),
                 if (widget.openInstall case final open?)
-                  OutlinedButton(
-                    onPressed: () async {
-                      try {
-                        await open(install);
-                      } catch (_) {
-                        if (mounted) setState(() => _status = '暂时无法打开安装入口。');
-                      }
-                    },
-                    child: const Text('下载木星环'),
-                  ),
-              TextButton(onPressed: _copy, child: const Text('复制邀请链接')),
-              const Text('安装后可重新打开此链接，或在木星环的合盘邀请记录中粘贴。'),
-              const SizedBox(height: 8),
-              SelectableText(widget.invite.toString()),
-              if (_status case final status?)
-                Semantics(liveRegion: true, child: Text(status)),
-            ],
+                  for (final (url, label) in installLinks)
+                    OutlinedButton(
+                      onPressed: () async {
+                        try {
+                          await open(url);
+                        } catch (_) {
+                          if (mounted) setState(() => _status = '暂时无法打开安装入口。');
+                        }
+                      },
+                      child: Text(label),
+                    ),
+                TextButton(onPressed: _copy, child: const Text('复制邀请链接')),
+                if (!ios) const Text('安装后可重新打开此链接，或在木星环的合盘邀请记录中粘贴。'),
+                const SizedBox(height: 8),
+                SelectableText(widget.invite.toString()),
+                if (_status case final status?)
+                  Semantics(liveRegion: true, child: Text(status)),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -20,10 +20,11 @@ String inviteError(Object error) {
     'archive_version_unavailable' => '所选命盘不完整或版本已失效，请重新选择或填写出生资料。',
     'invite_ai_required' => '请先开启合盘 AI 授权并确认本次授权。',
     'invite_following_required' => '请从可联系的关注用户中选择邀请对象。',
-    'invite_android_required' => '请在 Android 版木星环使用合盘邀请。',
+    'invite_android_required' => '请在手机版木星环使用合盘邀请。',
     'invite_guest_nickname_required' => '请输入本次使用的昵称，最多 40 个字。',
     'invite_members_only' => '请登录后发起邀请或使用站内邀请。',
     'invite_applications_full' => '此邀请的申请人数已满。',
+    'invalid_invite_channel' => '当前合盘服务暂未支持多人分享。',
     'external_invites_disabled' => '站外邀请暂未开放。',
     'invites_unavailable' ||
     'invite_generation_unavailable' => '合盘邀请服务暂不可用，请稍后重试。',
@@ -56,6 +57,7 @@ class SynastryInvitationController extends ChangeNotifier {
   String? recordsCursor;
   String? error;
   String? notice;
+  bool needsAiPermission = false;
   bool busy = false;
   bool _refreshing = false;
   bool _foreground = true;
@@ -79,11 +81,15 @@ class SynastryInvitationController extends ChangeNotifier {
     busy = true;
     error = null;
     notice = null;
+    needsAiPermission = false;
     notifyListeners();
     try {
       await action();
     } catch (exception) {
       error = inviteError(exception);
+      needsAiPermission =
+          exception is JsonRequestError &&
+          exception.code == 'invite_ai_required';
     } finally {
       busy = false;
       if (_valid) notifyListeners();
@@ -206,7 +212,8 @@ class SynastryInvitationController extends ChangeNotifier {
     required Map<String, Object?> chart,
   }) => _perform(() async {
     final item = await bindings.gateway.create({
-      'channel': recipient == null ? 'external' : 'direct',
+      'channel': recipient == null ? 'share' : 'direct',
+      if (recipient == null) 'aiConsent': true,
       if (recipient != null) 'recipient': recipient.id,
       'chart': {...chart, 'consent': true},
     }, _cancel.future);

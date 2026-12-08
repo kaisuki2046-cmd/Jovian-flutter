@@ -29,6 +29,9 @@ export function openInvitationStore(path = ':memory:') {
       PRIMARY KEY (invitation, member)
     );
     CREATE INDEX IF NOT EXISTS invite_claims_member ON invite_claims(member);
+    CREATE UNIQUE INDEX IF NOT EXISTS invite_share_recipient
+      ON invites(json_extract(data, '$.shareId'), recipient)
+      WHERE json_extract(data, '$.shareId') IS NOT NULL;
   `);
   const decode = (row) => row && {
     ...JSON.parse(row.data), id: row.id, owner: row.owner, recipient: row.recipient,
@@ -37,6 +40,17 @@ export function openInvitationStore(path = ':memory:') {
   const encode = ({ id, owner, recipient, revision, state, expiresAt, ...data }) => JSON.stringify(data);
   const read = db.prepare('SELECT * FROM invites WHERE id = ?');
   const insert = db.prepare('INSERT INTO invites (id, owner, recipient, expires_at, state, data) VALUES (?, ?, ?, ?, ?, ?)');
+  // The same write checks the link version and claims the identity's unique result.
+  const insertShareResult = db.prepare(`
+    INSERT INTO invites (id, owner, recipient, expires_at, state, data)
+    SELECT ?, owner, ?, ?, ?, ? FROM invites
+    WHERE id = ? AND revision = ? AND state = 'pending' AND expires_at > ?
+    ON CONFLICT DO NOTHING
+  `);
+  const findShareResult = db.prepare(`
+    SELECT * FROM invites WHERE json_extract(data, '$.shareId') IS NOT NULL
+      AND json_extract(data, '$.shareId') = ? AND recipient = ?
+  `);
   const update = db.prepare('UPDATE invites SET recipient = ?, state = ?, data = ?, revision = revision + 1 WHERE id = ? AND revision = ?');
   const forMember = db.prepare(`
     SELECT * FROM invites WHERE (owner = ? OR recipient = ? OR id IN (
@@ -63,6 +77,12 @@ export function openInvitationStore(path = ':memory:') {
       insert.run(row.id, row.owner, row.recipient, row.expiresAt, row.state, encode(row));
       return decode(read.get(row.id));
     },
+    createShareResult(share, row, now) {
+      const result = insertShareResult.run(row.id, row.recipient, row.expiresAt,
+        row.state, encode(row), share.id, share.revision, now);
+      return result.changes === 1 ? decode(read.get(row.id)) : null;
+    },
+    shareResult: (share, recipient) => decode(findShareResult.get(share, recipient)),
     read: (id) => decode(read.get(id)),
     list: (member, time, id) => forMember.all(member, member, member, time, time, id).map(decode),
     expired: (now) => forExpiry.all(now, now, now).map(decode),

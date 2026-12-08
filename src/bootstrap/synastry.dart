@@ -33,10 +33,16 @@ Uri? get synastryExternalOrigin {
   return Uri.parse(uri.origin);
 }
 
-Uri? get synastryInstallUrl {
-  final uri = Uri.tryParse(
-    const String.fromEnvironment('SYNASTRY_INVITE_INSTALL_URL'),
-  );
+Uri? get synastryInstallUrl => _httpsInstallUrl(
+  const String.fromEnvironment('SYNASTRY_INVITE_INSTALL_URL'),
+);
+
+Uri? get synastryIosInstallUrl => _httpsInstallUrl(
+  const String.fromEnvironment('SYNASTRY_INVITE_IOS_INSTALL_URL'),
+);
+
+Uri? _httpsInstallUrl(String value) {
+  final uri = Uri.tryParse(value);
   return uri != null &&
           uri.scheme == 'https' &&
           uri.host.isNotEmpty &&
@@ -177,12 +183,9 @@ configureSynastryInvitations({
       openGuest: openGuest,
       openAiSettings: openAiSettings,
       externalOrigin: origin,
-      shareExternal:
-          origin != null &&
-              !kIsWeb &&
-              defaultTargetPlatform == TargetPlatform.android
+      shareExternal: origin != null
           ? (text) async {
-              // Keep the notice and verified link together for the system chooser.
+              // Android and iOS use the same verified message in their share sheets.
               if (SynastryInviteLink.fromPastedText(
                         text,
                         externalOrigin: origin,

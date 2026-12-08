@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { ModelPermissionError } from '../../account/server-entry.mjs';
-import { createInvitations } from '../control/invitations.mjs';
+import { createInvitations, InvitationError } from '../control/invitations.mjs';
 import { openInvitationStore } from '../storage/invitations.mjs';
 import { handleInvitations } from './invitations.mjs';
 
@@ -34,13 +37,13 @@ function testChart() {
 const manual = () => ({ type: 'manual', consent: true, chart: testChart() });
 const archive = { type: 'archive', consent: true, archiveId, snapshotId: archiveId };
 
-async function setup(t, run = async () => reply) {
+async function setup(t, run = async () => reply, databasePath) {
   const members = new Map([owner, recipient, forwarded].map((id, index) =>
     [id, { id, exists: true, eligible: true, aiAllowed: true, displayName: ['甲', '乙', '丙'][index] }]));
   let now = 1760000000000;
   members.set(visitor, { id: visitor, exists: true, eligible: true, aiAllowed: true, expiresAt: now + 60 * 60 * 1000 });
   let calls = 0;
-  const store = openInvitationStore();
+  const store = openInvitationStore(databasePath);
   const service = createInvitations({
     store, clock: () => now, externalBase: 'https://invites.example.test',
     tokenKey: 'test-invitation-public-token-signing-key-2026',
@@ -59,7 +62,7 @@ async function setup(t, run = async () => reply) {
       calls++;
       assert.doesNotMatch(JSON.stringify([a, b]), /raw-address|raw-date|birthContext|luckContext/u);
       await assertAllowed();
-      return run(signal);
+      return run(signal, b);
     },
   });
   t.after(() => service.close());
@@ -291,4 +294,134 @@ test('revocation aborts a running job and deletion erases durable report access'
   assert.equal(persisted.report, undefined);
   assert.equal(persisted.basis, undefined);
   assert.equal(persisted.charts, undefined);
+});
+
+async function createShare(request) {
+  const created = await request(owner, '', { channel: 'share', aiConsent: true, chart: archive });
+  assert.equal(created.status, 201);
+  assert.equal(created.value.shareLink, true);
+  return { id: created.value.id, token: new URL(created.value.link).pathname.split('/').at(-1) };
+}
+
+test('a share automatically generates one private result per session identity', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'synastry-sharing-'));
+  const databasePath = join(directory, 'invitations.sqlite');
+  let release;
+  const generation = new Promise((resolve) => { release = resolve; });
+  const { request, store, calls } = await setup(t, async (_, chart) => {
+    await generation;
+    return { ...reply, report: { ...reply.report, family: `盘面 ${chart.western.ascendant}` } };
+  }, databasePath);
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const { id, token } = await createShare(request);
+  assert.equal((await request(forwarded, '/link/detail', { token })).value.shareLink, true);
+  assert.equal(calls(), 0);
+
+  // Several requests can pass the initial read before any one writes the pair.
+  const submission = { token, chart: manual(), aiConsent: true };
+  const requests = await Promise.all(Array.from({ length: 6 }, () => request(recipient, '/link/claim', submission)));
+  assert.ok(requests.every(({ status, value }) => status === 200 && value.state === 'generating'));
+  const first = requests[0].value.id;
+  assert.deepEqual(new Set(requests.map(({ value }) => value.id)), new Set([first]));
+  assert.equal((await request(recipient, '/link/detail', { token })).value.id, first);
+  const secondChart = manual();
+  secondChart.chart.western.ascendant = 14;
+  const second = (await request(visitor, '/link/claim', {
+    token, ...guestApplication(), chart: secondChart, aiConsent: true, retainForOwner: true,
+  })).value.id;
+  assert.ok(second && second !== first);
+  assert.equal((await request(recipient, '/' + second)).status, 404);
+  assert.equal((await request(visitor, '/' + first)).status, 404);
+  assert.equal((await request(forwarded, '/link/detail', { token })).value.id, undefined);
+  assert.equal((await request(owner, '/' + id + '/chart', manual())).status, 409);
+  assert.equal((await request(recipient, '/' + first + '/chart', manual())).status, 409);
+  assert.equal((await request(owner, '/' + id + '/cancel', {})).value.state, 'cancelled');
+  assert.equal((await request(forwarded, '/link/claim', submission)).status, 409);
+
+  release();
+  assert.equal((await ready(request, first)).report.family, '盘面 13');
+  assert.equal((await ready(request, second)).report.family, '盘面 14');
+  assert.equal(store.read(first).charts, undefined);
+  assert.equal(store.read(second).charts, undefined);
+  assert.equal(store.read(id).charts, undefined);
+  assert.equal((await request(recipient, '/link/claim', { token })).value.report.family, '盘面 13');
+  assert.equal((await request(visitor, '/link/detail', { token })).value.report.family, '盘面 14');
+  assert.equal((await request(visitor, '/link/detail', { token, stateOnly: true })).value.report, undefined);
+  assert.deepEqual(new Map((await request(owner)).value.items.filter((item) => item.sharedPair)
+    .map((item) => [item.id, item.counterpart])), new Map([[first, '乙'], [second, '游客乙']]));
+  assert.equal(calls(), 2);
+  const reopened = openInvitationStore(databasePath);
+  try {
+    assert.equal(reopened.shareResult(id, recipient).report.family, '盘面 13');
+    assert.equal(reopened.shareResult(id, visitor).report.family, '盘面 14');
+  } finally {
+    reopened.close();
+  }
+});
+
+test('share checks consent and expiry, then retries failures in place for the receiving session', async (t) => {
+  let fail = true;
+  const { request, store, members, advance, calls } = await setup(t, async () => {
+    if (fail) throw new Error('Fixture model failure');
+    return reply;
+  });
+  assert.equal((await request(owner, '', { channel: 'share', chart: archive })).status, 428);
+  members.get(owner).aiAllowed = false;
+  assert.equal((await request(owner, '', { channel: 'share', chart: archive, aiConsent: true })).status, 428);
+  members.get(owner).aiAllowed = true;
+  const { token } = await createShare(request);
+  const guest = { token, ...guestApplication(), aiConsent: true, retainForOwner: true };
+  assert.equal((await request(visitor, '/link/detail', { token: 'x'.repeat(43) })).status, 404);
+  assert.equal((await request(visitor, '/link/claim', { ...guest, retainForOwner: false })).status, 428);
+  assert.equal((await request(visitor, '/link/claim', { ...guest, chart: { ...guest.chart, consent: false } })).status, 400);
+  members.get(visitor).aiAllowed = false;
+  assert.equal((await request(visitor, '/link/detail', { token })).value.aiAvailable, false);
+  assert.equal((await request(visitor, '/link/claim', guest)).status, 428);
+  members.get(visitor).aiAllowed = true;
+  assert.equal(calls(), 0);
+  const { value: { id } } = await request(visitor, '/link/claim', guest);
+  const path = '/' + id;
+  const failed = (await request(visitor, '/link/detail', { token })).value;
+  assert.equal(failed.id, id);
+  assert.equal(failed.generationFailed, true);
+  assert.equal((await request(owner, path + '/generate', {})).status, 409);
+  assert.equal((await request(visitor, '/link/claim', guest)).value.state, 'active');
+  assert.equal(calls(), 1);
+
+  fail = false;
+  await Promise.all([request(visitor, path + '/generate', {}), request(visitor, path + '/generate', {})]);
+  await ready(request, id);
+  assert.equal(calls(), 2);
+  assert.equal((await request(visitor, path + '/revoke', {})).value.state, 'revoked');
+  assert.equal((await request(visitor, '/link/claim', guest)).value.id, id);
+  assert.equal(store.read(id).report, undefined);
+  advance(24 * 60 * 60 * 1000);
+  assert.equal((await request(recipient, '/link/detail', { token })).value.state, 'expired');
+  assert.equal((await request(recipient, '/link/claim', { token, chart: manual(), aiConsent: true })).status, 409);
+});
+
+test('a busy generator keeps the submitted pair available for an explicit retry', async (t) => {
+  let occupied = true;
+  const { request, store, calls } = await setup(t, async () => {
+    if (occupied) throw new InvitationError(429, 'invite_generation_busy');
+    return reply;
+  });
+  const { token } = await createShare(request);
+  const { value: { id } } = await request(recipient, '/link/claim', { token, chart: manual(), aiConsent: true });
+  const preview = (await request(recipient, '/link/detail', { token })).value;
+  assert.equal(preview.id, id);
+  assert.equal(preview.generationFailed, true);
+  assert.equal(preview.generationBusy, true);
+  assert.ok(store.read(id).charts[recipient]);
+  assert.equal((await request(recipient, '/link/detail', { token, stateOnly: true })).value.generationBusy, true);
+  assert.equal(calls(), 1);
+
+  occupied = false;
+  const retry = (await request(recipient, '/' + id + '/generate', {})).value;
+  assert.equal(retry.id, id);
+  assert.equal(retry.generationBusy, undefined);
+  const complete = await ready(request, id);
+  assert.equal(complete.generationBusy, undefined);
+  assert.equal(store.read(id).charts, undefined);
+  assert.equal(calls(), 2);
 });

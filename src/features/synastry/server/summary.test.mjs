@@ -186,6 +186,30 @@ test('account sessions connect private chat, guest applications, and shared repo
   assert.equal(store.read(external.id).state, 'closed');
   assert.equal((await send(guest.id, guestPath, undefined, 401, 'guest')).error, 'account_session_required');
 
+  // Exercise the new link through real account sessions and the same comparison and moderation path.
+  accounts.saveAgreementDecisions({ kind: 'member', id: stranger }, [{ document: documents.find(({ id }) => id === 'ai'),
+    purpose: 'synastry.cloud_interpretation', agreed: true }], now, 'settings');
+  const share = await send(owner, '', { channel: 'share', chart: chart('子', '午'), aiConsent: true }, 201);
+  const shareToken = new URL(share.link).pathname.split('/').at(-1);
+  const pairs = await Promise.all([
+    send(recipient, '/link/claim', { token: shareToken, chart: chart('丑', '未'), aiConsent: true }),
+    send(stranger, '/link/claim', { token: shareToken, chart: chart('辰', '未'), aiConsent: true }),
+  ]);
+  assert.notEqual(pairs[0].id, pairs[1].id);
+  for (const [index, pair] of pairs.entries()) {
+    assert.equal(pair.state, 'generating');
+    for (let attempt = 0; attempt < 40 && store.read(pair.id).state === 'generating'; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const opened = await send([recipient, stranger][index], '/link/detail', { token: shareToken });
+    assert.equal(opened.id, pair.id);
+    assert.deepEqual(opened.report, chapters);
+    assert.ok(Object.values(opened.basis).flat().some(({ id }) => id === baziId));
+    assert.deepEqual((await send(owner, '/' + pair.id)).report, opened.report);
+    await send([stranger, recipient][index], '/' + pair.id, undefined, 404);
+  }
+  assert.equal((await send(owner, '')).items.filter(({ sharedPair }) => sharedPair).length, 2);
+
   // The shared-report path must reject the same output as ordinary summaries.
   modelOutput = { ...chapters, collaboration: '你一定活不过 50 岁。' };
   const blocked = await send(owner, '', { channel: 'direct', recipient, chart: chart('子', '午') }, 201);

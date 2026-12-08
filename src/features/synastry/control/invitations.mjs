@@ -33,7 +33,19 @@ function next(row, state) {
     id: row.id, owner: row.owner, recipient: row.recipient,
     revision: row.revision, expiresAt: row.expiresAt, channel: row.channel, state,
     ...(row.guestRecipient && { guestRecipient: row.guestRecipient }),
+    // Retain the pair's lookup key even after withdrawal, so reopening cannot recreate it.
+    ...(row.shareLink && { shareLink: true }),
+    ...(row.shareId && { shareId: row.shareId }),
+    ...(state === 'ready' && row.recipientName && { recipientName: row.recipientName }),
   };
+}
+
+function guestNickname(value) {
+  const nickname = typeof value === 'string' ? value.trim() : '';
+  if (!nickname || [...nickname].length > 40 || /[\p{Cc}\p{Cf}]/u.test(nickname)) {
+    fail(422, 'invite_guest_nickname_required');
+  }
+  return nickname;
 }
 
 function projected(chart, now) {
@@ -170,7 +182,7 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
     const participant = relevant(row, actor);
     const counterpart = owner && row.guestRecipient
       ? row.guestRecipient.nickname
-      : members.get(owner ? row.recipient : row.owner)?.displayName;
+      : members.get(owner ? row.recipient : row.owner)?.displayName || (owner && row.recipientName);
     // A forwarded link has no participant access and reveals no selected claimant.
     if (!participant && viaToken && row.state !== 'pending') {
       return { role: 'visitor', channel: 'external', state: row.state === 'expired' ? 'expired' : 'closed' };
@@ -179,6 +191,9 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
       ...(participant || claims.includes(actor) ? { id: row.id } : {}),
       channel: row.channel, state: row.state,
       role: owner ? 'owner' : participant ? 'recipient' : claims.includes(actor) ? 'applicant' : 'visitor',
+      ...(row.shareLink && { shareLink: true }),
+      ...(row.shareId && { sharedPair: true }),
+      ...(row.shareLink && !participant && { aiAvailable: members.get(actor)?.aiAllowed === true }),
       expiresAt: new Date(row.expiresAt).toISOString(),
       ...(counterpart && { counterpart }),
       ...(participant && {
@@ -187,12 +202,13 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
         aiAvailable: members.get(actor)?.aiAllowed === true,
         ...(row.state === 'ready' && withReport && { report: row.report, basis: row.basis }),
         ...(row.generationFailed && { generationFailed: true }),
+        ...(row.generationBusy && { generationBusy: true }),
       }),
       ...(owner && row.channel === 'direct' && row.state === 'pending' && { directRecipient: row.recipient }),
       ...(owner && row.channel === 'external' && row.state === 'pending' && {
         ...(external && { link: new URL('/invites/synastry/' + tokenFor(row.id), external).href }),
-        applicants: claims.filter((id) => members.get(id)?.eligible && members.get(id).exists)
-          .map((id) => ({ id, name: row.guestClaims?.[id]?.nickname || members.get(id).displayName || '木星环用户' })),
+        ...(!row.shareLink && { applicants: claims.filter((id) => members.get(id)?.eligible && members.get(id).exists)
+          .map((id) => ({ id, name: row.guestClaims?.[id]?.nickname || members.get(id).displayName || '木星环用户' })) }),
       }),
     };
   }
@@ -229,15 +245,66 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
       const report = reportFrom(generated.report);
       const live = await assertion();
       store.save({ ...next(live, 'ready'), ai: live.ai, report, basis: generated.basis });
-    } catch {
+    } catch (error) {
       if (stopping) return;
       const live = current(row.id);
       if (live?.state === 'generating' && live.operation === row.operation) {
         const { operation, lease, ...rest } = live;
-        store.save({ ...rest, state: 'active', generationFailed: true });
+        // Keep the pair ready to retry when all generation slots are occupied.
+        const generationBusy = error instanceof InvitationError && error.message === 'invite_generation_busy';
+        store.save({ ...rest, state: 'active', generationFailed: true, generationBusy });
       }
     } finally {
       if (jobs.get(row.id) === controller) jobs.delete(row.id);
+    }
+  }
+
+  function generating(row, now = clock()) {
+    if (!generate || stopping) fail(503, 'invite_generation_unavailable');
+    return { ...row, state: 'generating', generationFailed: false,
+      generationBusy: false,
+      operation: randomUUID(), lease: now + generationTimeout + 15_000 };
+  }
+
+  function start(row) {
+    const controller = new AbortController();
+    jobs.set(row.id, controller);
+    void run(row, controller);
+  }
+
+  async function accessShare(actor, id, action, input, { guest, withReport }) {
+    for (;;) {
+      // Resolve by session identity before the link's expiry or cancellation is checked.
+      const existing = store.shareResult(id, actor);
+      if (existing && (action === 'claim' || action === 'detail')) {
+        const { row, members } = await checked(existing.id, actor, { guest });
+        return view(row, actor, members, [], false, withReport);
+      }
+      const { row, members } = await checked(id, actor, { viaToken: true, guest });
+      if (action === 'detail') return view(row, actor, members, [], true, withReport);
+      if (action !== 'claim' || row.owner === actor) fail(409, 'invite_state_changed');
+      if (store.shareResult(id, actor)) continue;
+      if (row.state !== 'pending') fail(409, 'invite_state_changed');
+      if (input?.aiConsent !== true || (guest && input.retainForOwner !== true)
+          || !members.get(actor).aiAllowed) fail(428, 'invite_ai_required');
+      const member = members.get(actor);
+      const nickname = guest ? guestNickname(input.nickname) : member.displayName || '木星环用户';
+      if (input.chart?.type !== 'manual') fail(422, 'complete_chart_required');
+      const chart = await selection(input.chart, actor, guest);
+      const now = clock();
+      if (guest && member.expiresAt <= now) fail(401, 'account_session_required');
+      const pair = store.createShareResult(row, generating({
+        id: randomUUID(), shareId: id, owner: row.owner, recipient: actor, channel: 'external',
+        expiresAt: now + inviteDuration,
+        charts: { [row.owner]: row.charts[row.owner], [actor]: chart },
+        ai: { [row.owner]: true, [actor]: true },
+        recipientName: nickname,
+        ...(guest && { guestRecipient: { nickname, expiresAt: member.expiresAt } }),
+      }, now), now);
+      if (pair) {
+        start(pair);
+        return view(pair, actor, members, [], false, withReport);
+      }
     }
   }
 
@@ -248,7 +315,8 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
 
   return {
     async create(actor, input) {
-      const channel = input?.channel;
+      const shareLink = input?.channel === 'share';
+      const channel = shareLink ? 'external' : input?.channel;
       if (channel !== 'direct' && channel !== 'external') fail(400, 'invalid_invite_channel');
       if (channel === 'external' && !external) fail(503, 'external_invites_disabled');
       const recipient = channel === 'direct' ? requireId(input.recipient) : null;
@@ -258,11 +326,14 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
         ...(recipient && { relationship: { from: actor, to: recipient } }),
       });
       eligible(members, actor);
+      if (shareLink && (input.aiConsent !== true || !members.get(actor).aiAllowed)) fail(428, 'invite_ai_required');
       if (recipient && (!members.get(recipient)?.eligible || !members.get(recipient).exists
           || !relationship.following || relationship.blocked)) fail(403, 'invite_following_required');
       const row = store.create({
         id: randomUUID(), owner: actor, recipient, expiresAt: clock() + inviteDuration,
-        state: 'pending', channel, charts: { [actor]: chart }, ai: {},
+        state: 'pending', channel, charts: { [actor]: chart },
+        ai: shareLink ? { [actor]: true } : {},
+        ...(shareLink && { shareLink: true }),
       });
       return view(row, actor, members, []);
     },
@@ -288,6 +359,9 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
             id: fresh.id, channel: fresh.channel, state: fresh.state,
             role: fresh.owner === actor ? 'owner' : fresh.recipient === actor ? 'recipient' : 'applicant',
             expiresAt: new Date(fresh.expiresAt).toISOString(),
+            ...(fresh.shareLink && { shareLink: true }),
+            ...(fresh.shareId && { sharedPair: true }),
+            ...(fresh.owner === actor && fresh.recipientName && { counterpart: fresh.recipientName }),
           });
         }
       }
@@ -298,7 +372,8 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
       const viaToken = locator.token !== undefined;
       const id = viaToken ? tokenId(locator.token) : requireId(locator.id);
       if (viaToken && !['detail', 'claim', 'decline'].includes(action)) fail(404, 'invite_not_found');
-      if (guest && !['detail', 'claim', 'decline', 'chart', 'authorize', 'revoke'].includes(action)) {
+      if (viaToken && store.read(id)?.shareLink) return accessShare(actor, id, action, input, { guest, withReport });
+      if (guest && !['detail', 'claim', 'decline', 'chart', 'authorize', 'revoke', 'generate'].includes(action)) {
         fail(403, 'invite_members_only');
       }
       const chart = action === 'chart' ? await selection(input, actor, guest) : null;
@@ -308,9 +383,14 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
         const render = (value = row, applicants = claims) => view(value, actor, members, applicants, viaToken, withReport);
         const owner = row.owner === actor;
         const participant = relevant(row, actor);
-        if (viaToken && row.channel !== 'external') fail(404, 'invite_not_found');
+        if (viaToken && (row.channel !== 'external' || row.shareId)) fail(404, 'invite_not_found');
+        if (guest && action === 'generate' && !row.shareId) fail(403, 'invite_members_only');
+        // The share fixes the owner's chart. Each submitted pair fixes both charts and consents.
+        if ((row.shareLink && !['detail', 'cancel'].includes(action))
+            || (row.shareId && !['detail', 'revoke', 'generate'].includes(action))) fail(409, 'invite_state_changed');
+        const canGenerate = row.shareId ? actor === row.recipient : owner;
         if (action === 'detail') return render();
-        if (action === 'generate' && owner && ['generating', 'ready'].includes(row.state)) return render();
+        if (action === 'generate' && canGenerate && ['generating', 'ready'].includes(row.state)) return render();
         if (action === 'revoke' && participant && row.state === 'revoked') return render();
         if (action === 'claim' && viaToken && claims.includes(actor)) return render();
         if (action === 'accept' && row.channel === 'direct' && row.recipient === actor && row.state === 'active') return render();
@@ -320,10 +400,7 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
           if (claims.length >= 24) fail(409, 'invite_applications_full');
           let application = row;
           if (guest) {
-            const nickname = typeof input?.nickname === 'string' ? input.nickname.trim() : '';
-            if (!nickname || [...nickname].length > 40 || /[\p{Cc}\p{Cf}]/u.test(nickname)) {
-              fail(422, 'invite_guest_nickname_required');
-            }
+            const nickname = guestNickname(input?.nickname);
             const guestChart = await selection(input.chart, actor, true);
             const expiresAt = members.get(actor).expiresAt;
             if (expiresAt <= clock()) fail(401, 'account_session_required');
@@ -364,20 +441,14 @@ export function createInvitations({ store, directory, tokenKey, externalBase, ge
             fail(428, 'invite_ai_required');
           }
           saved = store.save({ ...row, ai: { ...row.ai, [actor]: true } });
-        } else if (action === 'generate' && owner && row.state === 'active') {
-          if (!generate || stopping) fail(503, 'invite_generation_unavailable');
+        } else if (action === 'generate' && canGenerate && row.state === 'active') {
           for (const member of [row.owner, row.recipient]) {
             eligible(members, member);
             if (!row.charts[member]) fail(422, 'complete_chart_required');
             if (!row.ai[member] || !members.get(member).aiAllowed) fail(428, 'invite_ai_required');
           }
-          saved = store.save({ ...row, state: 'generating', generationFailed: false,
-            operation: randomUUID(), lease: clock() + generationTimeout + 15_000 });
-          if (saved) {
-            const controller = new AbortController();
-            jobs.set(id, controller);
-            void run(saved, controller);
-          }
+          saved = store.save(generating(row));
+          if (saved) start(saved);
         } else {
           fail(409, 'invite_state_changed');
         }

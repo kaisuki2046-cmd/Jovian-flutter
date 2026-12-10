@@ -1005,7 +1005,8 @@ void main() {
     final registration = find.widgetWithText(TextField, '手机号或邮箱');
     expect(tester.widget<TextField>(registration).controller?.text, isEmpty);
     expect(find.widgetWithText(TextField, '昵称'), findsOneWidget);
-    await _press(tester, '返回');
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
 
     await _press(tester, '其他登录方式');
     expect(find.text('选择登录方式'), findsOneWidget);

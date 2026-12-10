@@ -297,7 +297,8 @@ LegacyGuideArchive? _archive(
         'question': final String text,
         'report': final Object report,
       })
-        if (_reply(text, report) case final reply?) reply,
+        if (_reply(text, report) case final reply?)
+          (reply: reply, source: _reportSource(report)),
   ];
   if (report == null &&
       followUps.isEmpty &&
@@ -314,12 +315,10 @@ LegacyGuideArchive? _archive(
     question: question,
     focus: focus,
     report: report,
-    reportSource: switch (snapshot['report']) {
-      {'source': 'local'} => 'local',
-      {'source': 'model'} => 'model',
-      _ => null,
-    },
-    followUps: List.unmodifiable(followUps),
+    reportSource: _reportSource(snapshot['report']),
+    // Preserve each valid reply and its own provenance in the same order.
+    followUps: List.unmodifiable(followUps.map((entry) => entry.reply)),
+    followUpSources: List.unmodifiable(followUps.map((entry) => entry.source)),
     evidence: List.unmodifiable([
       for (final item in _list(snapshot['evidence']))
         if (item case {
@@ -353,6 +352,12 @@ LegacyLiuYaoChart _liuYaoChart(Map<String, Object?> value) => (
   ),
   interpretation: value['interpretation'] as String?,
 );
+
+String? _reportSource(Object? value) => switch (value) {
+  {'source': final String source} when source == 'local' || source == 'model' =>
+    source,
+  _ => null,
+};
 
 ReadingFollowUp? _reply(String question, Object? value) {
   if (value is! Map<String, Object?> || value['schemaVersion'] != 1)

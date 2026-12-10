@@ -12,12 +12,14 @@ import '../../profile/view/profile_preview_page.dart';
 import '../../view/account_entry_card.dart';
 import '../../view/account_section_links.dart';
 import '../control/app_update_controller.dart';
+import '../model/privacy_inventory.dart';
 import 'account_permissions.dart';
 import 'agreements_page.dart';
 import 'appearance_page.dart';
 import 'app_update_host.dart';
+import 'help_feedback_page.dart';
 import 'language_page.dart';
-import 'privacy_rights_page.dart';
+import 'privacy_inventory_page.dart';
 
 class AccountSettingsPage extends StatefulWidget {
   const AccountSettingsPage({
@@ -98,6 +100,10 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
 
   void _open(AccountSection section, Widget Function() page) =>
       AccountSectionLinks.openPage(context, section, page);
+
+  // Informational pages are opened from Settings on both Android and Web.
+  void _openInformation(Widget page) =>
+      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
@@ -199,6 +205,13 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 9),
+                AccountEntryCard(
+                  title: '帮助与反馈',
+                  icon: Icons.help_outline,
+                  onTap: () =>
+                      _openInformation(HelpFeedbackPage(account: account)),
+                ),
                 if (account.notice case final message?) ...[
                   const SizedBox(height: 12),
                   Semantics(liveRegion: true, child: UiText(message)),
@@ -210,6 +223,26 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                     child: UiText(guest ? '结束游客体验' : '退出登录'),
                   ),
                 ],
+                const SizedBox(height: 16),
+                Center(
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: () => _openInformation(
+                          const PrivacyInventoryPage.collection(),
+                        ),
+                        child: const UiText(personalInformationTitle),
+                      ),
+                      TextButton(
+                        onPressed: () => _openInformation(
+                          const PrivacyInventoryPage.sharing(),
+                        ),
+                        child: const UiText(thirdPartySharingTitle),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             );
           },
@@ -255,16 +288,6 @@ class AccountPrivacyPage extends StatelessWidget {
       ];
       final entries = [
         if (member != null) ...[
-          AccountEntryCard(
-            title: '个人信息权利',
-            icon: Icons.assignment_ind_outlined,
-            onTap: () => AccountSectionLinks.openPage(
-              context,
-              AccountSection.privacyRights,
-              () => PrivacyRightsPage(account: account, owner: member.id),
-            ),
-          ),
-          const SizedBox(height: 9),
           AccountEntryCard(
             title: '预览他人可见内容',
             icon: Icons.visibility_outlined,

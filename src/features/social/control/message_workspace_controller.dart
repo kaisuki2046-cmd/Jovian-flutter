@@ -19,8 +19,35 @@ const messageOrbitVideo = MessageAttachment(
 
 class MessageWorkspaceController extends ChangeNotifier
     implements MessageHistory {
-  MessageWorkspaceController(String scope)
+  static final _memberWorkspaces = <String, MessageWorkspaceController>{};
+
+  MessageWorkspaceController(String scope, {this.showDemo = false})
     : _storageKey = 'jovian.messages.v1.${Uri.encodeComponent(scope)}' {
+    if (showDemo) _seedDemo();
+    unawaited(_restore());
+  }
+
+  final bool showDemo;
+  int _owners = 0;
+
+  // Inbox and profile chat share the same settings snapshot for each member.
+  static MessageWorkspaceController acquireMember(String memberId) {
+    final workspace = _memberWorkspaces.putIfAbsent(
+      memberId,
+      () => MessageWorkspaceController(memberId),
+    );
+    workspace._owners++;
+    return workspace;
+  }
+
+  static void releaseMember(String memberId) {
+    final workspace = _memberWorkspaces[memberId]!;
+    if (--workspace._owners != 0) return;
+    _memberWorkspaces.remove(memberId);
+    workspace.dispose();
+  }
+
+  void _seedDemo() {
     final now = DateTime.now();
     _addChat('demo-cen', '岑宁', unread: 2, members: const ['岑宁']);
     _addChat(
@@ -132,7 +159,6 @@ class MessageWorkspaceController extends ChangeNotifier
         text: '十一月的星图，已经放在观星小组里。',
       ),
     ]);
-    unawaited(_restore());
   }
 
   final String _storageKey;
@@ -160,7 +186,7 @@ class MessageWorkspaceController extends ChangeNotifier
   Future<void> _writes = Future.value();
   int _points = 120;
   int _sequence = 0;
-  late final int _orbitMessage;
+  int? _orbitMessage;
   bool _disposed = false;
   int _revision = 0;
   Uint8List? _avatar;

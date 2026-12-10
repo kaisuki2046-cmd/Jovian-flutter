@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:jovian_destiny/jovian_destiny.dart';
 
@@ -675,7 +676,18 @@ class SynastryPageController extends ChangeNotifier {
         DateTime.tryParse(to) == null) {
       return null;
     }
-    return jsonEncode([from, to]);
+    final request = result?['summaryRequest'];
+    final subjectA = aFromArchive
+        ? (a?['snapshotId'])
+        : _manualProfiles[SynastrySide.a]?.toJson();
+    final subjectB = _manualProfiles[SynastrySide.b]?.toJson();
+    if (request is! Map<String, Object?> ||
+        subjectA == null ||
+        subjectB == null) {
+      return null;
+    }
+    final input = jsonEncode([subjectA, subjectB, request]);
+    return 'synastry:v2:${sha256.convert(utf8.encode(input))}';
   }
 
   Future<void> restoreComparedReport() async {
@@ -810,9 +822,13 @@ class SynastryPageController extends ChangeNotifier {
       await _save(scope.id, isCurrent);
     } on JsonRequestError catch (error) {
       if (isCurrent()) {
-        message = switch (error.status) {
-          401 => '当前会话已失效，请重新登录或进入游客体验。',
-          428 => '请在个人中心开启合盘在线解读授权。',
+        message = switch (error) {
+          JsonRequestError(code: 'report_blocked_by_policy', status: 422) =>
+            '这次解读未通过内容审核，无法显示。已完成的盘面仍可查看。',
+          JsonRequestError(code: 'moderation_unavailable', status: 503) =>
+            '内容审核暂不可用，请稍后重试。',
+          JsonRequestError(status: 401) => '当前会话已失效，请重新登录或进入游客体验。',
+          JsonRequestError(status: 428) => '请在个人中心开启合盘在线解读授权。',
           _ => '合盘解读请求失败，请重试。',
         };
       }

@@ -1006,6 +1006,7 @@ class _GuideFormState extends State<GuideForm>
                 key: ValueKey(online?.activeHistoryId),
                 label: hasReport ? '查看解读报告' : '查看三套盘面',
                 onPressed: () => _openReport(reading),
+                hasReport: hasReport,
               ),
             if (!busy)
               Wrap(

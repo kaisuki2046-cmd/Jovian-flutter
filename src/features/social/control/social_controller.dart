@@ -19,6 +19,9 @@ class SocialController implements MessageHistory {
   Listenable get sessionChanges => _api.sessionChanges;
   bool get isCurrentMember => _api.isCurrentMember;
 
+  /// The signed-in member's UID, used when sharing a contact card in chat.
+  String? get memberUid => _api.memberUid;
+
   Future<SocialInboxSummary> inbox() => _api.inbox();
 
   SocialPaginator<MessageConversation> conversations({
@@ -116,9 +119,14 @@ class SocialController implements MessageHistory {
       );
 
   SocialPaginator<SocialProfile> list(SocialList direction) => SocialPaginator(
-    (before) => _api.list(direction, before),
+    (before) => listPage(direction, before: before),
     (item) => item.id,
   );
+
+  Future<SocialResultPage<SocialProfile>> listPage(
+    SocialList direction, {
+    String? before,
+  }) => _api.list(direction, before);
 
   Future<void> markRead(
     SocialPaginator<FollowerAlert> notifications,

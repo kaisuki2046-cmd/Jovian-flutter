@@ -735,77 +735,23 @@ void main() {
     expect(find.text(bookTitle).hitTestable(), findsNWidgets(2));
   });
 
-  testWidgets('invites only a selected mutual friend after confirmation', (
+  testWidgets('home invitation is disabled without its service bindings', (
     tester,
   ) async {
-    const friendId = 'ba7347d5-bcc9-4675-9120-01c85c27350f';
-    const thread = '12a19f51-79be-49ec-8821-d2a3d5a956f2';
-    var sends = 0;
-    final account = await _fixtureAccount((request) {
-      switch (request.url.path) {
-        case '/account/reading-history/latest':
-          return _json(null);
-        case '/social/following':
-          return _json({
-            'items': [
-              {
-                'id': friendId,
-                'displayName': '小满',
-                'follows': true,
-                'followedBy': true,
-                'following': 1,
-                'followers': 1,
-              },
-              {
-                'id': 'fe1cdde4-4831-4149-999c-fac646ade481',
-                'displayName': '单向关注',
-                'follows': true,
-                'followedBy': false,
-                'following': 0,
-                'followers': 1,
-              },
-            ],
-          });
-        case '/social/conversations':
-          expect((jsonDecode(request.body) as Map)['id'], friendId);
-          return _json({
-            'thread': {
-              'id': thread,
-              'kind': 'direct',
-              'updatedAt': 1792490400000,
-              'pinned': false,
-              'unread': 0,
-            },
-          });
-        case '/social/conversations/$thread/messages':
-          sends++;
-          final body = (jsonDecode(request.body) as Map)['body'];
-          expect(body, contains('邀请你一起合盘。'));
-          return _json({
-            'message': {
-              'id': 1,
-              'senderId': friendId,
-              'createdAt': 1792490400000,
-              'body': body,
-            },
-          });
-        default:
-          return fail('Unexpected invitation request: ${request.url.path}');
-      }
-    }, member: true);
+    final account = await _fixtureAccount((_) => _json(null), member: true);
     await tester.pumpWidget(
       MaterialApp(
         home: SynastryPage(loadPlaces: () async => [_place], account: account),
       ),
     );
     await tester.pumpAndSettle();
-    await _tap(tester, '邀请好友合盘');
-    expect(find.text('单向关注'), findsNothing);
-    await _tap(tester, '小满');
-    expect(sends, 0);
-    await _tap(tester, '发送邀请');
-    expect(sends, 1);
-    expect(find.text('合盘邀请已发送'), findsOneWidget);
+    // A visible invitation action must never fall back to an unlinked plain message.
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, '邀请好友合盘'))
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('both participants switch between locally entered choices', (
@@ -1560,10 +1506,7 @@ void main() {
       await _tap(tester, '查看此组合已存解读');
       expect(find.text('从合盘存档读取'), findsOneWidget);
       expect(find.text('匹配亲情正文'), findsOneWidget);
-      expect(contexts, [
-        null,
-        '["1990-06-01T00:00:00.000Z","1992-07-02T00:00:00.000Z"]',
-      ]);
+      expect(contexts, [null, matches(RegExp(r'^synastry:v2:[a-f0-9]{64}$'))]);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1968,6 +1911,42 @@ void main() {
     },
   );
 
+  test('recalculation restores the report for the same pair only', () async {
+    final contexts = <String>[];
+    String? savedContext;
+    final account = await _fixtureAccount((request) {
+      expect(request.url.path, '/account/reading-history/latest');
+      final context = request.url.queryParameters['contextKey']!;
+      contexts.add(context);
+      return _json(context == savedContext ? _archived('a' * 64, '匹配') : null);
+    });
+    var calculation = 0;
+    final controller = SynastryPageController(
+      account: account,
+      calculate: (_, _) async => _chart(
+        DateTime.utc(2026, 10, 20, 9, calculation++).toIso8601String(),
+      ),
+      compare: (_, _, _) async => _comparison,
+    );
+    addTearDown(controller.dispose);
+
+    await _prepareComparison(controller);
+    await controller.restoreComparedReport();
+    savedContext = contexts.single;
+    final firstCalculation = controller.b?['calculatedAt'];
+
+    await _prepareComparison(controller);
+    expect(controller.b?['calculatedAt'], isNot(firstCalculation));
+    await controller.restoreComparedReport();
+    expect(contexts.last, savedContext);
+    expect(controller.report, contains('匹配亲情正文'));
+
+    await _prepareComparison(controller, dayB: 3);
+    await controller.restoreComparedReport();
+    expect(contexts.last, isNot(savedContext));
+    expect(controller.report, isNull);
+  });
+
   test('an unknown chart version cannot open or generate a report', () async {
     final account = await _fixtureAccount(
       (request) => throw StateError('Unexpected archive request'),
@@ -2057,6 +2036,7 @@ Future<AccountController> _fixtureAccount(
 Future<void> _prepareComparison(
   SynastryPageController controller, {
   bool archiveA = false,
+  int dayB = 2,
 }) async {
   BirthProfile profile(int day) => BirthProfile(
     date: BirthDate(1990, 6, day),
@@ -2071,7 +2051,7 @@ Future<void> _prepareComparison(
   } else {
     expect(await controller.setManual(SynastrySide.a, profile(1)), isTrue);
   }
-  expect(await controller.setManual(SynastrySide.b, profile(2)), isTrue);
+  expect(await controller.setManual(SynastrySide.b, profile(dayB)), isTrue);
   await controller.compareCharts();
   expect(controller.result, _comparison);
 }

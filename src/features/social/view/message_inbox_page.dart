@@ -16,6 +16,7 @@ import 'message_customization_page.dart';
 import 'message_design.dart';
 import 'message_discovery_page.dart';
 import 'message_notices.dart';
+import 'message_search_page.dart';
 import 'message_service_views.dart';
 import 'message_stories.dart';
 import 'message_thread_page.dart';
@@ -24,6 +25,7 @@ class MessageInboxPage extends StatefulWidget {
   const MessageInboxPage({
     super.key,
     required this.scope,
+    required this.showDemo,
     this.controller,
     this.uid,
     this.followerUnread = 0,
@@ -35,9 +37,11 @@ class MessageInboxPage extends StatefulWidget {
     required this.refreshNotifications,
     this.openAccount,
     this.openModeration,
+    this.invitationAction,
   });
 
   final String scope;
+  final bool showDemo;
   final SocialController? controller;
   final String? uid;
   final int followerUnread;
@@ -49,6 +53,7 @@ class MessageInboxPage extends StatefulWidget {
   final VoidCallback refreshNotifications;
   final VoidCallback? openAccount;
   final VoidCallback? openModeration;
+  final MessageInvitationAction? invitationAction;
 
   @override
   State<MessageInboxPage> createState() => _MessageInboxPageState();
@@ -56,7 +61,8 @@ class MessageInboxPage extends StatefulWidget {
 
 class _MessageInboxPageState extends State<MessageInboxPage> {
   final _scaffold = GlobalKey<ScaffoldState>();
-  late final _workspace = MessageWorkspaceController(widget.scope);
+  late final String? _memberScope;
+  late final MessageWorkspaceController _workspace;
   SocialPaginator<MessageConversation>? _inbox;
   Timer? _poll;
   bool _visible = false;
@@ -67,6 +73,15 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   @override
   void initState() {
     super.initState();
+    // Acquire the workspace for exactly the lifetime of this inbox.
+    _memberScope = widget.showDemo ? null : widget.controller?.memberId;
+    _workspace = switch (_memberScope) {
+      final id? => MessageWorkspaceController.acquireMember(id),
+      null => MessageWorkspaceController(
+        widget.scope,
+        showDemo: widget.showDemo,
+      ),
+    };
     _bindInbox();
   }
 
@@ -107,7 +122,11 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   void dispose() {
     _poll?.cancel();
     _inbox?.dispose();
-    _workspace.dispose();
+    if (_memberScope case final id?) {
+      MessageWorkspaceController.releaseMember(id);
+    } else {
+      _workspace.dispose();
+    }
     super.dispose();
   }
 
@@ -139,6 +158,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
           thread: thread,
           workspace: _workspace,
           uid: widget.uid,
+          invitationAction: widget.invitationAction,
         ),
       ),
     );
@@ -159,18 +179,30 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     }
   }
 
-  Future<void> _discover(MessageDiscoveryMode mode) => _open(
-    () => Navigator.of(context).push<MessageConversation>(
-      MaterialPageRoute(
-        builder: (_) => MessageDiscoveryPage(
-          workspace: _workspace,
-          controller: widget.controller,
-          mode: mode,
-          openAccount: widget.openAccount,
+  Future<void> _discover(MessageDiscoveryMode mode) async {
+    final controller = widget.controller;
+    if (!widget.showDemo && controller == null) {
+      widget.openAccount?.call();
+      return;
+    }
+    await _open(
+      () => Navigator.of(context).push<MessageConversation>(
+        MaterialPageRoute(
+          builder: (_) => !widget.showDemo && mode == MessageDiscoveryMode.group
+              ? MessageSearchPage(
+                  controller: controller!,
+                  mode: MessageSearchMode.group,
+                )
+              : MessageDiscoveryPage(
+                  workspace: _workspace,
+                  controller: widget.controller,
+                  mode: mode,
+                  openAccount: widget.openAccount,
+                ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> _scan() => _open(
     () => Navigator.of(context).push<MessageConversation>(
@@ -299,17 +331,26 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                       Icons.groups_outlined,
                       () => _discover(MessageDiscoveryMode.group),
                     ),
-                    _menuItem(
-                      '添加好友',
-                      Icons.person_add_alt_outlined,
-                      () => _discover(MessageDiscoveryMode.friend),
-                    ),
-                    _menuItem('扫一扫', Icons.qr_code_scanner_rounded, _scan),
-                    _menuItem(
-                      '建立星伴关系',
-                      Icons.auto_awesome_outlined,
-                      () => _discover(MessageDiscoveryMode.companion),
-                    ),
+                    if (widget.showDemo)
+                      _menuItem(
+                        '添加好友',
+                        Icons.person_add_alt_outlined,
+                        () => _discover(MessageDiscoveryMode.friend),
+                      )
+                    else
+                      _menuItem(
+                        '找用户',
+                        Icons.person_search_outlined,
+                        widget.openFindUser,
+                      ),
+                    if (widget.showDemo || widget.controller != null)
+                      _menuItem('扫一扫', Icons.qr_code_scanner_rounded, _scan),
+                    if (widget.showDemo)
+                      _menuItem(
+                        '建立星伴关系',
+                        Icons.auto_awesome_outlined,
+                        () => _discover(MessageDiscoveryMode.companion),
+                      ),
                     const PopupMenuDivider(),
                     _menuItem(
                       _unreadOnly ? '全部' : '未读',
@@ -351,9 +392,11 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                       child: const UiText('重试'),
                     ),
                   ),
-                if (!_unreadOnly) MessageStoryStrip(workspace: _workspace),
+                if (widget.showDemo && !_unreadOnly)
+                  MessageStoryStrip(workspace: _workspace),
                 if (!_unreadOnly ||
-                    _workspace.hasNotice(MessageNoticeChannel.activity) ||
+                    (widget.showDemo &&
+                        _workspace.hasNotice(MessageNoticeChannel.activity)) ||
                     widget.followerUnread > 0)
                   _noticeRow(
                     MessageNoticeChannel.activity,
@@ -379,20 +422,30 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                     child: const UiText('加载更多'),
                   ),
                 for (final thread in demos) _conversation(thread),
-                if (!_unreadOnly ||
-                    _workspace.hasNotice(MessageNoticeChannel.orders))
+                if (widget.showDemo &&
+                    (!_unreadOnly ||
+                        _workspace.hasNotice(MessageNoticeChannel.orders)))
                   _noticeRow(MessageNoticeChannel.orders),
-                if (!_unreadOnly ||
-                    _workspace.hasNotice(MessageNoticeChannel.events))
+                if (widget.showDemo &&
+                    (!_unreadOnly ||
+                        _workspace.hasNotice(MessageNoticeChannel.events)))
                   _noticeRow(MessageNoticeChannel.events),
                 if (_unreadOnly &&
                     remote.isEmpty &&
                     demos.isEmpty &&
-                    MessageNoticeChannel.values.every(
-                      (c) => !_workspace.hasNotice(c),
-                    ) &&
+                    (!widget.showDemo ||
+                        MessageNoticeChannel.values.every(
+                          (c) => !_workspace.hasNotice(c),
+                        )) &&
                     widget.followerUnread == 0)
                   const MessageStatus('暂无未读会话。'),
+                if (!widget.showDemo &&
+                    !_unreadOnly &&
+                    remote.isEmpty &&
+                    inbox?.error == null &&
+                    !widget.loadingNotifications &&
+                    inbox?.loading != true)
+                  const MessageStatus('暂无会话，找一位用户开始聊天。'),
               ],
             ),
           );
@@ -408,18 +461,18 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   );
 
   Widget _noticeRow(MessageNoticeChannel channel, {int count = 0}) {
-    final first = _workspace.notices(channel).first;
+    final first = widget.showDemo ? _workspace.notices(channel).first : null;
     final title = messageNoticeTitle(channel);
-    final unread = _workspace.hasNotice(channel);
+    final unread = widget.showDemo && _workspace.hasNotice(channel);
     final colors = Theme.of(context).colorScheme;
     final layout = MessageLayout.of(context);
     final subtitle = count > 0
         ? context.uiLanguage == InterfaceLanguage.english
               ? '$count unread'
               : '$count 条未读'
-        : context.uiLabel(first.title);
+        : context.uiLabel(first?.title ?? '新增粉丝');
     return InkWell(
-      onTap: () => _notice(channel),
+      onTap: widget.showDemo ? () => _notice(channel) : widget.openFollowers,
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: layout.px(24),
@@ -466,7 +519,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 UiText(
-                  first.time,
+                  first?.time ?? '',
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
                     fontSize: layout.px(16),
@@ -543,108 +596,114 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               MessageActionGrid(
                 rowHeight: layout.px(119),
                 children: [
-                  link('扫一扫', Icons.qr_code_scanner, _scan, 1),
-                  link(
-                    '体验出行码',
-                    Icons.qr_code_2_rounded,
-                    () => openMessageTransitCode(context),
-                    2,
-                  ),
-                  link(
-                    '星点钱包',
-                    Icons.account_balance_wallet_outlined,
-                    () => openMessageWallet(context, _workspace),
-                    0,
-                  ),
-                  link(
-                    '券包',
-                    Icons.confirmation_number_outlined,
-                    () => openMessageCoupons(context, _workspace),
-                    3,
-                  ),
+                  if (widget.showDemo || widget.controller != null)
+                    link('扫一扫', Icons.qr_code_scanner, _scan, 1),
+                  if (widget.showDemo)
+                    link(
+                      '体验出行码',
+                      Icons.qr_code_2_rounded,
+                      () => openMessageTransitCode(context),
+                      2,
+                    ),
+                  if (widget.showDemo)
+                    link(
+                      '星点钱包',
+                      Icons.account_balance_wallet_outlined,
+                      () => openMessageWallet(context, _workspace),
+                      0,
+                    ),
+                  if (widget.showDemo)
+                    link(
+                      '券包',
+                      Icons.confirmation_number_outlined,
+                      () => openMessageCoupons(context, _workspace),
+                      3,
+                    ),
                 ],
               ),
-              MessageSectionHeading(
-                '通知消息',
-                color: ink,
-                action: TextButton(
-                  onPressed: () =>
-                      open(() => _notice(MessageNoticeChannel.activity)),
-                  child: const UiText('查看互动'),
+              if (widget.showDemo) ...[
+                MessageSectionHeading(
+                  '通知消息',
+                  color: ink,
+                  action: TextButton(
+                    onPressed: () =>
+                        open(() => _notice(MessageNoticeChannel.activity)),
+                    child: const UiText('查看互动'),
+                  ),
                 ),
-              ),
-              for (final c in [
-                MessageNoticeChannel.orders,
-                MessageNoticeChannel.events,
-              ])
-                ListTile(
-                  dense: true,
-                  leading: Icon(messageNoticeIcon(c)),
-                  title: UiText(messageNoticeTitle(c)),
-                  subtitle: UiText(
-                    _workspace.notices(c).first.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                for (final c in [
+                  MessageNoticeChannel.orders,
+                  MessageNoticeChannel.events,
+                ])
+                  ListTile(
+                    dense: true,
+                    leading: Icon(messageNoticeIcon(c)),
+                    title: UiText(messageNoticeTitle(c)),
+                    subtitle: UiText(
+                      _workspace.notices(c).first.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => open(() => _notice(c)),
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => open(() => _notice(c)),
+                MessageSectionHeading(
+                  '常用小应用',
+                  color: ink,
+                  action: TextButton(
+                    onPressed: () => open(_activity),
+                    child: const UiText('全部'),
+                  ),
                 ),
-              MessageSectionHeading(
-                '常用小应用',
-                color: ink,
-                action: TextButton(
-                  onPressed: () => open(_activity),
-                  child: const UiText('全部'),
+                MessageActionGrid(
+                  columns: 3,
+                  rowHeight: layout.px(138),
+                  children: [
+                    link(
+                      '一起看',
+                      Icons.ondemand_video_outlined,
+                      () => _activity(activity: MessageActivity.watch),
+                      1,
+                      avatar: 76,
+                    ),
+                    link(
+                      '一起玩',
+                      Icons.extension_outlined,
+                      () => _activity(activity: MessageActivity.play),
+                      2,
+                      avatar: 76,
+                    ),
+                    link(
+                      '一起唱',
+                      Icons.mic_none_rounded,
+                      () => _activity(activity: MessageActivity.sing),
+                      0,
+                      avatar: 76,
+                    ),
+                    link(
+                      '一起合拍',
+                      Icons.photo_camera_front_outlined,
+                      () => _activity(activity: MessageActivity.duet),
+                      0,
+                      avatar: 76,
+                    ),
+                    link(
+                      '一起攒',
+                      Icons.stars_outlined,
+                      () => _activity(activity: MessageActivity.exchange),
+                      3,
+                      avatar: 76,
+                    ),
+                    link(
+                      '日常动态',
+                      Icons.auto_awesome_outlined,
+                      () => publishMessageStory(context, _workspace),
+                      1,
+                      avatar: 76,
+                    ),
+                  ],
                 ),
-              ),
-              MessageActionGrid(
-                columns: 3,
-                rowHeight: layout.px(138),
-                children: [
-                  link(
-                    '一起看',
-                    Icons.ondemand_video_outlined,
-                    () => _activity(activity: MessageActivity.watch),
-                    1,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起玩',
-                    Icons.extension_outlined,
-                    () => _activity(activity: MessageActivity.play),
-                    2,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起唱',
-                    Icons.mic_none_rounded,
-                    () => _activity(activity: MessageActivity.sing),
-                    0,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起合拍',
-                    Icons.photo_camera_front_outlined,
-                    () => _activity(activity: MessageActivity.duet),
-                    0,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起攒',
-                    Icons.stars_outlined,
-                    () => _activity(activity: MessageActivity.exchange),
-                    3,
-                    avatar: 76,
-                  ),
-                  link(
-                    '日常动态',
-                    Icons.auto_awesome_outlined,
-                    () => publishMessageStory(context, _workspace),
-                    1,
-                    avatar: 76,
-                  ),
-                ],
-              ),
+              ],
               MessageSectionHeading('常用功能', color: ink),
               MessageActionGrid(
                 columns: 3,

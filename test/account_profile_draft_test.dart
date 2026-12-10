@@ -54,14 +54,19 @@ void main() {
   });
 
   testWidgets(
-    'privacy uses one leave confirmation for both visibility drafts',
+    'privacy removes public profile switches and preserves birth visibility drafts',
     (tester) async {
       final service = _ProfileService();
       await _open(tester, service, '隐私设置');
-      final publicName = find.widgetWithText(SwitchListTile, '公开昵称');
+      expect(find.text('个人信息权利'), findsNothing);
+      await _tap(tester, find.text('社交隐私'));
+      final discoverability = find.widgetWithText(SwitchListTile, '允许其他用户找到我');
+      expect(tester.widget<SwitchListTile>(discoverability).value, isTrue);
+      await _tap(tester, find.byType(BackButton));
       final publicBirth = find.widgetWithText(SwitchListTile, '公开出生年月日');
-      await _scrollTap(tester, publicName);
       await _scrollTap(tester, publicBirth);
+      expect(find.text('公开昵称'), findsNothing);
+      expect(find.text('公开个人简介'), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -69,10 +74,7 @@ void main() {
       expect(service.birthWrites, isEmpty);
       await _tap(tester, find.text('保存并离开'));
       expect(find.text('设置'), findsOneWidget);
-      expect(service.profileWrites.single['visibility'], {
-        'displayName': true,
-        'bio': false,
-      });
+      expect(service.profileWrites, isEmpty);
       final saved = service.birthWrites.single;
       expect(saved['expectedOwnerId'], 'fixture-owner');
       expect((saved['visibility'] as Map)['birthDate'], true);
@@ -82,12 +84,11 @@ void main() {
       );
 
       await _tap(tester, find.text('隐私设置'));
-      await _scrollTap(tester, publicName);
       await _scrollTap(tester, publicBirth);
       await _tap(tester, find.byType(BackButton));
       await _tap(tester, find.text('放弃修改'));
       expect(find.text('设置'), findsOneWidget);
-      expect(service.profileWrites, hasLength(1));
+      expect(service.profileWrites, isEmpty);
       expect(service.birthWrites, hasLength(1));
       expect(tester.takeException(), isNull);
     },
@@ -269,7 +270,9 @@ class _ProfileService {
         birth = {...birth, ...data};
         return _json({'reading': birth});
       case 'GET /social/me':
-        return _json({'followingCount': 0, 'followerCount': 0});
+        return _json({'following': 0, 'followers': 0, 'discoverable': true});
+      case 'GET /social/blocks':
+        return _json({'items': []});
       default:
         return _json({}, 404);
     }

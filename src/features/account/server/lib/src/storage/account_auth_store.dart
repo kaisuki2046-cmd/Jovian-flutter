@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -17,8 +16,7 @@ class AccountRecord {
       bio = row['bio'] as String,
       nicknamePending = row['nickname_pending'] == 1,
       _salt = row['password_salt'] as String?,
-      _hash = row['password_hash'] as String?,
-      _visibility = row['profile_visibility'] as String?;
+      _hash = row['password_hash'] as String?;
 
   final String id;
   final String? email;
@@ -27,18 +25,13 @@ class AccountRecord {
   final bool nicknamePending;
   final String? _salt;
   final String? _hash;
-  final String? _visibility;
 
   StoredPassword? get credentials =>
       _salt == null || _hash == null ? null : (salt: _salt, hash: _hash);
 }
 
 typedef AccountGuest = ({String id, int expiresAt});
-typedef ProfileUpdate = ({
-  String displayName,
-  String bio,
-  Map<String, bool>? visibility,
-});
+typedef ProfileUpdate = ({String displayName, String bio});
 
 class AccountAuthStore {
   AccountAuthStore(String path) : _db = sqlite3.open(path) {
@@ -96,6 +89,19 @@ class AccountAuthStore {
           [session, now],
         );
 
+  /// Extends a live member credential without reviving it or reducing its TTL.
+  bool renewMemberSession(String session, int now) {
+    final renewed = _one(
+      '''
+      UPDATE account_sessions SET expires_at = MAX(expires_at, ?)
+      WHERE token_hash = ? AND expires_at > ?
+      RETURNING expires_at
+    ''',
+      [now + accountSessionTTL.inMilliseconds, session, now],
+    );
+    return renewed != null;
+  }
+
   AccountGuest? guestBySession(String? session, int now) {
     if (session == null) return null;
     final row = _one(
@@ -127,7 +133,7 @@ class AccountAuthStore {
     _db.execute('DELETE FROM account_guest_sessions WHERE expires_at <= ?', [
       now,
     ]);
-    final expires = now + accountSessionTTL.inMilliseconds;
+    final expires = now + guestSessionTTL.inMilliseconds;
     _db.execute(
       'INSERT INTO account_guest_sessions (id, token_hash, expires_at) VALUES (?, ?, ?)',
       [id, session, expires],
@@ -251,24 +257,14 @@ class AccountAuthStore {
             null) {
       return (null, true);
     }
-    final visibility = update.visibility;
     final changed = _record(
       '''
-      UPDATE account_users SET display_name = ?, bio = ?,
-        profile_visibility = COALESCE(?, profile_visibility), nickname_pending = 0
+      UPDATE account_users SET display_name = ?, bio = ?, nickname_pending = 0
       WHERE id = ? AND EXISTS (
         SELECT 1 FROM account_sessions WHERE token_hash = ? AND user_id = ? AND expires_at > ?
       ) RETURNING *
     ''',
-      [
-        update.displayName,
-        update.bio,
-        visibility == null ? null : jsonEncode(visibility),
-        owner.id,
-        session,
-        owner.id,
-        now,
-      ],
+      [update.displayName, update.bio, owner.id, session, owner.id, now],
     );
     return (changed, false);
   });
@@ -309,20 +305,13 @@ class AccountAuthStore {
       'SELECT provider FROM account_social_identities WHERE user_id = ?',
       [user.id],
     );
-    final visibility = user._visibility == null
-        ? null
-        : jsonDecode(user._visibility);
     return {
       'id': user.id,
       'email': user.email,
       'displayName': user.displayName,
       'bio': user.bio,
       'hasPassword': user._hash != null && user._hash.isNotEmpty,
-      if (visibility is Map)
-        'visibility': {
-          'displayName': visibility['displayName'] == true,
-          'bio': visibility['bio'] == true,
-        },
+      'visibility': const {'displayName': true, 'bio': true},
       'uid': _allocateUid(user.id),
       if (social != null) 'socialProvider': social['provider'],
       if (user.nicknamePending) 'nicknameRequired': true,

@@ -46,6 +46,7 @@ try {
   } else {
     process.stdout.write(JSON.stringify({
       fortune: db.getReadingArchive(member,'fortune',x.fortuneId),
+      fortuneWithSource: db.getReadingArchive(member,'fortune',x.fortuneSourceId),
       synastry: db.getReadingArchive(member,'synastry',x.synastryId),
       destiny: db.getDestinyArchive(member,x.destinyId),
       guest: db.getReadingArchive({kind:'guest',id:x.guest},'fortune',x.fortuneId) ?? null,
@@ -58,9 +59,7 @@ Future<Map<String, Object?>> _node(Map<String, Object?> input) async {
   final node = await Process.start(
     'node',
     ['--input-type=module', '--eval', _oracle],
-    workingDirectory: Platform.script
-        .resolve('../../../../../../')
-        .toFilePath(),
+    workingDirectory: Platform.script.resolve('../../../../../').toFilePath(),
   );
   final stdout = utf8.decoder.bind(node.stdout).join();
   final stderr = utf8.decoder.bind(node.stderr).join();
@@ -319,7 +318,7 @@ Future<void> main() async {
       return data.isEmpty ? null : jsonDecode(data);
     }
 
-    late String synastryId, destinyId;
+    late String fortuneSourceId, synastryId, destinyId;
     try {
       _expect(
         await send('$_readingPath/latest', kind: 'synastry') == null,
@@ -369,6 +368,22 @@ Future<void> main() async {
         matching['id'] == oldFortune,
         'Context lookup returned the wrong result.',
       );
+      final withSource = _reading('fortune', 22);
+      final sourceContext = withSource['context'] as Map<String, Object?>;
+      sourceContext['generationMode'] = 'cloud_llm';
+      final labeled = await send(_readingPath, report: withSource) as Map;
+      fortuneSourceId = labeled['id'] as String;
+      final reopened = await send(
+        '$_readingPath/$fortuneSourceId',
+        kind: 'fortune',
+      ) as Map;
+      _expect(
+        ((reopened['report'] as Map)['context'] as Map)['generationMode'] ==
+            'cloud_llm',
+        'The generation source was dropped from the archive.',
+      );
+      sourceContext['generationMode'] = 'other';
+      await send(_readingPath, report: withSource, status: 400);
       await send(
         '$_readingPath/$oldFortune',
         kind: 'fortune',
@@ -464,11 +479,14 @@ Future<void> main() async {
       ...input,
       'mode': 'verify',
       'fortuneId': oldFortune,
+      'fortuneSourceId': fortuneSourceId,
       'synastryId': synastryId,
       'destinyId': destinyId,
     });
+    final restoredFortune = (restored['fortuneWithSource'] as Map)['report'] as Map;
     _expect(
       (restored['fortune'] as Map)['id'] == oldFortune &&
+          (restoredFortune['context'] as Map)['generationMode'] == 'cloud_llm' &&
           (restored['synastry'] as Map)['id'] == synastryId &&
           (restored['destiny'] as Map)['id'] == destinyId &&
           restored['guest'] == null,

@@ -8,8 +8,9 @@ import '../../account/account.dart';
 import '../control/fortune_local.dart';
 import '../control/fortune_online.dart';
 import '../control/fortune_page_controller.dart';
-import 'fortune_calendar_page.dart';
 import 'fortune_display_labels.dart';
+import 'fortune_calendar_page.dart';
+import 'fortune_report_origin.dart';
 import 'fortune_interpretation.dart';
 import 'fortune_month_calendar.dart';
 import 'fortune_note_history_page.dart';
@@ -239,7 +240,8 @@ class _FortuneSessionState extends State<_FortuneSession> {
               fortune: _fortune,
               openAiPermissions: () => _openAiPermissions(context),
             ),
-          if (_fortune.savedReport case final saved?) _savedArchive(saved),
+          if (_fortune.savedReport case final saved? when !_fortune.hasChart)
+            _savedArchive(saved),
           if (_fortune.online != null &&
               _fortune.hasChart &&
               _fortune.displayedPeriod == FortunePeriod.day)
@@ -495,6 +497,10 @@ class _FortuneSessionState extends State<_FortuneSession> {
                   fortune: _fortune,
                 ),
                 const UiText('已存档'),
+                GuestReportRetentionButton(account: widget.account),
+                ReportOriginLabel(
+                  fortuneArchiveOrigin(saved.context, saved.body),
+                ),
                 ReportBody(saved.body),
               ],
             ),

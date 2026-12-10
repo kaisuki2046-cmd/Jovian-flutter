@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
@@ -24,6 +24,8 @@ import '../ui/tab_glyph.dart';
 import '../ui/theme.dart';
 import 'app_navigation.dart';
 import 'app_shell.dart';
+import 'synastry_link_launcher.dart'
+    if (dart.library.js_interop) 'synastry_link_launcher_web.dart';
 
 export 'app_shell.dart' show JovianTab;
 
@@ -32,6 +34,31 @@ final _useSynastrySamples = const bool.hasEnvironment('JOVIAN_SYNASTRY_DEMO')
     : kIsWeb && const {'localhost', '127.0.0.1', '::1'}.contains(Uri.base.host);
 
 void main() {
+  final origin = synastryExternalOrigin;
+  if (kIsWeb &&
+      origin != null &&
+      SynastryInviteLink.parse(
+            Uri.base.toString(),
+            externalOrigin: origin,
+          )?.external ==
+          true) {
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: '木星环 · 合盘邀请',
+        theme: jovianTheme(Brightness.light),
+        darkTheme: jovianTheme(Brightness.dark),
+        home: SynastryInviteLanding(
+          invite: Uri.base,
+          openApp: openSynastryWebLink,
+          install: synastryInstallUrl,
+          iosInstall: synastryIosInstallUrl,
+          openInstall: openSynastryWebLink,
+        ),
+      ),
+    );
+    return;
+  }
   final account = configureAccount();
   runApp(
     JovianApp(
@@ -76,18 +103,25 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
     storage: widget.persistTheme ? _appearance : null,
   );
   late final _legacyPreferences = readLegacyDevicePreferences();
+  late final _routeParser = JovianRouteParser(
+    synastryOrigin: synastryExternalOrigin,
+  );
+  ({SynastryInviteBindings bindings, VoidCallback close})? _invitations;
   late final _navigation = JovianRouter(
     shell: _shellPage,
     fortune: _fortunePage,
     fortunePermissions: _fortunePermissionsPage,
+    archivedCharts: _archivedChartsPage,
+    synastryInvitation: _synastryInvitationPage,
   );
   late final _routeInformation = JovianRouteInformationProvider(
     initialRouteInformation: initialJovianRoute(widget.initialTab),
     navigation: _navigation,
+    parser: _routeParser,
   );
   late final _router = RouterConfig<JovianLocation>(
     routeInformationProvider: _routeInformation,
-    routeInformationParser: const JovianRouteParser(),
+    routeInformationParser: _routeParser,
     routerDelegate: _navigation,
     backButtonDispatcher: RootBackButtonDispatcher(),
   );
@@ -102,6 +136,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _connectInvitations();
     if (widget.persistTheme) {
       unawaited(_readAppearance());
       unawaited(_readLanguage());
@@ -114,9 +149,38 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
   void didUpdateWidget(covariant JovianApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.account != widget.account) {
+      _connectInvitations();
       oldWidget.account?.dispose();
       _restoreAccount();
     }
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _connectInvitations();
+  }
+
+  void _connectInvitations() {
+    _invitations?.close();
+    final account = widget.account;
+    _invitations = account == null
+        ? null
+        : configureSynastryInvitations(
+            account: account,
+            openSignIn: (context) async => _navigation.openWelcome(),
+            openGuest: (context) async => _navigation.openWelcome(),
+            openAiSettings: (context) async {
+              await Navigator.of(context, rootNavigator: true).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => AccountPrivacyPage(
+                    account: account,
+                    onlyAiPermissions: true,
+                  ),
+                ),
+              );
+            },
+          );
   }
 
   void _restoreAccount() {
@@ -140,6 +204,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
     _routeInformation.dispose();
     _navigation.dispose();
     _dockAppearance.dispose();
+    _invitations?.close();
     widget.account?.dispose();
     super.dispose();
   }
@@ -266,7 +331,10 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
             location.sections.isEmpty && location.profileHistory == null,
         onTabSelected: _navigation.selectTab,
         openFortune: _navigation.openFortune,
+        openArchivedCharts: _navigation.openChartArchive,
         openWelcome: _navigation.openWelcome,
+        inviteBindings: _invitations?.bindings,
+        openSynastryInvite: _navigation.openSynastryInvite,
         sectionsFor: _navigation.sectionsFor,
         onSectionPopped: _navigation.accountSectionPopped,
         themeMode: _themeMode,
@@ -343,6 +411,41 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         ),
       );
 
+  Widget _archivedChartsPage(ChartArchiveSelection selection) {
+    final account = widget.account;
+    if (account == null) {
+      return const _ModuleStatusPage(
+        tab: JovianTab.account,
+        message: '账号服务暂不可用。',
+      );
+    }
+    return _accountEntry(
+      ArchivedChartsPage(account: account, selectedArchive: selection),
+    );
+  }
+
+  Widget _synastryInvitationPage(SynastryInviteLink link) {
+    final bindings = _invitations?.bindings;
+    if (!supportsSynastryInvitations) {
+      return const _ModuleStatusPage(
+        tab: JovianTab.synastry,
+        message: '请在手机版木星环打开合盘邀请。',
+      );
+    }
+    return bindings == null
+        ? const _ModuleStatusPage(
+            tab: JovianTab.synastry,
+            message: '合盘邀请服务暂不可用。',
+          )
+        : SynastryInvitationsPage(
+            key: ObjectKey(bindings),
+            bindings: bindings,
+            loadPlaces: loadBirthPlaces,
+            calculate: configureSynastryChart(),
+            link: link,
+          );
+  }
+
   Widget _fortunePermissionsPage() => _accountEntry(
     AccountSectionPage(
       account: widget.account,
@@ -367,7 +470,10 @@ class _AppHome extends StatefulWidget {
     required this.allowPageSwipe,
     required this.onTabSelected,
     required this.openFortune,
+    required this.openArchivedCharts,
     required this.openWelcome,
+    required this.inviteBindings,
+    required this.openSynastryInvite,
     required this.sectionsFor,
     required this.onSectionPopped,
     required this.themeMode,
@@ -384,7 +490,10 @@ class _AppHome extends StatefulWidget {
   final bool allowPageSwipe;
   final ValueChanged<JovianTab> onTabSelected;
   final void Function(String? archiveId, {FortunePeriod? period}) openFortune;
+  final ValueChanged<ChartArchiveSelection> openArchivedCharts;
   final VoidCallback openWelcome;
+  final SynastryInviteBindings? inviteBindings;
+  final ValueChanged<SynastryInviteLink> openSynastryInvite;
   final List<AccountDestination> Function(JovianTab) sectionsFor;
   final void Function(JovianTab, AccountDestination) onSectionPopped;
   final ThemeMode themeMode;
@@ -485,6 +594,7 @@ class _AppHomeState extends State<_AppHome> {
         account: widget.account,
         active: active,
         openFortune: widget.openFortune,
+        openArchivedCharts: widget.openArchivedCharts,
         openFortunePeriod: (period) => widget.openFortune(null, period: period),
       ),
       JovianTab.synastry => SynastryPage(
@@ -503,6 +613,7 @@ class _AppHomeState extends State<_AppHome> {
             ? null
             : () => selectTab(JovianTab.account),
         openDestiny: () => selectTab(JovianTab.destiny),
+        inviteBindings: widget.inviteBindings,
       ),
       JovianTab.divination => DivinationPage(
         key: ValueKey(_scope),
@@ -525,6 +636,17 @@ class _AppHomeState extends State<_AppHome> {
           openAccount: widget.openWelcome,
           followerAlertReads: _socialReads,
           onDetailVisibilityChanged: _updateMessageDock,
+          invitationAction: widget.inviteBindings == null
+              ? null
+              : (body) {
+                  final link = SynastryInviteLink.fromMessage(body);
+                  return link == null
+                      ? null
+                      : (
+                          label: '查看合盘邀请',
+                          open: () => widget.openSynastryInvite(link),
+                        );
+                },
         ),
       ),
       JovianTab.account => switch (widget.account) {
@@ -539,6 +661,7 @@ class _AppHomeState extends State<_AppHome> {
                 widget.openProfileHistory(ProfileHistory.synastry),
             openDivinationHistory: () =>
                 widget.openProfileHistory(ProfileHistory.divination),
+            active: active,
             openWelcome: widget.openWelcome,
             themeMode: widget.themeMode,
             onThemeModeChanged: widget.onThemeModeChanged,

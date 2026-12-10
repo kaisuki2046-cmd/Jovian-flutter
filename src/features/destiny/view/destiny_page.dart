@@ -8,8 +8,8 @@ import '../../../ui/interface_language.dart';
 
 import '../../../ui/theme.dart';
 import '../../account/account.dart';
-import '../frontend/control/destiny_birth_controller.dart';
-import '../frontend/control/destiny_page_controller.dart';
+import '../control/destiny_birth_controller.dart';
+import '../control/destiny_page_controller.dart';
 import '../model/birth_profile_draft.dart';
 import '../model/destiny_reading.dart';
 import 'birth_display_labels.dart';
@@ -27,6 +27,7 @@ class DestinyPage extends StatefulWidget {
     required this.calculateReading,
     this.requestReport,
     this.openFortune,
+    this.openArchivedCharts,
     this.openFortunePeriod,
     this.account,
     this.active = true,
@@ -42,6 +43,7 @@ class DestinyPage extends StatefulWidget {
   final Future<String> Function(Map<String, Object?>, Future<void>)?
   requestReport;
   final void Function(String? archiveId)? openFortune;
+  final ValueChanged<ChartArchiveSelection>? openArchivedCharts;
   final ValueChanged<FortunePeriod>? openFortunePeriod;
   final AccountController? account;
   final bool active;
@@ -79,9 +81,9 @@ class _DestinyPageState extends State<DestinyPage> {
   void didUpdateWidget(covariant DestinyPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
-      unawaited(_birth.refresh());
+      unawaited(_birth.refresh(showProgress: false));
       if (!_editing && !_controller.busy && _controller.reading == null) {
-        unawaited(_controller.restoreReport());
+        unawaited(_controller.restoreReport(showProgress: false));
       }
     }
   }
@@ -131,7 +133,8 @@ class _DestinyPageState extends State<DestinyPage> {
                 ),
                 const SizedBox(height: 18),
               ],
-              if (_controller.archiveLoading) const LinearProgressIndicator(),
+              if (_controller.showArchiveProgress)
+                const LinearProgressIndicator(),
               if (_controller.archiveError)
                 TextButton(
                   onPressed: _controller.restoreReport,
@@ -158,7 +161,7 @@ class _DestinyPageState extends State<DestinyPage> {
                   _controller.reading == null)
                 if (_birth.localProfile case final profile?)
                   _localProfileSummary(context, profile),
-              if (_birth.loading)
+              if (_birth.showReadProgress)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: LinearProgressIndicator(),
@@ -493,15 +496,22 @@ class _DestinyPageState extends State<DestinyPage> {
         final scope?,
       ))
         TextButton(
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => ArchivedChartsPage(
-                account: account,
-                selectedArchive: (id: saved.id, scope: scope),
-              ),
-            ),
-          ),
+          onPressed: () {
+            final selection = (id: saved.id, scope: scope);
+            if (widget.openArchivedCharts case final open?) {
+              open(selection);
+            } else {
+              Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ArchivedChartsPage(
+                    account: account,
+                    selectedArchive: selection,
+                  ),
+                ),
+              );
+            }
+          },
           child: const UiText('查看命盘记录'),
         ),
       Wrap(
@@ -562,7 +572,10 @@ class _DestinyPageState extends State<DestinyPage> {
             Text(_archiveTimeLabel(context, calculatedAt)),
             const SizedBox(height: 8),
           ],
-          DestinyReportText(body),
+          // The archive entry is available only after a save or restore.
+          if (calculatedAt != null)
+            GuestReportRetentionButton(account: widget.account),
+          DestinyReportText(body, mode: _controller.reportMode),
         ],
       ),
     ),

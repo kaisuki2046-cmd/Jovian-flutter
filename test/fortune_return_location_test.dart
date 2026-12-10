@@ -63,9 +63,7 @@ void main() {
     expect(find.text('Jan 1, 2026 to Dec 31, 2026'), findsOneWidget);
     expect(find.textContaining('Date time zone'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Calendar lookup'));
-    await tester.pumpAndSettle();
-    expect(find.text('Calendar lookup'), findsOneWidget);
+    expect(find.byTooltip('Calendar lookup'), findsOneWidget);
   });
 
   testWidgets('offline chart retains preview and explains missing service', (
@@ -104,7 +102,7 @@ void main() {
     final nextTime = Completer<DateTime>();
     final local = _RefreshPreview();
     var updatedDay = false;
-    final service = _SolarReturnService(
+    final service = _FortuneService(
       FortuneReportApi(
         JsonHttpClient(
           base: Uri.https('fortune.example.test'),
@@ -156,7 +154,7 @@ void main() {
   });
 
   testWidgets(
-    'can enter southern and western coordinates and retry without them',
+    'annual interpretation generates directly without a return location control',
     (tester) async {
       _viewport(tester, const Size(320, 700));
       final requests = <String>[];
@@ -172,7 +170,7 @@ void main() {
       });
       addTearDown(account.dispose);
       await account.initialize();
-      final service = _SolarReturnService(
+      final service = _FortuneService(
         FortuneReportApi(
           JsonHttpClient(
             base: Uri.https('fortune.example.test'),
@@ -218,41 +216,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       await _tap(tester, '本年');
-      await _tap(tester, '设置太阳回归地点');
-      expect(find.textContaining('2026年3月10日 18:25'), findsOneWidget);
-      final latitude = find.widgetWithText(TextField, '纬度');
-      final longitude = find.widgetWithText(TextField, '经度');
-      expect(
-        tester.getTopLeft(longitude).dy,
-        greaterThan(tester.getTopLeft(latitude).dy),
-      );
-      await tester.enterText(latitude, '33.90');
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '解读'))
-            .onPressed,
-        isNull,
-      );
-      await tester.enterText(longitude, '118.40');
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('切换为南纬'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('切换为西经'));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(latitude).controller?.text, '-33.90');
-      expect(tester.widget<TextField>(longitude).controller?.text, '-118.40');
+      expect(find.text('设置太阳回归地点'), findsNothing);
+      expect(find.widgetWithText(TextField, '纬度'), findsNothing);
+      expect(find.widgetWithText(TextField, '经度'), findsNothing);
+      final interpret = find.widgetWithText(OutlinedButton, '解读');
+      expect(tester.widget<OutlinedButton>(interpret).onPressed, isNotNull);
       await _tap(tester, '解读');
-      expect(find.textContaining('无法确定可靠的回归上升'), findsOneWidget);
-      expect(requests.where((request) => request.startsWith('POST')), isEmpty);
-      await _tap(tester, '清空地点，生成常规解读');
       expect(find.text('常规解读 overall'), findsOneWidget);
       expect(find.text('已存档，可随时回看'), findsOneWidget);
-      expect(latitude, findsNothing);
-      expect(service.locations, [
-        {'returnAt': _returnAt, 'latitude': -33.9, 'longitude': -118.4},
-        null,
-      ]);
+      expect(service.calculatedPeriods, ['year']);
       expect(requests.where((request) => request.startsWith('POST')), [
         'POST /fortune/interpret',
       ]);
@@ -314,7 +286,7 @@ void main() {
       ],
     });
 
-    final service = _SolarReturnService(
+    final service = _FortuneService(
       FortuneReportApi(
         JsonHttpClient(
           base: Uri.https('fortune.example.test'),
@@ -387,7 +359,7 @@ void main() {
     await _tap(tester, '解读');
     expect(interpretations, 4);
     expect(archived, 2);
-    expect(service.locations, [null, null]);
+    expect(service.calculatedPeriods, ['day', 'year']);
     expect(find.text('year overall'), findsOneWidget);
   });
 
@@ -466,10 +438,10 @@ class _RefreshPreview extends FortuneLocalFixture {
   }
 }
 
-class _SolarReturnService extends FortuneOnline {
-  _SolarReturnService(FortuneReportApi api) : super(api, () async => _today);
+class _FortuneService extends FortuneOnline {
+  _FortuneService(FortuneReportApi api) : super(api, () async => _today);
 
-  final locations = <Map<String, Object?>?>[];
+  final calculatedPeriods = <Object?>[];
 
   @override
   Future<PreparedFortunePeriod> prepare(
@@ -496,14 +468,11 @@ class _SolarReturnService extends FortuneOnline {
     String owner,
     String snapshot,
     Map<String, Object?> chart,
-    Future<void> cancel, {
-    Map<String, Object?>? returnLocation,
-  }) async {
-    expect(input['periodType'], anyOf('day', 'year'));
+    Future<void> cancel,
+  ) async {
+    calculatedPeriods.add(input['periodType']);
     expect(owner, _owner);
     expect(snapshot, _snapshotId);
-    locations.add(returnLocation);
-    if (returnLocation != null) throw const FortuneReturnLocationUnavailable();
     return _runId;
   }
 

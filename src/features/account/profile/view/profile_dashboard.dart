@@ -25,6 +25,7 @@ class ProfileDashboard extends StatelessWidget {
     this.openSynastryHistory,
     this.openDivinationHistory,
     this.onUpgrade,
+    this.active = true,
   });
 
   final AccountController account;
@@ -33,6 +34,7 @@ class ProfileDashboard extends StatelessWidget {
   final VoidCallback? openSynastryHistory;
   final VoidCallback? openDivinationHistory;
   final VoidCallback? onUpgrade;
+  final bool active;
 
   static AppBar toolbar(BuildContext context, VoidCallback openSettings) {
     final actions = jovianTabToolbarActionMetrics(context);
@@ -133,30 +135,12 @@ class ProfileDashboard extends StatelessWidget {
                   ),
                 ),
                 if (owner != null)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 7,
-                      children: [
-                        Expanded(
-                          child: _Shortcut(
-                            icon: Icons.description_outlined,
-                            label: '我的报告',
-                            onTap: () => open(
-                              AccountSection.reports,
-                              () => PersonalReportPage(account: account),
-                            ),
-                          ),
-                        ),
-                        if (openMessages != null)
-                          Expanded(
-                            child: _Shortcut(
-                              icon: Icons.people_outline,
-                              label: '消息',
-                              onTap: openMessages!,
-                            ),
-                          ),
-                      ],
+                  _Shortcut(
+                    icon: Icons.description_outlined,
+                    label: '我的报告',
+                    onTap: () => open(
+                      AccountSection.reports,
+                      () => PersonalReportPage(account: account),
                     ),
                   ),
                 if (needsAgreement)

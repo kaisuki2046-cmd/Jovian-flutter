@@ -9,12 +9,13 @@ import '../../../ui/theme.dart';
 import '../../account/account.dart';
 import '../../destiny/destiny.dart';
 import '../control/synastry_page_controller.dart';
+import '../model/synastry_invitation.dart';
 import '../model/synastry_relationship.dart';
 import '../model/synastry_sample_archive.dart';
 import 'synastry_birth_time_picker.dart';
 import 'synastry_history_page.dart';
-import 'synastry_invite_dialog.dart';
 import 'synastry_orb_field.dart';
+import 'synastry_invitations_page.dart';
 import 'synastry_pair_header.dart';
 import 'synastry_relationship_picker.dart';
 import 'synastry_report_page.dart';
@@ -23,6 +24,8 @@ import 'synastry_start_button.dart';
 const _systems = {'bazi': '八字', 'ziwei': '紫微斗数', 'western': '西方星盘'};
 
 enum _PersonAction { add, edit, own, destiny }
+
+enum _PartnerSource { manual, following, external }
 
 class SynastryPage extends StatefulWidget {
   const SynastryPage({
@@ -37,6 +40,7 @@ class SynastryPage extends StatefulWidget {
     this.active = true,
     this.returnFromHistory,
     this.useSampleProfiles = false,
+    this.inviteBindings,
   });
 
   final Future<List<BirthPlace>> Function() loadPlaces;
@@ -49,6 +53,7 @@ class SynastryPage extends StatefulWidget {
   final bool active;
   final VoidCallback? returnFromHistory;
   final bool useSampleProfiles;
+  final SynastryInviteBindings? inviteBindings;
 
   @override
   State<SynastryPage> createState() => _SynastryPageState();
@@ -80,6 +85,38 @@ class _SynastryPageState extends State<SynastryPage>
     summarize: widget.summarize,
     sampleHistoryEnabled: widget.useSampleProfiles,
   );
+
+  void _openInvitations(
+    SynastryInviteBindings bindings, {
+    SynastryInviteChannel? channel,
+  }) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SynastryInvitationsPage(
+          bindings: bindings,
+          loadPlaces: widget.loadPlaces,
+          calculate: widget.calculate,
+          channel: channel,
+        ),
+      ),
+    );
+  }
+
+  // Both the new home button and partner picker use the authorized invite flow.
+  Future<void> _inviteFriend() async {
+    final bindings = widget.inviteBindings;
+    if (_entryRoute != null || _synastry.busy || bindings == null) return;
+    final source = await _selectPartnerSource(bindings);
+    if (!mounted || source == null) return;
+    switch (source) {
+      case _PartnerSource.manual:
+        await _selectManualPerson(SynastrySide.b);
+      case _PartnerSource.following:
+        _openInvitations(bindings, channel: SynastryInviteChannel.direct);
+      case _PartnerSource.external:
+        _openInvitations(bindings, channel: SynastryInviteChannel.external);
+    }
+  }
 
   @override
   void initState() {
@@ -171,6 +208,10 @@ class _SynastryPageState extends State<SynastryPage>
           controller: _synastry,
           openAccount: widget.openAccount,
           comparison: _comparison,
+          openInvitations:
+              supportsSynastryInvitations && widget.inviteBindings != null
+              ? () => _openInvitations(widget.inviteBindings!)
+              : null,
         ),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
@@ -254,6 +295,89 @@ class _SynastryPageState extends State<SynastryPage>
 
   Future<void> _selectPerson(SynastrySide side) async {
     if (_entryRoute != null || _synastry.busy) return;
+    final bindings = widget.inviteBindings;
+    if (side == SynastrySide.b &&
+        supportsSynastryInvitations &&
+        bindings != null) {
+      final source = await _selectPartnerSource(bindings);
+      if (!mounted || source == null) return;
+      switch (source) {
+        case _PartnerSource.following:
+          _openInvitations(bindings, channel: SynastryInviteChannel.direct);
+          return;
+        case _PartnerSource.external:
+          _openInvitations(bindings, channel: SynastryInviteChannel.external);
+          return;
+        case _PartnerSource.manual:
+          break;
+      }
+    }
+    await _selectManualPerson(side);
+  }
+
+  Future<_PartnerSource?> _selectPartnerSource(
+    SynastryInviteBindings bindings,
+  ) async {
+    final navigator = Navigator.of(context);
+    final route = ModalBottomSheetRoute<_PartnerSource>(
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: jovianPageWidth),
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                header: true,
+                child: UiText(
+                  '选择 B 方',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const UiText('手动填写'),
+                onTap: () => navigator.pop(_PartnerSource.manual),
+              ),
+              ListTile(
+                leading: const Icon(Icons.person_add_alt_1_outlined),
+                title: const UiText('邀请关注的人'),
+                onTap: () => navigator.pop(_PartnerSource.following),
+              ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const UiText('发送到第三方平台邀请'),
+                subtitle: bindings.canShareExternal
+                    ? null
+                    : const UiText('站外分享暂未开放'),
+                enabled: bindings.canShareExternal,
+                onTap: bindings.canShareExternal
+                    ? () => navigator.pop(_PartnerSource.external)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    _entryRoute = route;
+    final source = await navigator.push(route);
+    await route.completed;
+    if (mounted) _entryRoute = null;
+    return source;
+  }
+
+  Future<void> _selectManualPerson(SynastrySide side) async {
     final selectingA = side == SynastrySide.a;
     final navigator = Navigator.of(context);
     final route = ModalBottomSheetRoute<_PersonAction>(
@@ -710,11 +834,12 @@ class _SynastryPageState extends State<SynastryPage>
             children: [
               const SizedBox(height: 12),
               TextButton.icon(
-                onPressed: () => showSynastryInvite(
-                  context,
-                  account: widget.account,
-                  openAccount: widget.openAccount,
-                ),
+                onPressed:
+                    supportsSynastryInvitations &&
+                        widget.inviteBindings != null &&
+                        !_synastry.busy
+                    ? _inviteFriend
+                    : null,
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 46),
                   foregroundColor: theme.colorScheme.onSurface,
@@ -732,6 +857,11 @@ class _SynastryPageState extends State<SynastryPage>
                 ),
               ),
               const SizedBox(height: 6),
+              if (supportsSynastryInvitations && widget.inviteBindings != null)
+                TextButton(
+                  onPressed: () => _openInvitations(widget.inviteBindings!),
+                  child: const UiText('邀请记录'),
+                ),
               SynastryStartButton(
                 relationship: _edition?.relationship,
                 onPressed: _canStartComparison ? _startComparison : null,

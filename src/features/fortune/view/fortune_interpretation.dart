@@ -2,13 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import '../../account/account.dart'
+    show ArchivedReport, GuestReportRetentionButton;
 import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
-import 'fortune_display_labels.dart';
 import 'fortune_period_overview.dart';
 import 'fortune_timeline.dart';
+import 'fortune_report_history.dart';
+import 'fortune_report_origin.dart';
 
-class FortuneInterpretation extends StatefulWidget {
+class FortuneInterpretation extends StatelessWidget {
   const FortuneInterpretation({
     super.key,
     required this.fortune,
@@ -19,25 +22,8 @@ class FortuneInterpretation extends StatefulWidget {
   final VoidCallback openAiPermissions;
 
   @override
-  State<FortuneInterpretation> createState() => _FortuneInterpretationState();
-}
-
-class _FortuneInterpretationState extends State<FortuneInterpretation> {
-  final _latitude = TextEditingController();
-  final _longitude = TextEditingController();
-  bool _showLocation = false;
-
-  @override
-  void dispose() {
-    _latitude.dispose();
-    _longitude.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final fortune = widget.fortune;
-    if (fortune.online == null) {
+    if (fortune.online == null && !fortune.hasReport) {
       return const _FortuneCard(
         title: '运势解读',
         children: [_FortuneStatus('解读服务暂未配置。')],
@@ -45,48 +31,9 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
     }
     final report = fortune.published;
     final needsAuthorization = fortune.needsAiAuthorization;
-    final target = fortune.archivedWindow == null
-        ? fortune.prepared?.returnAt
-        : null;
-    final locationVisible = target != null && _showLocation;
-    final latitude = _latitude.text.trim();
-    final longitude = _longitude.text.trim();
-    final hasLocation =
-        locationVisible && (latitude.isNotEmpty || longitude.isNotEmpty);
-    final location = hasLocation
-        ? _parseLocation(target, latitude, longitude)
-        : null;
-    final invalidLocation = hasLocation && location == null;
-    final canGenerate =
-        fortune.canGenerate &&
-        !invalidLocation &&
-        (report == null || hasLocation || fortune.generationError != null);
-
     final controls = _FortuneCard(
       title: '运势解读',
       children: [
-        if (target != null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: fortune.busy
-                  ? null
-                  : () => setState(() => _showLocation = !_showLocation),
-              child: UiText(_showLocation ? '收起太阳回归地点' : '设置太阳回归地点'),
-            ),
-          ),
-        if (locationVisible) ...[
-          Text(
-            context
-                .uiLabel('填写 {date} 太阳回归时的地点。可留空。')
-                .replaceFirst('{date}', _returnDate(context, target, fortune)),
-          ),
-          _coordinates(),
-          if (invalidLocation)
-            const _FortuneStatus(
-              '请填写两项十进制度。纬度须大于 -90 且小于 90，经度可在 -180 到 180 之间。',
-            ),
-        ],
         if (fortune.loadingReport) const _FortuneStatus('正在读取已存解读…'),
         if (fortune.generating) const _FortuneStatus('正在生成解读…'),
         if (fortune.reportError case final error?) ...[
@@ -102,46 +49,30 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
         if (needsAuthorization && !fortune.generating) ...[
           const _FortuneStatus('请先开启运势在线解读授权。'),
           OutlinedButton(
-            onPressed: widget.openAiPermissions,
+            onPressed: openAiPermissions,
             child: const UiText('前往 AI 授权'),
           ),
         ],
         if (!needsAuthorization &&
-            fortune.returnLocationRejected &&
-            fortune.canGenerate)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: () {
-                FocusManager.instance.primaryFocus?.unfocus();
-                setState(() {
-                  _latitude.clear();
-                  _longitude.clear();
-                  _showLocation = false;
-                });
-                fortune.generate();
-              },
-              child: const UiText('清空地点，生成常规解读'),
-            ),
-          ),
-        if (!needsAuthorization &&
             !fortune.loadingReport &&
             !fortune.generating &&
             fortune.reportError == null &&
-            (report == null || hasLocation || fortune.generationError != null))
+            !fortune.hasReport)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton(
-              onPressed: canGenerate
-                  ? () {
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      fortune.generate(returnLocation: location);
-                    }
-                  : null,
+              onPressed: fortune.canGenerate ? fortune.generate : null,
               child: UiText(fortune.generationError == null ? '解读' : '重试生成'),
             ),
           ),
+        if (fortune.savedReport case final archived?)
+          FortuneSavedArchive(
+            key: ValueKey(archived.entry.id),
+            report: archived,
+            fortune: fortune,
+          ),
         if (report != null) ...[
+          ReportOriginLabel(fortuneReadingOrigin(report)),
           UiText(
             fortune.reportSaved
                 ? '已存档，可随时回看'
@@ -149,6 +80,12 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
                 ? '正在存档…'
                 : '暂未存档',
           ),
+          // A published report can be retained after it is copied to account history.
+          if (fortune.reportSaved)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: GuestReportRetentionButton(account: fortune.account),
+            ),
           if (fortune.needsSave)
             OutlinedButton(
               onPressed: fortune.busy ? null : fortune.retrySave,
@@ -196,93 +133,43 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       ],
     );
   }
+}
 
-  Widget _coordinates() => LayoutBuilder(
-    builder: (context, bounds) {
-      final fields = [
-        _coordinate(context, _latitude, '纬度', '如 39.90', '北纬', '南纬'),
-        _coordinate(context, _longitude, '经度', '如 116.40', '东经', '西经'),
-      ];
-      return bounds.maxWidth < MediaQuery.textScalerOf(context).scale(300)
-          ? Column(spacing: 8, children: fields)
-          : Row(
-              spacing: 8,
-              children: [for (final field in fields) Expanded(child: field)],
-            );
-    },
-  );
+class FortuneSavedArchive extends StatelessWidget {
+  const FortuneSavedArchive({
+    super.key,
+    required this.report,
+    required this.fortune,
+  });
 
-  Widget _coordinate(
-    BuildContext context,
-    TextEditingController controller,
-    String label,
-    String hint,
-    String positive,
-    String negative,
-  ) {
-    final isNegative = controller.text.trim().startsWith('-');
-    final nextDirection = context.uiLabel(isNegative ? positive : negative);
-    return TextField(
-      controller: controller,
-      enabled: !widget.fortune.busy,
-      keyboardType: const TextInputType.numberWithOptions(
-        decimal: true,
-        signed: true,
-      ),
-      decoration: InputDecoration(
-        labelText: context.uiLabel(label),
-        hintText: context.uiLabel(hint),
-        suffixIcon: IconButton(
-          tooltip: context
-              .uiLabel('切换为{direction}')
-              .replaceFirst('{direction}', nextDirection),
-          onPressed: widget.fortune.busy
-              ? null
-              : () {
-                  final current = controller.text.trim();
-                  final next = isNegative
-                      ? current.substring(1)
-                      : '-${current.startsWith('+') ? current.substring(1) : current}';
-                  setState(() {
-                    controller.value = TextEditingValue(
-                      text: next,
-                      selection: TextSelection.collapsed(offset: next.length),
-                    );
-                  });
-                },
-          icon: UiText(isNegative ? negative : positive),
+  final ArchivedReport report;
+  final FortunePageController fortune;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(
+          report.entry.title,
+          style: Theme.of(context).textTheme.titleMedium,
         ),
       ),
-      onChanged: (_) => setState(() {}),
-    );
-  }
-}
-
-final _decimal = RegExp(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$');
-
-Map<String, Object?>? _parseLocation(int at, String lat, String lon) {
-  if (!_decimal.hasMatch(lat) || !_decimal.hasMatch(lon)) return null;
-  final latitude = double.parse(lat);
-  final longitude = double.parse(lon);
-  if (latitude.abs() >= 90 || longitude.abs() > 180) return null;
-  return {'returnAt': at, 'latitude': latitude, 'longitude': longitude};
-}
-
-String _returnDate(
-  BuildContext context,
-  int at,
-  FortunePageController fortune,
-) {
-  final wall = DateTime.fromMillisecondsSinceEpoch(
-    fortune.display!.clock(at),
-    isUtc: true,
+      FortuneArchiveDates(
+        key: ValueKey(report.entry.id),
+        report: report,
+        fortune: fortune,
+      ),
+      const UiText('已存档'),
+      GuestReportRetentionButton(account: fortune.account),
+      // The same archive can open from the current cycle or without a loaded chart.
+      ReportBody(
+        report.body,
+        origin: fortuneArchiveOrigin(report.context, report.body),
+      ),
+    ],
   );
-  final format = MaterialLocalizations.of(context);
-  final hour = format.formatTimeOfDay(
-    TimeOfDay.fromDateTime(wall),
-    alwaysUse24HourFormat: true,
-  );
-  return '${fortuneDateLabel(context, wall)} $hour';
 }
 
 class FortuneAdvice extends StatefulWidget {

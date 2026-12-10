@@ -1,4 +1,5 @@
 import '../../../../shared/http/json_client.dart';
+import '../../history/model/guest_report_selection.dart';
 import '../../settings/model/agreements.dart';
 import '../model/password.dart';
 import '../model/session.dart';
@@ -163,12 +164,12 @@ class AccountApi {
   }
 
   Future<PasswordSmsChallenge> issuePasswordRecovery(
-    String phone, {
+    AccountIdentifier identifier, {
     required Future<void> cancel,
   }) async => _readPasswordChallenge(
     await request(
       ['auth', 'password-reset', 'code'],
-      body: {'phone': phone},
+      body: {identifier.field: identifier.value},
       cancel: cancel,
     ),
   );
@@ -181,14 +182,18 @@ class AccountApi {
   }
 
   Future<String> verifyPasswordRecovery(
-    String phone,
+    AccountIdentifier identifier,
     String challenge,
     String code, {
     required Future<void> cancel,
   }) async {
     final result = await request(
       ['auth', 'password-reset', 'verify'],
-      body: {'phone': phone, 'challengeId': challenge, 'code': code},
+      body: {
+        identifier.field: identifier.value,
+        'challengeId': challenge,
+        'code': code,
+      },
       cancel: cancel,
     );
     if (result['resetToken'] case final String token
@@ -199,7 +204,7 @@ class AccountApi {
   }
 
   Future<void> completePasswordRecovery(
-    String phone,
+    AccountIdentifier identifier,
     String resetToken,
     String password, {
     required bool keepGuest,
@@ -207,7 +212,11 @@ class AccountApi {
   }) async {
     await request(
       ['auth', 'password-reset', 'complete'],
-      body: {'phone': phone, 'resetToken': resetToken, 'newPassword': password},
+      body: {
+        identifier.field: identifier.value,
+        'resetToken': resetToken,
+        'newPassword': password,
+      },
       authenticated: true,
       cancel: cancel,
     );
@@ -329,8 +338,9 @@ class AccountApi {
   Future<AccountSession> signIn(
     AuthMethod method,
     Map<String, Object?> input,
-    AgreementCatalog catalog,
-  ) async {
+    AgreementCatalog catalog, {
+    GuestReportSelection? guestReports,
+  }) async {
     final guest = method == AuthMethod.guest;
     final path = switch (method) {
       AuthMethod.password => ['auth', 'login'],
@@ -340,9 +350,12 @@ class AccountApi {
       AuthMethod.wechat || AuthMethod.qq => ['auth', 'social', method.name],
     };
     final result = await request(
-      path,
+      guestReports == null
+          ? path
+          : [path.first, 'retain-reports', ...path.skip(1)],
       body: {
         ...input,
+        if (guestReports != null) 'retainGuestReports': guestReports.toJson(),
         'acceptance': {'agreed': true, 'agreements': catalog.requiredProof},
       },
       authenticated: true,

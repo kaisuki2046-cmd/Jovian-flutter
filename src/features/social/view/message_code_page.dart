@@ -105,9 +105,11 @@ class _MessageCodePageState extends State<MessageCodePage> {
   @override
   Widget build(BuildContext context) {
     final uid = widget.uid;
-    final data = uid == null
+    final data = uid != null
+        ? 'jovian://contact/$uid'
+        : widget.workspace.showDemo
         ? 'jovian://demo/demo-cen'
-        : 'jovian://contact/$uid';
+        : null;
     final background = messagePageBackground(context);
     return Scaffold(
       backgroundColor: background,
@@ -115,43 +117,45 @@ class _MessageCodePageState extends State<MessageCodePage> {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              children: [
-                UiText(
-                  uid == null ? '示例名片' : '我的消息名片',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                QrImageView(
-                  data: data,
-                  size: 168,
-                  backgroundColor: Colors.white,
-                ),
-                if (uid != null) Text('UID $uid'),
-                TextButton.icon(
-                  onPressed: () => Clipboard.setData(ClipboardData(text: data)),
-                  icon: const Icon(Icons.copy_rounded, size: 15),
-                  label: const UiText('复制名片'),
-                ),
-                if (uid == null)
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            _code.text = data;
-                            _read();
-                          },
-                    child: const UiText('打开示例名片'),
+          if (data != null)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Column(
+                children: [
+                  UiText(
+                    uid == null ? '示例名片' : '我的消息名片',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  QrImageView(
+                    data: data,
+                    size: 168,
+                    backgroundColor: Colors.white,
+                  ),
+                  if (uid != null) Text('UID $uid'),
+                  TextButton.icon(
+                    onPressed: () =>
+                        Clipboard.setData(ClipboardData(text: data)),
+                    icon: const Icon(Icons.copy_rounded, size: 15),
+                    label: const UiText('复制名片'),
+                  ),
+                  if (uid == null)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              _code.text = data;
+                              _read();
+                            },
+                      child: const UiText('打开示例名片'),
+                    ),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 16),
           Wrap(
             spacing: 9,

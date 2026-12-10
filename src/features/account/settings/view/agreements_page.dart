@@ -8,7 +8,7 @@ import '../../../../ui/theme.dart';
 import '../../../compliance/agreements.dart';
 import '../../auth/control/account_controller.dart';
 import '../model/agreements.dart';
-import 'agreement_document_page.dart';
+import 'agreement_confirmation_dialog.dart';
 
 class AccountAgreementsPage extends StatelessWidget {
   const AccountAgreementsPage({super.key, required this.account});
@@ -141,13 +141,7 @@ class AgreementDirectory extends StatelessWidget {
             if (documents[id] case final document?)
               _DirectoryLink(reader: AgreementDocumentPage.versioned(document))
             else if (bundledAgreementDrafts[id] case final draft?)
-              _DirectoryLink(
-                reader: AgreementDocumentPage(
-                  title: draft.title,
-                  sections: draft.sections,
-                  preview: true,
-                ),
-              ),
+              _DirectoryLink(reader: AgreementDocumentPage.bundled(draft)),
         ],
       ),
     );

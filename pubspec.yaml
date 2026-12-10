@@ -6,6 +6,7 @@ environment:
   sdk: ^3.10.0
 dependencies:
   audioplayers: ^6.8.1
+  crypto: ^3.0.8
   file_selector: ^1.1.0
   flutter:
     sdk: flutter
@@ -17,7 +18,7 @@ dependencies:
   jovian_civil_time:
     path: src/shared/time
   jovian_destiny:
-    path: src/features/destiny/control
+    path: src/features/destiny/control/calculation
   jovian_divination:
     path: src/features/divination/control
   jovian_fortune:

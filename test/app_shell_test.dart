@@ -501,7 +501,7 @@ void main() {
     await gesture.up();
     await tester.pump();
     final messageBody = find.byKey(const ValueKey('body-messages'));
-    expect(TickerMode.of(tester.element(messageBody)), isFalse);
+    expect(TickerMode.valuesOf(tester.element(messageBody)).enabled, isFalse);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.messages.index,
@@ -509,9 +509,9 @@ void main() {
     for (var frame = 0; frame < 8; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(TickerMode.of(tester.element(messageBody)), isFalse);
+    expect(TickerMode.valuesOf(tester.element(messageBody)).enabled, isFalse);
     await tester.pumpAndSettle();
-    expect(TickerMode.of(tester.element(messageBody)), isTrue);
+    expect(TickerMode.valuesOf(tester.element(messageBody)).enabled, isTrue);
     expect(tester.widget<ColoredBox>(fill).color, restingTint);
     expect(iconMasks(), isEmpty);
     expect(

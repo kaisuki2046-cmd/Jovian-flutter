@@ -10,6 +10,7 @@ import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_interpretation.dart';
+import 'fortune_report_origin.dart';
 
 class FortuneReportHistory extends StatefulWidget {
   const FortuneReportHistory({
@@ -318,11 +319,18 @@ class _SavedFortuneReportState extends State<_SavedFortuneReport> {
         ),
         FortuneArchiveDates(report: report, fortune: widget.fortune),
         UiText('已存档', style: theme.bodySmall),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: GuestReportRetentionButton(account: widget.fortune.account),
+        ),
         const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: ReportBody(report.body),
+            child: ReportBody(
+              report.body,
+              origin: fortuneArchiveOrigin(report.context, report.body),
+            ),
           ),
         ),
         if (widget.fortune.canReadArchivedAdvice(report)) ...[

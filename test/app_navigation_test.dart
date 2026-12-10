@@ -15,7 +15,7 @@ import '../src/features/fortune/view/fortune_note_sheet.dart';
 import '../src/features/fortune/view/fortune_period_overview.dart'
     show FortunePeriodOverview;
 import '../src/features/fortune/view/fortune_period_pager.dart';
-import '../src/features/social/view/message_components.dart';
+import '../src/features/synastry/synastry.dart' show SynastryInviteLink;
 import 'support/birth_picker_fixture.dart';
 
 void main() {
@@ -94,6 +94,56 @@ void main() {
   );
 
   test(
+    'a synastry invite round trips and survives repeated links during sign-in',
+    () async {
+      const id = '00000000-0000-4000-8000-000000000001';
+      const direct = SynastryInviteLink.direct(id);
+      final origin = Uri.parse('https://invite.example.test');
+      final parser = JovianRouteParser(synastryOrigin: origin);
+      const messageLocation = JovianLocation(
+        JovianTab.messages,
+        synastryInvite: direct,
+      );
+      final saved = parser.restoreRouteInformation(messageLocation);
+      expect(await parser.parseRouteInformation(saved), messageLocation);
+      expect(
+        SynastryInviteLink.fromMessage(SynastryInviteLink.message(id)),
+        direct,
+      );
+      expect(
+        SynastryInviteLink.fromMessage('${SynastryInviteLink.message(id)}\n'),
+        isNull,
+      );
+
+      final externalUri = origin.resolve('/invites/synastry/${'a' * 43}');
+      final incoming = await parser.parseRouteInformation(
+        RouteInformation(uri: externalUri),
+      );
+      expect(incoming.synastryInvite?.external, isTrue);
+      expect(parser.restoreRouteInformation(incoming).uri, externalUri);
+      final invalid = await parser.parseRouteInformation(
+        RouteInformation(uri: externalUri.replace(host: 'other.example.test')),
+      );
+      expect(invalid.synastryInvite, isNull);
+
+      final router = JovianRouter(
+        shell: (_) => const SizedBox(),
+        fortune: (_, _) => const SizedBox(),
+        fortunePermissions: () => const SizedBox(),
+        archivedCharts: (_) => const SizedBox(),
+        synastryInvitation: (_) => const SizedBox(),
+      );
+      addTearDown(router.dispose);
+      await router.setNewRoutePath(incoming);
+      router.openWelcome();
+      await router.setNewRoutePath(incoming);
+      expect(router.currentConfiguration.welcome, isTrue);
+      router.closeWelcome();
+      expect(router.currentConfiguration, incoming);
+    },
+  );
+
+  test(
     'public paths round trip and a fortune archive stays out of the URL',
     () async {
       const parser = JovianRouteParser();
@@ -130,6 +180,36 @@ void main() {
       );
       expect(unknown.tab, JovianTab.destiny);
       expect(unknown.archiveId, isNull);
+    },
+  );
+
+  test(
+    'chart archive history restores the private selection outside the URL',
+    () async {
+      const parser = JovianRouteParser();
+      final selection = (id: 'a' * 64, scope: 'member:test-user');
+      final charts = JovianLocation(
+        JovianTab.destiny,
+        selectedCharts: selection,
+      );
+      final route = parser.restoreRouteInformation(charts);
+      expect(route.uri.toString(), '/account/reading-profile');
+      expect(await parser.parseRouteInformation(route), charts);
+
+      for (final state in [
+        null,
+        {'chartArchiveId': 'invalid', 'scope': selection.scope},
+        {'chartArchiveId': selection.id, 'scope': 'anonymous'},
+      ]) {
+        final unselected = await parser.parseRouteInformation(
+          RouteInformation(uri: route.uri, state: state),
+        );
+        expect(unselected.tab, JovianTab.account);
+        expect(unselected.sections, [
+          accountDestination(AccountSection.charts),
+        ]);
+        expect(unselected.selectedCharts, isNull);
+      }
     },
   );
 
@@ -748,12 +828,8 @@ void main() {
       _expectModuleTitle(tester, '消息');
       expect(birthDate, findsNothing);
 
-      await tester.tap(find.widgetWithText(MessageConversationRow, '岑宁'));
-      await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsNothing);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(_selection(tester), JovianTab.messages.index);
+      expect(find.text('暂无会话，找一位用户开始聊天。'), findsOneWidget);
+      expect(find.text('岑宁'), findsNothing);
 
       await tester.binding.handlePushRoute('/');
       await tester.pump();

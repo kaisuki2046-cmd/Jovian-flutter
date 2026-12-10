@@ -7,8 +7,6 @@ class AccountSession {
     this.uid,
     this.email,
     this.bio = '',
-    this.namePublic = false,
-    this.bioPublic = false,
     this.hasPassword = false,
     this.nicknameRequired = false,
     this.socialProvider,
@@ -22,8 +20,6 @@ class AccountSession {
       uid = null,
       email = null,
       bio = '',
-      namePublic = false,
-      bioPublic = false,
       hasPassword = false,
       nicknameRequired = false,
       socialProvider = null;
@@ -35,8 +31,6 @@ class AccountSession {
   final String? uid;
   final String? email;
   final String bio;
-  final bool namePublic;
-  final bool bioPublic;
   final bool hasPassword;
   final bool nicknameRequired;
   final String? socialProvider;
@@ -50,7 +44,6 @@ class AccountSession {
       'displayName': final String name,
     } when id.isNotEmpty) {
       final uid = user['uid'];
-      final visibility = user['visibility'];
       final password = user['hasPassword'];
       final provider = user['socialProvider'];
       return AccountSession.member(
@@ -61,8 +54,6 @@ class AccountSession {
             ? uid
             : null,
         bio: (user['bio'] as String?) ?? '',
-        namePublic: visibility is Map && visibility['displayName'] == true,
-        bioPublic: visibility is Map && visibility['bio'] == true,
         hasPassword: password is bool ? password : user['email'] is String,
         nicknameRequired: user['nicknameRequired'] == true,
         socialProvider:
@@ -134,6 +125,9 @@ class AuthCapabilities {
           response['phoneRegistrationWithoutCode'] == true,
       emailRegistrationAvailable =
           response['emailRegistrationAvailable'] == true,
+      emailRecoveryAvailable = response['emailRecoveryAvailable'] == true,
+      guestReportRetentionAvailable =
+          response['guestReportRetentionAvailable'] == true,
       phoneCodesAvailable = response['phoneCodesAvailable'] == true,
       localSocialProviders = response['localSocialProviders'] is List
           ? response['localSocialProviders'] as List
@@ -142,6 +136,8 @@ class AuthCapabilities {
   final bool emailRegistrationCodeRequired;
   final bool phoneRegistrationWithoutCode;
   final bool emailRegistrationAvailable;
+  final bool emailRecoveryAvailable;
+  final bool guestReportRetentionAvailable;
   final bool phoneCodesAvailable;
   final List<Object?> localSocialProviders;
 }

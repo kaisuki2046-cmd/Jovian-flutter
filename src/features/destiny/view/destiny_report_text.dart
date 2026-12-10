@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/report_body.dart';
 
 class DestinyReportText extends StatelessWidget {
-  const DestinyReportText(this.body, {super.key});
+  const DestinyReportText(this.body, {super.key, this.mode});
 
   final String body;
+  final Object? mode;
 
   static const _titles = {
     '综合': '综合',
@@ -31,5 +32,14 @@ class DestinyReportText extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ReportBody(body, topicHeading: _topic);
+  Widget build(BuildContext context) => ReportBody(
+    body,
+    topicHeading: _topic,
+    origin: switch (mode) {
+      'deepseek' => ReportOrigin.ai,
+      'hybrid' => ReportOrigin.mixed,
+      'local' => ReportOrigin.local,
+      _ => ReportOrigin.unknown,
+    },
+  );
 }

@@ -45,7 +45,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $env:JOVIAN_START_FILE
-$backend = Join-Path $project 'backend'
 $started = @()
 $exitCode = 0
 
@@ -103,19 +102,24 @@ function Get-NodeRuntime {
     throw 'Install Node.js 22.13+, 24.3+ (within the 24.x series), or 26+ with npm.'
 }
 
-function Initialize-Backend {
-    if (Test-Path -LiteralPath (Join-Path $backend 'node_modules/.package-lock.json') -PathType Leaf) { return }
+function Initialize-NodeDependencies {
+    $lock = Join-Path $project 'package-lock.json'
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $lockHash = [BitConverter]::ToString($sha256.ComputeHash([IO.File]::ReadAllBytes($lock))).Replace("-", "")
+    } finally { $sha256.Dispose() }
+    $installedHash = Join-Path $project 'node_modules/.jovian-lock.sha256'
+    if ((Test-Path -LiteralPath (Join-Path $project 'node_modules/.package-lock.json') -PathType Leaf) -and
+        (Test-Path -LiteralPath $installedHash -PathType Leaf) -and
+        [IO.File]::ReadAllText($installedHash) -eq $lockHash) { return }
     $npm = Get-Command npm.cmd -CommandType Application -ErrorAction Stop | Select-Object -First 1 -ExpandProperty Source
     Write-Host 'Installing the bundled Node dependencies.'
-    & $npm ci --prefix $backend --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { throw 'Could not install backend dependencies.' }
+    & $npm ci --include=dev --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) { throw 'Could not install the project Node dependencies.' }
+    [IO.File]::WriteAllText($installedHash, $lockHash)
 }
 
 function Initialize-LocalCompute([string]$node) {
-    if ((Test-Path -LiteralPath 'web/legacy-compute.js' -PathType Leaf) -and
-        (Test-Path -LiteralPath 'tool/legacy_compute/native_assets/legacy-compute.html' -PathType Leaf)) {
-        return
-    }
     & $node 'tool/legacy_compute/build.mjs'
     if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the TypeScript chart assets.' }
 }
@@ -137,7 +141,7 @@ try {
     $webOrigin = "http://localhost:$picked"
 
     $node = (Get-NodeRuntime).Path
-    Initialize-Backend
+    Initialize-NodeDependencies
     if (!$CheckServices) { Initialize-LocalCompute $node }
 
     if ($ServiceConfig) {
@@ -153,7 +157,7 @@ try {
             @{ Name='Fortune'; Key='FORTUNE_TIME_URL'; Env='FORTUNE_TIME_PORT'; Ports=@(8791,8794,8809,8811)
                File='src/features/fortune/server/index.mjs'; Probe='/fortune/time' },
             @{ Name='Synastry'; Key='SYNASTRY_REPORT_URL'; Env='SYNASTRY_PORT'; Ports=@(8812,8813,8814,8815)
-               File='src/features/synastry/server/summary.mjs'; Probe='/synastry/summary' }
+               File='src/features/synastry/server/summary.mjs'; Probe='/synastry/invitations' }
         )
         $runDirectory = Join-Path $project ('.local\start-web\' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $runDirectory
@@ -162,8 +166,8 @@ try {
         foreach ($service in $services) {
             $service.Port = Find-FreePort $service.Ports $service.Name -Reserved $reserved -AllowEphemeral
             $reserved += $service.Port
-            if (!(Test-Path -LiteralPath (Join-Path $backend $service.File) -PathType Leaf)) {
-                throw "The $($service.Name) entry is missing in $backend."
+            if (!(Test-Path -LiteralPath (Join-Path $project $service.File) -PathType Leaf)) {
+                throw "The $($service.Name) entry is missing in $project."
             }
             $service.ErrorLog = Join-Path $runDirectory "$($service.Name).stderr.log"
             [Environment]::SetEnvironmentVariable($service.Env, [string]$service.Port, 'Process')
@@ -172,15 +176,24 @@ try {
 
         $env:APP_ACCOUNT_HOST = '127.0.0.1'
         $env:APP_WEB_ORIGIN = $webOrigin
-        $env:APP_ACCOUNT_ISOLATE_WEB_SESSION = if ($picked -eq 8081) { '0' } else { '1' }
+        $env:APP_ACCOUNT_ISOLATE_WEB_SESSION = '1'
         $env:DIVINATION_REPORT_BIND = '127.0.0.1'
         $env:DIVINATION_REPORT_WEB_ORIGIN = $webOrigin
         $env:DIVINATION_REPORT_HOSTS = "localhost:$env:DIVINATION_REPORT_PORT,127.0.0.1:$env:DIVINATION_REPORT_PORT"
         $env:DESTINY_HOST = '127.0.0.1'
         $env:DESTINY_ALLOWED_ORIGINS = $webOrigin
         $env:FORTUNE_ACCOUNT_BASE_URL = "http://127.0.0.1:$env:APP_ACCOUNT_PORT"
+        $env:SYNASTRY_INVITE_ACCOUNT_URL = "http://127.0.0.1:$env:APP_ACCOUNT_PORT"
+        $env:SYNASTRY_INVITE_SERVICE_URL = "http://127.0.0.1:$env:SYNASTRY_PORT"
+        $inviteConfig = & $node --env-file-if-exists=.env -e 'const env = process.env; const key = env.SYNASTRY_INVITE_ACCOUNT_KEY?.trim() || require(''node:crypto'').randomBytes(32).toString(''base64url''); process.stdout.write(JSON.stringify({ key, origin: env.SYNASTRY_INVITE_PUBLIC_ORIGIN, install: env.SYNASTRY_INVITE_INSTALL_URL }));'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare local synastry invitations.' }
+        $inviteConfig = $inviteConfig | ConvertFrom-Json
+        $env:SYNASTRY_INVITE_ACCOUNT_KEY = $inviteConfig.key
+        $defines['SYNASTRY_INVITE_ENABLED'] = 'true'
+        if ($inviteConfig.origin) { $defines['SYNASTRY_INVITE_PUBLIC_ORIGIN'] = $inviteConfig.origin }
+        if ($inviteConfig.install) { $defines['SYNASTRY_INVITE_INSTALL_URL'] = $inviteConfig.install }
         if (!$env:FORTUNE_FACT_DIRECTORY) {
-            $env:FORTUNE_FACT_DIRECTORY = Join-Path $backend '.local\fortune'
+            $env:FORTUNE_FACT_DIRECTORY = Join-Path $project '.local\fortune'
         }
 
         $watchdog = @'
@@ -198,7 +211,7 @@ setInterval(() => {
             $processOptions = @{
                 FilePath = $node
                 ArgumentList = @("--import=data:text/javascript;base64,$preload", '--env-file-if-exists=.env', '--experimental-strip-types', $service.File)
-                WorkingDirectory = $backend
+                WorkingDirectory = $project
                 WindowStyle = 'Hidden'
                 RedirectStandardOutput = Join-Path $runDirectory "$($service.Name).stdout.log"
                 RedirectStandardError = $service.ErrorLog

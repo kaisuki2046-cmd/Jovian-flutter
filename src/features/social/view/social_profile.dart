@@ -6,8 +6,10 @@ import '../../../ui/interface_language.dart';
 import '../../../ui/uid_copy_button.dart';
 
 import '../../account/account.dart';
+import '../control/message_workspace_controller.dart';
 import '../control/social_controller.dart';
 import '../model/social.dart';
+import 'message_thread_page.dart';
 import 'social_records.dart';
 
 class SocialSearchPage extends StatefulWidget {
@@ -132,9 +134,9 @@ class _SocialSearchPageState extends State<SocialSearchPage> {
             labelText: _mode == SocialSearchMode.uid
                 ? 'UID'
                 : context.uiLabel('昵称'),
-            helperText: context.uiLabel(
-              _mode == SocialSearchMode.uid ? '输入完整的 8 位 UID' : '仅显示公开昵称',
-            ),
+            helperText: _mode == SocialSearchMode.uid
+                ? context.uiLabel('输入完整的 8 位 UID')
+                : null,
             helperMaxLines: 2,
             errorText: _error == null ? null : context.uiLabel(_error!),
             errorMaxLines: 2,
@@ -277,8 +279,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
 
   Future<void> _perform(
     Future<void> Function() operation,
-    String failure,
-  ) async {
+    String failure, {
+    String missing = '该用户主页不可查看。',
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -290,17 +293,49 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     } catch (error) {
       if (mounted) {
         setState(
-          () => _notice = describeSocialError(
-            error,
-            failure,
-            missing: '该用户主页不可查看。',
-          ),
+          () => _notice = describeSocialError(error, failure, missing: missing),
         );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _openChat(SocialProfile profile) => _perform(
+    () async {
+      final controller = widget.controller;
+      if (!controller.isCurrentMember) return;
+      final thread = await controller.openDirectChat(profile);
+      // Ignore late responses after leaving this profile or switching accounts.
+      if (!mounted ||
+          !controller.isCurrentMember ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !TickerMode.getValuesNotifier(context).value.enabled) {
+        return;
+      }
+
+      final workspace = MessageWorkspaceController.acquireMember(
+        controller.memberId,
+      );
+      try {
+        final route = MaterialPageRoute<void>(
+          builder: (_) => MessageThreadPage(
+            controller: controller,
+            thread: thread,
+            workspace: workspace,
+            uid: controller.memberUid,
+          ),
+        );
+        await Navigator.of(context).push(route);
+        // Keep the shared workspace alive until the chat route is removed.
+        await route.completed;
+      } finally {
+        MessageWorkspaceController.releaseMember(controller.memberId);
+      }
+    },
+    '暂时无法发起会话，请重试。',
+    missing: '对方当前无法接收新会话。',
+  );
 
   Future<void> _block() async {
     final accepted = await showDialog<bool>(
@@ -379,6 +414,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
         );
       }
       final profile = snapshot.data!;
+      final accountLinks = context
+          .getInheritedWidgetOfExactType<AccountSectionLinks>();
       return ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -452,33 +489,56 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                           Text('${context.uiLabel(title)} $count'),
                     ],
                   ),
-                  if (!_own) ...[
+                  if (_own && accountLinks != null) ...[
                     const SizedBox(height: 14),
-                    SocialFollowButton(
-                      relation: profile.relation,
-                      onPressed: _busy
-                          ? null
-                          : () => _perform(() async {
-                              final updated = await widget.controller
-                                  .toggleFollow(profile);
-                              if (mounted) {
-                                setState(() {
-                                  _profile = Future.value(updated);
-                                });
-                              }
-                            }, '关注状态更新失败，请重试。'),
+                    OutlinedButton(
+                      onPressed: () async {
+                        await accountLinks.open(
+                          accountDestination(AccountSection.profile),
+                        );
+                        if (mounted && widget.controller.isCurrentMember)
+                          _reload();
+                      },
+                      child: const UiText('编辑资料'),
+                    ),
+                  ] else if (!_own) ...[
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        SocialFollowButton(
+                          relation: profile.relation,
+                          onPressed: _busy
+                              ? null
+                              : () => _perform(() async {
+                                  final updated = await widget.controller
+                                      .toggleFollow(profile);
+                                  if (mounted) {
+                                    setState(() {
+                                      _profile = Future.value(updated);
+                                    });
+                                  }
+                                }, '关注状态更新失败，请重试。'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _openChat(profile),
+                          icon: const Icon(Icons.chat_bubble_outline),
+                          label: const UiText('发消息'),
+                        ),
+                      ],
                     ),
                   ],
                 ],
               ),
             ),
           ),
-          _PublicBirthPreview(controller: widget.controller, id: profile.id),
           if (_notice != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Semantics(liveRegion: true, child: UiText(_notice!)),
             ),
+          _PublicBirthPreview(controller: widget.controller, id: profile.id),
           if (_reportStatus case final status?)
             Padding(
               padding: const EdgeInsets.only(top: 12),

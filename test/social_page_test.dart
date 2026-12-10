@@ -227,6 +227,43 @@ Future<void> _openMessageTool(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('only your own social profile opens account editing', (
+    tester,
+  ) async {
+    final account = _account(_Storage(), (request) async {
+      final id = request.url.pathSegments.last;
+      return _json({..._profile, 'id': id});
+    });
+    addTearDown(account.dispose);
+    await account.initialize();
+    AccountDestination? edited;
+    Future<void> openProfile(String id) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountSectionLinks(
+            open: (target) async => edited = target,
+            child: SocialProfilePage(
+              key: ValueKey(id),
+              controller: SocialController.forMember(account, _memberId),
+              id: id,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openProfile(_actorId);
+    expect(find.text('编辑资料'), findsNothing);
+    await openProfile(_memberId);
+    final edit = find.text('编辑资料');
+    expect(edit, findsOneWidget);
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(edited, accountDestination(AccountSection.profile));
+  });
+
   setUp(() {
     final dispatcher =
         TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
@@ -239,7 +276,9 @@ void main() {
   testWidgets('new story rings animate until the story opens', (tester) async {
     tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures();
-    await tester.pumpWidget(const MaterialApp(home: SocialPage()));
+    await tester.pumpWidget(
+      const MaterialApp(home: SocialPage(showDemo: true)),
+    );
     await tester.pump();
     final strip = find.byType(MessageStoryStrip);
     final rings = find.descendant(
@@ -295,7 +334,7 @@ void main() {
           themeMode: themeMode,
           home: home,
         ),
-        child: const SocialPage(),
+        child: const SocialPage(showDemo: true),
       ),
     );
     await tester.pumpAndSettle();
@@ -426,7 +465,10 @@ void main() {
     final bytes = (await tester.runAsync(
       () => rootBundle.load('src/features/social/assets/avatars/cen.jpg'),
     ))!;
-    final workspace = MessageWorkspaceController('group-layout-test');
+    final workspace = MessageWorkspaceController(
+      'group-layout-test',
+      showDemo: true,
+    );
     addTearDown(workspace.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -523,7 +565,10 @@ void main() {
     tester.view.physicalSize = const Size(360, 680);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final workspace = MessageWorkspaceController('long-message-history-test');
+    final workspace = MessageWorkspaceController(
+      'long-message-history-test',
+      showDemo: true,
+    );
     addTearDown(workspace.dispose);
     for (var i = 1; i <= 34; i++) {
       await workspace.sendMessage('demo-cen', body: '演示长会话 $i', nonce: '$i');
@@ -662,7 +707,8 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('联调用户'), findsNothing);
-    expect(find.byType(MessageConversationRow), findsWidgets);
+    expect(find.text('岑宁'), findsNothing);
+    expect(find.byType(MessageConversationRow), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1152,18 +1198,13 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: SocialPage(account: account)));
       await tester.pumpAndSettle();
       final more = find.byTooltip('新建会话');
-      final findUser = find.widgetWithText(PopupMenuItem<VoidCallback>, '添加好友');
+      final findUser = find.widgetWithText(PopupMenuItem<VoidCallback>, '找用户');
       expect(
         find.descendant(of: more, matching: find.byType(FrostedGlass)),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: find.byTooltip('发布限时动态'),
-          matching: find.byType(FrostedGlass),
-        ),
-        findsOneWidget,
-      );
+      // Story publishing is still a demo-only action in a real member session.
+      expect(find.byTooltip('发布限时动态'), findsNothing);
       await tester.tap(more);
       await tester.pumpAndSettle();
       expect(findUser, findsOneWidget);
@@ -1184,7 +1225,10 @@ void main() {
       await tester.tapAt(const Offset(12, 400));
       await tester.pumpAndSettle();
       expect(findUser, findsNothing);
-      await _openMessageTool(tester, '找用户');
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(findUser);
+      await tester.pumpAndSettle();
       expect(findUser, findsNothing);
       expect(find.text('找用户'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1213,7 +1257,7 @@ void main() {
       await account.signOut();
       await tester.pumpAndSettle();
       expect(find.text('明月'), findsNothing);
-      expect(find.byType(MessageConversationRow), findsWidgets);
+      expect(find.byType(MessageConversationRow), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       account.dispose();
     },

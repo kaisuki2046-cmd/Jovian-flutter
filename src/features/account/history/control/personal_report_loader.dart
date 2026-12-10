@@ -5,8 +5,8 @@ import 'package:jovian_destiny/jovian_destiny.dart';
 import '../../../../bootstrap/destiny.dart'
     show calculateDestinyReading, loadBirthPlaces;
 import '../../../../shared/local_compute/local_compute.dart';
-import '../../../destiny/frontend/control/destiny_device_birth_profile.dart';
-import '../../../destiny/model/birth_profile_draft.dart';
+import '../../../destiny/destiny.dart'
+    show BirthProfileDraft, readLocalDestinyBirthProfile;
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../../reading-profile/model/account_birth_fields.dart';
@@ -39,6 +39,7 @@ Future<PersonalReportData?> loadPersonalReport(
       archive?.destiny['chartSnapshot'],
       origin: PersonalReportOrigin.archive,
       overview: archive?.body,
+      overviewMode: archive?.destiny['mode'],
     );
     if (report != null) return report;
   } on Exception {

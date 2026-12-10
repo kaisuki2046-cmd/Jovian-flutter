@@ -126,12 +126,14 @@ class GuideFollowUpReply extends StatefulWidget {
     required this.evidence,
     this.label,
     this.flat = false,
+    required this.origin,
   });
 
   final ReadingFollowUp followUp;
   final List<ReadingEvidence> evidence;
   final String? label;
   final bool flat;
+  final ReportOrigin origin;
 
   @override
   State<GuideFollowUpReply> createState() => _GuideFollowUpReplyState();
@@ -153,6 +155,7 @@ class _GuideFollowUpReplyState extends State<GuideFollowUpReply> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10,
         children: [
+          ReportOriginLabel(widget.origin),
           if (widget.label case final label?)
             UiText(label, style: theme.textTheme.labelMedium),
           Semantics(

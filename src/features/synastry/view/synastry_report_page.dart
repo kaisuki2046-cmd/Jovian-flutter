@@ -224,6 +224,7 @@ class SynastryCurrentReading extends StatelessWidget {
                   : controller.reportEdition ?? edition,
               savedAt: controller.savedAt,
               fromArchive: controller.reportFromArchive,
+              account: controller.account,
             ),
             if (controller.needsSave)
               TextButton(
@@ -293,12 +294,14 @@ class SynastryReadingPaper extends StatefulWidget {
     required this.edition,
     required this.savedAt,
     required this.fromArchive,
+    required this.account,
   });
 
   final String body;
   final SynastryEdition edition;
   final DateTime? savedAt;
   final bool fromArchive;
+  final AccountController? account;
 
   @override
   State<SynastryReadingPaper> createState() => _ReadingPaperState();
@@ -376,6 +379,9 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
                   color: colors.onSurfaceVariant,
                 ),
               ),
+            // Both fresh and historical ordinary reports use the account archive.
+            if (date != null)
+              GuestReportRetentionButton(account: widget.account),
             if (_sections.length > 1)
               Wrap(
                 spacing: 6,
@@ -393,7 +399,10 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
               ),
             const Divider(height: 1),
             if (section != null) ReportHeading(context.uiLabel(section.label)),
-            ReportBody(section == null ? widget.body : _sections[section]!),
+            ReportBody(
+              section == null ? widget.body : _sections[section]!,
+              origin: ReportOrigin.ai,
+            ),
           ],
         ),
       ),

@@ -200,7 +200,7 @@ class _ReportChapters {
         _ReportChapter(
           '已保存的命理解读',
           Icons.description_outlined,
-          reading: DestinyReportText(body),
+          reading: DestinyReportText(body, mode: data.overviewMode),
         ),
     ];
   }

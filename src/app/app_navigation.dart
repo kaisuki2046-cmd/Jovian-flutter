@@ -5,6 +5,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../features/account/account.dart';
+import '../features/synastry/synastry.dart' show SynastryInviteLink;
 import 'app_browser_history.dart';
 import 'app_shell.dart';
 
@@ -25,6 +26,8 @@ class JovianLocation {
     this.archiveId,
     this.fortunePeriod,
     this.fortunePermissionsPeriod,
+    this.selectedCharts,
+    this.synastryInvite,
     this.legacyFortuneLink = false,
     this.welcome = false,
     this.profileHistory,
@@ -36,6 +39,8 @@ class JovianLocation {
   final String? archiveId;
   final FortunePeriod? fortunePeriod;
   final FortunePeriod? fortunePermissionsPeriod;
+  final ChartArchiveSelection? selectedCharts;
+  final SynastryInviteLink? synastryInvite;
   final bool legacyFortuneLink;
   final bool welcome;
   final ProfileHistory? profileHistory;
@@ -49,6 +54,8 @@ class JovianLocation {
       archiveId == other.archiveId &&
       fortunePeriod == other.fortunePeriod &&
       fortunePermissionsPeriod == other.fortunePermissionsPeriod &&
+      selectedCharts == other.selectedCharts &&
+      synastryInvite == other.synastryInvite &&
       legacyFortuneLink == other.legacyFortuneLink &&
       welcome == other.welcome &&
       profileHistory == other.profileHistory &&
@@ -61,6 +68,8 @@ class JovianLocation {
     archiveId,
     fortunePeriod,
     fortunePermissionsPeriod,
+    selectedCharts,
+    synastryInvite,
     legacyFortuneLink,
     welcome,
     profileHistory,
@@ -69,6 +78,8 @@ class JovianLocation {
 }
 
 const _fortunePaths = {'/fortune', '/modules/fortune'};
+const _chartsPath = '/account/reading-profile';
+const _directInvitePath = '/modules/synastry/invite/';
 const _tabAliases = {
   '/destiny': JovianTab.destiny,
   '/modules/destiny': JovianTab.destiny,
@@ -78,6 +89,7 @@ const _tabAliases = {
 };
 final _archiveId = RegExp(r'^[a-f0-9]{64}$');
 final _profileId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
+final _archiveScope = RegExp(r'^(member|guest):[A-Za-z0-9_-]{1,128}$');
 final _sections = {
   for (final section in AccountSection.values) section.slug: section,
 };
@@ -142,9 +154,10 @@ RouteInformation initialJovianRoute(JovianTab fallback) {
     WidgetsBinding.instance.platformDispatcher.defaultRouteName,
   );
   if (platformRoute != null && platformRoute.path != '/') {
+    final path = _routePath(platformRoute);
     return RouteInformation(
       uri: platformRoute,
-      state: _fortunePaths.contains(_routePath(platformRoute))
+      state: _fortunePaths.contains(path) || path == _chartsPath
           ? currentBrowserRouteState()
           : null,
     );
@@ -155,6 +168,7 @@ RouteInformation initialJovianRoute(JovianTab fallback) {
     if (path != '/' &&
         (_fortunePaths.contains(path) ||
             path == '/welcome' ||
+            path.startsWith(_directInvitePath) ||
             _tabAliases.containsKey(path) ||
             path.startsWith('/account/') ||
             JovianTab.values.any((tab) => tab.path == path))) {
@@ -170,7 +184,9 @@ RouteInformation initialJovianRoute(JovianTab fallback) {
 }
 
 class JovianRouteParser extends RouteInformationParser<JovianLocation> {
-  const JovianRouteParser();
+  const JovianRouteParser({this.synastryOrigin});
+
+  final Uri? synastryOrigin;
 
   @override
   Future<JovianLocation> parseRouteInformation(RouteInformation information) =>
@@ -179,6 +195,19 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
   JovianLocation _read(RouteInformation information) {
     final path = _routePath(information.uri);
     final state = information.state;
+    final uri = information.uri;
+    final invite = SynastryInviteLink.parse(
+      !uri.hasAuthority && uri.path.startsWith(_directInvitePath)
+          ? 'jovian://synastry/invite/${uri.toString().substring(_directInvitePath.length)}'
+          : uri.toString(),
+      externalOrigin: synastryOrigin,
+    );
+    if (invite != null) {
+      final tab = !invite.external && state == JovianTab.messages.name
+          ? JovianTab.messages
+          : JovianTab.synastry;
+      return JovianLocation(tab, synastryInvite: invite);
+    }
     if (_fortunePaths.contains(path)) {
       final query = information.uri.queryParametersAll;
       FortunePeriod? readPeriod(String key) {
@@ -195,6 +224,16 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
         fortunePeriod: readPeriod('period'),
         fortunePermissionsPeriod: readPeriod('aiPermissions'),
         legacyFortuneLink: query.containsKey('snapshotId'),
+      );
+    }
+    if (state
+        case {'chartArchiveId': final String id, 'scope': final String scope}
+        when path == _chartsPath &&
+            _archiveId.hasMatch(id) &&
+            _archiveScope.hasMatch(scope)) {
+      return JovianLocation(
+        JovianTab.destiny,
+        selectedCharts: (id: id, scope: scope),
       );
     }
     if (path == '/welcome')
@@ -265,6 +304,20 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
 
   @override
   RouteInformation restoreRouteInformation(JovianLocation configuration) {
+    if (configuration.synastryInvite case final invite?) {
+      return RouteInformation(
+        uri: invite.external
+            ? synastryOrigin!.resolve('/invites/synastry/${invite.value}')
+            : Uri(path: '$_directInvitePath${invite.value}'),
+        state: configuration.tab.name,
+      );
+    }
+    if (configuration.selectedCharts case final selection?) {
+      return RouteInformation(
+        uri: Uri(path: _chartsPath),
+        state: {'chartArchiveId': selection.id, 'scope': selection.scope},
+      );
+    }
     if (configuration.profileHistory case final history?) {
       return RouteInformation(uri: Uri(path: history.path));
     }
@@ -313,10 +366,12 @@ class JovianRouteInformationProvider extends PlatformRouteInformationProvider {
   JovianRouteInformationProvider({
     required super.initialRouteInformation,
     required this.navigation,
+    required this.parser,
   }) : _reportedUri = initialRouteInformation.uri,
        _acceptedEntry = kIsWeb ? currentBrowserEntry() ?? 0 : null;
 
   final JovianRouter navigation;
+  final JovianRouteParser parser;
   Uri _reportedUri;
   int? _acceptedEntry;
   ({RouteInformation route, int? entry})? _pending;
@@ -372,13 +427,13 @@ class JovianRouteInformationProvider extends PlatformRouteInformationProvider {
     final confirmed = <AccountDestination>{};
     var requested = _pending!;
     var permission = await navigation._allowHistoryNavigation(
-      const JovianRouteParser()._read(requested.route),
+      parser._read(requested.route),
       confirmed,
     );
     while (!_closed && permission && !identical(requested, _pending)) {
       requested = _pending!;
       permission = await navigation._allowHistoryNavigation(
-        const JovianRouteParser()._read(requested.route),
+        parser._read(requested.route),
         confirmed,
       );
     }
@@ -420,14 +475,20 @@ class JovianRouter extends RouterDelegate<JovianLocation>
     required this.shell,
     required this.fortune,
     required this.fortunePermissions,
+    required this.archivedCharts,
+    required this.synastryInvitation,
   });
 
   final Widget Function(JovianLocation) shell;
   final Widget Function(String?, FortunePeriod?) fortune;
   final Widget Function() fortunePermissions;
+  final Widget Function(ChartArchiveSelection) archivedCharts;
+  final Widget Function(SynastryInviteLink) synastryInvitation;
 
   static const _welcomeKey = ValueKey('jovian-welcome');
   static const _fortuneKey = ValueKey('jovian-fortune');
+  static const _chartsKey = ValueKey('jovian-archived-charts');
+  static const _synastryInviteKey = ValueKey('jovian-synastry-invite');
   static const _fortunePermissionsKey = ValueKey('jovian-fortune-permissions');
 
   @override
@@ -492,6 +553,17 @@ class JovianRouter extends RouterDelegate<JovianLocation>
       fortunePath: '/fortune',
       archiveId: archiveId,
       fortunePeriod: period,
+    ),
+  );
+
+  void openChartArchive(ChartArchiveSelection selection) =>
+      _navigate(JovianLocation(JovianTab.destiny, selectedCharts: selection));
+
+  void openSynastryInvite(SynastryInviteLink link) => _navigate(
+    JovianLocation(
+      _location.tab,
+      sections: _location.sections,
+      synastryInvite: link,
     ),
   );
 
@@ -578,6 +650,12 @@ class JovianRouter extends RouterDelegate<JovianLocation>
 
   @override
   Future<void> setNewRoutePath(JovianLocation configuration) {
+    if (_location.welcome && configuration.synastryInvite != null) {
+      if (_welcomeOrigin?.synastryInvite != configuration.synastryInvite) {
+        _welcomeOrigin = configuration;
+      }
+      return SynchronousFuture(null);
+    }
     if (_location != configuration) {
       navigatorKey.currentState?.popUntil((route) => route.settings is Page);
       _storeLocation(configuration);
@@ -628,6 +706,17 @@ class JovianRouter extends RouterDelegate<JovianLocation>
                 underneath.fortunePermissionsPeriod ?? underneath.fortunePeriod,
               ),
             ),
+          if (underneath.selectedCharts case final selection?)
+            MaterialPage<void>(
+              key: _chartsKey,
+              name: _chartsPath,
+              child: archivedCharts(selection),
+            ),
+          if (underneath.synastryInvite case final invite?)
+            MaterialPage<void>(
+              key: _synastryInviteKey,
+              child: synastryInvitation(invite),
+            ),
           if (underneath.fortunePermissionsPeriod != null)
             MaterialPage<void>(
               key: _fortunePermissionsKey,
@@ -648,7 +737,12 @@ class JovianRouter extends RouterDelegate<JovianLocation>
               _location.fortunePermissionsPeriod != null) {
             Router.neglect(context, () => _setFortunePermissions(null));
           }
-          if (page.key == _fortuneKey && _location.fortunePath != null) {
+          if (page.key == _synastryInviteKey &&
+              _location.synastryInvite != null) {
+            Router.neglect(context, () => selectTab(_location.tab));
+          }
+          if ((page.key == _fortuneKey && _location.fortunePath != null) ||
+              (page.key == _chartsKey && _location.selectedCharts != null)) {
             Router.neglect(context, () => selectTab(JovianTab.destiny));
           }
         },

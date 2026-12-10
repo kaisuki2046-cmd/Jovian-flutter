@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -145,6 +146,7 @@ void main() {
     final receipt = 'r' * 43;
     final token = 't' * 43;
     final storage = _DeletionStorage();
+    final verification = Completer<http.Response>();
     var accepted = false;
     var completed = false;
     var attempts = 0;
@@ -190,7 +192,7 @@ void main() {
               expect(input['legacyReadingTokens'], [token]);
               expect(input['receipt'], receipt);
               attempts++;
-              if (input['password'] == 'wrong') return _json({}, 422);
+              if (input['password'] == 'wrong') return verification.future;
               expect(input['password'], 'fixture-password');
               accepted = true;
               return _json({}, 503);
@@ -239,6 +241,13 @@ void main() {
     await tap(find.byTooltip('设置'));
     await tap(find.text('账户与安全'));
     await tap(find.text('注销账号'));
+    await tap(find.text('阅读《账号注销与数据删除说明》'));
+    expect(find.text('内测草案，未发布生效。'), findsOneWidget);
+    expect(find.text('注销请求'), findsOneWidget);
+    expect(find.text('数据处理范围'), findsOneWidget);
+    await tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(attempts, 0);
     final password = find.widgetWithText(TextField, '当前密码');
     final submit = find.widgetWithText(FilledButton, '确认注销账号');
     await tester.enterText(password, 'wrong');
@@ -246,8 +255,18 @@ void main() {
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     expect(attempts, 0);
     await tap(find.text('我了解注销影响并确认申请'));
-    await tap(submit);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pump();
+    expect(attempts, 1);
+    expect(account.memberId, isNull);
+    expect(tester.widget<TextField>(password).controller?.text, 'wrong');
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    verification.complete(_json({}, 422));
+    await tester.pumpAndSettle();
     expect(find.text('身份验证失败，请核对密码或验证码。'), findsOneWidget);
+    expect(account.memberId, owner);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
     expect(cleanup, 0);
     await tester.enterText(password, 'fixture-password');
     await tap(submit);
@@ -530,7 +549,8 @@ void main() {
       expect(find.text('这个昵称已被使用，请换一个。'), findsOneWidget);
       await tester.enterText(nickname, '改名后的测试会员');
       await tester.enterText(find.widgetWithText(TextField, '个人简介'), '测试个人简介');
-      await tester.tap(find.text('公开昵称'));
+      expect(find.text('公开昵称'), findsNothing);
+      expect(find.text('公开个人简介'), findsNothing);
       await tester.tap(find.text('保存资料'));
       await tester.pumpAndSettle();
       expect(find.text('个人资料已保存。'), findsOneWidget);
@@ -538,7 +558,6 @@ void main() {
         'expectedOwnerId': 'fixture-member',
         'displayName': '改名后的测试会员',
         'bio': '测试个人简介',
-        'visibility': {'displayName': true, 'bio': false},
       });
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
@@ -546,7 +565,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('实名认证'));
       await tester.pumpAndSettle();
-      expect(find.text('《实名认证服务协议》'), findsOneWidget);
+      await tester.tap(find.text('《实名认证服务协议》'));
+      await tester.pumpAndSettle();
+      expect(find.text('内测草案，未发布生效。'), findsOneWidget);
+      expect(find.text('实名认证用途'), findsOneWidget);
+      expect(find.textContaining('【待填：实际接入的实名用途】'), findsOneWidget);
+      expect(identityRequests, isEmpty);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
       final name = find.widgetWithText(TextField, '真实姓名');
       final number = find.widgetWithText(TextField, '身份证号码');
       final submit = find.widgetWithText(FilledButton, '提交');

@@ -302,7 +302,11 @@ class _MessageDiscoveryPageState extends State<MessageDiscoveryPage> {
                     ),
                   ),
                 ),
-              if (!_group && !_friend && !_companion && query.isEmpty) ...[
+              if (workspace.showDemo &&
+                  !_group &&
+                  !_friend &&
+                  !_companion &&
+                  query.isEmpty) ...[
                 MessageSectionHeading(
                   '推荐群聊',
                   padding: const EdgeInsets.only(top: 12),

@@ -23,6 +23,9 @@ import 'message_service_views.dart';
 
 part 'message_group_sections.dart';
 
+typedef MessageInvitationAction =
+    ({String label, VoidCallback open})? Function(String body);
+
 class MessageThreadPage extends StatefulWidget {
   const MessageThreadPage({
     super.key,
@@ -30,12 +33,14 @@ class MessageThreadPage extends StatefulWidget {
     required this.thread,
     required this.workspace,
     this.uid,
+    this.invitationAction,
   });
 
   final MessageHistory controller;
   final MessageConversation thread;
   final MessageWorkspaceController workspace;
   final String? uid;
+  final MessageInvitationAction? invitationAction;
 
   @override
   State<MessageThreadPage> createState() => _MessageThreadPageState();
@@ -676,6 +681,11 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
                               if (time != null) ChatTimeLabel(sentAt: time),
                               _MessageBubble(
                                 message: message,
+                                linkedInvitation: _isGroup || isDemo
+                                    ? null
+                                    : widget.invitationAction?.call(
+                                        message.body,
+                                      ),
                                 own: own,
                                 group: _isGroup,
                                 continuation: continuation,
@@ -869,6 +879,7 @@ class _MessageBubble extends StatelessWidget {
     required this.onInvite,
     required this.openAttachment,
     required this.loadImage,
+    this.linkedInvitation,
   });
 
   final ConversationMessage message;
@@ -885,6 +896,7 @@ class _MessageBubble extends StatelessWidget {
   final ValueChanged<MessageActivity> onInvite;
   final ValueChanged<MessageAttachment> openAttachment;
   final Future<Uint8List> Function() loadImage;
+  final ({String label, VoidCallback open})? linkedInvitation;
 
   @override
   Widget build(BuildContext context) {
@@ -959,15 +971,17 @@ class _MessageBubble extends StatelessWidget {
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: place != null
-            ? () => onLocation(place)
-            : invitation != null
-            ? () => onInvite(invitation)
-            : previewImage
-            ? () => openAttachment(attachment!)
-            : attachment == null
-            ? onActions
-            : null,
+        onTap:
+            linkedInvitation?.open ??
+            (place != null
+                ? () => onLocation(place)
+                : invitation != null
+                ? () => onInvite(invitation)
+                : previewImage
+                ? () => openAttachment(attachment!)
+                : attachment == null
+                ? onActions
+                : null),
         onLongPress: onActions,
         onSecondaryTap: onActions,
         child: Semantics(
@@ -1001,7 +1015,9 @@ class _MessageBubble extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (message.body.isNotEmpty)
+                if (linkedInvitation case final link?)
+                  Text(link.label, style: theme.textTheme.labelLarge)
+                else if (message.body.isNotEmpty)
                   Text(
                     message.body,
                     textScaler: sticker ? TextScaler.noScaling : null,

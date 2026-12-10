@@ -167,7 +167,6 @@ void main() {
       final paths = <String>[];
       final account = _fixture(paths);
       final clipboard = <Object?>[];
-      var openedMessages = false;
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 720);
       addTearDown(tester.view.resetPhysicalSize);
@@ -186,9 +185,7 @@ void main() {
         );
       });
       await account.initialize();
-      await tester.pumpWidget(
-        _app(account, onMessages: () => openedMessages = true, english: true),
-      );
+      await tester.pumpWidget(_app(account, english: true));
       await tester.pumpAndSettle();
       final avatar = tester.getRect(
         find.byKey(const ValueKey('profile-avatar')),
@@ -202,15 +199,8 @@ void main() {
       expect(avatar.height, closeTo(104, .01));
       expect(gear.bottom, lessThan(avatar.top));
       expect(gear.right, greaterThan(avatar.right));
-      Rect shortcut(String label) => tester.getRect(
-        find
-            .ancestor(of: find.text(label), matching: find.byType(InkWell))
-            .first,
-      );
-      expect(shortcut('My reports').top, shortcut('Messages').top);
-      expect(shortcut('My reports').height, shortcut('Messages').height);
-      await tester.tap(find.text('Messages'));
-      expect(openedMessages, isTrue);
+      expect(find.text('My reports'), findsOneWidget);
+      expect(find.text('Messages'), findsNothing);
       expect(find.text('若水'), findsOneWidget);
       expect(find.textContaining('Followers'), findsNothing);
       expect(find.textContaining('Following'), findsNothing);

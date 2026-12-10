@@ -333,7 +333,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
         : TarotRitualPanel(
             slotCount: slotCount,
             selectedSlots: selected,
-            draw: flipping ? snapshot?.tarotDraw : null,
+            draw: flipping ? snapshot.tarotDraw : null,
             revealed: presentation.revealed,
             busy: busy,
             selectionBlocked: retry != null && !flipping,
@@ -357,7 +357,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                 ? TarotDeckPreparation(
                     slotCount: slotCount,
                     cutIndex:
-                        (pickingFirst ? null : snapshot?.tarotCutIndex) ??
+                        (pickingFirst ? null : snapshot.tarotCutIndex) ??
                         _presentationCut(slotCount, presentation.seed),
                     pileKey: _pile,
                     initialProgress: presentation.preparation,
@@ -377,9 +377,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             reveal: (slot) {
               setState(() {
                 if (slot == null) {
-                  presentation.revealed.addAll(
-                    snapshot?.selectedSlots ?? const [],
-                  );
+                  presentation.revealed.addAll(snapshot.selectedSlots);
                 } else {
                   presentation.revealed.add(slot);
                 }
@@ -431,7 +429,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             true;
     final castPanel = casting
         ? CoinCastRitual(
-            tosses: snapshot!.tosses,
+            tosses: snapshot.tosses,
             pending: busy,
             active: _active,
             reducedMotion: motionOff,

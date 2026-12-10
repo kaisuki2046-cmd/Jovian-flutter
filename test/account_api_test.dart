@@ -72,15 +72,18 @@ void main() {
       );
       addTearDown(api.close);
       final cancel = Completer<void>().future;
-      final challenge = await api.issuePasswordRecovery(phone, cancel: cancel);
+      final challenge = await api.issuePasswordRecovery(
+        AccountIdentifier.parse(phone)!,
+        cancel: cancel,
+      );
       final token = await api.verifyPasswordRecovery(
-        phone,
+        AccountIdentifier.parse(phone)!,
         challenge.id,
         '012345',
         cancel: cancel,
       );
       await api.completePasswordRecovery(
-        phone,
+        AccountIdentifier.parse(phone)!,
         token,
         'fixture-next',
         keepGuest: true,
@@ -88,7 +91,7 @@ void main() {
       );
       expect(storage.token, guest);
       await api.completePasswordRecovery(
-        phone,
+        AccountIdentifier.parse(phone)!,
         token,
         'fixture-next',
         keepGuest: false,

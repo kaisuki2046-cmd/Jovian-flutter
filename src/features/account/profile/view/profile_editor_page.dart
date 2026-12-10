@@ -37,8 +37,6 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
   late var _baseline = widget.member;
   late final _name = TextEditingController(text: _baseline.displayName);
   late final _bio = TextEditingController(text: _baseline.bio);
-  late bool _namePublic = _baseline.namePublic;
-  late bool _bioPublic = _baseline.bioPublic;
   late final _reading = ReadingProfileController(widget.account, _baseline.id);
   late final _changes = Listenable.merge([
     widget.account,
@@ -55,9 +53,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
   bool get _current => _reading.current;
   bool get _basicDirty =>
       _name.text.trim() != _baseline.displayName.trim() ||
-      _bio.text.trim() != _baseline.bio.trim() ||
-      _namePublic != _baseline.namePublic ||
-      _bioPublic != _baseline.bioPublic;
+      _bio.text.trim() != _baseline.bio.trim();
   bool get _dirty => _basicDirty || _reading.dirty;
   bool get _busy => _saving || _savingToLeave || _reading.saving;
 
@@ -111,14 +107,6 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       'bio': _bio.text.trim() == _baseline.bio.trim()
           ? current.bio
           : _bio.text.trim(),
-      'visibility': {
-        'displayName': _namePublic == _baseline.namePublic
-            ? current.namePublic
-            : _namePublic,
-        'bio': _bioPublic == _baseline.bioPublic
-            ? current.bioPublic
-            : _bioPublic,
-      },
     });
     if (!mounted) return false;
     final saved = _current && success;
@@ -128,8 +116,6 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         _baseline = widget.account.authorizedSession!;
         _name.text = _baseline.displayName;
         _bio.text = _baseline.bio;
-        _namePublic = _baseline.namePublic;
-        _bioPublic = _baseline.bioPublic;
       }
       _feedback = saved
           ? '个人资料已保存。'
@@ -242,48 +228,18 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 labelText: '个人简介',
                               ),
                             ),
+                            const SizedBox(height: 16),
+                            if (_feedback case final message?)
+                              Semantics(
+                                liveRegion: true,
+                                child: UiText(message),
+                              ),
+                            FilledButton(
+                              onPressed: _busy ? null : _save,
+                              child: UiText(_saving ? '正在保存…' : '保存资料'),
+                            ),
+                            const SizedBox(height: 12),
                           ],
-                          Card(
-                            child: Column(
-                              children: [
-                                SwitchListTile(
-                                  title: const UiText('公开昵称'),
-                                  value: _namePublic,
-                                  onChanged: _busy
-                                      ? null
-                                      : (value) =>
-                                            setState(() => _namePublic = value),
-                                ),
-                                const Divider(
-                                  height: 1,
-                                  indent: 16,
-                                  endIndent: 16,
-                                ),
-                                SwitchListTile(
-                                  title: const UiText('公开个人简介'),
-                                  value: _bioPublic,
-                                  onChanged: _busy
-                                      ? null
-                                      : (value) =>
-                                            setState(() => _bioPublic = value),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          if (_feedback case final message?)
-                            Semantics(liveRegion: true, child: UiText(message)),
-                          FilledButton(
-                            onPressed: _busy ? null : _save,
-                            child: UiText(
-                              _saving
-                                  ? '正在保存…'
-                                  : widget.privacy
-                                  ? '保存个人资料可见性'
-                                  : '保存资料',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
                           ReadingProfilePanel(
                             profile: _reading,
                             privacy: widget.privacy,

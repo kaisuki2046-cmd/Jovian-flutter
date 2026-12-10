@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/features/account/account.dart';
 import '../src/features/account/settings/model/agreements.dart';
 import '../src/features/destiny/destiny.dart';
-import '../src/features/destiny/frontend/control/destiny_device_birth_profile.dart';
+import '../src/features/destiny/control/destiny_device_birth_profile.dart';
 import '../src/shared/http/json_client.dart';
 import 'support/birth_picker_fixture.dart';
 
@@ -57,6 +58,52 @@ Future<void> _openBirthEditor(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'prefills a unique legacy city but keeps district and ambiguous names distinct',
+    () {
+      final entries =
+          (jsonDecode(
+                    File(
+                      'src/features/destiny/assets/birth_places.json',
+                    ).readAsStringSync(),
+                  )
+                  as List)
+              .cast<Map<String, Object?>>();
+      final shanghai = entries
+          .where((entry) => entry['region'] == '上海市')
+          .map(BirthPlace.fromJson)
+          .toList();
+      final springfield = [
+        for (final region in ['Illinois', 'Missouri'])
+          BirthPlace(
+            id: region,
+            name: 'US · $region · Springfield',
+            countryCode: 'US',
+            country: 'US',
+            region: region,
+            city: 'Springfield',
+            latitude: 37,
+            longitude: -93,
+            timeZone: 'America/Chicago',
+          ),
+      ];
+      BirthPlace? resolve(String value) => BirthProfileDraft.fromAccount(
+        AccountBirthFields(
+          birthDate: '',
+          birthTime: '',
+          birthPlace: value,
+          gender: '',
+        ),
+        [...shanghai, ...springfield],
+      ).place;
+
+      expect(resolve('上海')?.name, '中国 · 上海市');
+      expect(resolve('中国 上海')?.name, '中国 · 上海市');
+      expect(resolve('上海市 · 黄浦区')?.district, '黄浦区');
+      expect(resolve('Springfield'), isNull);
+    },
+  );
 
   test(
     'serializes a write and deletion, keeping each member profile separate',
@@ -428,7 +475,11 @@ void main() {
       expect(calculations, 1);
       expect(await readLocalDestinyBirthProfile(_member, _places), isNull);
       final saveLocally = find.text('保存出生资料到本机');
-      await tester.ensureVisible(saveLocally);
+      await tester.scrollUntilVisible(
+        saveLocally,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.tap(saveLocally);
       await tester.pumpAndSettle();
       expect(find.text('出生资料已保存到本机。'), findsOneWidget);
@@ -452,7 +503,18 @@ void main() {
       expect(find.text('另一台设备保存的解读。'), findsOneWidget);
       expect(find.text('测试解读。'), findsNothing);
       expect(calculations, 1);
+      // The shu dashboard puts local profile controls below the report.
+      await tester.scrollUntilVisible(
+        find.text('本机出生资料'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('本机出生资料'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('重新测算'),
+        -250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.tap(find.text('重新测算'));
       await tester.pumpAndSettle();
       expect(
@@ -481,7 +543,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final deleteLocal = find.text('删除本机档案');
-      await tester.ensureVisible(deleteLocal);
+      await tester.scrollUntilVisible(
+        deleteLocal,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.pumpAndSettle();
       await tester.tap(deleteLocal);
       await tester.pumpAndSettle();

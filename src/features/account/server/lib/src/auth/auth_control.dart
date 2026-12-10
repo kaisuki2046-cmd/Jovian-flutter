@@ -34,6 +34,9 @@ class AuthControl {
     'phoneCodesAvailable': false,
   };
 
+  bool renewMemberSession(String session) =>
+      _store.renewMemberSession(session, _now());
+
   Map<String, Object?> memberProfile(String? session) {
     final member = _store.memberBySession(session, _now()) ?? failAccount(401);
     return {'user': _store.ownerProfile(member)};
@@ -157,24 +160,18 @@ class AuthControl {
         bio.trim().runes.length > 160) {
       failAccount(400);
     }
-    Map<String, bool>? visibility;
-    if (input.containsKey('visibility')) {
-      final fields = input['visibility'];
-      if (fields case {'displayName': final bool name, 'bio': final bool bio}) {
-        visibility = {'displayName': name, 'bio': bio};
-      } else {
-        failAccount(400);
-      }
+    final legacyVisibility = input['visibility'];
+    if (input.containsKey('visibility') &&
+        (legacyVisibility is! Map ||
+            legacyVisibility['displayName'] is! bool ||
+            legacyVisibility['bio'] is! bool)) {
+      failAccount(400);
     }
     final (updated, taken) = _store.updateProfile(
       owner: member,
       session: session,
       now: _now(),
-      update: (
-        displayName: name.trim(),
-        bio: bio.trim(),
-        visibility: visibility,
-      ),
+      update: (displayName: name.trim(), bio: bio.trim()),
     );
     if (taken) failAccount(409);
     return {'user': _store.ownerProfile(updated ?? failAccount(401))};

@@ -21,11 +21,14 @@ class SynastryHistoryPage extends StatefulWidget {
     required this.controller,
     required this.comparison,
     this.openAccount,
+    this.openInvitations,
   });
 
   final SynastryPageController controller;
   final Widget Function(BuildContext, Map<String, Object?>) comparison;
   final VoidCallback? openAccount;
+  // Shared reports stay in the invitation service so revocation remains effective.
+  final VoidCallback? openInvitations;
 
   @override
   State<SynastryHistoryPage> createState() => _SynastryHistoryPageState();
@@ -240,6 +243,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
           }
           if (report() case final saved?) {
             return SynastryReadingPaper(
+              account: controller.account,
               body: saved.body,
               edition: edition,
               savedAt: saved.entry.savedAt,
@@ -293,7 +297,6 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
 
   Widget _layout(BuildContext context, ReportHistoryController? history) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final scope = widget.controller.archiveScope;
     final searching = scope != null && _searchScope == scope;
     if (searching) _loadSearchPage(history, scope);
@@ -343,6 +346,12 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                     ),
                   ),
                   if (scope != null && !searching) _filters(theme),
+                  if (widget.openInvitations case final open?)
+                    TextButton.icon(
+                      onPressed: open,
+                      icon: const Icon(Icons.link_rounded),
+                      label: const UiText('邀请记录'),
+                    ),
                   Expanded(
                     child: scope == null
                         ? _signInPrompt(context)

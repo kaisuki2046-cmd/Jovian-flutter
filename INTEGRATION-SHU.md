@@ -41,3 +41,22 @@ Release Lint 检查发现 `android/app/src/main/res/xml/jovian_local_network.xml
 最终结果：`:app:assembleRelease` 成功，包含 `lintVitalRelease`；`apksigner verify` 通过，APK v2 签名与测试域名认可的证书完全匹配。`aapt` 核对包名、版本、显示名、三个 CPU 架构（arm64-v8a / armeabi-v7a / x86_64）、HTTPS 分享域名和 `/invites/synastry/` 路径均正确。包大小 112.5 MiB，最低 Android 7.0（API 24）。这属于构建与静态包检查，尚未安装到设备实测。
 
 本机产物：`E:/app-flutter/.local/shu-package/Jovian-shu-0.1.15-shu.1.apk`。SHA-256：`7AD94E175F3E418B253CD47DE5B129B2C5BAB83B5688A51C9D0EF07F71CCE634`。同目录的 `build.ps1` 可按本机配置复现构建，签名密码仅从已有 DPAPI 文件读取到进程环境，不写入脚本或提交。服务地址为 `https://jovian-182-92-206-237.sslip.io`，未上传安装包、未部署后端。
+
+## 2026-12-10 第二次整合
+
+按用户要求在 `codex/integration/shu-functions` 的 `45bc0ef` 基础上合入远端 shu 最新提交 `c6408be5e88f9e77f0203a99a0dea06f44e8f05a`（2026-12-10）。本轮范围为该提交涉及的页面、公共 UI、路由、测试、资源和必要的功能兼容；保留首次整合的真实合盘邀请、游客授权、报告来源与保留、精确归档入口和 Android 构建修复。原 flutter 工作区的未提交协议文档保持独立。
+
+新版安装包标识为 `0.1.17-shu.2`（117），沿用原包名、测试签名与服务器配置，旧 APK 保留。只进行本地整合和打包，不推送分支或更新服务器。前次查到的服务器命理 OOM 和手机浏览器链接关联问题不由这次 UI 合并自动修复。
+
+本轮 10 个代码冲突已解决。保留新版命理／运势组合入口、合盘多关系选择、算事仪式与报告展示、返回手势；接回精确命盘归档路由、真实邀请及邀请记录、游客报告保留和报告来源。旧 backend 文档修改跟随既有目录迁移落入算事模块。新增测试补充账户参数；主题测试的固定取色点被新版关系玻璃面板覆盖，改为在面板上方的空白区域检查背景，不改变页面配色。
+
+验证记录：
+
+- `flutter analyze --no-pub`：无问题。
+- 完整 Flutter 回归：287 项通过，2 项主题像素断言失败；修正上述取色位置后，独立复跑两项全部通过，共覆盖 289 项。真实邀请、权限撤回、游客接续和报告归档测试保留。
+- 账户、社交、合盘邀请和总结服务 Node 回归：87 项通过。
+- `flutter build web --no-pub --target src/app/main.dart`：成功，Wasm dry run 通过；未发布 Web 产物。
+- Android `:app:assembleRelease` 成功，包含 Release Lint；APK 签名验证通过，证书与上一版一致。包名 `com.jovian.preview`，版本 `0.1.17-shu.2`（117），最低 API 24，包含 arm64-v8a、armeabi-v7a、x86_64；HTTPS 分享域名及 `/invites/synastry/` 路径匹配。
+- 本次未进行真机或模拟器安装验收，未调用真实 AI 生成报告。上游新增字体许可证的一处行末空格按原文保留，其余暂存内容通过空白及冲突标记检查。
+
+新版产物：`E:/app-flutter/.local/shu-package/shu2/Jovian-shu-0.1.17-shu.2.apk`，164415572 字节（156.8 MiB）。SHA-256：`E6B06A1F5C6030E55506331B153DA88150AE5DE618BD619D4C3D9FC7C81EB0B8`。同目录保存构建脚本、服务配置、校验值和检查日志；签名仍只从已有 DPAPI 文件读取到进程环境。新增资源使包体较上一版增大，未擅自压缩或替换 shu 的图片。

@@ -138,6 +138,31 @@ void main() {
     },
   );
 
+  testWidgets('switching tabs waits for the profile draft decision', (
+    tester,
+  ) async {
+    final service = _ProfileService();
+    await _open(tester, service, '基础个人资料');
+    final name = find.widgetWithText(TextField, '昵称');
+    await tester.enterText(name, '临时草稿');
+    await tester.pump();
+
+    final messages = find.byKey(const ValueKey(JovianTab.messages));
+    await _tap(tester, messages);
+    await _tap(tester, find.text('继续编辑'));
+    expect(tester.widget<TextField>(name).controller!.text, '临时草稿');
+
+    await _tap(tester, messages);
+    await tester.tap(find.text('放弃修改'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.widgetWithText(AppBar, '消息'), findsOneWidget);
+    await _tap(tester, find.byKey(const ValueKey(JovianTab.account)));
+    expect(find.widgetWithText(AppBar, '个人中心'), findsOneWidget);
+    expect(name, findsNothing);
+    expect(service.profileWrites, isEmpty);
+  });
+
   testWidgets('an owner change dismisses an old draft and cannot save it', (
     tester,
   ) async {

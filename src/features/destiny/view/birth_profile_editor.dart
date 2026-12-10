@@ -100,7 +100,7 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
                       return _choice(
                         action: '选择出生地点',
                         value: _place?.name,
-                        hint: '选择出生城市或区县',
+                        hint: '选择出生城市',
                         pick: places == null ? null : () => _pickPlace(places),
                       );
                     },

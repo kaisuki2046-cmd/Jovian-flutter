@@ -9,9 +9,13 @@ Future<BirthPlace?> pickBirthPlace(
   BirthPlace? current, {
   String? countryCode,
 }) {
-  final available = countryCode == null
-      ? places
-      : places.where((place) => place.countryCode == countryCode).toList();
+  final available = places
+      .where(
+        (place) =>
+            place.district == null &&
+            (countryCode == null || place.countryCode == countryCode),
+      )
+      .toList();
   return showDialog<BirthPlace>(
     context: context,
     builder: (_) => _BirthPlacePicker(
@@ -47,17 +51,27 @@ class _BirthPlacePicker extends StatefulWidget {
 }
 
 class _BirthPlacePickerState extends State<_BirthPlacePicker> {
-  static const _labels = ['选择国家或地区', '选择省或州', '选择城市', '选择城市或区县'];
+  static const _labels = ['选择国家或地区', '选择省或州', '选择城市'];
   final _scroll = ScrollController();
   late final List<String> _path = [
     if (widget.current case final current?) ...[
       current.country,
       current.region,
-      current.city,
     ] else if (widget.country case final country?)
       country,
   ];
-  late BirthPlace? _selected = widget.current;
+  late BirthPlace? _selected = switch (widget.current) {
+    final current? =>
+      widget.places
+          .where(
+            (place) =>
+                place.countryCode == current.countryCode &&
+                place.region == current.region &&
+                place.city == current.city,
+          )
+          .firstOrNull,
+    null => null,
+  };
   String _query = '';
 
   @override
@@ -83,6 +97,8 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
     final search = birthPlaceSearchKey(_query);
     final depth = _path.length;
     final searching = search.isNotEmpty;
+    final canBrowseBack =
+        !searching && depth > (widget.country == null ? 0 : 1);
     final places = searching
         ? widget.places
               .where((place) => birthPlaceMatches(place, search))
@@ -95,7 +111,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
             }
             return true;
           }).toList();
-    final browseOptions = !searching && depth < 3
+    final browseOptions = !searching && depth < _labels.length - 1
         ? places.map((place) => _divisions(place)[depth]).toSet().toList()
         : const <String>[];
     final list = browseOptions.isNotEmpty
@@ -110,9 +126,11 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
         : [
             for (final place in places)
               ListTile(
-                title: Text(
-                  searching ? place.name : place.district ?? place.city,
-                ),
+                title: Text(switch (place) {
+                  _ when searching => place.name,
+                  _ when place.region == '${place.city}市' => place.region,
+                  _ => place.city,
+                }),
                 selected: _selected?.id == place.id,
                 trailing: _selected?.id == place.id
                     ? const Icon(Icons.check)
@@ -136,77 +154,82 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
         ),
       ],
     );
-    return Dialog(
-      alignment: Alignment.bottomCenter,
-      insetPadding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: SizedBox(
-          height: 480,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final rowHeight = MediaQuery.textScalerOf(
-                  context,
-                ).scale(kMinInteractiveDimension);
-                final pinActions =
-                    constraints.maxHeight >=
-                    rowHeight + kMinInteractiveDimension;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        controller: _scroll,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: UiText(
-                              '选择出生地点',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            decoration: InputDecoration(
-                              labelText: context.uiLabel('搜索城市或区县'),
-                              prefixIcon: const Icon(Icons.search),
-                            ),
-                            onChanged: (value) =>
-                                setState(() => _query = value),
-                          ),
-                          const SizedBox(height: 8),
-                          if (!searching &&
-                              _path.length > (widget.country == null ? 0 : 1))
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: TextButton.icon(
-                                icon: const Icon(Icons.arrow_back),
-                                label: Text(_path.join(' · ')),
-                                onPressed: () => _browse(null),
+    return PopScope<BirthPlace>(
+      canPop: !canBrowseBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && canBrowseBack) _browse(null);
+      },
+      child: Dialog(
+        alignment: Alignment.bottomCenter,
+        insetPadding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SizedBox(
+            height: 480,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final rowHeight = MediaQuery.textScalerOf(
+                    context,
+                  ).scale(kMinInteractiveDimension);
+                  final pinActions =
+                      constraints.maxHeight >=
+                      rowHeight + kMinInteractiveDimension;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: ListView(
+                          controller: _scroll,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: UiText(
+                                '选择出生地点',
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
-                          if (!searching) UiText(_labels[depth]),
-                          if (list.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Center(child: UiText('目录中没有匹配的地点。')),
-                            )
-                          else
-                            ...list,
-                          if (_selected case final selected?)
-                            Text(selected.name),
-                          if (!pinActions) actions,
-                        ],
+                            const SizedBox(height: 8),
+                            TextField(
+                              decoration: InputDecoration(
+                                labelText: context.uiLabel('搜索城市'),
+                                prefixIcon: const Icon(Icons.search),
+                              ),
+                              onChanged: (value) =>
+                                  setState(() => _query = value),
+                            ),
+                            const SizedBox(height: 8),
+                            if (canBrowseBack)
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextButton.icon(
+                                  icon: const Icon(Icons.arrow_back),
+                                  label: Text(_path.join(' · ')),
+                                  onPressed: () => _browse(null),
+                                ),
+                              ),
+                            if (!searching) UiText(_labels[depth]),
+                            if (list.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 16),
+                                child: Center(child: UiText('目录中没有匹配的地点。')),
+                              )
+                            else
+                              ...list,
+                            if (_selected case final selected?)
+                              Text(selected.name),
+                            if (!pinActions) actions,
+                          ],
+                        ),
                       ),
-                    ),
-                    if (pinActions) actions,
-                  ],
-                );
-              },
+                      if (pinActions) actions,
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -217,6 +240,5 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
   static List<String> _divisions(BirthPlace place) => [
     place.country,
     place.region,
-    place.city,
   ];
 }

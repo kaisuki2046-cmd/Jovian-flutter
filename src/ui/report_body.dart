@@ -108,6 +108,23 @@ class ReportBody extends StatelessWidget {
   final bool chat;
   final ReportOrigin? origin;
 
+  static String excerpt(String body) {
+    final blocks = _readBlocks(body, null);
+    for (final block in blocks) {
+      if (block.kind == _ReportBlockKind.paragraph ||
+          block.kind == _ReportBlockKind.item) {
+        return block.text.replaceAllMapped(
+          _emphasis,
+          (match) => match[1] ?? match[2] ?? match[3]!,
+        );
+      }
+    }
+    return blocks
+        .map((block) => block.text)
+        .where((text) => text.isNotEmpty)
+        .join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

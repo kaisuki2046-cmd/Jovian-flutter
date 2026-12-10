@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show PathMetric, Tangent;
 
 import 'package:flutter/widgets.dart';
 
@@ -13,212 +14,192 @@ typedef FanCardPose = ({
 
 class TarotFanV2Layout {
   TarotFanV2Layout._({
-    required this.center,
-    required this.radii,
+    required PathMetric track,
     required this.width,
     required this.capacity,
     required this.safe,
-  });
+    required bool compact,
+  }) : _track = track,
+       _compact = compact;
 
   factory TarotFanV2Layout.fit(
     Size size, {
     required int capacity,
     EdgeInsets padding = EdgeInsets.zero,
+    int seed = 0,
   }) {
-    final centerX = size.width / 2;
-    final top = math.min(size.height * .65, padding.top);
-    final side = math.max(
-      0.0,
-      centerX - math.max(padding.left, padding.right) - 4,
-    );
+    final left = padding.left + 4;
     final safe = Rect.fromLTRB(
-      centerX - side,
-      top,
-      centerX + side,
-      math.max(top + 1, size.height - padding.bottom),
+      left,
+      padding.top + 4,
+      math.max(left + 1, size.width - padding.right - 4),
+      math.max(padding.top + 5, size.height - padding.bottom - 4),
     );
-    final width = math.min(102.0, math.min(side * .41, safe.height * .34));
-    final height = width / tarotAspectRatio;
-    final topEdge = top + height * .22 + 2;
-    final bottomEdge = safe.bottom - 5;
-    final center = Offset(centerX, (topEdge + bottomEdge) / 2);
-    final available = Offset(
-      math.max(0.0, side - 4),
-      math.max(0.0, (bottomEdge - topEdge) / 2),
+    final compact = safe.width <= 340;
+    final width = math.min(
+      84.0,
+      math.min(safe.width * (compact ? .166 : .18), safe.height * .12),
     );
-    var radii = Offset(
-      math.max(.01, available.dx - height / 2),
-      math.max(.01, available.dy - height / 2),
+    final clearance =
+        Offset(width / 2, width / (2 * cardAspectRatio)).distance + 2;
+    final lateralRoom = math.max(1.0, safe.width - 2 * clearance);
+    final availableHeight = math.max(1.0, safe.height - 2 * clearance);
+    final trackHeight = compact
+        ? math.min(availableHeight, lateralRoom * 2.48)
+        : availableHeight;
+    final trackWidth = math.max(1.0, math.min(lateralRoom, trackHeight * .72));
+    final frame = Rect.fromCenter(
+      center: Offset(safe.right - clearance - trackWidth / 2, safe.center.dy),
+      width: trackWidth,
+      height: trackHeight,
     );
-    // Fit the rotated card corners as well as the ellipse through their centers.
-    for (var pass = 0; pass < 4; pass++) {
-      var reach = Offset.zero;
-      for (var sample = 0; sample <= 64; sample++) {
-        final theta = math.pi * sample / 128;
-        final angle = _heading(radii, theta);
-        final extent = _extent(width, angle);
-        reach = Offset(
-          math.max(reach.dx, radii.dx * math.sin(theta) + extent.dx),
-          math.max(reach.dy, radii.dy * math.cos(theta) + extent.dy),
-        );
-      }
-      radii = Offset(
-        math.max(.01, radii.dx + (available.dx - reach.dx) * .9),
-        math.max(.01, radii.dy + (available.dy - reach.dy) * .9),
-      );
-    }
+    final random = math.Random(seed);
+    final upper = .17 + random.nextDouble() * .035;
+    final lower = .91 + random.nextDouble() * .03;
+    final waist = .39 + random.nextDouble() * .025;
+    double x(double unit) => frame.left + unit * frame.width;
+    double y(double unit) => frame.top + unit * frame.height;
+
+    // In a narrow fan, open the ends and carry the curves through the waist
+    // so the long card edges have room inside both turns.
+    final path = compact
+        ? (Path()
+            ..moveTo(x(.89), y(.028))
+            ..cubicTo(x(.58), y(.035), x(upper), y(.120), x(upper), y(.244))
+            ..cubicTo(x(upper), y(.368), x(.32), y(.432), x(.49), y(.493))
+            ..cubicTo(x(.66), y(.554), x(lower), y(.635), x(lower), y(.757))
+            ..cubicTo(x(lower), y(.879), x(.45), y(.959), x(.105), y(.969)))
+        : (Path()
+            ..moveTo(x(.84), y(.145))
+            ..cubicTo(x(.765), y(.065), x(.62), y(.017), x(.475), y(.038))
+            ..cubicTo(
+              x(.33),
+              y(.059),
+              x(upper + .01),
+              y(.135),
+              x(upper),
+              y(.24),
+            )
+            ..cubicTo(
+              x(upper - .01),
+              y(.345),
+              x(waist - .12),
+              y(.414),
+              x(waist),
+              y(.459),
+            )
+            ..cubicTo(
+              x(waist + .12),
+              y(.504),
+              x(lower - .207),
+              y(.534),
+              x(lower - .096),
+              y(.602),
+            )
+            ..cubicTo(
+              x(lower + .015),
+              y(.670),
+              x(lower + .01),
+              y(.766),
+              x(lower - .057),
+              y(.845),
+            )
+            ..cubicTo(
+              x(lower - .124),
+              y(.924),
+              x(.61),
+              y(.973),
+              x(.484),
+              y(.961),
+            )
+            ..cubicTo(x(.358), y(.949), x(.215), y(.894), x(.101), y(.818)));
+
     return TarotFanV2Layout._(
-      center: center,
-      radii: radii,
+      track: path.computeMetrics().single,
       width: width,
       capacity: capacity,
       safe: safe,
+      compact: compact,
     );
   }
 
-  final Offset center;
-  final Offset radii;
+  final PathMetric _track;
   final double width;
   final int capacity;
   final Rect safe;
+  final bool _compact;
 
-  double get height => width / tarotAspectRatio;
-  Offset get apex => center - Offset(0, radii.dy);
-  double get footerWidth =>
-      (2 * radii.dx - height * 1.10 - 16).clamp(72.0, 210.0);
+  static const cardAspectRatio = tarotAspectRatio / 1.32;
 
-  static const _segments = 128;
-  static const _joinTilt = 7 * math.pi / 180;
-  late final _distances = _sampleHalf();
-  late final _joinInset = _fitJoin();
+  double get height => heightForWidth(width);
 
-  // Sample equal angles once and invert the accumulated distance when placing
-  // cards. Pure angle steps would bunch them at the narrow ends of the ellipse.
-  List<double> _sampleHalf() {
-    final distances = [0.0];
-    var previous = _ellipsePoint(0);
-    for (var step = 1; step <= _segments; step++) {
-      final point = _ellipsePoint(math.pi * step / _segments);
-      distances.add(distances.last + (point - previous).distance);
-      previous = point;
-    }
-    return distances;
-  }
+  static double heightForWidth(double width) => width / cardAspectRatio;
 
-  double _theta(double unit) {
-    final side = unit * 2 - 1;
-    final distance = _distances.last * side.abs();
-    var low = 0, high = _segments;
-    while (high - low > 1) {
-      final middle = (low + high) ~/ 2;
-      if (_distances[middle] <= distance) {
-        low = middle;
-      } else {
-        high = middle;
-      }
-    }
-    final part =
-        (distance - _distances[low]) / (_distances[high] - _distances[low]);
-    return math.pi * (low + part) / _segments * side.sign;
-  }
+  Tangent _at(double unit) =>
+      _track.getTangentForOffset(_track.length * unit.clamp(0.0, 1.0))!;
 
-  Offset _ellipsePoint(double theta) =>
-      Offset(radii.dx * math.sin(theta), -radii.dy * math.cos(theta));
+  Offset pointAt(double unit) => _at(unit).position;
 
-  Offset pointAt(double unit) => center + _ellipsePoint(_theta(unit));
+  static Offset _normal(Offset tangent) => Offset(-tangent.dy, tangent.dx);
 
-  Offset outward(double unit) => _normal(_heading(radii, _theta(unit)));
-
-  static double _heading(Offset radii, double theta) =>
-      math.atan2(radii.dy * math.sin(theta), radii.dx * math.cos(theta));
-
-  static Offset _normal(double angle) =>
-      Offset(math.sin(angle), -math.cos(angle));
-
-  static final _gapFalloff = math.sqrt(1.55);
+  Offset outward(double unit) => _normal(_at(unit).vector);
 
   static double _bell(double distance) =>
       math.exp(-distance * distance / (2 * 1.8 * 1.8));
 
-  static double indexOffset(double distance, int count) =>
-      (distance + count / 2) % count - count / 2;
-
-  double _fitJoin() {
-    final halfGap = math.min(_extent(width, _joinTilt).dx + .35, radii.dx * .8);
-    var low = 0.0, high = .25;
-    for (var pass = 0; pass < 14; pass++) {
-      final unit = (low + high) / 2;
-      if (_ellipsePoint(_theta(unit)).dx > -halfGap) {
-        low = unit;
-      } else {
-        high = unit;
-      }
-    }
-    return high;
-  }
-
-  double _cardAngle(double unit, double tangent) {
-    // Ease from the shallow tilt at the join into the full ellipse tangent.
-    final fromJoin = math.min(unit, 1 - unit) - _joinInset;
-    final blend = (fromJoin * capacity / 4).clamp(0.0, 1.0);
-    final joinAngle = (math.pi - _joinTilt) * tangent.sign;
-    return joinAngle + (tangent - joinAngle) * blend * blend * (3 - 2 * blend);
-  }
-
-  /// Reserve a join at the bottom where the first and last cards can both be seen.
-  /// Spreading the rest of the cards redistributes only the space between them.
   List<double> units(int count, double focus, double amount) {
     if (count <= 1) return List.filled(count, .5);
-    final gapCount = count - 1;
-    final span = 1 - _joinInset * 2;
+    final gaps = count - 1;
     if (amount == 0) {
-      return [for (var i = 0; i < count; i++) _joinInset + span * i / gapCount];
+      return [for (var i = 0; i <= gaps; i++) i / gaps];
     }
     final extra = [
-      for (var i = 0; i < gapCount; i++)
-        1.9 * amount * _bell(indexOffset(i + .5 - focus, count) * _gapFalloff),
+      for (var i = 0; i < gaps; i++)
+        1.9 * amount * _bell((i + .5 - focus) * 1.24),
     ];
-    final share = extra.fold<double>(0, (sum, n) => sum + n) / gapCount;
+    final share = extra.fold<double>(0, (sum, n) => sum + n) / gaps;
     final strength = share == 0 ? 1.0 : math.min(1.0, .42 / share);
-    var used = _joinInset;
+    var used = 0.0;
     return [
-      _joinInset,
-      for (var i = 0; i < gapCount - 1; i++)
-        used += span * (1 + (extra[i] - share) * strength) / gapCount,
-      1 - _joinInset,
+      0,
+      for (var i = 0; i < gaps - 1; i++)
+        used += (1 + (extra[i] - share) * strength) / gaps,
+      1,
     ];
   }
 
-  FanCardPose pose(
-    int index,
-    int count,
-    double unit,
-    double focus,
-    double amount,
-  ) {
-    final distance = indexOffset(index - focus, count);
+  FanCardPose pose(int index, double unit, double focus, double amount) {
+    final distance = index - focus;
     final weight = _bell(distance) * amount;
-    final theta = _theta(unit);
-    final heading = _heading(radii, theta);
-    final angle = _cardAngle(unit, heading) + .028 * distance * weight;
-    final cardWidth = width * (1 + .10 * weight);
-    var center =
-        this.center +
-        _ellipsePoint(theta) +
-        _normal(heading) * (height * .13 * weight);
+    final tangent = _at(unit);
+    final vector = tangent.vector;
+    final heading = math.atan2(vector.dy, vector.dx);
+    final continuousHeading = heading < -math.pi / 2
+        ? heading + 2 * math.pi
+        : heading;
+    final base = _compact
+        ? math.pi / 2 + (heading - math.pi / 2) * .82
+        : continuousHeading;
+    final angle = base + .028 * distance * weight;
+    final tip = (2 * unit - 1).abs();
+    final cardWidth = width * (1 - .08 * tip * tip * tip) * (1 + .10 * weight);
+    var center = tangent.position + _normal(vector) * height * (.13 * weight);
     if (weight > 0) {
       final extent = _extent(cardWidth, angle);
       center = Offset(
-        center.dx.clamp(safe.left + extent.dx, safe.right - extent.dx),
-        center.dy.clamp(safe.top + extent.dy, safe.bottom - extent.dy),
+        _keepInside(center.dx, safe.left + extent.dx, safe.right - extent.dx),
+        _keepInside(center.dy, safe.top + extent.dy, safe.bottom - extent.dy),
       );
     }
     return (center: center, width: cardWidth, angle: angle, lift: weight);
   }
 
+  static double _keepInside(double point, double start, double end) =>
+      start <= end ? point.clamp(start, end) : (start + end) / 2;
+
   static Offset _extent(double width, double angle) {
     final c = math.cos(angle).abs(), s = math.sin(angle).abs();
-    final height = width / tarotAspectRatio;
+    final height = heightForWidth(width);
     return Offset((width * c + height * s) / 2, (height * c + width * s) / 2);
   }
 
@@ -231,11 +212,23 @@ class TarotFanV2Layout {
     );
   }
 
-  int cardAtLayer(int layer, int count) {
-    // Keep both cards at the join above their adjacent stacks.
-    if (layer == count - 1) return count - 1;
-    if (layer == count - 2) return 0;
-    return layer + 1;
+  static bool overlap(FanCardPose a, FanCardPose b) {
+    if (!bounds(a).overlaps(bounds(b))) return false;
+    final aTangent = Offset.fromDirection(a.angle);
+    final bTangent = Offset.fromDirection(b.angle);
+    final aNormal = _normal(aTangent);
+    final bNormal = _normal(bTangent);
+    final delta = a.center - b.center;
+    double dot(Offset x, Offset y) => x.dx * y.dx + x.dy * y.dy;
+    for (final axis in [aTangent, aNormal, bTangent, bNormal]) {
+      final span =
+          dot(axis, aTangent).abs() * a.width +
+          dot(axis, aNormal).abs() * heightForWidth(a.width) +
+          dot(axis, bTangent).abs() * b.width +
+          dot(axis, bNormal).abs() * heightForWidth(b.width);
+      if (2 * dot(delta, axis).abs() >= span) return false;
+    }
+    return true;
   }
 
   int? hit(
@@ -244,16 +237,15 @@ class TarotFanV2Layout {
     double focus = 0,
     double amount = 0,
   }) {
-    // Use the same stacking, lift, and rotation as the rendered cards.
-    for (var layer = positions.length - 1; layer >= 0; layer--) {
-      final i = cardAtLayer(layer, positions.length);
-      final card = pose(i, positions.length, positions[i], focus, amount);
+    // Match the paint order and test the rotated card rather than its bounds.
+    for (var i = positions.length - 1; i >= 0; i--) {
+      final card = pose(i, positions[i], focus, amount);
       final delta = point - card.center;
       final cos = math.cos(card.angle);
       final sin = math.sin(card.angle);
       if ((delta.dx * cos + delta.dy * sin).abs() <= card.width / 2 &&
           (-delta.dx * sin + delta.dy * cos).abs() <=
-              card.width / (2 * tarotAspectRatio)) {
+              heightForWidth(card.width) / 2) {
         return i;
       }
     }
@@ -261,11 +253,24 @@ class TarotFanV2Layout {
   }
 
   Offset exposedPoint(int index, List<double> units) {
-    final card = pose(index, units.length, units[index], 0, 0);
-    if (index == 0 || index + 1 == units.length) return card.center;
+    final card = pose(index, units[index], 0, 0);
+    if (index == units.length - 1) return card.center;
     final tangent = Offset.fromDirection(card.angle);
     final delta = pointAt(units[index + 1]) - card.center;
     final pitch = delta.dx * tangent.dx + delta.dy * tangent.dy;
-    return card.center - tangent * ((card.width - pitch) / 2);
+    final point = card.center - tangent * ((card.width - pitch) / 2);
+    if (hit(point, units) == index) return point;
+    final normal = _normal(tangent);
+    final cardHeight = heightForWidth(card.width);
+    for (final y in [0.0, -.25, .25, -.4, .4, -.49, .49]) {
+      for (final x in [-.49, -.4, -.25, 0.0, .25, .4, .49]) {
+        final candidate =
+            card.center +
+            tangent * (card.width * x) +
+            normal * (cardHeight * y);
+        if (hit(candidate, units) == index) return candidate;
+      }
+    }
+    return point;
   }
 }

@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import 'hexagram_card.dart';
 import 'liuyao_form.dart';
 import 'meihua_page.dart';
 import 'reading_report.dart';
+import 'ritual/tarot_ritual.dart' show tarotPositionLabels;
 import 'tarot_cards.dart';
 
 final _reportBackdrop = ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18);
@@ -523,7 +525,7 @@ class ReadingReportDialog extends StatelessWidget {
   }
 }
 
-class _ReportPage extends StatelessWidget {
+class _ReportPage extends StatefulWidget {
   const _ReportPage({
     required this.method,
     required this.report,
@@ -537,25 +539,34 @@ class _ReportPage extends StatelessWidget {
   final Widget? historyNotes;
 
   @override
+  State<_ReportPage> createState() => _ReportPageState();
+}
+
+class _ReportPageState extends State<_ReportPage>
+    with AutomaticKeepAliveClientMixin<_ReportPage> {
+  final _revealed = <int>{};
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final method = widget.method;
+    final chart = widget.chart;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final outline = BorderSide(color: colors.outlineVariant);
-    final foldShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: outline,
-    );
-    final current = report;
+    final current = widget.report;
+    final structured = current is ProParagraphReport ? current : null;
+    final hasTarotCards = method == ReadingReportMethod.tarot && chart != null;
     final chartNote = switch (method) {
       ReadingReportMethod.tarot => null,
       ReadingReportMethod.liuyao => chart?.liuyao.base.interpretation,
       ReadingReportMethod.meihua => chart?.meihua.interpretation,
     };
     final details = [
-      if (current is ProParagraphReport)
-        for (final paragraph in current.sections[method.name]!)
-          if (paragraph.detail case final detail?) detail,
       if (chartNote != null && chartNote.trim().isNotEmpty) chartNote,
     ];
     return SingleChildScrollView(
@@ -564,10 +575,11 @@ class _ReportPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (chart case final chart?)
+          if (structured == null && chart != null && !hasTarotCards)
             _ReportFigure(method: method, chart: chart),
-          if (current != null) ...[
-            if (chart != null) const SizedBox(height: 20),
+          if (current != null || hasTarotCards) ...[
+            if (structured == null && chart != null && !hasTarotCards)
+              const SizedBox(height: 20),
             DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.surface.withValues(alpha: .96),
@@ -581,51 +593,295 @@ class _ReportPage extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(17, 17, 17, 19),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: UiText('简要解读', style: theme.textTheme.titleMedium),
-                    ),
-                    const SizedBox(height: 11),
-                    const Divider(height: 1),
-                    const SizedBox(height: 13),
-                    ReadingReportSection(report: current, method: method),
-                  ],
+              child: Material(
+                type: MaterialType.transparency,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(17, 17, 17, 19),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: UiText(
+                          '简要解读',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      const Divider(height: 1),
+                      const SizedBox(height: 13),
+                      if (structured != null || hasTarotCards)
+                        _sections(context, structured, chart),
+                      if (structured == null && current != null) ...[
+                        if (hasTarotCards) const SizedBox(height: 16),
+                        ReadingReportSection(report: current, method: method),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ],
-          if (details.isNotEmpty) ...[
+          if (structured != null &&
+              chart != null &&
+              method != ReadingReportMethod.tarot) ...[
             const SizedBox(height: 18),
-            ExpansionTile(
-              key: PageStorageKey(('report-details', method)),
-              title: UiText('查看详细解释', style: theme.textTheme.titleSmall),
-              leading: Icon(
-                Icons.notes_rounded,
-                size: 20,
-                color: colors.primary,
-              ),
-              tilePadding: const EdgeInsets.symmetric(horizontal: 14),
-              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              shape: foldShape,
-              collapsedShape: foldShape,
-              backgroundColor: colors.surface,
-              collapsedBackgroundColor: colors.surface.withValues(alpha: .70),
-              children: [ReadingReportDetails(paragraphs: details)],
-            ),
+            _ReportFigure(method: method, chart: chart),
           ],
-          if (historyNotes != null) ...[
+          if (details.isNotEmpty)
+            _ReportDetailsDisclosure(
+              key: PageStorageKey(('report-details', method)),
+              paragraphs: details,
+            ),
+          if (widget.historyNotes case final notes?) ...[
             const SizedBox(height: 18),
-            historyNotes!,
+            notes,
           ],
         ],
       ),
     );
   }
+
+  Widget _sections(
+    BuildContext context,
+    ProParagraphReport? report,
+    GuideChart? chart,
+  ) {
+    final method = widget.method;
+    final paragraphs = report?.sections[method.name];
+    final count = paragraphs == null
+        ? chart!.tarot.cards.length
+        : paragraphs.length - 1;
+    final tarot = method == ReadingReportMethod.tarot;
+    final motionOff = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final artWidth = tarot
+            ? (constraints.maxWidth * .36).clamp(55.0, 132.0)
+            : (constraints.maxWidth * .31).clamp(55.0, 108.0);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 16,
+          children: [
+            for (var index = 0; index < count; index++)
+              _entry(context, report, chart, index, artWidth, motionOff),
+            if (report != null) ...[
+              const Divider(height: 1),
+              ReadingReportSection(
+                report: report,
+                method: method,
+                paragraphIndex: count,
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _entry(
+    BuildContext context,
+    ProParagraphReport? report,
+    GuideChart? chart,
+    int index,
+    double artWidth,
+    bool motionOff,
+  ) {
+    final method = widget.method;
+    final paragraph = report?.sections[method.name]?[index];
+    final theme = Theme.of(context);
+    final tarot = method == ReadingReportMethod.tarot;
+    final card = tarot ? chart?.tarot.cards[index] : null;
+    final revealed = !tarot || _revealed.contains(index);
+    final basis = paragraph == null || tarot
+        ? null
+        : _hexagramBasis(paragraph.text);
+    final label = tarot
+        ? tarotPositionLabels[index]
+        : basis ?? '${context.uiLabel('解读')} ${index + 1}';
+    final figure = chart == null || basis == null
+        ? null
+        : _hexagramFor(method, chart, basis);
+    final art = card != null
+        ? AspectRatio(
+            aspectRatio: .58,
+            child: TarotTurningCard(
+              card: card,
+              revealed: revealed,
+              reducedMotion: motionOff,
+            ),
+          )
+        : figure != null
+        ? HexagramGroup(
+            figures: [figure],
+            style: method == ReadingReportMethod.liuyao
+                ? HexagramStyle.paper
+                : HexagramStyle.ripples,
+          )
+        : SizedBox(height: 72, child: Icon(_methodIcon(method), size: 24));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        SizedBox(
+          key: ValueKey(('report-reading-entry', method, index)),
+          width: artWidth,
+          child: tarot
+              ? Semantics(
+                  label: context.uiLabel(label),
+                  expanded: revealed,
+                  button: true,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: revealed
+                        ? null
+                        : () => setState(() => _revealed.add(index)),
+                    child: art,
+                  ),
+                )
+              : art,
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 5,
+              children: [
+                UiText(label, style: theme.textTheme.labelMedium),
+                if (card != null && revealed) ...[
+                  Text(card.face.card.name, style: theme.textTheme.titleSmall),
+                  UiText(
+                    card.face.orientation == TarotOrientation.reversed
+                        ? '逆位'
+                        : '正位',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+                if (revealed && report != null) ...[
+                  const SizedBox(height: 3),
+                  ReadingReportSection(
+                    report: report,
+                    method: method,
+                    paragraphIndex: index,
+                  ),
+                  if (!tarot)
+                    if (paragraph?.detail case final detail?)
+                      _ReportDetailsDisclosure(
+                        key: PageStorageKey((
+                          'report-reading-detail',
+                          method,
+                          index,
+                        )),
+                        paragraphs: [detail],
+                      ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReportDetailsDisclosure extends StatefulWidget {
+  const _ReportDetailsDisclosure({super.key, required this.paragraphs});
+
+  final List<String> paragraphs;
+
+  @override
+  State<_ReportDetailsDisclosure> createState() =>
+      _ReportDetailsDisclosureState();
+}
+
+class _ReportDetailsDisclosureState extends State<_ReportDetailsDisclosure> {
+  final _controller = ExpansibleController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expansible(
+      controller: _controller,
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      headerBuilder: (context, animation) => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Semantics(
+          expanded: _controller.isExpanded,
+          child: TextButton.icon(
+            onPressed: _controller.isExpanded
+                ? _controller.collapse
+                : _controller.expand,
+            iconAlignment: IconAlignment.end,
+            icon: RotationTransition(
+              turns: Tween<double>(begin: 0, end: .5).animate(animation),
+              child: const Icon(Icons.expand_more_rounded),
+            ),
+            label: const UiText('查看详细解释'),
+            style: TextButton.styleFrom(
+              textStyle: theme.textTheme.labelSmall,
+              iconSize: 14,
+              foregroundColor: theme.colorScheme.onSurfaceVariant,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 30),
+            ),
+          ),
+        ),
+      ),
+      bodyBuilder: (context, _) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: ReadingReportDetails(paragraphs: widget.paragraphs),
+      ),
+    );
+  }
+}
+
+final _figureBasis = RegExp(
+  r'本卦(?:与体用)?|互卦|变卦|体用|世应|世爻|应爻|动爻(?:与变卦)?|[初二三四五上]爻',
+);
+
+String? _hexagramBasis(String paragraph) {
+  final opening = paragraph.split(RegExp(r'[。！？\n]')).first;
+  return _figureBasis.firstMatch(opening)?.group(0);
+}
+
+HexagramFigure? _hexagramFor(
+  ReadingReportMethod method,
+  GuideChart chart,
+  String basis,
+) {
+  if (method == ReadingReportMethod.liuyao) {
+    final base = chart.liuyao.base;
+    if (basis == '互卦' || basis.contains('体用')) return null;
+    final changed = basis == '变卦';
+    return (
+      label: basis,
+      hexagram: changed ? base.changed : base.primary,
+      moving: changed ? const [] : base.moving,
+    );
+  }
+  final reading = chart.meihua;
+  final hexagram = switch (basis) {
+    '变卦' => reading.changed,
+    '互卦' => reading.nuclear,
+    '本卦' || '本卦与体用' || '体用' || '动爻' || '动爻与变卦' => reading.primary,
+    _ => null,
+  };
+  return hexagram == null
+      ? null
+      : (
+          label: basis,
+          hexagram: hexagram,
+          moving: basis == '变卦' || basis == '互卦' ? const [] : [reading.moving],
+        );
 }
 
 class _ReportFigure extends StatelessWidget {
@@ -640,34 +896,24 @@ class _ReportFigure extends StatelessWidget {
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final radius = BorderRadius.circular(24);
-    final chartContent = switch (method) {
-      ReadingReportMethod.tarot => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 382),
-          child: TarotReveal(draw: chart.tarot),
-        ),
-      ),
-      ReadingReportMethod.liuyao => JingfangResult(
-        reading: chart.liuyao,
-        compact: true,
-      ),
-      ReadingReportMethod.meihua => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MeihuaResult(reading: chart.meihua, compact: true),
-          const SizedBox(height: 8),
-          UiText(
-            chart.meihuaInputSource == MeihuaInputSource.tarotClick
-                ? '梅花取数来自三次抽牌的点击时刻。'
-                : '梅花取数来自三枚自动生成的数。',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    };
+    final chartContent = method == ReadingReportMethod.liuyao
+        ? JingfangResult(reading: chart.liuyao, compact: true)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MeihuaResult(reading: chart.meihua, compact: true),
+              const SizedBox(height: 8),
+              UiText(
+                chart.meihuaInputSource == MeihuaInputSource.tarotClick
+                    ? '梅花取数来自三次抽牌的点击时刻。'
+                    : '梅花取数来自三枚自动生成的数。',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          );
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -729,12 +975,7 @@ class _ReportFigure extends StatelessWidget {
                     Material(
                       type: MaterialType.transparency,
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          13,
-                          method == ReadingReportMethod.tarot ? 18 : 16,
-                          13,
-                          14,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(13, 16, 13, 14),
                         child: chartContent,
                       ),
                     ),

@@ -51,10 +51,12 @@ class ReadingReportSection extends StatelessWidget {
     super.key,
     required this.report,
     required this.method,
+    this.paragraphIndex,
   });
 
   final ProReport report;
   final ReadingReportMethod method;
+  final int? paragraphIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -63,9 +65,11 @@ class ReadingReportSection extends StatelessWidget {
     final bodyColor = theme.brightness == Brightness.dark
         ? const Color(0xffededed)
         : const Color(0xff191814);
+    final bodyStyle = _readingBody(theme.textTheme)?.copyWith(color: bodyColor);
+    final overviewStyle = TextStyle(fontSize: (bodyStyle?.fontSize ?? 15) + 2);
     final current = report;
     return DefaultTextStyle.merge(
-      style: _readingBody(theme.textTheme)?.copyWith(color: bodyColor),
+      style: bodyStyle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -74,21 +78,28 @@ class ReadingReportSection extends StatelessWidget {
             _render(splitProText(current.opening)),
           ...switch (current) {
             ProParagraphReport(:final sections) => [
-              for (final paragraph in sections[method.name]!)
-                ..._readingParagraph(
-                  splitProText(paragraph.text),
-                  basisColor,
-                  hasBasis: paragraph.detail != null,
-                ),
+              for (final (index, paragraph) in sections[method.name]!.indexed)
+                if (paragraphIndex == null || paragraphIndex == index)
+                  ..._readingParagraph(
+                    splitProText(paragraph.text),
+                    basisColor,
+                    overviewStyle: overviewStyle,
+                    hasBasis: paragraph.detail != null,
+                  ),
             ],
             ProTextReport(:final sections) => [
               for (final line in sections[method.name]!.split('\n'))
                 if (line.trim().isNotEmpty)
-                  ..._readingParagraph(splitProText(line.trim()), basisColor),
+                  ..._readingParagraph(
+                    splitProText(line.trim()),
+                    basisColor,
+                    overviewStyle: overviewStyle,
+                  ),
             ],
             LegacyProReport(:final sections) => _readingParagraph(
               _archivedParts(sections[method.name]!),
               basisColor,
+              overviewStyle: overviewStyle,
             ),
           },
           if (current is LegacyProReport &&
@@ -260,6 +271,7 @@ class _EvidenceSource extends StatelessWidget {
 List<Widget> _readingParagraph(
   List<ProTextPart> parts,
   Color basisColor, {
+  required TextStyle overviewStyle,
   bool hasBasis = false,
 }) {
   final plain = parts.map((part) => part.text).join();
@@ -293,12 +305,14 @@ List<Widget> _readingParagraph(
               ..._emphasizedSpans(parts, summary, basisEnd),
           ],
         ),
+        style: overview == null ? null : overviewStyle,
       ),
     if (action != null)
       Text.rich(
         TextSpan(
           children: _overviewSpans(plain.substring(actionStart), '行动建议'.length),
         ),
+        style: overviewStyle,
       ),
   ];
 }

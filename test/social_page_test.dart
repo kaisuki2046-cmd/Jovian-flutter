@@ -442,7 +442,7 @@ void main() {
     mode.value = ThemeMode.dark;
     await tester.pumpAndSettle();
     expect(chatWithBackground(dark.scaffoldBackgroundColor), findsOneWidget);
-    await tester.pageBack();
+    await tester.dragFrom(const Offset(65, 320), const Offset(150, 0));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('消息菜单'));
     await tester.pumpAndSettle();

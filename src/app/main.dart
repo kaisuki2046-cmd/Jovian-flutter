@@ -332,6 +332,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         onTabSelected: _navigation.selectTab,
         openFortune: _navigation.openFortune,
         openArchivedCharts: _navigation.openChartArchive,
+        embeddedFortune: _buildInlineFortune,
         openWelcome: _navigation.openWelcome,
         inviteBindings: _invitations?.bindings,
         openSynastryInvite: _navigation.openSynastryInvite,
@@ -446,6 +447,17 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
           );
   }
 
+  Widget _buildInlineFortune() => FortunePage(
+    embedded: true,
+    account: widget.account,
+    loadDisplay: loadFortuneDisplay,
+    readServerTime: widget.readFortuneTime,
+    connectOnline: () => configureFortuneOnline(
+      widget.readFortuneTime,
+      readNativeSession: widget.account?.readNativeSession,
+    ),
+  );
+
   Widget _fortunePermissionsPage() => _accountEntry(
     AccountSectionPage(
       account: widget.account,
@@ -471,6 +483,7 @@ class _AppHome extends StatefulWidget {
     required this.onTabSelected,
     required this.openFortune,
     required this.openArchivedCharts,
+    required this.embeddedFortune,
     required this.openWelcome,
     required this.inviteBindings,
     required this.openSynastryInvite,
@@ -491,6 +504,7 @@ class _AppHome extends StatefulWidget {
   final ValueChanged<JovianTab> onTabSelected;
   final void Function(String? archiveId, {FortunePeriod? period}) openFortune;
   final ValueChanged<ChartArchiveSelection> openArchivedCharts;
+  final Widget Function() embeddedFortune;
   final VoidCallback openWelcome;
   final SynastryInviteBindings? inviteBindings;
   final ValueChanged<SynastryInviteLink> openSynastryInvite;
@@ -584,18 +598,26 @@ class _AppHomeState extends State<_AppHome> {
         (widget.tab != JovianTab.divination || !_guideHistoryVisible),
     onTabSelected: widget.onTabSelected,
     buildPage: (context, tab, active, selectTab) => switch (tab) {
-      JovianTab.destiny => DestinyPage(
-        key: ValueKey(_scope),
-        loadPlaces: loadBirthPlaces,
-        calculateReading: calculateDestinyReading,
-        requestReport: configureDestinyReport(
-          readNativeSession: widget.account?.readNativeSession,
-        ),
-        account: widget.account,
+      JovianTab.destiny => _sectionNavigator(
+        context,
+        tab,
         active: active,
-        openFortune: widget.openFortune,
-        openArchivedCharts: widget.openArchivedCharts,
-        openFortunePeriod: (period) => widget.openFortune(null, period: period),
+        child: DestinyPage(
+          key: ValueKey(_scope),
+          loadPlaces: loadBirthPlaces,
+          calculateReading: calculateDestinyReading,
+          requestReport: configureDestinyReport(
+            readNativeSession: widget.account?.readNativeSession,
+          ),
+          account: widget.account,
+          active: active,
+          coveredByPage: ModalRoute.isCurrentOf(context) == false,
+          openFortune: widget.openFortune,
+          openArchivedCharts: widget.openArchivedCharts,
+          embeddedFortune: widget.embeddedFortune,
+          openFortunePeriod: (period) =>
+              widget.openFortune(null, period: period),
+        ),
       ),
       JovianTab.synastry => SynastryPage(
         key: ValueKey(_scope),

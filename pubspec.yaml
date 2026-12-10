@@ -49,6 +49,8 @@ flutter:
         - asset: src/features/social/assets/jovian-message-emoji.ttf
   assets:
     - src/ui/assets/NotoSansSC-OFL.txt
+    - src/features/account/history/assets/assistant-letter/index.html
+    - src/features/account/history/assets/assistant-letter/assets/
     - src/features/account/reading-profile/assets/
     - src/features/destiny/assets/birth_places.json
     - src/features/destiny/assets/celestial-orb.png

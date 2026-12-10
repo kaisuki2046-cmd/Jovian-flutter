@@ -171,7 +171,15 @@ void main() {
       bar.destinations.cast<NavigationDestination>().map((item) => item.label),
       ['命理', '合盘', '算事', '消息', '个人中心'],
     );
-    final edit = find.widgetWithText(FilledButton, '修改个人信息');
+    final chart = find.descendant(
+      of: find.byKey(const ValueKey('destiny-shortcut-switcher')),
+      matching: find.text('命理'),
+    );
+    await tester.ensureVisible(chart);
+    await tester.pump();
+    await tester.tap(chart);
+    await tester.pump();
+    final edit = find.widgetWithText(TextButton, '填写出生资料');
     await tester.ensureVisible(edit);
     await tester.pumpAndSettle();
     await tester.tap(edit);
@@ -259,6 +267,10 @@ void main() {
       expect(tester.getSize(nav).width, 320 - 2 * tabDockMargin - 10);
       expect(Theme.of(tester.element(nav)).brightness, Brightness.dark);
       expect(find.byType(NavigationDestination), findsNWidgets(5));
+      final glass = find.byKey(const ValueKey('tab-dock-glass-surface'));
+      final fill =
+          tester.widget<DecoratedBox>(glass).decoration as BoxDecoration;
+      expect(fill.color!.a, lessThan(.4));
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pump();
       expect(nav, findsNothing);

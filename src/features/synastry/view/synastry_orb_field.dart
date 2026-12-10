@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../model/synastry_relationship.dart';
@@ -18,15 +18,13 @@ class SynastryOrbField extends StatefulWidget {
     required this.merge,
     required this.merging,
     required this.active,
-    this.relationship,
-    this.preview,
+    this.relationships = const {},
   });
 
   final Animation<double> merge;
   final bool merging;
   final bool active;
-  final SynastryRelationship? relationship;
-  final ValueListenable<double?>? preview;
+  final Set<SynastryRelationship> relationships;
 
   @override
   State<SynastryOrbField> createState() => _SynastryOrbFieldState();
@@ -46,7 +44,6 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
     value: 1,
   );
   List<double> _start = const [0, 0, 0, 0];
-  double? _lastPreview;
 
   static const _orbRelationships = [
     SynastryRelationship.friendship,
@@ -54,30 +51,14 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
     SynastryRelationship.romance,
     SynastryRelationship.family,
   ];
-  static final _wheelSlots = [
-    for (final relationship in _orbRelationships)
-      SynastryEdition.choices.indexWhere(
-        (item) => item.relationship == relationship,
-      ),
-  ];
-
-  double _previewReach(int index, double position) =>
-      (1 - (_wheelSlots[index] - position).abs()).clamp(0.0, 1.0);
-
-  double _reach(
-    int index,
-    SynastryRelationship? relationship,
-    double? preview,
-  ) {
-    final end = preview == null
-        ? (_orbRelationships[index] == relationship ? 1.0 : 0.0)
-        : _previewReach(index, preview);
+  double _reach(int index, Set<SynastryRelationship> relationships) {
+    final end = relationships.contains(_orbRelationships[index]) ? 1.0 : 0.0;
     return _start[index] +
         (end - _start[index]) *
             Curves.easeInOutCubic.transform(_selection.value);
   }
 
-  void _animateSelection({Duration duration = _selectionDuration}) {
+  void _animateSelection({required Duration duration}) {
     if (synastryReduceMotion(context)) {
       _selection.value = 1;
     } else {
@@ -86,41 +67,13 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
     }
   }
 
-  void _previewChanged() {
-    final next = widget.preview?.value;
-    final last = _lastPreview;
-    final openingOrClosing = (last == null) != (next == null);
-    if (openingOrClosing) {
-      _start = List.generate(
-        4,
-        (index) => _reach(index, widget.relationship, last),
-      );
-    }
-    _lastPreview = next;
-    if (openingOrClosing) {
-      _animateSelection(
-        duration: next != null && widget.relationship == null
-            ? _firstSelectionDuration
-            : _selectionDuration,
-      );
-    }
-    _syncDrift();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _lastPreview = widget.preview?.value;
-    widget.preview?.addListener(_previewChanged);
-  }
-
   void _syncDrift() {
     final moving =
         widget.active &&
         !widget.merging &&
         !synastryReduceMotion(context) &&
         TickerMode.valuesOf(context).enabled &&
-        (_lastPreview != null || ModalRoute.isCurrentOf(context) != false);
+        ModalRoute.isCurrentOf(context) != false;
     if (moving && !_drift.isAnimating) {
       _drift.repeat();
     } else if (!moving && _drift.isAnimating) {
@@ -138,19 +91,14 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
   @override
   void didUpdateWidget(covariant SynastryOrbField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.preview != widget.preview) {
-      oldWidget.preview?.removeListener(_previewChanged);
-      widget.preview?.addListener(_previewChanged);
-      _previewChanged();
-    }
     _syncDrift();
-    if (widget.relationship != oldWidget.relationship) {
+    if (!setEquals(widget.relationships, oldWidget.relationships)) {
       _start = List.generate(
-        4,
-        (index) => _reach(index, oldWidget.relationship, _lastPreview),
+        _orbRelationships.length,
+        (index) => _reach(index, oldWidget.relationships),
       );
       _animateSelection(
-        duration: oldWidget.relationship == null && widget.relationship != null
+        duration: oldWidget.relationships.isEmpty
             ? _firstSelectionDuration
             : _selectionDuration,
       );
@@ -159,7 +107,6 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
 
   @override
   void dispose() {
-    widget.preview?.removeListener(_previewChanged);
     _drift.dispose();
     _selection.dispose();
     super.dispose();
@@ -174,8 +121,7 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
             drift: _drift,
             merge: widget.merge,
             selection: _selection,
-            preview: widget.preview,
-            reach: (index) => _reach(index, widget.relationship, _lastPreview),
+            reach: (index) => _reach(index, widget.relationships),
             dark: Theme.of(context).brightness == Brightness.dark,
           ),
           isComplex: true,
@@ -191,15 +137,13 @@ class _OrbPainter extends CustomPainter {
     required this.drift,
     required this.merge,
     required this.selection,
-    required this.preview,
     required this.reach,
     required this.dark,
-  }) : super(repaint: Listenable.merge([drift, merge, selection, preview]));
+  }) : super(repaint: Listenable.merge([drift, merge, selection]));
 
   final Animation<double> drift;
   final Animation<double> merge;
   final Animation<double> selection;
-  final ValueListenable<double?>? preview;
   final double Function(int) reach;
   final bool dark;
 

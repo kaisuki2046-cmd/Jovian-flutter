@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/widgets.dart';
 
+import 'tarot_deck.dart' show tarotBack;
+
 const _assets = 'src/features/divination/assets/tarot';
-const tarotFoilStill = '$_assets/star-orbit-neutral.webp';
-const tarotFoilStillImage = ResizeImage(AssetImage(tarotFoilStill), width: 416);
+const tarotFoilStillImage = ResizeImage(AssetImage(tarotBack), width: 416);
 const tarotFoilEngraving = ResizeImage(
   AssetImage('$_assets/star-orbit-engraving.webp'),
   width: 416,
@@ -66,19 +67,12 @@ class _TarotFoilBackState extends State<TarotFoilBack>
   }
 
   Widget _surface(Offset view) {
-    final angle = view.dx / _maxAngle;
-    const neutral = Color(0xffa57951);
-    final paper = Color.lerp(
-      neutral,
-      angle < 0 ? const Color(0xff362b21) : const Color(0xfff0e3c9),
-      angle.abs(),
-    )!;
     return Stack(
       fit: StackFit.expand,
       children: [
-        ColoredBox(
-          color: paper,
-          child: const Image(
+        const ColoredBox(
+          color: Color(0xfff0e3c9),
+          child: Image(
             image: tarotFoilEngraving,
             fit: BoxFit.fill,
             excludeFromSemantics: true,

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +22,7 @@ class CoinCastRitual extends StatefulWidget {
     this.active = true,
     this.reducedMotion,
     this.showFirstTossHint = true,
+    this.motionSeed,
     this.stageHeightLimit = double.infinity,
     this.stageHeadroom = 0,
   });
@@ -31,6 +34,7 @@ class CoinCastRitual extends StatefulWidget {
   final bool active;
   final bool? reducedMotion;
   final bool showFirstTossHint;
+  final int? motionSeed;
   final double stageHeightLimit;
   final double stageHeadroom;
 
@@ -52,7 +56,14 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) setState(() {});
       });
+  late final AnimationController _shellHint = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1240),
+  );
   late final CoinFeedback _feedback;
+  late final _tossStyles = CoinTossStyle.values.toList()
+    ..shuffle(math.Random(widget.motionSeed));
+  CoinTossStyle _shellStyle = CoinTossStyle.classic;
   late List<List<int>> _recorded;
   late List<List<int>> _visibleTosses;
   var _foreground = true;
@@ -66,6 +77,8 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   bool get _available => widget.active && _foreground && _tickerEnabled;
   bool get _reduced => widget.reducedMotion ?? _systemReduced;
   bool get _canAnimate => _available && !_reduced;
+  bool get _showHint =>
+      widget.showFirstTossHint && !_tappedShell && _recorded.isEmpty;
 
   @override
   void initState() {
@@ -110,6 +123,13 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     if (!_canAnimate && _shake.isAnimating) {
       _shake.stop();
       _shake.value = 1;
+    }
+    if (_canAnimate && _showHint && !widget.pending) {
+      if (_shellHint.isDismissed && !_shellHint.isAnimating) {
+        _shellHint.forward();
+      }
+    } else if (_shellHint.isAnimating) {
+      _shellHint.value = 1;
     }
     if (!_available) _feedback.stop();
   }
@@ -177,6 +197,8 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     setState(() {
       _requestLatch = true;
       _tappedShell = true;
+      _shellStyle = _tossStyles[_recorded.length];
+      _shellHint.value = 1;
     });
     _feedback.unlock();
     _feedback.pulse();
@@ -196,6 +218,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     _feedback.dispose();
     _flight.dispose();
     _shake.dispose();
+    _shellHint.dispose();
     super.dispose();
   }
 
@@ -212,13 +235,11 @@ class _CoinCastRitualState extends State<CoinCastRitual>
         _recorded.length < coinCastLineNames.length;
     final last = _visibleTosses.lastOrNull;
     final values = _visibleTosses.map(_lineValue).toList(growable: false);
-    final showHint =
-        widget.showFirstTossHint && !_tappedShell && _recorded.isEmpty;
     final buttonText = tossing
         ? context.uiLabel('正在投掷…')
         : complete
         ? context.uiLabel('六爻已成')
-        : showHint
+        : _showHint
         ? context.uiLabel('点击龟壳开始投掷')
         : '${context.uiLabel('投掷第 ')}${values.length + 1}${context.uiLabel(' 次')}';
     final resultText = tossing
@@ -232,6 +253,12 @@ class _CoinCastRitualState extends State<CoinCastRitual>
         .replaceFirst('{count}', values.length.toString());
     final scene = CoinCastScene(
       progress: _flight,
+      style: _recorded.isEmpty
+          ? CoinTossStyle.classic
+          : _tossStyles[_recorded.length - 1],
+      previousStyle: _recorded.length < 2
+          ? CoinTossStyle.classic
+          : _tossStyles[_recorded.length - 2],
       faces: _moving ? _recorded.lastOrNull : last,
       previous: last,
       values: values,
@@ -280,6 +307,9 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                     label: buttonText,
                     onPressed: ready ? _startToss : null,
                     shake: _shake,
+                    shakeDirection: _shellStyle.shake,
+                    hint: _shellHint,
+                    emphasizeLabel: _showHint && !tossing,
                     tossing: tossing,
                     shellHeight: shellHeight,
                   ),
@@ -288,8 +318,10 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                 Semantics(
                   container: true,
                   liveRegion: true,
-                  child: SizedBox(
-                    height: last == null && !tossing ? 18 : null,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: MediaQuery.textScalerOf(context).scale(18),
+                    ),
                     child: Text(
                       resultText,
                       textAlign: TextAlign.center,

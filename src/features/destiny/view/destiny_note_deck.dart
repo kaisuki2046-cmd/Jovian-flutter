@@ -1,10 +1,18 @@
 part of 'destiny_dashboard.dart';
 
 class _NoteDeck extends StatefulWidget {
-  const _NoteDeck({required this.notes, required this.motion});
+  const _NoteDeck({
+    super.key,
+    required this.note,
+    required this.onOpen,
+    required this.motion,
+    required this.coveredByPage,
+  });
 
-  final List<_Note> notes;
+  final FortuneDailyNote note;
+  final VoidCallback onOpen;
   final bool motion;
+  final bool coveredByPage;
 
   @override
   State<_NoteDeck> createState() => _NoteDeckState();
@@ -24,12 +32,23 @@ class _NoteDeckState extends State<_NoteDeck>
 
   bool get _motion => widget.motion && !MediaQuery.disableAnimationsOf(context);
 
-  int _neighbor(int step) => (_index + step) % widget.notes.length;
+  int _neighbor(int step) => (_index + step) % FortuneNoteTopic.values.length;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final covered = ModalRoute.isCurrentOf(context) == false;
+    _updateCoverage();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NoteDeck oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.coveredByPage != oldWidget.coveredByPage) _updateCoverage();
+  }
+
+  void _updateCoverage() {
+    final covered =
+        widget.coveredByPage || ModalRoute.isCurrentOf(context) == false;
     if (_covered && !covered) {
       _index = 0;
       _requestedIndex = null;
@@ -46,8 +65,9 @@ class _NoteDeckState extends State<_NoteDeck>
 
   void _selectNote(int index) {
     if (index == _index) return;
-    final distance = (index - _index) % widget.notes.length;
-    final step = distance <= widget.notes.length ~/ 2 ? 1 : -1;
+    final count = FortuneNoteTopic.values.length;
+    final distance = (index - _index) % count;
+    final step = distance <= count ~/ 2 ? 1 : -1;
     unawaited(_settle(step, target: index));
   }
 
@@ -87,7 +107,8 @@ class _NoteDeckState extends State<_NoteDeck>
 
   @override
   Widget build(BuildContext context) {
-    final note = widget.notes[_index];
+    final activeTopic = FortuneNoteTopic.values[_index];
+    final note = widget.note;
     final motion = _motion;
 
     return CallbackShortcuts(
@@ -101,6 +122,7 @@ class _NoteDeckState extends State<_NoteDeck>
         skipTraversal: true,
         child: Column(
           children: [
+            const SizedBox(height: 10),
             _FortunePageDots(selected: _index, onSelect: _selectNote),
             LayoutBuilder(
               builder: (context, bounds) {
@@ -108,13 +130,13 @@ class _NoteDeckState extends State<_NoteDeck>
                 final FortuneNoteLayout(:width, :height, :sideOverhang) =
                     layout;
                 final travelWidth = bounds.maxWidth * .78;
-                Widget sheet(_Note note) => FortuneNoteSheet(
-                  date: note.today,
-                  period: note.period,
-                  tone: note.tone,
-                  sample: note.example,
+                Widget sheet(FortuneNoteTopic topic) => FortuneNoteSheet(
+                  date: note.date,
+                  topic: topic,
+                  tone: topic.tone,
+                  sample: note.sample,
                   luckyColors: note.luckyColors,
-                  onOpen: note.open,
+                  onOpen: widget.onOpen,
                   sideOverhang: sideOverhang,
                   assistantMaxHeight: height * .5,
                   mouseCursor: SystemMouseCursors.grab,
@@ -140,7 +162,7 @@ class _NoteDeckState extends State<_NoteDeck>
                         onHorizontalDragCancel: () => unawaited(_settle(0)),
                         child: AnimatedBuilder(
                           animation: _travel,
-                          child: sheet(note),
+                          child: sheet(activeTopic),
                           builder: (context, front) {
                             final position = _travel.value;
                             final amount = position.abs();
@@ -156,7 +178,7 @@ class _NoteDeckState extends State<_NoteDeck>
                               double side,
                               bool incoming,
                             ) {
-                              final tone = widget.notes[index].tone;
+                              final topic = FortuneNoteTopic.values[index];
                               final reveal = incoming ? amount : 0.0;
                               final rest = 1 - reveal;
                               return Transform.translate(
@@ -172,13 +194,11 @@ class _NoteDeckState extends State<_NoteDeck>
                                           ? IgnorePointer(
                                               child: ExcludeFocus(
                                                 child: ExcludeSemantics(
-                                                  child: sheet(
-                                                    widget.notes[index],
-                                                  ),
+                                                  child: sheet(topic),
                                                 ),
                                               ),
                                             )
-                                          : FortuneNotePaper(tone: tone),
+                                          : FortuneNotePaper(tone: topic.tone),
                                     ),
                                   ),
                                 ),
@@ -249,51 +269,99 @@ class _NoteDeckState extends State<_NoteDeck>
 class _FortunePageDots extends StatelessWidget {
   const _FortunePageDots({required this.selected, required this.onSelect});
 
+  static const _characters = ['今', '日', '运', '势'];
+
   final int selected;
   final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final inactive = dark ? const Color(0xff858486) : const Color(0xffb0afb0);
-    final animate = !MediaQuery.disableAnimationsOf(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (final (index, forecast) in _forecasts.indexed)
-          Semantics(
-            selected: index == selected,
-            child: SizedBox(
-              width: 34,
-              height: 34,
-              child: IconButton(
-                tooltip: context.uiLabel(forecast.label),
-                onPressed: () => onSelect(index),
-                icon: AnimatedContainer(
-                  duration: animate
-                      ? const Duration(milliseconds: 180)
-                      : Duration.zero,
-                  curve: Curves.easeOut,
-                  key: ValueKey(('fortune-period-dot', forecast.period)),
-                  width: index == selected ? 8 : 4,
-                  height: index == selected ? 8 : 4,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: index == selected
-                        ? forecast.tone.notePaper
-                        : inactive,
-                    border: index == selected
-                        ? Border.all(
-                            color: forecast.tone.noteInk.withValues(alpha: .45),
-                            width: .7,
-                          )
-                        : null,
+        for (final (index, topic) in FortuneNoteTopic.values.indexed)
+          _indicator(context, index, topic),
+      ],
+    );
+  }
+
+  Widget _indicator(BuildContext context, int index, FortuneNoteTopic topic) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final active = index == selected;
+    final activeInk = dark
+        ? Color.lerp(topic.tone.accent, topic.tone.notePaper, .45)!
+        : topic.tone.accent;
+    final inactiveDot = dark
+        ? const Color(0xff858486)
+        : const Color(0xffb0afb0);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+    final label = context.uiLabel(topic.label);
+
+    return Semantics(
+      label: label,
+      selected: active,
+      inMutuallyExclusiveGroup: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: TextButton(
+          onPressed: () => onSelect(index),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 50),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(25),
+                  child: Center(
+                    child: AnimatedDefaultTextStyle(
+                      key: ValueKey(('fortune-topic-letter', topic)),
+                      duration: duration,
+                      curve: Curves.easeOut,
+                      style: theme.textTheme.labelLarge!.copyWith(
+                        color: active
+                            ? activeInk
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontSize: active ? 21 : 15,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        height: 1.1,
+                      ),
+                      child: Text(_characters[index]),
+                    ),
                   ),
                 ),
-              ),
+                SizedBox(
+                  height: 8,
+                  child: Center(
+                    child: AnimatedContainer(
+                      key: ValueKey(('fortune-topic-dot', topic)),
+                      duration: duration,
+                      curve: Curves.easeOut,
+                      width: active ? 8 : 4,
+                      height: active ? 8 : 4,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: active ? topic.tone.notePaper : inactiveDot,
+                        border: active
+                            ? Border.all(color: activeInk, width: .8)
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

@@ -25,11 +25,11 @@ class GuideComposer extends StatelessWidget {
     required this.send,
     required this.busy,
     required this.attachments,
-    required this.addAttachment,
     required this.removeAttachment,
     required this.suggest,
     required this.startQuestion,
     this.focus,
+    this.addAttachment,
     this.stop,
     this.openSynastry,
     this.attachmentError,
@@ -54,7 +54,7 @@ class GuideComposer extends StatelessWidget {
   final VoidCallback startQuestion;
   final VoidCallback? openSynastry;
   final List<ComposerAttachment> attachments;
-  final ValueChanged<ComposerAttachmentKind> addAttachment;
+  final ValueChanged<ComposerAttachmentKind>? addAttachment;
   final ValueChanged<ComposerAttachment> removeAttachment;
   final String? attachmentError;
   final List<Widget> actions;
@@ -198,16 +198,27 @@ class GuideComposer extends StatelessWidget {
         return Align(
           child: SizedBox(
             width: width,
-            child: Row(
-              key: const ValueKey('guide-composer-row'),
-              children: [
-                SizedBox.square(dimension: _bubbleIconSize, child: menu),
-                Expanded(child: buildInput(context)),
-                if (showSend)
-                  SizedBox.square(dimension: _bubbleIconSize, child: sendButton)
-                else
-                  const SizedBox(width: _bubbleGlassInset),
-              ],
+            child: FrostedGlass(
+              key: const ValueKey('guide-composer-glass'),
+              borderRadius: BorderRadius.circular(25),
+              tintOpacity: overDarkGlow ? subtleDarkGlassOpacity : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  key: const ValueKey('guide-composer-row'),
+                  children: [
+                    SizedBox.square(dimension: _bubbleIconSize, child: menu),
+                    Expanded(child: buildInput(context)),
+                    if (showSend)
+                      SizedBox.square(
+                        dimension: _bubbleIconSize,
+                        child: sendButton,
+                      )
+                    else
+                      const SizedBox(width: _bubbleGlassInset),
+                  ],
+                ),
+              ),
             ),
           ),
         );
@@ -311,7 +322,7 @@ class _GuideComposerMenu extends StatefulWidget {
   final bool bare;
   final TextEditingController text;
   final FocusNode? inputFocus;
-  final ValueChanged<ComposerAttachmentKind> addAttachment;
+  final ValueChanged<ComposerAttachmentKind>? addAttachment;
   final VoidCallback startQuestion;
   final VoidCallback? openSynastry;
   final ValueChanged<String> suggest;
@@ -369,16 +380,18 @@ class _GuideComposerMenuState extends State<_GuideComposerMenu> {
             ),
           ]
         : [
-            item(
-              '添加图片',
-              () => widget.addAttachment(ComposerAttachmentKind.image),
-              icon: Icons.photo_outlined,
-            ),
-            item(
-              '添加文件',
-              () => widget.addAttachment(ComposerAttachmentKind.file),
-              icon: Icons.insert_drive_file_outlined,
-            ),
+            if (widget.addAttachment case final add?) ...[
+              item(
+                '添加图片',
+                () => add(ComposerAttachmentKind.image),
+                icon: Icons.photo_outlined,
+              ),
+              item(
+                '添加文件',
+                () => add(ComposerAttachmentKind.file),
+                icon: Icons.insert_drive_file_outlined,
+              ),
+            ],
             item(
               '快捷提问',
               () => setState(() => _shortcuts = true),
@@ -437,7 +450,9 @@ class _GuideComposerMenuState extends State<_GuideComposerMenu> {
           : items,
       builder: (context, menu, _) {
         final button = IconButton(
-          tooltip: context.uiLabel('添加附件或快捷提问'),
+          tooltip: context.uiLabel(
+            widget.addAttachment == null ? '快捷提问' : '添加附件或快捷提问',
+          ),
           onPressed: widget.busy
               ? null
               : () {

@@ -1,13 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, PathMetric;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../model/synastry_relationship.dart';
 import 'synastry_connection_paint.dart';
 import 'synastry_orb_field.dart' show synastryReduceMotion;
+
+const synastryRelationshipPassDuration = Duration(milliseconds: 3400);
 
 class SynastryPairHeader extends StatelessWidget {
   const SynastryPairHeader({
@@ -18,8 +20,8 @@ class SynastryPairHeader extends StatelessWidget {
     required this.onPartnerPressed,
     required this.diameter,
     required this.gap,
-    required this.edition,
-    required this.relationshipPreview,
+    required this.relationships,
+    this.active = true,
     this.ownerAvatar,
     this.partnerAvatar,
   });
@@ -32,8 +34,8 @@ class SynastryPairHeader extends StatelessWidget {
   final VoidCallback? onPartnerPressed;
   final double diameter;
   final double gap;
-  final SynastryEdition? edition;
-  final ValueListenable<double?> relationshipPreview;
+  final Set<SynastryRelationship> relationships;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -63,15 +65,11 @@ class SynastryPairHeader extends StatelessWidget {
         ),
         Positioned.fill(
           child: IgnorePointer(
-            child: ValueListenableBuilder<double?>(
-              valueListenable: relationshipPreview,
-              builder: (context, position, _) => _PairConnection(
-                diameter: diameter,
-                gap: gap,
-                relationship: position == null
-                    ? edition?.relationship
-                    : SynastryEdition.choices[position.round()].relationship,
-              ),
+            child: _PairConnection(
+              diameter: diameter,
+              gap: gap,
+              relationships: relationships,
+              active: active,
             ),
           ),
         ),
@@ -190,12 +188,14 @@ class _PairConnection extends StatefulWidget {
   const _PairConnection({
     required this.diameter,
     required this.gap,
-    required this.relationship,
+    required this.relationships,
+    required this.active,
   });
 
   final double diameter;
   final double gap;
-  final SynastryRelationship? relationship;
+  final Set<SynastryRelationship> relationships;
+  final bool active;
 
   @override
   State<_PairConnection> createState() => _PairConnectionState();
@@ -205,15 +205,37 @@ class _PairConnectionState extends State<_PairConnection>
     with SingleTickerProviderStateMixin {
   late final _trace = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 6900),
-  );
+    duration: synastryRelationshipPassDuration,
+  )..addStatusListener(_finishPass);
+  late List<SynastryRelationship> _ordered = _selectedInOrder();
+  int _index = 0;
+
+  List<SynastryRelationship> _selectedInOrder() => [
+    for (final relationship in SynastryRelationship.values)
+      if (widget.relationships.contains(relationship)) relationship,
+  ];
+
+  bool get _moving =>
+      _ordered.isNotEmpty &&
+      widget.active &&
+      !synastryReduceMotion(context) &&
+      ModalRoute.isCurrentOf(context) != false;
+
+  void _finishPass(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    if (_ordered.length > 1) {
+      setState(() => _index = (_index + 1) % _ordered.length);
+    }
+    _trace.forward(from: 0);
+  }
 
   void _updateTrace() {
-    final moving =
-        widget.relationship != null && !synastryReduceMotion(context);
-    if (moving && !_trace.isAnimating) {
-      _trace.repeat();
-    } else if (!moving && _trace.isAnimating) {
+    if (_moving && !_trace.isAnimating) {
+      _trace.duration = _ordered.length == 1
+          ? const Duration(milliseconds: 6900)
+          : synastryRelationshipPassDuration;
+      _trace.forward();
+    } else if (!_moving && _trace.isAnimating) {
       _trace.stop();
     }
   }
@@ -227,7 +249,12 @@ class _PairConnectionState extends State<_PairConnection>
   @override
   void didUpdateWidget(covariant _PairConnection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.relationship != widget.relationship) _updateTrace();
+    if (!setEquals(oldWidget.relationships, widget.relationships)) {
+      _ordered = _selectedInOrder();
+      _index = 0;
+      _trace.reset();
+    }
+    _updateTrace();
   }
 
   @override
@@ -239,11 +266,9 @@ class _PairConnectionState extends State<_PairConnection>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final relationship = widget.relationship;
+    final relationship = _ordered.isEmpty ? null : _ordered[_index];
     final (ink, glow) = synastryConnectionColors(theme, relationship);
-    final motion = relationship == null || synastryReduceMotion(context)
-        ? null
-        : _trace;
+    final motion = _moving ? _trace : null;
     final markSize = (widget.gap * .86).clamp(10.0, 16.0) * 2;
 
     return RepaintBoundary(
@@ -439,7 +464,7 @@ class _RelationshipMark extends CustomPainter {
       ),
     );
     if (trace case final motion?) {
-      final head = (motion.value * 3 % 1) * 1.88;
+      final head = motion.value * 1.88;
       paintSynastryConnectionTrail(
         canvas,
         _metric,

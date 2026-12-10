@@ -20,7 +20,14 @@ const _staggerMs = 75;
 const _handoffMs = _dialogEnterMs + _slideMs + 2 * _staggerMs;
 
 class GuideRitualPresentation {
+  GuideRitualPresentation({String? readingId})
+    : coinSeed = readingId?.codeUnits.fold<int>(
+        0,
+        (seed, unit) => (31 * seed + unit) & 0x3fffffff,
+      );
+
   final seed = math.Random().nextInt(1 << 30);
+  final int? coinSeed;
   final revealed = <int>{};
   double preparation = 0;
   bool fanOpened = false;
@@ -40,8 +47,6 @@ class GuideRitualDialog extends StatefulWidget {
     required this.choose,
     required this.pause,
     this.preparedTarot,
-    this.showingEarlyTarot,
-    this.finishTarot,
     this.onRevealChanged,
     this.openAiPermissions,
     this.onComplete,
@@ -51,8 +56,6 @@ class GuideRitualDialog extends StatefulWidget {
   final Listenable changes;
   final GuideRitualSnapshot? Function() snapshot;
   final List<int>? Function()? preparedTarot;
-  final bool Function()? showingEarlyTarot;
-  final VoidCallback? finishTarot;
   final bool Function() busy;
   final String? Function() error;
   final VoidCallback? Function() retry;
@@ -194,20 +197,10 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
           shape: const TarotCardShape(),
           clipBehavior: Clip.antiAlias,
           elevation: 3 * (1 - t),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const TarotBackArt(),
-              // Blend the two existing backs, keeping the card itself opaque.
-              Opacity(
-                opacity: t,
-                child: const Image(
-                  image: tarotFoilStillImage,
-                  fit: BoxFit.fill,
-                  excludeFromSemantics: true,
-                ),
-              ),
-            ],
+          child: const Image(
+            image: tarotFoilStillImage,
+            fit: BoxFit.fill,
+            excludeFromSemantics: true,
           ),
         ),
       ),
@@ -261,7 +254,6 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
     final preparedTarot = widget.preparedTarot?.call();
     final serverTarotFirst = snapshot?.tarotFirst == true;
     final tarotFirst = preparedTarot != null || serverTarotFirst;
-    final earlyTarot = widget.showingEarlyTarot?.call() == true;
     final cardInFlight = _cardInFlight && !motionOff;
     final pickingFirst =
         preparedTarot != null &&
@@ -270,13 +262,14 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
     final casting =
         snapshot != null &&
         !pickingFirst &&
-        !earlyTarot &&
+        !cardInFlight &&
         (snapshot.stage == GuideStage.cast ||
             snapshot.tosses.length > _settled ||
             (serverTarotFirst && snapshot.stage == GuideStage.reading) ||
             (preparedTarot != null && snapshot.stage == GuideStage.draw));
     final picking =
-        pickingFirst || (!casting && snapshot?.stage == GuideStage.draw);
+        pickingFirst ||
+        (!casting && (cardInFlight || snapshot?.stage == GuideStage.draw));
     final selected = pickingFirst
         ? preparedTarot
         : snapshot?.selectedSlots ?? const <int>[];
@@ -289,13 +282,11 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
         picking &&
         selected.isEmpty &&
         presentation.preparation < 1;
-    final flippingEarly = earlyTarot && !cardInFlight;
     final flipping =
-        flippingEarly ||
-        (!casting &&
-            !serverTarotFirst &&
-            !cardInFlight &&
-            snapshot?.stage == GuideStage.reading);
+        !casting &&
+        !serverTarotFirst &&
+        !cardInFlight &&
+        snapshot?.stage == GuideStage.reading;
     final fullPage = snapshot != null && !casting && !flipping;
     final pick = (cardInFlight ? _flightIndex : selected.length).clamp(
       0,
@@ -314,8 +305,6 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
         ? null
         : fullPage
         ? const ['选取第一张牌', '选取第二张牌', '选取第三张牌'][pick]
-        : flippingEarly
-        ? '第 1 步 · 塔罗翻牌'
         : switch ((tarotFirst, flipping)) {
             (true, true) => '仪式完成',
             (false, true) => '第 2 步 · 塔罗翻牌',
@@ -332,6 +321,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
         ? null
         : TarotRitualPanel(
             slotCount: slotCount,
+            trailSeed: presentation.seed,
             selectedSlots: selected,
             draw: flipping ? snapshot.tarotDraw : null,
             revealed: presentation.revealed,
@@ -340,7 +330,9 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             active: _active,
             reducedMotion: motionOff,
             revealTargets: _revealTargets,
-            captureDocks: (rects) => _docks = rects,
+            captureDocks: (rects) {
+              if (!serverTarotFirst) _docks = rects;
+            },
             hideFaces: flipping && _docks != null && !motionOff && _active,
             playEntrance: !presentation.fanOpened && selected.isEmpty,
             pile: _pileRect,
@@ -386,10 +378,8 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                 Set.unmodifiable(presentation.revealed),
               );
             },
-            finish: flippingEarly
-                ? widget.finishTarot ?? widget.pause
-                : widget.onComplete ?? widget.pause,
-            finishLabel: flippingEarly ? '继续六爻起卦' : '查看解读',
+            finish: widget.onComplete ?? widget.pause,
+            finishLabel: '查看解读',
           );
     if (picking && !preparing) presentation.fanOpened = true;
     if (motionOff || !_active) {
@@ -434,6 +424,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             active: _active,
             reducedMotion: motionOff,
             showFirstTossHint: !presentation.tappedShell,
+            motionSeed: presentation.coinSeed ?? presentation.seed,
             stageHeightLimit: math.max(144, viewportHeight * .37),
             stageHeadroom: extraStageHeight,
             onToss: () {
@@ -443,23 +434,14 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             onSettled: _settle,
           )
         : null;
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...notices,
-        if (snapshot == null)
-          const UiText('这次算事的进度暂时无法读取。')
-        else if (!fullPage && !casting)
-          Material(
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: theme.colorScheme.outlineVariant),
-            ),
-            color: theme.colorScheme.surface,
-            child: Padding(padding: const EdgeInsets.all(12), child: tarot),
-          ),
-      ],
+    Widget tarotSurface(Widget child) => Material(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      color: theme.colorScheme.surface,
+      child: Padding(padding: const EdgeInsets.all(10), child: child),
     );
     Widget fullHeader(String? number, String heading) => Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
@@ -503,9 +485,9 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
               casting ? 10 : 18,
-              casting ? 10 : 16,
+              casting ? 10 : 12,
               10,
-              casting ? 8 : 12,
+              8,
             ),
             child: Row(
               children: [
@@ -564,25 +546,30 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
                     ready: canContinue && _active,
                     finish: tarot!.finish,
                     finishLabel: tarot.finishLabel,
-                    child: content,
+                    child: tarotSurface(tarot),
                   )
                 : SingleChildScrollView(
                     key: const ValueKey('cards'),
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    child: content,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...notices,
+                        if (snapshot == null) const UiText('这次算事的进度暂时无法读取。'),
+                      ],
+                    ),
                   ),
           ),
-          const Divider(height: 1),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: casting ? 8 : 16,
+          if (!flipping) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: OutlinedButton(
+                onPressed: widget.pause,
+                child: const UiText('暂停'),
+              ),
             ),
-            child: OutlinedButton(
-              onPressed: widget.pause,
-              child: const UiText('暂停'),
-            ),
-          ),
+          ],
         ],
       ],
     );
@@ -619,6 +606,7 @@ class _RevealScroll extends StatefulWidget {
 }
 
 class _RevealScrollState extends State<_RevealScroll> {
+  static const _padding = EdgeInsets.fromLTRB(8, 8, 8, 10);
   final _scroll = ScrollController();
   final _focus = FocusNode();
   int? _pointer;
@@ -730,14 +718,19 @@ class _RevealScrollState extends State<_RevealScroll> {
         },
         child: NotificationListener<ScrollNotification>(
           onNotification: _trackScroll,
-          child: SingleChildScrollView(
-            key: const ValueKey('cards'),
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: ClampingScrollPhysics(),
+          child: LayoutBuilder(
+            builder: (context, viewport) => SingleChildScrollView(
+              key: const ValueKey('cards'),
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: ClampingScrollPhysics(),
+              ),
+              padding: _padding,
+              child: SizedBox(
+                height: math.max(260.0, viewport.maxHeight - _padding.vertical),
+                child: widget.child,
+              ),
             ),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: widget.child,
           ),
         ),
       ),

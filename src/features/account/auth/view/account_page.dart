@@ -169,6 +169,7 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ),
       ];
+      final listPadding = showDashboard ? EdgeInsets.zero : jovianPagePadding;
       return PopScope<void>(
         canPop: !innerWelcome,
         onPopInvokedWithResult: (didPop, _) {
@@ -188,6 +189,7 @@ class _AccountPageState extends State<AccountPage> {
                 ),
           body: SafeArea(
             top: widget.standalone,
+            bottom: widget.standalone,
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -199,9 +201,13 @@ class _AccountPageState extends State<AccountPage> {
                       ? _welcomeLayout(content)
                       : ListView(
                           key: ValueKey(widget.standalone ? _pane : null),
-                          padding: showDashboard
-                              ? EdgeInsets.zero
-                              : jovianPagePadding,
+                          padding: widget.standalone
+                              ? listPadding
+                              : listPadding.copyWith(
+                                  bottom:
+                                      listPadding.bottom +
+                                      MediaQuery.paddingOf(context).bottom,
+                                ),
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
                           children: [

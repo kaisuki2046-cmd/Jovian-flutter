@@ -40,6 +40,7 @@ class JovianTabDock extends StatefulWidget {
     this.selectionFromBodySwipe = false,
     this.previewPage,
     this.bodyPage,
+    this.softBackdrop = false,
   });
 
   final int selected;
@@ -49,6 +50,7 @@ class JovianTabDock extends StatefulWidget {
   final bool selectionFromBodySwipe;
   final ValueChanged<double?>? previewPage;
   final ValueListenable<double?>? bodyPage;
+  final bool softBackdrop;
 
   @override
   State<JovianTabDock> createState() => _JovianTabDockState();
@@ -458,7 +460,11 @@ class _JovianTabDockState extends State<JovianTabDock>
                             clipBehavior: Clip.none,
                             children: [
                               Positioned.fill(
-                                child: _Tray(dark: dark, selection: lens),
+                                child: _Tray(
+                                  dark: dark,
+                                  softBackdrop: widget.softBackdrop,
+                                  selection: lens,
+                                ),
                               ),
                               // Changing tooltip visibility here would remount
                               // the destination while it owns a pending tap.
@@ -662,29 +668,29 @@ class _DockArtwork extends CustomPainter {
 const _capsule = BorderRadius.all(Radius.circular(999));
 
 class _Tray extends StatelessWidget {
-  const _Tray({required this.dark, required this.selection});
+  const _Tray({
+    required this.dark,
+    required this.softBackdrop,
+    required this.selection,
+  });
 
   final bool dark;
+  final bool softBackdrop;
   final Widget selection;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _GlassShadow(
-      color: dark ? const Color(0x2e000000) : const Color(0x14000000),
-      blur: 14,
-      drop: 4,
-    ),
-    child: ClipRRect(
-      borderRadius: _capsule,
-      child: BackdropFilter(
-        filter: frostedGlassBlur,
-        child: DecoratedBox(
-          decoration: frostedGlassDecoration(
-            dark: dark,
-            borderRadius: _capsule,
-          ),
-          child: Stack(fit: StackFit.expand, children: [selection]),
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: _capsule,
+    child: BackdropFilter(
+      filter: frostedGlassBlur,
+      child: DecoratedBox(
+        key: const ValueKey('tab-dock-glass-surface'),
+        decoration: frostedGlassDecoration(
+          dark: dark,
+          borderRadius: _capsule,
+          tintOpacity: dark && softBackdrop ? subtleDarkGlassOpacity : null,
         ),
+        child: Stack(fit: StackFit.expand, children: [selection]),
       ),
     ),
   );
@@ -753,25 +759,24 @@ class _GlassShadow extends CustomPainter {
     required this.color,
     required this.blur,
     required this.drop,
-    this.outline,
+    required this.outline,
   });
 
   final Color color;
   final double blur;
   final double drop;
-  final TabLensOutline? outline;
+  final TabLensOutline outline;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (color.a == 0) return;
     final bounds = Offset.zero & size;
-    final glass =
-        outline?.path() ?? (Path()..addRRect(_capsule.toRRect(bounds)));
+    final glass = outline.path();
     final exterior = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(bounds.inflate(2 * blur + drop))
       ..addPath(glass, Offset.zero);
-    // Keep the tray shadow outside the surface sampled by the backdrop blur.
+    // Keep the shadow outside the glass lens itself.
     canvas.save();
     canvas.clipPath(exterior);
     canvas.drawPath(

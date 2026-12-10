@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/account/account.dart';
+import '../ui/swipe_back.dart';
 import '../ui/tab_destinations.dart';
 import '../ui/tab_dock.dart';
 
@@ -272,6 +273,7 @@ class _JovianShellState extends State<JovianShell> {
           : AnimatedBuilder(
               animation: Listenable.merge([_dockCollapse, _dockTarget]),
               builder: (context, _) => JovianTabDock(
+                softBackdrop: _active == JovianTab.divination,
                 collapse: _dockCollapse.value,
                 selected: (_dockTarget.value ?? _active).index,
                 selectionFromBodySwipe:
@@ -387,28 +389,36 @@ class _JovianTabNavigatorState extends State<JovianTabNavigator> {
   @override
   Widget build(BuildContext context) => NavigatorPopHandler<void>(
     enabled: widget.active,
-    onPopWithResult: (_) => _navigation.currentState?.maybePop(),
-    child: Navigator(
-      key: _navigation,
-      pages: [
-        MaterialPage<void>(key: const ValueKey('root'), child: widget.child),
-        for (final section in widget.sections)
-          if (section.section == AccountSection.reports)
-            _PersonalReportSheetPage(
-              key: ValueKey(section),
-              child: widget.buildSection!(section),
-            )
-          else
-            MaterialPage<void>(
-              key: ValueKey(section),
-              child: widget.buildSection!(section),
-            ),
-      ],
-      onDidRemovePage: (page) {
-        if (page.key case ValueKey<AccountDestination>(value: final section)) {
-          widget.onSectionPopped?.call(section);
-        }
-      },
+    onPopWithResult: (_) {
+      if (widget.active) _navigation.currentState?.maybePop();
+    },
+    child: NavigatorSwipeBack(
+      navigator: _navigation,
+      enabled: widget.active,
+      child: Navigator(
+        key: _navigation,
+        pages: [
+          MaterialPage<void>(key: const ValueKey('root'), child: widget.child),
+          for (final section in widget.sections)
+            if (section.section == AccountSection.reports)
+              _PersonalReportSheetPage(
+                key: ValueKey(section),
+                child: widget.buildSection!(section),
+              )
+            else
+              MaterialPage<void>(
+                key: ValueKey(section),
+                child: widget.buildSection!(section),
+              ),
+        ],
+        onDidRemovePage: (page) {
+          if (page.key case ValueKey<AccountDestination>(
+            value: final section,
+          )) {
+            widget.onSectionPopped?.call(section);
+          }
+        },
+      ),
     ),
   );
 }

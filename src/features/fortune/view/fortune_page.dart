@@ -8,6 +8,7 @@ import '../../account/account.dart';
 import '../control/fortune_local.dart';
 import '../control/fortune_online.dart';
 import '../control/fortune_page_controller.dart';
+import 'fortune_dashboard_card.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_calendar_page.dart';
 import 'fortune_report_origin.dart';
@@ -17,7 +18,6 @@ import 'fortune_note_history_page.dart';
 import 'fortune_period_overview.dart';
 import 'fortune_period_pager.dart';
 import 'fortune_report_history.dart';
-import 'fortune_timeline.dart';
 
 class FortunePage extends StatelessWidget {
   const FortunePage({
@@ -30,6 +30,7 @@ class FortunePage extends StatelessWidget {
     this.openAiPermissions,
     this.connectOnline,
     this.local = const FortuneLocal(),
+    this.embedded = false,
   });
 
   final Future<FortuneDisplay> Function() loadDisplay;
@@ -40,6 +41,7 @@ class FortunePage extends StatelessWidget {
   final ValueChanged<FortunePeriod>? openAiPermissions;
   final FortuneOnline? Function()? connectOnline;
   final FortuneLocal local;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +70,7 @@ class FortunePage extends StatelessWidget {
     openAiPermissions: openAiPermissions,
     connectOnline: connectOnline,
     local: local,
+    embedded: embedded,
   );
 }
 
@@ -84,6 +87,7 @@ class _FortuneSession extends StatefulWidget {
     required this.openAiPermissions,
     required this.connectOnline,
     required this.local,
+    required this.embedded,
   });
 
   final Future<FortuneDisplay> Function() loadDisplay;
@@ -96,6 +100,7 @@ class _FortuneSession extends StatefulWidget {
   final ValueChanged<FortunePeriod>? openAiPermissions;
   final FortuneOnline? Function()? connectOnline;
   final FortuneLocal local;
+  final bool embedded;
 
   @override
   State<_FortuneSession> createState() => _FortuneSessionState();
@@ -147,11 +152,12 @@ class _FortuneSessionState extends State<_FortuneSession> {
     if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  void _selectPeriod(FortunePeriod period) {
-    if (_fortune.displayedPeriod != period && _scroll.hasClients) {
-      _scroll.jumpTo(0);
-    }
-    _fortune.selectPeriod(period);
+  double _currentPeriodOffset(BuildContext context) {
+    final scroll = widget.embedded
+        ? PrimaryScrollController.maybeOf(context)
+        : _scroll;
+    final position = scroll?.positions.singleOrNull;
+    return position != null && position.hasPixels ? position.pixels : 0;
   }
 
   @override
@@ -164,58 +170,65 @@ class _FortuneSessionState extends State<_FortuneSession> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _fortune,
-    builder: (context, _) => Scaffold(
-      appBar: jovianTabToolbar(
-        context,
-        label: '运势',
-        automaticallyImplyLeading: true,
-        actions: [
-          IconButton(
-            tooltip: context.uiLabel('历法查询'),
-            onPressed: () {
-              final instant = _fortune.referenceTime ?? DateTime.now();
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => FortuneCalendarPage(
-                    reference: fortuneReferenceFields(
-                      instant.millisecondsSinceEpoch,
-                    ),
-                    local: widget.local,
-                  ),
-                ),
-              );
-            },
-            icon: const Icon(Icons.calendar_month_outlined),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: jovianPageWidth),
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: FortunePeriodPager(
-                period: _fortune.displayedPeriod,
-                onSelect: _selectPeriod,
-                content: _periodContent(context),
-                preview: (period) => _periodPreview(context, period),
-              ),
+    builder: (context, _) {
+      final content = Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: jovianPageWidth),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(
+              context,
+            ).copyWith(scrollbars: false),
+            child: FortunePeriodPager(
+              period: _fortune.displayedPeriod,
+              onSelect: _fortune.selectPeriod,
+              content: _periodContent(context),
+              preview: (period) => _periodPreview(context, period),
             ),
           ),
         ),
-      ),
-    ),
+      );
+      if (widget.embedded) return content;
+      return Scaffold(
+        appBar: jovianTabToolbar(
+          context,
+          label: '运势',
+          automaticallyImplyLeading: true,
+          actions: [_calendarAction(context)],
+        ),
+        body: SafeArea(top: false, child: content),
+      );
+    },
   );
 
-  static const _contentPadding = EdgeInsets.fromLTRB(19, 14, 19, 32);
+  Widget _calendarAction(BuildContext context) => IconButton(
+    tooltip: context.uiLabel('历法查询'),
+    onPressed: () {
+      final instant = _fortune.referenceTime ?? DateTime.now();
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FortuneCalendarPage(
+            reference: fortuneReferenceFields(instant.millisecondsSinceEpoch),
+            local: widget.local,
+          ),
+        ),
+      );
+    },
+    icon: const Icon(Icons.calendar_month_outlined),
+  );
+
+  static const _contentPadding = EdgeInsets.fromLTRB(16, 12, 16, 32);
+
+  EdgeInsets _periodPadding(BuildContext context) => widget.embedded
+      ? _contentPadding.copyWith(
+          bottom: _contentPadding.bottom + MediaQuery.paddingOf(context).bottom,
+        )
+      : _contentPadding;
 
   Widget _periodContent(BuildContext context) => SingleChildScrollView(
-    controller: _scroll,
-    padding: _contentPadding,
+    key: const PageStorageKey('fortune-current-period-scroll'),
+    controller: widget.embedded ? null : _scroll,
+    primary: widget.embedded ? true : null,
+    padding: _periodPadding(context),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -227,7 +240,8 @@ class _FortuneSessionState extends State<_FortuneSession> {
           const SizedBox(height: 18),
         ],
         _dateControls(context),
-        if (_fortune.syncingTime || _fortune.loadingPreview)
+        if (!widget.embedded &&
+            (_fortune.syncingTime || _fortune.loadingPreview))
           const LinearProgressIndicator(),
         if (widget.scope case final scope?) ...[
           _archives(context),
@@ -271,7 +285,10 @@ class _FortuneSessionState extends State<_FortuneSession> {
         if (_fortune.published == null && _fortune.savedReport == null)
           Padding(
             padding: const EdgeInsets.only(top: 16, bottom: 24),
-            child: FortunePeriodOverview(period: _fortune.displayedPeriod),
+            child: FortunePeriodOverview(
+              key: ValueKey(_fortune.displayedPeriod),
+              period: _fortune.displayedPeriod,
+            ),
           ),
         if (_fortune.online == null) ...[
           if (_fortune.preview case final preview?)
@@ -306,10 +323,9 @@ class _FortuneSessionState extends State<_FortuneSession> {
         DateTime(today.year, 12, 31),
       ),
     };
-    return SingleChildScrollView(
-      primary: false,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: _contentPadding,
+    return _FortunePeriodPreview(
+      initialOffset: _currentPeriodOffset(context),
+      padding: _periodPadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -369,6 +385,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
       onRefresh: _fortune.syncingTime || _fortune.loadingPreview
           ? null
           : _fortune.refreshTime,
+      calendarAction: widget.embedded ? _calendarAction(context) : null,
       onHistory: () => Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => FortuneNoteHistoryPage(today: _calendarToday()),
@@ -389,6 +406,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
     required String? timeZone,
     VoidCallback? onRefresh,
     VoidCallback? onHistory,
+    Widget? calendarAction,
     List<Widget> alerts = const [],
   }) {
     final theme = Theme.of(context);
@@ -398,16 +416,24 @@ class _FortuneSessionState extends State<_FortuneSession> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 3,
       children: [
-        if (date != null)
-          Semantics(
-            header: true,
-            child: Text(
-              date,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: tone.ink(theme.brightness == Brightness.dark),
-                fontWeight: FontWeight.w700,
+        if (date != null || calendarAction != null)
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    date ?? '',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 20,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (calendarAction != null) calendarAction,
+            ],
           ),
         if (timeZone != null)
           Text(
@@ -423,6 +449,13 @@ class _FortuneSessionState extends State<_FortuneSession> {
           children: [
             if (period == FortunePeriod.day)
               TextButton.icon(
+                style: TextButton.styleFrom(
+                  backgroundColor: Color.alphaBlend(
+                    tone.accent.withValues(alpha: .08),
+                    colors.surface,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                ),
                 onPressed: onHistory,
                 icon: const Icon(Icons.sticky_note_2_outlined, size: 17),
                 label: const UiText('历史便签'),
@@ -478,37 +511,72 @@ class _FortuneSessionState extends State<_FortuneSession> {
     final tone = FortunePaperTone.forPeriod(_fortune.displayedPeriod);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
-      child: FortuneTimeline(
+      child: FortuneDashboardCard(
         accent: tone.accent,
         paper: tone.notePaper,
-        items: [
-          FortuneTimelineItem(
-            icon: Icons.description_rounded,
-            title: Text(saved.entry.title),
-            featured: true,
-            minimumMarkerHeight: 64,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
-              children: [
-                FortuneArchiveDates(
-                  key: ValueKey(saved.entry.id),
-                  report: saved,
-                  fortune: _fortune,
-                ),
-                const UiText('已存档'),
-                GuestReportRetentionButton(account: widget.account),
-                ReportOriginLabel(
-                  fortuneArchiveOrigin(saved.context, saved.body),
-                ),
-                ReportBody(saved.body),
-              ],
+        icon: Icons.description_rounded,
+        title: Text(saved.entry.title),
+        featured: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            FortuneArchiveDates(
+              key: ValueKey(saved.entry.id),
+              report: saved,
+              fortune: _fortune,
             ),
-          ),
-        ],
+            const UiText('已存档'),
+            GuestReportRetentionButton(account: widget.account),
+            ReportOriginLabel(fortuneArchiveOrigin(saved.context, saved.body)),
+            Text(
+              ReportBody.excerpt(saved.body),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+        details: ReportBody(saved.body),
       ),
     );
   }
+}
+
+class _FortunePeriodPreview extends StatefulWidget {
+  const _FortunePeriodPreview({
+    required this.initialOffset,
+    required this.padding,
+    required this.child,
+  });
+
+  final double initialOffset;
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  State<_FortunePeriodPreview> createState() => _FortunePeriodPreviewState();
+}
+
+class _FortunePeriodPreviewState extends State<_FortunePeriodPreview> {
+  late final _scroll = ScrollController(
+    initialScrollOffset: widget.initialOffset,
+    keepScrollOffset: false,
+  );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    controller: _scroll,
+    primary: false,
+    physics: const NeverScrollableScrollPhysics(),
+    padding: widget.padding,
+    child: widget.child,
+  );
 }
 
 class _PreviewCard extends StatelessWidget {
@@ -538,6 +606,7 @@ class _PreviewCard extends StatelessWidget {
             if (current.tenGod case final god?)
               Text('${context.uiLabel('与本命日干的关系')} $god'),
             ExpansionTile(
+              key: const PageStorageKey('fortune-cycle-changes'),
               tilePadding: EdgeInsets.zero,
               title: const UiText('查看周期变化'),
               children: [

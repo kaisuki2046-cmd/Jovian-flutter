@@ -38,14 +38,20 @@ class CoinTossButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     required this.shake,
+    required this.shakeDirection,
+    required this.hint,
     required this.tossing,
+    this.emphasizeLabel = false,
     this.shellHeight = 88,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final Animation<double> shake;
+  final double shakeDirection;
+  final Animation<double> hint;
   final bool tossing;
+  final bool emphasizeLabel;
   final double shellHeight;
 
   @override
@@ -87,7 +93,7 @@ class CoinTossButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 AnimatedBuilder(
-                  animation: shake,
+                  animation: Listenable.merge([shake, hint]),
                   child: Stack(
                     children: [
                       Positioned(
@@ -130,23 +136,36 @@ class CoinTossButton extends StatelessWidget {
                       ),
                     ],
                   ),
-                  builder: (context, shell) => Transform.translate(
-                    offset: Offset(
-                      _frame(_shakeX, shake.value),
-                      _frame(_shakeY, shake.value),
-                    ),
-                    child: Transform.rotate(
-                      angle: _frame(_shakeAngle, shake.value) * math.pi / 180,
-                      child: enabled || tossing
-                          ? shell
-                          : Opacity(opacity: 0.55, child: shell),
-                    ),
-                  ),
+                  builder: (context, shell) {
+                    final phase = hint.value * math.pi;
+                    final sway = hint.value < 1
+                        ? math.sin(phase * 5) * math.sin(phase)
+                        : 0.0;
+                    return Transform.translate(
+                      offset: Offset(
+                        _frame(_shakeX, shake.value) * shakeDirection +
+                            shellWidth * .065 * sway,
+                        _frame(_shakeY, shake.value) * shakeDirection.abs() -
+                            5 * sway * sway,
+                      ),
+                      child: Transform.rotate(
+                        angle:
+                            (_frame(_shakeAngle, shake.value) * shakeDirection +
+                                13 * sway) *
+                            math.pi /
+                            180,
+                        child: enabled || tossing
+                            ? shell
+                            : Opacity(opacity: 0.55, child: shell),
+                      ),
+                    );
+                  },
                 ),
                 Text(
                   label,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: enabled ? colors.primary : colors.onSurfaceVariant,
+                    fontWeight: emphasizeLabel ? FontWeight.w700 : null,
                   ),
                   textAlign: TextAlign.center,
                 ),

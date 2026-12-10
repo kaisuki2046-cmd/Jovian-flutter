@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import '../../../ui/swipe_back.dart';
 import '../../../ui/theme.dart';
 
 import 'composer_attachment.dart';
@@ -26,7 +27,7 @@ class GuideForm extends StatefulWidget {
     this.active = true,
     this.returnFromHistory,
     this.onHistoryVisibilityChanged,
-    this.attachmentPicker = pickComposerAttachments,
+    this.attachmentPicker,
   });
 
   final OnlineGuideController? online;
@@ -35,7 +36,7 @@ class GuideForm extends StatefulWidget {
   final bool active;
   final VoidCallback? returnFromHistory;
   final ValueChanged<bool>? onHistoryVisibilityChanged;
-  final ComposerAttachmentPicker attachmentPicker;
+  final ComposerAttachmentPicker? attachmentPicker;
 
   @override
   State<GuideForm> createState() => _GuideFormState();
@@ -55,7 +56,6 @@ class _GuideFormState extends State<GuideForm>
   DialogRoute<void>? _ritualRoute;
   DialogRoute<void>? _reportRoute;
   DialogRoute<void>? _historyPreviewRoute;
-  String? _reportAfterRitual;
   GuideRitualPresentation? _presentation;
   LegacyGuideConversation? _openLegacyConversation;
   String? _legacyResumeError;
@@ -92,6 +92,13 @@ class _GuideFormState extends State<GuideForm>
     }
     if (oldWidget.active && !widget.active) {
       _removeReportRoute();
+    }
+    if ((!oldWidget.active && widget.active) ||
+        (oldWidget.returnFromHistory != null &&
+            widget.returnFromHistory == null)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openFinishedReport();
+      });
     }
     if ((oldWidget.active && !widget.active) ||
         (oldWidget.returnFromHistory != null &&
@@ -239,14 +246,18 @@ class _GuideFormState extends State<GuideForm>
   }
 
   Future<void> _addAttachment(ComposerAttachmentKind kind) async {
-    if (_attachmentSelection != null || widget.online?.busy == true) return;
+    final picker = widget.attachmentPicker;
+    if (picker == null ||
+        _attachmentSelection != null ||
+        widget.online?.busy == true)
+      return;
     final attempt = Object();
     setState(() {
       _attachmentSelection = attempt;
       _attachmentError = null;
     });
     try {
-      final files = await widget.attachmentPicker(kind);
+      final files = await picker(kind);
       if (!mounted || _attachmentSelection != attempt) {
         for (final file in files) {
           file.release();
@@ -296,11 +307,13 @@ class _GuideFormState extends State<GuideForm>
         online == null ||
         !online.canContinue)
       return;
-    final presentation = _presentation ??= GuideRitualPresentation();
+    final historyId = online.activeHistoryId;
+    final presentation = _presentation ??= GuideRitualPresentation(
+      readingId: historyId,
+    );
     presentation.revealed
       ..clear()
       ..addAll(online.revealedTarotSlots ?? const <int>{});
-    final historyId = online.activeHistoryId;
     final navigator = Navigator.of(context, rootNavigator: true);
     final motionOff = MediaQuery.disableAnimationsOf(context);
     late final DialogRoute<void> route;
@@ -313,8 +326,6 @@ class _GuideFormState extends State<GuideForm>
         changes: _ritualChanges,
         snapshot: () => mounted ? _snapshot : null,
         preparedTarot: () => mounted ? online.preparedTarotSlots : null,
-        showingEarlyTarot: () => mounted && online.showingEarlyTarot,
-        finishTarot: () => unawaited(online.finishEarlyTarot()),
         busy: () => mounted && (widget.online?.busy ?? false),
         error: () => mounted ? widget.online?.message : null,
         openAiPermissions: () {
@@ -345,11 +356,6 @@ class _GuideFormState extends State<GuideForm>
         pause: () {
           if (route.isCurrent) navigator.pop();
         },
-        onComplete: () {
-          if (!route.isCurrent) return;
-          if (widget.active) _reportAfterRitual = historyId;
-          navigator.pop();
-        },
       ),
     );
     _ritualRoute = route;
@@ -372,21 +378,23 @@ class _GuideFormState extends State<GuideForm>
   void _openFinishedReport() {
     final online = widget.online;
     final reading = online?.reading;
-    if (_reportAfterRitual == null ||
+    if (!widget.active ||
+        widget.returnFromHistory != null ||
+        _openLegacyConversation != null ||
+        _historyPreviewRoute != null ||
+        _reportRoute != null ||
         _ritualRoute != null ||
+        _scaffold.currentState?.isDrawerOpen == true ||
         online == null ||
-        online.activeHistoryId != _reportAfterRitual ||
         online.busy ||
         online.needsTarotReveal ||
         reading == null ||
-        reading.report == null) {
+        reading.snapshot.stage != GuideStage.reading ||
+        reading.report == null ||
+        ModalRoute.of(context)?.isCurrent == false) {
       return;
     }
-    _reportAfterRitual = null;
-    if (_scaffold.currentState?.isDrawerOpen != true &&
-        ModalRoute.of(context)?.isCurrent != false) {
-      _openReport(reading);
-    }
+    _openReport(reading);
   }
 
   void _openReport(OnlineReading reading, {GuideHistoryEntry? archived}) {
@@ -452,7 +460,6 @@ class _GuideFormState extends State<GuideForm>
     _reportRoute = null;
     _historyPreviewRoute = null;
     _historyHighlight.value = 0;
-    _reportAfterRitual = null;
     _removeDialogRoute(route);
     _removeDialogRoute(preview);
   }
@@ -465,20 +472,15 @@ class _GuideFormState extends State<GuideForm>
   }
 
   Future<void> _restart({
-    bool carryContext = false,
     bool newConversation = false,
     bool preserveClosingReport = false,
   }) async {
     FocusScope.of(context).unfocus();
     setState(() => _clearDraft(preserveClosingReport: preserveClosingReport));
-    final online = widget.online;
-    await online?.nextQuestion(
-      carryContext: carryContext,
+    await widget.online?.nextQuestion(
+      carryContext: false,
       newConversation: newConversation,
     );
-    if (carryContext && mounted && widget.online == online && widget.active) {
-      _questionFocus.requestFocus();
-    }
   }
 
   void _selectHistory(String id) {
@@ -672,6 +674,8 @@ class _GuideFormState extends State<GuideForm>
     setState(_clearDraft);
     if (_snapshot?.stage != GuideStage.reading || online.needsTarotReveal) {
       _openRitual();
+    } else {
+      _openFinishedReport();
     }
   }
 
@@ -684,8 +688,9 @@ class _GuideFormState extends State<GuideForm>
     widget.onHistoryVisibilityChanged?.call(isOpen);
     if (isOpen) {
       _historyEntryOpened = false;
-    } else if (mounted && widget.active && !_historyEntryOpened) {
-      widget.returnFromHistory?.call();
+    } else if (mounted && widget.active) {
+      if (!_historyEntryOpened) widget.returnFromHistory?.call();
+      _openFinishedReport();
     }
   }
 
@@ -741,25 +746,28 @@ class _GuideFormState extends State<GuideForm>
         online?.busy == true &&
         online?.needsTarotReveal != true &&
         online?.reading?.report == null;
-    return Scaffold(
+    final page = Scaffold(
       key: _scaffold,
       resizeToAvoidBottomInset: false,
       drawerEnableOpenDragGesture: false,
       onDrawerChanged: _historyDrawerChanged,
-      drawer: GuideConversationHistory(
-        entries: online?.history ?? const [],
-        transcripts: online?.transcripts ?? const [],
-        legacyConversations: online?.legacyConversations ?? const [],
-        activeId:
-            _openLegacyConversation?.id ??
-            online?.activeConversationId ??
-            online?.activeHistoryId,
-        open: online?.busy == true ? null : _selectHistory,
-        openConversation: online?.busy == true ? null : _selectConversation,
-        openLegacyConversation: online?.busy == true
-            ? null
-            : _selectLegacyConversation,
-        back: _closeHistory,
+      drawer: SwipeBack(
+        onBack: returnFromHistory == null ? null : _closeHistory,
+        child: GuideConversationHistory(
+          entries: online?.history ?? const [],
+          transcripts: online?.transcripts ?? const [],
+          legacyConversations: online?.legacyConversations ?? const [],
+          activeId:
+              _openLegacyConversation?.id ??
+              online?.activeConversationId ??
+              online?.activeHistoryId,
+          open: online?.busy == true ? null : _selectHistory,
+          openConversation: online?.busy == true ? null : _selectConversation,
+          openLegacyConversation: online?.busy == true
+              ? null
+              : _selectLegacyConversation,
+          back: _closeHistory,
+        ),
       ),
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -806,6 +814,26 @@ class _GuideFormState extends State<GuideForm>
               ),
       ),
     );
+    return SwipeBack(
+      onBack: returnFromHistory == null && _openLegacyConversation == null
+          ? null
+          : () {
+              if (_scaffold.currentState?.isDrawerOpen == true) {
+                _closeHistory();
+              } else {
+                _closeLegacyPage();
+              }
+            },
+      child: page,
+    );
+  }
+
+  void _closeLegacyPage() {
+    if (widget.returnFromHistory case final returnFromHistory?) {
+      returnFromHistory();
+    } else {
+      setState(() => _openLegacyConversation = null);
+    }
   }
 
   Widget _historyAction(BuildContext context, double iconSize) => IconButton(
@@ -844,9 +872,7 @@ class _GuideFormState extends State<GuideForm>
         key: ValueKey(conversation.id),
         conversation: conversation,
         backLabel: returnFromHistory == null ? '返回算事' : '返回个人中心',
-        close:
-            returnFromHistory ??
-            () => setState(() => _openLegacyConversation = null),
+        close: _closeLegacyPage,
         resume: widget.online?.supportsLegacyRecovery == true
             ? _resumeLegacyReading
             : null,
@@ -855,80 +881,82 @@ class _GuideFormState extends State<GuideForm>
         openReport: _openReport,
       );
     }
+    final ritual = _snapshot;
+    if (ritual != null &&
+        (ritual.stage != GuideStage.reading ||
+            widget.online?.needsTarotReveal == true)) {
+      return _buildRitualPrompt(ritual);
+    }
+    return _buildQuestionPage();
+  }
+
+  Widget _buildQuestionPage() {
     final online = widget.online;
     final busy = online?.busy ?? false;
-    final ritual = _snapshot;
-    if (ritual == null) {
-      final previousQuestion = online?.previousQuestion;
-      final transcript =
-          online?.activeTranscript ?? const <GuideTranscriptTurn>[];
-      final composer = GuideComposer(
-        form: _form,
-        text: _question,
-        focus: _questionFocus,
-        hint: busy && _pendingQuestion != null
-            ? _pendingQuestion!.text
-            : previousQuestion == null
-            ? '输入你想测算的问题…'
-            : '接着上一题问',
-        sendLabel: '发送消息',
-        busy: busy || _attachmentSelection != null,
-        textSendingAvailable: online != null,
-        send: _sendQuestion,
-        stop: online?.canStopUnderstanding == true
-            ? online!.stopUnderstanding
-            : null,
-        suggest: _setSuggestedQuestion,
-        startQuestion: _questionFocus.requestFocus,
-        openSynastry: widget.openSynastry,
-
-        questionBubble: true,
-        actions: [if (online == null) const UiText('算事服务当前未连接，暂时无法发送问题。')],
-        attachments: _draftAttachments,
-        addAttachment: _addAttachment,
-        removeAttachment: _removeAttachment,
-        attachmentError: _attachmentError,
-      );
-      final lastTurn = transcript.lastOrNull;
-      return GuideLanding(
-        center: Column(
-          children: [
-            if (!busy) ...[
-              if (previousQuestion != null)
-                Text(previousQuestion, textAlign: TextAlign.center),
-              if (lastTurn?.reply != null &&
-                  lastTurn?.readingId == null &&
-                  online?.canRetry != true) ...[
-                ChatTimeLabel(sentAt: lastTurn!.sentAt),
-                Text(lastTurn.question, textAlign: TextAlign.center),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(lastTurn.reply!, textAlign: TextAlign.center),
-                ),
-              ],
-              for (final files in _offlineAttachments)
-                GuideQuestionBubble('', attachments: files),
-              for (final turn in transcript)
-                if (turn.readingId == null && turn.attachmentNames.isNotEmpty)
-                  GuideQuestionBubble(
-                    '',
-                    attachmentNames: turn.attachmentNames,
-                    attachments: _messageFiles[turn.id] ?? const [],
-                  ),
-              ..._feedback(),
+    final reading = online?.reading;
+    final previousQuestion = online?.previousQuestion;
+    final transcript =
+        online?.activeTranscript ?? const <GuideTranscriptTurn>[];
+    final lastTurn = transcript.lastOrNull;
+    final composer = GuideComposer(
+      form: _form,
+      text: _question,
+      focus: _questionFocus,
+      hint: busy && _pendingQuestion != null
+          ? _pendingQuestion!.text
+          : previousQuestion == null
+          ? '输入你想测算的问题…'
+          : '接着上一题问',
+      sendLabel: '发送消息',
+      busy: busy || _attachmentSelection != null,
+      textSendingAvailable: online != null,
+      send: _sendQuestion,
+      stop: online?.canStopUnderstanding == true
+          ? online!.stopUnderstanding
+          : null,
+      suggest: _setSuggestedQuestion,
+      startQuestion: _questionFocus.requestFocus,
+      openSynastry: widget.openSynastry,
+      questionBubble: true,
+      actions: [if (online == null) const UiText('算事服务当前未连接，暂时无法发送问题。')],
+      attachments: _draftAttachments,
+      addAttachment: widget.attachmentPicker == null ? null : _addAttachment,
+      removeAttachment: _removeAttachment,
+      attachmentError: _attachmentError,
+    );
+    return GuideLanding(
+      center: Column(
+        children: [
+          if (!busy && reading?.report == null) ...[
+            if (previousQuestion != null)
+              Text(previousQuestion, textAlign: TextAlign.center),
+            if (lastTurn?.reply != null &&
+                lastTurn?.readingId == null &&
+                online?.canRetry != true) ...[
+              ChatTimeLabel(sentAt: lastTurn!.sentAt),
+              Text(lastTurn.question, textAlign: TextAlign.center),
+              Semantics(
+                liveRegion: true,
+                child: Text(lastTurn.reply!, textAlign: TextAlign.center),
+              ),
             ],
-            composer,
+            for (final files in _offlineAttachments)
+              GuideQuestionBubble('', attachments: files),
+            for (final turn in transcript)
+              if (turn.readingId == null && turn.attachmentNames.isNotEmpty)
+                GuideQuestionBubble(
+                  '',
+                  attachmentNames: turn.attachmentNames,
+                  attachments: _messageFiles[turn.id] ?? const [],
+                ),
+            if (reading != null && online != null)
+              ..._reportRecovery(online, reading),
+            ..._feedback(),
           ],
-        ),
-      );
-    }
-
-    return switch (ritual.stage) {
-      GuideStage.cast || GuideStage.draw => _buildRitualPrompt(ritual),
-      GuideStage.reading when online?.needsTarotReveal == true =>
-        _buildRitualPrompt(ritual),
-      GuideStage.reading => _buildResult(ritual),
-    };
+          composer,
+        ],
+      ),
+    );
   }
 
   Widget _buildRitualPrompt(GuideRitualSnapshot ritual) {
@@ -974,56 +1002,28 @@ class _GuideFormState extends State<GuideForm>
     );
   }
 
-  Widget _buildResult(GuideRitualSnapshot ritual) {
-    final online = widget.online;
-    final reading = online?.reading;
-    final busy = online?.busy == true;
-    final hasReport = reading?.report != null;
-    return GuideLanding(
-      center: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Column(
-          children: [
-            Text(ritual.question, textAlign: TextAlign.center),
-            if (!hasReport &&
-                ritual.focus.trim().isNotEmpty &&
-                ritual.focus != ritual.question) ...[
-              const UiText('确认的关注点'),
-              Text(ritual.focus, textAlign: TextAlign.center),
-            ],
-            if (!hasReport || online?.message != null) ..._feedback(),
-            if (online?.canContinue == true &&
-                !busy &&
-                !hasReport &&
-                !online!.canRetry)
-              TextButton(
-                onPressed: online.requestReport,
-                child: const UiText('获取解读'),
-              ),
-            if (reading != null &&
-                (hasReport || (!busy && ritual.chart != null)))
-              ReadingReportEntry(
-                key: ValueKey(online?.activeHistoryId),
-                label: hasReport ? '查看解读报告' : '查看三套盘面',
-                onPressed: () => _openReport(reading),
-                hasReport: hasReport,
-              ),
-            if (!busy)
-              Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  if (hasReport)
-                    TextButton(
-                      onPressed: () => _restart(carryContext: true),
-                      child: const UiText('接着上一题问'),
-                    ),
-                  TextButton(onPressed: _restart, child: const UiText('另问一件事')),
-                ],
-              ),
-          ],
+  List<Widget> _reportRecovery(
+    OnlineGuideController online,
+    OnlineReading reading,
+  ) {
+    final ritual = reading.snapshot;
+    return [
+      if (ritual.focus.trim().isNotEmpty &&
+          ritual.focus != ritual.question) ...[
+        const UiText('确认的关注点'),
+        Text(ritual.focus, textAlign: TextAlign.center),
+      ],
+      if (online.canContinue && !online.canRetry)
+        TextButton(
+          onPressed: online.requestReport,
+          child: const UiText('获取解读'),
         ),
-      ),
-    );
+      if (ritual.chart != null)
+        TextButton(
+          onPressed: () => _openReport(reading),
+          child: const UiText('查看三套盘面'),
+        ),
+    ];
   }
 
   Future<void> _retryOnline(OnlineGuideController online) async {

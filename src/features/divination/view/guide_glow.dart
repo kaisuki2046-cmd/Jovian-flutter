@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 const guideGlowPeriod = Duration(seconds: 12);
@@ -13,7 +14,7 @@ class GuideGlow extends CustomPainter {
   GuideGlow({required this.dark, this.drift}) : super(repaint: drift);
 
   final bool dark;
-  final Animation<double>? drift;
+  final ValueListenable<double>? drift;
 
   static const _unit = Rect.fromLTRB(-1, -1, 1, 1);
   static const _stops = [

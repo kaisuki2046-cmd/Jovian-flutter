@@ -54,7 +54,10 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
   int? _pointerId, _grippedSlot;
   Offset? _downAt, _waitAt, _mouseAt;
   FanCardPose? _grabbed, _returnFrom;
-  Offset _dragTarget = Offset.zero, _following = Offset.zero;
+  List<FanCardPose> _fanAtGrip = const [];
+  Offset _following = Offset.zero;
+  bool _outside = false;
+  double _flash = 1;
   double _returnTime = 0, _wheel = 0;
   Timer? _dwellTimer;
 
@@ -83,7 +86,6 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     super.didUpdateWidget(oldWidget);
     if (!setEquals(oldWidget.held, widget.held) ||
         oldWidget.layout.capacity != _layout.capacity) {
-      final previousCount = _slots.length;
       final oldUnits = Map.fromIterables(_slots, _units);
       _slots = _available();
       _units = [
@@ -94,7 +96,10 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       _closingTime = 0;
       _clearGrab();
       _show = false;
-      _target = _focus = _peak = previousCount == 0 ? 0 : _peak % previousCount;
+      _target = _focus = _peak = _peak.clamp(
+        0.0,
+        math.max(0, _slots.length - 1).toDouble(),
+      );
       _wake();
     }
     if (oldWidget.layout != widget.layout) {
@@ -150,14 +155,9 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       } else {
         _spread.advance(target, dt, frequency: 22, damping: .92);
       }
-    } else {
-      _following = direct
-          ? _dragTarget
-          : Offset(
-              _follow(_following.dx, _dragTarget.dx, dt, .065),
-              _follow(_following.dy, _dragTarget.dy, dt, .065),
-            );
-      if ((_following - _dragTarget).distance < .25) _following = _dragTarget;
+    }
+    if (_outside && !direct) {
+      _flash = math.min(1, _flash + dt / tarotPullFlashSeconds);
     }
     if (_returnFrom != null) {
       _returnTime += dt;
@@ -202,7 +202,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
         _spread.resting;
     if (_entrance >= 1 &&
         (settled || _dragging) &&
-        _following == _dragTarget &&
+        (!_outside || direct || _flash == 1) &&
         _returnFrom == null &&
         _closingFrom == null) {
       _ticker.stop();
@@ -211,10 +211,9 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
 
   void _setFocus(double value) {
     if (!_show && _spread.value < .01) {
-      _target = _focus = _peak = value;
-    } else {
-      _target += TarotFanV2Layout.indexOffset(value - _target, _slots.length);
+      _focus = _peak = value;
     }
+    _target = value;
     _show = true;
     _wake();
   }
@@ -303,26 +302,26 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     return delta.dx * normal.dx + delta.dy * normal.dy;
   }
 
-  FanCardPose _pose(int index) => _layout.pose(
-    index,
-    _slots.length,
-    _units[index],
-    _peak,
-    _spread.value.clamp(0.0, 1.0),
-  );
+  FanCardPose _pose(int index) =>
+      _layout.pose(index, _units[index], _peak, _spread.value.clamp(0.0, 1.0));
 
   FanCardPose _dragPose(Offset offset) {
     final initial = _grabbed!;
     final power = Curves.easeOut.transform(
-      (offset.distance / (_layout.height * .55)).clamp(0.0, 1.0),
+      (offset.distance / (_layout.width * .64)).clamp(0.0, 1.0),
     );
+    final angle = math.atan2(math.sin(initial.angle), math.cos(initial.angle));
     return (
       center: initial.center + offset,
       width: lerpDouble(initial.width, _layout.width * 1.10, power)!,
-      angle: initial.angle + (offset.dx * .00025).clamp(-.06, .06),
+      angle: power == 0 ? initial.angle : angle * (1 - power),
       lift: math.max(initial.lift, power),
     );
   }
+
+  bool _fullyOutside(FanCardPose pose, Offset offset) =>
+      offset.distance >= _layout.width * .64 &&
+      !_fanAtGrip.any((card) => TarotFanV2Layout.overlap(pose, card));
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointerId || !_ready) return;
@@ -343,14 +342,8 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
         final slide = math.sqrt(
           math.max(0, delta.distanceSquared - pull * pull),
         );
-        final skipsAlongRing =
-            next != null &&
-            TarotFanV2Layout.indexOffset(
-                  (next - index).toDouble(),
-                  _slots.length,
-                ).abs() >=
-                3;
-        if (skipsAlongRing ||
+        final skipsAlongTrail = next != null && (next - index).abs() >= 3;
+        if (skipsAlongTrail ||
             pull < math.max(9, _layout.height * .14) ||
             pull < slide * 1.25) {
           if (next != null && (next != index || slide > 6)) {
@@ -362,10 +355,13 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
         return;
       }
       _dwellTimer?.cancel();
-      _grabbed = _pose(index);
-      _following = delta * (1 - math.exp(-.016 / .065));
+      _fanAtGrip = [for (var i = 0; i < _slots.length; i++) _pose(i)];
+      _grabbed = _fanAtGrip[index];
     }
-    _dragTarget = delta;
+    _following = delta;
+    final outside = _fullyOutside(_dragPose(delta), delta);
+    if (outside && !_outside) _flash = 0;
+    _outside = outside;
     _wake();
   }
 
@@ -377,25 +373,14 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     _dwellTimer?.cancel();
     if (_dragging) {
       final slot = _grippedSlot!;
-      final index = _slots.indexOf(slot);
       final distance = position - _downAt!;
-      final along = _pullDistance(distance, index);
-      final quarter = MediaQuery.sizeOf(context).height * .25;
-      final enteredTop =
-          event.position.dy <= quarter &&
-          event.position.dy - distance.dy > quarter;
-      final submit =
-          !cancelled &&
-          (_touching
-              ? along.abs() > .30 * _layout.height
-              : along > .30 * _layout.height ||
-                    distance.distance > .55 * _layout.height ||
-                    enteredTop);
-      final pose = _dragPose(widget.reducedMotion ? distance : _following);
+      final pose = _dragPose(cancelled ? _following : distance);
+      final submit = !cancelled && _fullyOutside(pose, distance);
+      final flash = _outside ? _flash : 0.0;
       _clearGrab();
       _show = false;
       if (submit) {
-        _choose(slot, pose);
+        _choose(slot, pose, flash: flash);
       } else if (!widget.reducedMotion) {
         _grippedSlot = slot;
         _returnFrom = pose;
@@ -420,31 +405,35 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     _grabbed = null;
     _returnFrom = null;
     _downAt = null;
-    _dragTarget = _following = Offset.zero;
+    _following = Offset.zero;
+    _fanAtGrip = const [];
+    _outside = false;
+    _flash = 1;
   }
 
-  void _choose(int slot, FanCardPose pose) {
+  void _choose(int slot, FanCardPose pose, {double? flash}) {
     final box = _box;
     if (box == null || !box.hasSize || !box.attached || !_ready) return;
     widget.choose(slot, (
       frame: Rect.fromCenter(
         center: box.localToGlobal(pose.center),
         width: pose.width,
-        height: pose.width / tarotAspectRatio,
+        height: TarotFanV2Layout.heightForWidth(pose.width),
       ),
       angle: pose.angle,
       opacity: 1,
+      pullFlash: flash,
     ));
   }
 
-  int get _activeSlot => _target.round() % _slots.length;
+  int get _activeSlot => _target.round().clamp(0, _slots.length - 1);
 
   void _nudge(int step) {
     if (_slots.isEmpty) return;
     _keyboardMode = true;
     _dwellTimer?.cancel();
     final from = _show ? _activeSlot : (step > 0 ? -1 : _slots.length);
-    _setFocus(((from + step) % _slots.length).toDouble());
+    _setFocus((from + step).clamp(0, _slots.length - 1).toDouble());
   }
 
   void _scroll(PointerSignalEvent signal) {
@@ -496,7 +485,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     (slot, decode),
     () => RepaintBoundary(
       child: Material(
-        elevation: 3,
+        elevation: 1,
         shape: const TarotCardShape(),
         clipBehavior: Clip.antiAlias,
         child: TarotBackArt(cacheWidth: decode),
@@ -521,7 +510,13 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       pose = (
         center: pose.center + delta * limited,
         width: lerpDouble(pose.width, first.width, limited)!,
-        angle: lerpDouble(pose.angle, first.angle, limited)!,
+        angle:
+            pose.angle +
+            math.atan2(
+                  math.sin(first.angle - pose.angle),
+                  math.cos(first.angle - pose.angle),
+                ) *
+                limited,
         lift: lerpDouble(pose.lift, first.lift, remaining.clamp(0.0, 1.0))!,
       );
     }
@@ -544,6 +539,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     }
     final lift = pose.lift;
     final back = _staticBack(slot, decode);
+    final flash = raised && _outside && _flash < 1;
     final decorated = lift < .025
         ? back
         : DecoratedBox(
@@ -575,6 +571,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
                     ),
                   ),
                 ),
+                if (flash) TarotPullFlash(progress: _flash),
               ],
             ),
           );
@@ -583,7 +580,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
       rect: Rect.fromCenter(
         center: pose.center,
         width: pose.width,
-        height: pose.width / tarotAspectRatio,
+        height: TarotFanV2Layout.heightForWidth(pose.width),
       ),
       child: Transform.rotate(
         angle: pose.angle,
@@ -648,10 +645,8 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
                           fit: StackFit.expand,
                           clipBehavior: Clip.none,
                           children: [
-                            for (var layer = 0; layer < _slots.length; layer++)
-                              if (_layout.cardAtLayer(layer, _slots.length)
-                                  case final i when i != raised)
-                                _card(context, i, decode, false),
+                            for (var i = 0; i < _slots.length; i++)
+                              if (i != raised) _card(context, i, decode, false),
                           ],
                         ),
                       ),

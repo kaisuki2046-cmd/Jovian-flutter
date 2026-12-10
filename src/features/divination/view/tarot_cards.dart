@@ -1,10 +1,63 @@
+import 'dart:math' as math;
+
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import 'ritual/tarot_deck.dart';
+import 'ritual/tarot_foil.dart';
 
 const _guidePositions = ['现状', '关键影响', '趋势'];
 const _cardAssets = 'src/features/divination/assets/tarot';
+
+class TarotTurningCard extends StatelessWidget {
+  const TarotTurningCard({
+    super.key,
+    required this.card,
+    required this.revealed,
+    required this.reducedMotion,
+    this.animateBack = false,
+  });
+
+  final TarotDrawnCard card;
+  final bool revealed, reducedMotion, animateBack;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    shape: const TarotCardShape(),
+    clipBehavior: Clip.antiAlias,
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(end: revealed ? 1 : 0),
+      duration: reducedMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 330),
+      curve: Curves.easeOutCubic,
+      builder: (context, progress, _) {
+        final turned = progress >= .5;
+        return Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, .0018)
+            ..rotateY((turned ? progress - 1 : progress) * math.pi),
+          child: turned
+              ? RotatedBox(
+                  quarterTurns:
+                      card.face.orientation == TarotOrientation.reversed
+                      ? 2
+                      : 0,
+                  child: Image.asset(
+                    '$_cardAssets/${card.face.card.id}.jpg',
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                  ),
+                )
+              : TarotFoilBack(active: animateBack && !reducedMotion),
+        );
+      },
+    ),
+  );
+}
 
 class TarotGrid extends StatelessWidget {
   const TarotGrid({

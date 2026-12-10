@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 
 final frostedGlassBlur = ImageFilter.blur(sigmaX: 11, sigmaY: 11);
+const subtleDarkGlassOpacity = .36;
 
 class FrostedGlass extends StatelessWidget {
   const FrostedGlass({

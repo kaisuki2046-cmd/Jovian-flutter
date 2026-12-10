@@ -27,7 +27,7 @@ void main() {
     await tester.pumpAndSettle();
     final note = find.byKey(const ValueKey('destiny-note-front'));
     expect(
-      find.descendant(of: note, matching: find.text('每日运势')),
+      find.descendant(of: note, matching: find.text('出行建议')),
       findsOneWidget,
     );
     expect(find.byType(DestinyStarVisual), findsNothing);
@@ -88,25 +88,22 @@ void main() {
           child: child!,
         ),
         home: Scaffold(
-          body: ListView(
-            padding: jovianPagePadding,
-            children: [
-              DestinyDashboard(
-                motion: false,
-                onOpenChart: () {},
-                onEditBirthDetails: () => opened = true,
-                onOpenPeriod: (_) {},
-              ),
-            ],
+          body: DestinyDashboard(
+            motion: false,
+            report: const CustomScrollView(
+              slivers: [SliverToBoxAdapter(child: Text('报告内容'))],
+            ),
+            fortune: const CustomScrollView(
+              slivers: [SliverToBoxAdapter(child: Text('运势内容'))],
+            ),
+            onOpenPeriod: (_) => opened = true,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final edit = find.widgetWithText(FilledButton, '修改个人信息');
-    await tester.ensureVisible(edit);
-    await tester.pumpAndSettle();
-    await tester.tap(edit);
+    final note = find.byKey(const ValueKey('destiny-note-front'));
+    await tester.tap(note);
     expect(opened, isTrue);
     expect(tester.takeException(), isNull);
   });

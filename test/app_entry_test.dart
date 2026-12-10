@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,6 +16,8 @@ import '../src/features/account/account.dart';
 import '../src/features/account/history/view/personal_report_page.dart'
     show PersonalReportPage;
 import '../src/features/account/settings/model/agreements.dart';
+import '../src/features/destiny/view/destiny_page.dart';
+import '../src/features/social/view/message_inbox_page.dart';
 import '../src/shared/http/json_client.dart';
 
 void main() {
@@ -101,6 +103,96 @@ void main() {
           expect(await pixels(margins), inbox);
         }
       }
+
+      await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));
+      await tester.pumpAndSettle();
+    });
+  }
+
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('${mode.name} tab dock floats above full-height content', (
+      tester,
+    ) async {
+      const screen = Size(390, 720);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = screen;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      final account = _account(
+        (request) async => switch (request.url.path) {
+          '/account/session' => _json({}, 401),
+          '/account/auth/guest' => _json({
+            'id': 'dock-guest',
+            'expiresAt': 4102444800000,
+          }),
+          '/account/agreements/catalog' => _json(_catalog),
+          '/account/agreements' => _agreementState(true),
+          _ => _json({}, 404),
+        },
+      );
+      final capture = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: capture,
+          child: JovianApp(
+            account: account,
+            initialTab: JovianTab.messages,
+            themeMode: mode,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder listIn(Type page) => find
+          .descendant(of: find.byType(page), matching: find.byType(ListView))
+          .first;
+      Future<void> select(JovianTab tab) async {
+        await tester.tap(find.byKey(ValueKey(tab)));
+        await tester.pumpAndSettle();
+      }
+
+      final dock = find.byKey(const ValueKey('tab-dock-glass-surface'));
+      expect(tester.getRect(listIn(MessageInboxPage)).bottom, screen.height);
+      final y = tester.getRect(dock).bottom.ceil() + 2;
+      await tester.runAsync(() async {
+        final boundary =
+            capture.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await boundary.toImage();
+        try {
+          final rgba = (await image.toByteData())!;
+          int pixelAt(int x) => rgba.getUint32(4 * (y * image.width + x));
+          expect(pixelAt(195), pixelAt(4));
+        } finally {
+          image.dispose();
+        }
+      });
+
+      await select(JovianTab.account);
+      final profileList = listIn(AccountPage);
+      expect(tester.getRect(profileList).bottom, screen.height);
+      final padding = tester.widget<ListView>(profileList).padding!;
+      expect(
+        screen.height - padding.resolve(TextDirection.ltr).bottom,
+        lessThan(tester.getRect(dock).top),
+      );
+
+      await select(JovianTab.destiny);
+      final fortune = find.byKey(
+        const PageStorageKey('fortune-current-period-scroll'),
+      );
+      expect(tester.getRect(fortune).bottom, screen.height);
+      final switcher = find.byKey(const ValueKey('destiny-shortcut-switcher'));
+      await tester.tap(
+        find.descendant(of: switcher, matching: find.text('命理')),
+      );
+      await tester.pumpAndSettle();
+      final report = find.byKey(const ValueKey('personal-report-overview'));
+      expect(tester.getRect(report).bottom, screen.height);
     });
   }
 
@@ -153,6 +245,35 @@ void main() {
       final tile = find.widgetWithText(ListTile, name);
       expect(tester.getSize(tile).height, inInclusiveRange(54.0, 62.0));
     }
+    await _press(tester, '命理档案');
+    expect(find.widgetWithText(AppBar, '命理档案'), findsOneWidget);
+    await tester.dragFrom(const Offset(75, 340), const Offset(140, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '设置'), findsOneWidget);
+    await tester.dragFrom(const Offset(315, 340), const Offset(-140, 0));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '设置'), findsOneWidget);
+    await tester.dragFrom(const Offset(75, 340), const Offset(140, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    await _press(tester, '协议与政策');
+    expect(find.widgetWithText(AppBar, '协议与政策'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey(JovianTab.messages)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(title('消息'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey(JovianTab.account)));
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '设置'), findsNothing);
+
     await _press(tester, '算事记录');
     expect(find.text('会话历史').hitTestable(), findsOneWidget);
     expect(find.text('暂无历史对话'), findsOneWidget);
@@ -162,6 +283,11 @@ void main() {
 
     await _press(tester, '算事记录');
     await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('账户与资料').hitTestable(), findsOneWidget);
+
+    await _press(tester, '算事记录');
+    await tester.dragFrom(const Offset(86, 340), const Offset(150, 0));
     await tester.pumpAndSettle();
     expect(find.text('账户与资料').hitTestable(), findsOneWidget);
 
@@ -181,7 +307,7 @@ void main() {
     expect(find.text('账户与资料').hitTestable(), findsOneWidget);
 
     await _press(tester, '合盘记录');
-    await tester.binding.handlePopRoute();
+    await tester.dragFrom(const Offset(6, 340), const Offset(140, 0));
     await tester.pumpAndSettle();
     expect(find.text('账户与资料').hitTestable(), findsOneWidget);
 
@@ -194,47 +320,136 @@ void main() {
     expect(find.text('账户与资料').hitTestable(), findsNothing);
   });
 
-  testWidgets('destiny report shortcut stays inactive while profile opens it', (
+  testWidgets('returning to destiny refreshes quietly in the background', (
     tester,
   ) async {
-    final account = _account(
-      (request) async => switch (request.url.path) {
-        '/account/session' => _json({}, 401),
-        '/account/auth/guest' => _json({
-          'id': 'report-guest',
-          'expiresAt': 4102444800000,
-        }),
-        '/account/agreements/catalog' => _json(_catalog),
-        '/account/agreements' => _agreementState(true),
-        _ => _json({}, 404),
-      },
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final platform = tester.binding.platformDispatcher;
+    platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
     );
+    addTearDown(platform.clearAccessibilityFeaturesTestValue);
+    final latest = Completer<http.Response>();
+    final birth = Completer<http.Response>();
+    var holdRefresh = false;
+    final pending = <String>{};
+    final account = _account((request) async {
+      final path = request.url.path;
+      switch (path) {
+        case '/account/destiny-history/latest':
+          if (!holdRefresh) return http.Response('null', 200);
+          pending.add(path);
+          return latest.future;
+        case '/account/reading-profile/birth-profile':
+          if (!holdRefresh) return _json({});
+          pending.add(path);
+          return birth.future;
+        default:
+          return switch (path) {
+            '/account/session' => _json({
+              'user': {'id': 'destiny-refresh-member', 'displayName': '命理测试'},
+            }),
+            '/account/auth/capabilities' => _json({}),
+            '/account/agreements/catalog' => _json(_catalog),
+            '/account/agreements' => _agreementState(true),
+            _ => _json({}, 404),
+          };
+      }
+    });
     await tester.pumpWidget(JovianApp(account: account));
     await tester.pumpAndSettle();
-    final destinyShortcut = find.descendant(
-      of: find.byKey(const ValueKey('destiny-shortcut-switcher')),
-      matching: find.text('命理'),
-    );
-    await tester.ensureVisible(destinyShortcut);
-    await tester.pump();
-    await tester.tap(destinyShortcut);
-    await tester.pumpAndSettle();
-    final shortcut = find.widgetWithText(ListTile, '我的报告');
-    await tester.ensureVisible(shortcut);
-    await tester.tap(shortcut);
+    await tester.tap(find.byKey(const ValueKey(JovianTab.synastry)));
     await tester.pumpAndSettle();
 
-    final sheet = find.byType(PersonalReportPage);
-    expect(sheet, findsNothing);
-    expect(shortcut, findsOneWidget);
-    await _press(tester, '个人中心');
-    final profileReport = find.text('我的报告');
-    await tester.ensureVisible(profileReport);
-    await tester.tap(profileReport);
+    holdRefresh = true;
+    await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.widget<PersonalReportPage>(sheet).account, same(account));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump();
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      JovianTab.destiny.index,
+    );
+    expect(pending, {
+      '/account/destiny-history/latest',
+      '/account/reading-profile/birth-profile',
+    });
+    expect(
+      find.descendant(
+        of: find.byType(DestinyPage),
+        matching: find.byType(LinearProgressIndicator),
+      ),
+      findsNothing,
+    );
+    latest.complete(http.Response('null', 200));
+    birth.complete(_json({}));
+    await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'destiny embeds the personal report and profile keeps its sheet',
+    (tester) async {
+      final account = _account(
+        (request) async => switch (request.url.path) {
+          '/account/session' => _json({}, 401),
+          '/account/auth/guest' => _json({
+            'id': 'report-guest',
+            'expiresAt': 4102444800000,
+          }),
+          '/account/agreements/catalog' => _json(_catalog),
+          '/account/agreements' => _agreementState(true),
+          _ => _json({}, 404),
+        },
+      );
+      await tester.pumpWidget(JovianApp(account: account));
+      await tester.pumpAndSettle();
+      final destinyShortcut = find.descendant(
+        of: find.byKey(const ValueKey('destiny-shortcut-switcher')),
+        matching: find.text('命理'),
+      );
+      await tester.ensureVisible(destinyShortcut);
+      await tester.pump();
+      await tester.tap(destinyShortcut);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final sheet = find.byType(PersonalReportPage);
+      final surface = find.byKey(const ValueKey('personal-report-sheet'));
+      final close = find.byTooltip('关闭报告').hitTestable();
+      expect(tester.widget<PersonalReportPage>(sheet).account, same(account));
+      expect(tester.widget<PersonalReportPage>(sheet).embedded, isTrue);
+      expect(surface, findsNothing);
+      expect(close, findsNothing);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        JovianTab.destiny.index,
+      );
+
+      await tester.tap(find.byKey(const ValueKey(JovianTab.account)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final profileReport = find.text('我的报告');
+      await tester.ensureVisible(profileReport);
+      await tester.tap(profileReport);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.widget<PersonalReportPage>(sheet).account, same(account));
+      expect(surface, findsOneWidget);
+      expect(tester.widget<PersonalReportPage>(sheet).embedded, isFalse);
+      expect(ModalRoute.of(tester.element(sheet))!.opaque, isFalse);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(profileReport.hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        JovianTab.account.index,
+      );
+    },
+  );
 
   testWidgets('profile login opens the welcome page and can return as guest', (
     tester,
@@ -274,10 +489,10 @@ void main() {
     await _press(tester, '同意并继续');
     expect(find.widgetWithText(TextField, '邮箱'), findsOneWidget);
 
-    await tester.binding.handlePopRoute();
+    await tester.dragFrom(const Offset(80, 280), const Offset(150, 0));
     await tester.pumpAndSettle();
     expect(find.text('其他登录方式'), findsOneWidget);
-    await tester.binding.handlePopRoute();
+    await tester.dragFrom(const Offset(80, 280), const Offset(150, 0));
     await tester.pumpAndSettle();
     expect(find.text('我的报告'), findsOneWidget);
     expect(account.authorizedSession?.scope, 'guest:profile-guest');
@@ -318,7 +533,11 @@ void main() {
       await _press(tester, '同意并继续');
       expect(find.widgetWithText(AppBar, '手机号'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
+      final phoneBar = tester.getRect(find.widgetWithText(AppBar, '手机号'));
+      await tester.dragFrom(
+        Offset(phoneBar.left + 8, phoneBar.bottom + 90),
+        const Offset(140, 0),
+      );
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, '账户与安全'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
@@ -439,12 +658,20 @@ void main() {
     expect(bounds, const Rect.fromLTRB(10, 24, 310, 624));
     expect(find.byType(NavigationBar), findsNothing);
     expect(tester.hasRunningAnimations, isTrue);
+    final archive = find.byTooltip('已保存的报告');
+    final back = find.byTooltip('返回上一级报告');
+    final close = find.byTooltip('关闭报告');
+    expect(archive, findsNothing);
+    expect(back, findsNothing);
 
     await tester.tap(find.text('星座'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     final previous = find.byTooltip('上一张星座卡');
     expect(previous.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(back).dx, lessThan(bounds.center.dx));
+    expect(tester.getCenter(back).dy, tester.getCenter(close).dy);
+    expect(archive, findsNothing);
     expect(tester.getRect(sheet), bounds);
     await tester.tap(previous);
     await tester.pump();
@@ -482,10 +709,15 @@ void main() {
       expect(find.text(focus).hitTestable(), findsOneWidget);
     }
     expect(find.text('天顶金牛'), findsOneWidget);
-    await tester.binding.handlePopRoute();
+    await tester.dragFrom(
+      Offset(bounds.left + 6, bounds.center.dy),
+      const Offset(135, 0),
+    );
     await tester.pumpAndSettle();
     expect(find.text('星座'), findsOneWidget);
-    await tester.tap(find.byTooltip('关闭报告'));
+    expect(back, findsNothing);
+    expect(archive, findsNothing);
+    await tester.tap(close);
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -573,12 +805,12 @@ void main() {
       await _press(tester, '十维关系雷达');
       expect(find.text('图上分数用同一个刻度呈现这份命盘中的相对倾向。'), findsOneWidget);
       expect(find.text('通过语气、行动和回应，让对方感到自己被在乎。'), findsOneWidget);
-      await _press(tester, '返回上一级报告');
+      await _backFromReport(tester);
       await _press(tester, '缘分与长期关系');
       expect(find.text('正缘出现的时机'), findsOneWidget);
       expect(find.text('婚姻次数与关系走向'), findsOneWidget);
       expect(find.text('单身与陪伴'), findsOneWidget);
-      await _press(tester, '返回上一级报告');
+      await _backFromReport(tester);
 
       final loveTitle = find.text('我的恋爱画像');
       final loveLeft = tester.getTopLeft(loveTitle).dx;
@@ -621,13 +853,13 @@ void main() {
       await _press(tester, '漏斗');
       expect(find.text('如何看漏斗'), findsOneWidget);
       expect(find.text('容易漏财的地方'), findsOneWidget);
-      await _press(tester, '返回上一级报告');
+      await _backFromReport(tester);
       expect(tester.getTopLeft(strip).dy, pinnedTop);
       expect(tester.getTopLeft(funnel).dy, funnelTop);
       await _press(tester, '收入模式与资源来源');
       expect(find.text('工资与稳定收入'), findsOneWidget);
       expect(find.text('家庭资产与共同资源'), findsOneWidget);
-      await _press(tester, '返回上一级报告');
+      await _backFromReport(tester);
 
       await tester.tap(topicLabel('事业'));
       await tester.pumpAndSettle();
@@ -640,7 +872,7 @@ void main() {
       await tester.tap(year);
       await tester.pumpAndSettle();
       expect(find.text('2024 · 甲辰'), findsOneWidget);
-      await _press(tester, '返回上一级报告');
+      await _backFromReport(tester);
 
       await tester.tap(topicLabel('学业'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
@@ -658,7 +890,7 @@ void main() {
   );
 
   testWidgets(
-    'report uses the latest chart for ten gods and the number of shen sha',
+    'report uses chart data for ten gods and opens the original shen sha letters',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -743,54 +975,45 @@ void main() {
       await _press(tester, '十神');
       expect(find.text('55%'), findsOneWidget);
       expect(find.text('40%'), findsNothing);
-      await _press(tester, '返回上一级报告');
+      await _backFromReport(tester);
+      final cover = find.byKey(const ValueKey('personal-report-shensha-cover'));
+      const directory = 'src/features/account/history/assets/assistant-letter';
+      final coverImages = find.descendant(
+        of: cover,
+        matching: find.byType(Image),
+      );
+      expect(
+        tester.widgetList<Image>(coverImages).map((image) {
+          final sized = image.image as ResizeImage;
+          return (sized.imageProvider as AssetImage).assetName;
+        }),
+        unorderedEquals([
+          for (final letter in ['peach', 'huagai', 'lu'])
+            '$directory/assets/card-$letter-framed.png',
+        ]),
+      );
+
       await _press(tester, '神煞');
-      expect(find.text('1 / 4'), findsOneWidget);
-      expect(find.text('年柱').hitTestable(), findsOneWidget);
-      expect(find.text('日柱').hitTestable(), findsOneWidget);
+      final viewport = find.byKey(
+        const ValueKey('personal-report-shensha-letter'),
+      );
+      expect(viewport, findsOneWidget);
       final sheet = tester.getSize(
         find.byKey(const ValueKey('personal-report-sheet')),
       );
-      final pages = find.byKey(const ValueKey('personal-report-shensha-pages'));
-      final pagesSize = tester.getSize(pages);
-      expect(pagesSize.width, greaterThan(sheet.width * .9));
-      expect(pagesSize.height, greaterThan(sheet.height * .72));
-      final deck = tester.getRect(pages);
-      Rect cardBounds(String name) => tester.getRect(
-        find.byKey(ValueKey('personal-report-shensha-card-$name')),
+      final letter = tester.getSize(viewport);
+      expect(letter.width, sheet.width);
+      expect(letter.height, greaterThan(sheet.height * .85));
+      final original = await tester.runAsync(
+        () => rootBundle.loadString('$directory/index.html'),
       );
-      expect(cardBounds('禄神').right, greaterThan(deck.left));
-      expect(cardBounds('华盖').left, lessThan(deck.right));
-      await tester.drag(pages, const Offset(221, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('4 / 4'), findsOneWidget);
-      expect(find.text('禄神').hitTestable(), findsOneWidget);
-      expect(cardBounds('空亡').right, greaterThan(deck.left));
-      expect(cardBounds('桃花').left, lessThan(deck.right));
-      await tester.drag(pages, const Offset(-221, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('1 / 4'), findsOneWidget);
-      for (var step = 1; step <= 12; step++) {
-        await tester.tap(find.byTooltip('上一张神煞'));
-        await tester.pumpAndSettle();
-        expect(find.text('${1 + (-step % 4)} / 4'), findsOneWidget);
-      }
-      await tester.drag(pages, const Offset(-221, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('2 / 4'), findsOneWidget);
-      expect(find.text('华盖'), findsOneWidget);
-      final front = cardBounds('华盖');
-      final left = cardBounds('桃花');
-      final right = cardBounds('空亡');
-      expect(front.width, inExclusiveRange(deck.width * .82, deck.width * .94));
-      expect(left.right, greaterThan(deck.left));
-      expect(right.left, lessThan(deck.right));
-      expect(left.height, lessThan(front.height));
-      expect(right.height, lessThan(front.height));
-      await tester.tap(find.byTooltip('下一张神煞'));
-      await tester.pumpAndSettle();
-      expect(find.text('3 / 4'), findsOneWidget);
-      await _press(tester, '返回上一级报告');
+      expect(original, contains('神煞卡牌'));
+      expect(original, contains('月德贵人'));
+      expect(original, contains('我的收藏'));
+      expect(original, contains('518,400 种干支组合等权估算'));
+      expect(original, contains('福星贵人'));
+      expect(original, isNot(contains('Aqua Lab 官方动画')));
+      await _backFromReport(tester);
       await _press(tester, '星座');
       expect(find.text('太阳天秤'), findsOneWidget);
       expect(find.text('在双方之间找到尺度'), findsOneWidget);
@@ -868,7 +1091,13 @@ void main() {
         addTearDown(platform.clearAccessibilityFeaturesTestValue);
         await tester.pumpWidget(JovianApp(account: account));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('已保存的报告'));
+        unawaited(
+          Navigator.of(
+            tester.element(find.byType(PersonalReportPage)),
+          ).push<void>(
+            MaterialPageRoute(builder: (_) => ReportsPage(account: account)),
+          ),
+        );
         await tester.pumpAndSettle();
         await _press(tester, '原游客的报告');
         expect(find.text('旧游客专属的解读。'), findsOneWidget);
@@ -1121,6 +1350,11 @@ Future<void> _press(WidgetTester tester, String label) async {
   await tester.ensureVisible(target);
   await tester.pump();
   await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _backFromReport(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('返回上一级报告'));
   await tester.pumpAndSettle();
 }
 

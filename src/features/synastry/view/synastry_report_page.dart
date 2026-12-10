@@ -185,7 +185,7 @@ class SynastryCurrentReading extends StatelessWidget {
     super.key,
     required this.controller,
     required this.edition,
-    required this.comparison,
+    required this.relationships,
     this.retryComparison,
     this.openAccount,
     this.openPermissions,
@@ -193,7 +193,7 @@ class SynastryCurrentReading extends StatelessWidget {
 
   final SynastryPageController controller;
   final SynastryEdition edition;
-  final Widget Function(BuildContext, Map<String, Object?>) comparison;
+  final Set<SynastryRelationship> relationships;
   final VoidCallback? retryComparison;
   final VoidCallback? openAccount;
   final VoidCallback? openPermissions;
@@ -219,9 +219,8 @@ class SynastryCurrentReading extends StatelessWidget {
             SynastryReadingPaper(
               key: ObjectKey(report),
               body: report,
-              edition: retryComparison != null
-                  ? edition
-                  : controller.reportEdition ?? edition,
+              edition: controller.reportEdition ?? edition,
+              lockedRelationships: relationships,
               savedAt: controller.savedAt,
               fromArchive: controller.reportFromArchive,
             ),
@@ -231,14 +230,18 @@ class SynastryCurrentReading extends StatelessWidget {
                 child: const UiText('重试存档'),
               ),
           ],
-          if (chart != null) ...[
-            if (report == null && controller.usesSampleProfiles) ...[
-              UiText(
-                edition.relationship.label,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const _Notice('当前使用测试资料，展示本机计算结果。'),
-            ] else if (report == null) ...[
+          if (chart != null && report == null) ...[
+            Text(
+              [
+                for (final relationship in SynastryRelationship.values)
+                  if (relationships.contains(relationship))
+                    context.uiLabel(relationship.label),
+              ].join(' · '),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (controller.usesSampleProfiles)
+              const _Notice('当前使用测试资料，未生成在线解读。')
+            else ...[
               if (hasSession &&
                   (!controller.summaryConfigured || needsPermission))
                 OutlinedButton(
@@ -264,7 +267,6 @@ class SynastryCurrentReading extends StatelessWidget {
                   child: const UiText('生成合盘解读'),
                 ),
             ],
-            comparison(context, chart),
           ] else if (!controller.busy &&
               !controller.restoringLatest &&
               report == null) ...[
@@ -293,12 +295,14 @@ class SynastryReadingPaper extends StatefulWidget {
     required this.edition,
     required this.savedAt,
     required this.fromArchive,
+    this.lockedRelationships,
   });
 
   final String body;
   final SynastryEdition edition;
   final DateTime? savedAt;
   final bool fromArchive;
+  final Set<SynastryRelationship>? lockedRelationships;
 
   @override
   State<SynastryReadingPaper> createState() => _ReadingPaperState();
@@ -320,15 +324,19 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
 
   Map<SynastryRelationship, String> _split(String body) {
     final matches = _headings.allMatches(body).toList(growable: false);
+    final locked = widget.lockedRelationships != null;
     if (matches.isEmpty ||
-        body.substring(0, matches.first.start).trim().isNotEmpty) {
+        (!locked && body.substring(0, matches.first.start).trim().isNotEmpty)) {
       return {};
     }
     final results = <SynastryRelationship, String>{};
     for (var index = 0; index < matches.length; index++) {
       final match = matches[index];
       final relationship = _relationshipsByLabel[match[1]]!;
-      if (results.containsKey(relationship)) return {};
+      if (results.containsKey(relationship)) {
+        if (locked) continue;
+        return {};
+      }
       results[relationship] = body
           .substring(
             match.end,
@@ -339,6 +347,12 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
     return results;
   }
 
+  String _bodyFor(SynastryRelationship relationship) =>
+      _sections[relationship] ??
+      (_sections.isEmpty && relationship == widget.edition.relationship
+          ? widget.body
+          : '');
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -347,6 +361,7 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
     final subtitle = date == null
         ? context.uiLabel('本次解读暂未存档')
         : '${context.uiLabel('已存档 · ')}${MaterialLocalizations.of(context).formatMediumDate(date)}';
+    final locked = widget.lockedRelationships;
     final section = _sections.containsKey(_selected)
         ? _selected
         : _sections.keys.firstOrNull;
@@ -376,7 +391,7 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
                   color: colors.onSurfaceVariant,
                 ),
               ),
-            if (_sections.length > 1)
+            if (locked == null && _sections.length > 1)
               Wrap(
                 spacing: 6,
                 runSpacing: 2,
@@ -392,8 +407,20 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
                 ],
               ),
             const Divider(height: 1),
-            if (section != null) ReportHeading(context.uiLabel(section.label)),
-            ReportBody(section == null ? widget.body : _sections[section]!),
+            if (locked == null) ...[
+              if (section != null)
+                ReportHeading(context.uiLabel(section.label)),
+              ReportBody(_sections[section] ?? widget.body),
+            ] else
+              for (final relationship in SynastryRelationship.values)
+                if (locked.contains(relationship)) ...[
+                  ReportHeading(context.uiLabel(relationship.label)),
+                  if (_bodyFor(relationship) case final text
+                      when text.trim().isNotEmpty)
+                    ReportBody(text)
+                  else
+                    const _Notice('本次未生成所选关系的解读。'),
+                ],
           ],
         ),
       ),

@@ -212,7 +212,6 @@ class _ArchivedSheet extends StatelessWidget {
             height: layout.height,
             child: FortuneNoteSheet(
               date: note.date,
-              period: FortunePeriod.day,
               sample: note.sample,
               luckyColors: note.luckyColors,
               tone: tone,

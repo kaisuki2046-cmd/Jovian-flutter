@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 const tarotAspectRatio = 2 / 3;
 const tarotDeckControlHeight = 48.0;
 const _backAssets = 'src/features/divination/assets/tarot';
-const tarotBack = '$_backAssets/star-orbit-black.webp';
+const tarotBack = '$_backAssets/star-orbit-rice-gold.png';
 
 class TarotTableLayout {
   TarotTableLayout(
@@ -148,7 +148,66 @@ class TarotBackArt extends StatelessWidget {
   }
 }
 
-typedef TarotCardOrigin = ({Rect frame, double angle, double opacity});
+typedef TarotCardOrigin = ({
+  Rect frame,
+  double angle,
+  double opacity,
+  double? pullFlash,
+});
+
+const tarotPullFlashSeconds = .34;
+
+class TarotPullFlash extends StatelessWidget {
+  const TarotPullFlash({super.key, required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    if (progress >= 1) return const SizedBox.shrink();
+    final glow = Curves.easeOutQuad.transform(1 - progress);
+    final sweep = .12 + .76 * progress;
+    const gold = Color(0xffffcf72);
+    const highlight = Color(0xfffff4d2);
+    return IgnorePointer(
+      key: const ValueKey('tarot-pull-flash'),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: highlight.withValues(alpha: .98 * glow),
+            width: 2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: gold.withValues(alpha: .36 * glow),
+              blurRadius: 13,
+              spreadRadius: 1.5,
+            ),
+          ],
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              gold.withValues(alpha: .06 * glow),
+              gold.withValues(alpha: .40 * glow),
+              highlight.withValues(alpha: .95 * glow),
+              gold.withValues(alpha: .51 * glow),
+              gold.withValues(alpha: .06 * glow),
+            ],
+            stops: [
+              (sweep - .34).clamp(0.0, 1.0),
+              (sweep - .13).clamp(0.0, 1.0),
+              sweep,
+              (sweep + .13).clamp(0.0, 1.0),
+              (sweep + .34).clamp(0.0, 1.0),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class TarotPileArt extends StatelessWidget {
   const TarotPileArt({super.key, required this.count, required this.cardWidth});

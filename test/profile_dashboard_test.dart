@@ -234,7 +234,7 @@ void main() {
       await tester.tap(find.text('Five elements'));
       await tester.pumpAndSettle();
       expect(find.text('Five-element balance'), findsOneWidget);
-      await tester.tap(find.text('Back to report'));
+      await tester.tap(find.byTooltip('Back to report'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Zodiac sign'));
       await tester.pumpAndSettle();
@@ -252,16 +252,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Peer'), findsOneWidget);
       expect(find.text('40%'), findsOneWidget);
-      await tester.tap(find.text('Back to report'));
+      await tester.tap(find.byTooltip('Back to report'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Shen Sha'));
       await tester.tap(find.text('Shen Sha'));
       await tester.pumpAndSettle();
-      expect(find.text('1 / 5'), findsOneWidget);
-      await tester.tap(find.byTooltip('Next Shen Sha'));
-      await tester.pumpAndSettle();
-      expect(find.text('2 / 5'), findsOneWidget);
-      await tester.tap(find.text('Back to report'));
+      expect(
+        find.byKey(const ValueKey('personal-report-shensha-letter')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Back to report'));
       await tester.pumpAndSettle();
       final strip = find.byKey(const ValueKey('personal-report-topic-strip'));
       await tester.ensureVisible(strip);
@@ -272,11 +272,7 @@ void main() {
       await tester.dragFrom(start, tester.getCenter(love) - start);
       await tester.pumpAndSettle();
       expect(find.text('My relationship profile'), findsOneWidget);
-      await tester.tap(find.byTooltip('Saved reports'));
-      await tester.pumpAndSettle();
-      expect(find.text('No saved reports yet.'), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
+      expect(find.byTooltip('Saved reports'), findsNothing);
       await tester.tap(find.byTooltip('Close report'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Birth chart profile'));

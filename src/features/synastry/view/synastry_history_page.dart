@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show Drag, PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/swipe_back.dart';
 import '../../../ui/theme.dart';
 import '../../account/history/control/report_history_controller.dart';
 import '../../account/history/model/report_history.dart';
@@ -275,20 +276,23 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      widget.controller,
-      widget.controller.account,
-    ]),
-    builder: (context, _) {
-      final history = widget.controller.history;
-      return history == null
-          ? _layout(context, null)
-          : ListenableBuilder(
-              listenable: history,
-              builder: (context, _) => _layout(context, history),
-            );
-    },
+  Widget build(BuildContext context) => SwipeBack(
+    onBack: () => Navigator.of(context).maybePop(),
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        widget.controller,
+        widget.controller.account,
+      ]),
+      builder: (context, _) {
+        final history = widget.controller.history;
+        return history == null
+            ? _layout(context, null)
+            : ListenableBuilder(
+                listenable: history,
+                builder: (context, _) => _layout(context, history),
+              );
+      },
+    ),
   );
 
   Widget _layout(BuildContext context, ReportHistoryController? history) {

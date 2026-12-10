@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/swipe_back.dart';
 import '../../account/account.dart';
 import '../control/social_controller.dart';
 import '../model/social.dart';
@@ -172,12 +173,18 @@ class _MemberNavigatorState extends State<_MemberNavigator> {
   @override
   Widget build(BuildContext context) => NavigatorPopHandler<void>(
     enabled: widget.active,
-    onPopWithResult: (_) => _navigation.currentState?.maybePop(),
-    child: Navigator(
-      key: _navigation,
-      observers: [if (widget.onDetailVisibilityChanged != null) _observer],
-      onGenerateRoute: (_) =>
-          MaterialPageRoute<void>(builder: (context) => widget.page),
+    onPopWithResult: (_) {
+      if (widget.active) _navigation.currentState?.maybePop();
+    },
+    child: NavigatorSwipeBack(
+      navigator: _navigation,
+      enabled: widget.active,
+      child: Navigator(
+        key: _navigation,
+        observers: [if (widget.onDetailVisibilityChanged != null) _observer],
+        onGenerateRoute: (_) =>
+            MaterialPageRoute<void>(builder: (context) => widget.page),
+      ),
     ),
   );
 }

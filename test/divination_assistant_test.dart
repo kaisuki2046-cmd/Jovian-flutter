@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/app/app_shell.dart';
 import '../src/features/divination/view/guide_form.dart';
+import '../src/features/divination/view/guide_report_delivery.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/ui/frosted_glass.dart';
 import '../src/ui/interface_language.dart';
@@ -17,6 +18,56 @@ void main() {
   final head = find.byKey(const ValueKey('guide-assistant-head'));
   final glow = find.byKey(const ValueKey('guide-question-glow'));
   final field = find.byType(TextFormField);
+
+  testWidgets(
+    'the loading module stays centered while the assistant follows the fill',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: GuideReportDelivery())),
+      );
+      final track = find.byKey(const ValueKey('guide-report-progress'));
+      final fill = find.byKey(const ValueKey('guide-report-progress-fill'));
+      final assistant = find.byKey(const ValueKey('guide-report-assistant'));
+      final module = find.byKey(const ValueKey('guide-report-loading'));
+      expect(tester.getCenter(module), const Offset(160, 340));
+      final center = tester.getCenter(track).dx;
+      expect(center, closeTo(160, .1));
+      var previous = tester.getRect(fill);
+      expect(tester.getCenter(assistant).dx, closeTo(previous.right, .1));
+      for (final elapsed in [2, 3, 6, 20]) {
+        await tester.pump(Duration(seconds: elapsed));
+        final current = tester.getRect(fill);
+        expect(current.left, tester.getRect(track).left);
+        expect(current.right, greaterThan(previous.right));
+        expect(current.right, lessThan(tester.getRect(track).right));
+        expect(tester.getCenter(module), const Offset(160, 340));
+        expect(tester.getCenter(assistant).dx, closeTo(current.right, 4.1));
+        expect(
+          tester.getBottomLeft(assistant).dy,
+          lessThan(tester.getTopLeft(track).dy),
+        );
+        previous = current;
+      }
+      await tester.pump(const Duration(milliseconds: 16750));
+      expect(tester.getRect(fill), previous);
+      final offsets = [tester.getCenter(assistant).dy];
+      for (var sample = 0; sample < 16; sample++) {
+        await tester.pump(const Duration(milliseconds: 250));
+        final position = tester.getCenter(assistant);
+        expect(position.dx, closeTo(previous.right, 4.1));
+        expect((position.dy - offsets.last).abs(), lessThan(.7));
+        offsets.add(position.dy);
+      }
+      expect(offsets[12], closeTo(offsets.first, .1));
+      offsets.sort();
+      expect(offsets.last - offsets.first, greaterThan(2.2));
+      expect(tester.getRect(fill), previous);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('the simplified landing sends directly from the input', (
     tester,
@@ -65,10 +116,16 @@ void main() {
       greaterThan(tester.getRect(field).bottom),
     );
 
-    final add = find.byTooltip('添加附件或快捷提问');
+    final add = find.byTooltip('快捷提问');
     final glass = find.byKey(const ValueKey('guide-attachment-glass'));
     final editable = find.byType(EditableText);
     final row = find.byKey(const ValueKey('guide-composer-row'));
+    final panel = find.byKey(const ValueKey('guide-composer-glass'));
+    expect(
+      tester.widget<FrostedGlass>(panel).tintOpacity,
+      subtleDarkGlassOpacity,
+    );
+    expect(tester.getRect(panel).contains(tester.getCenter(editable)), isTrue);
     expect(tester.getRect(row).contains(tester.getCenter(add)), isTrue);
     expect(tester.getCenter(add), tester.getCenter(glass));
     expect(tester.getCenter(add).dy, closeTo(tester.getCenter(editable).dy, 2));
@@ -100,7 +157,9 @@ void main() {
         .element(glassMenu)
         .findAncestorWidgetOfExactType<Material>();
     expect(menuSurface?.elevation, 0);
-    final menuLabel = tester.widget<Text>(find.text('添加图片'));
+    expect(find.text('添加图片'), findsNothing);
+    expect(find.text('添加文件'), findsNothing);
+    final menuLabel = tester.widget<Text>(find.text('快捷提问'));
     expect(menuLabel.style?.fontSize, 14);
     expect(menuLabel.style?.fontWeight, FontWeight.w500);
     await tester.tap(find.text('快捷提问'));

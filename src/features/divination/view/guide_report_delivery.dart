@@ -7,10 +7,11 @@ import '../../../ui/interface_language.dart';
 import 'guide_assistant_sprite.dart';
 import 'guide_glow.dart';
 
-const _rippleLife = Duration(milliseconds: 1650);
+const _rippleLife = Duration(milliseconds: 1120);
 const _stillLife = Duration(milliseconds: 360);
-const _dragRippleSpacing = 54.0;
-const _dragRippleInterval = Duration(milliseconds: 260);
+const _dragRippleSpacing = 76.0;
+const _dragRippleInterval = Duration(milliseconds: 400);
+const _progressWidth = 156.0;
 
 typedef _Touch = ({
   Offset position,
@@ -30,14 +31,22 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
     with TickerProviderStateMixin {
   final _screen = OverlayPortalController()..show();
   final _clock = ValueNotifier(Duration.zero);
+  final _backdropPhase = ValueNotifier(0.0);
   final _touches = <_Touch>[];
   final _trail = <int, ({Offset position, Duration time})>{};
   late final Ticker _ticker = createTicker(_advance);
-  late final _flow = AnimationController(
+  late final _flow = AnimationController(vsync: this, duration: guideGlowPeriod)
+    ..addListener(_advanceBackdrop);
+  late final _progress = AnimationController(
     vsync: this,
-    duration: guideGlowPeriod,
+    duration: const Duration(seconds: 30),
   );
+  late final _assistantMotion = Listenable.merge([_flow, _progress]);
   late final AppLifecycleListener _lifecycle;
+
+  // Leave the last stretch for the finished report from the gateway.
+  double get _progressFraction =>
+      .05 + .89 * Curves.easeOutCubic.transform(_progress.value);
 
   @override
   void initState() {
@@ -55,8 +64,10 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
     if (guideMotionEnabled(context) &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       if (!_flow.isAnimating) _flow.repeat();
+      if (!_progress.isAnimating && !_progress.isCompleted) _progress.forward();
     } else {
       _flow.stop();
+      _progress.stop();
     }
   }
 
@@ -70,12 +81,18 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
     if (_touches.isEmpty) _ticker.stop();
   }
 
+  void _advanceBackdrop() {
+    // Keep the assistant at display refresh rate while the slow wash moves at 30fps.
+    final steps = guideGlowPeriod.inSeconds * 30;
+    _backdropPhase.value = (_flow.value * steps).floor() / steps;
+  }
+
   void _ripple(Offset position, double strength) {
     if (!_ticker.isActive) {
       _clock.value = Duration.zero;
       _ticker.start();
     }
-    if (_touches.length >= 16) _touches.removeAt(0);
+    if (_touches.length >= 4) _touches.removeAt(0);
     _touches.add((
       position: position,
       started: _clock.value,
@@ -110,8 +127,10 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
   void dispose() {
     _lifecycle.dispose();
     _flow.dispose();
+    _progress.dispose();
     _ticker.dispose();
     _clock.dispose();
+    _backdropPhase.dispose();
     super.dispose();
   }
 
@@ -127,6 +146,7 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
   Widget _buildWater(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    final motion = guideMotionEnabled(context);
     return Listener(
       key: const ValueKey('guide-report-water'),
       behavior: HitTestBehavior.opaque,
@@ -150,7 +170,7 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
                     maxHeight: glow.height,
                     child: RepaintBoundary(
                       child: CustomPaint(
-                        painter: GuideGlow(dark: dark, drift: _flow),
+                        painter: GuideGlow(dark: dark, drift: _backdropPhase),
                       ),
                     ),
                   ),
@@ -168,18 +188,90 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
             ),
           ),
           Center(
-            child: Semantics(
-              liveRegion: true,
-              child: UiText(
-                '正在生成报告',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: dark
-                      ? const Color(0xffffeef7)
-                      : const Color(0xff513e48),
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.1,
-                ),
+            child: IgnorePointer(
+              child: Column(
+                key: const ValueKey('guide-report-loading'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    label: context.uiLabel('戴着蓝色耳机的果冻章鱼助手'),
+                    image: true,
+                    child: SizedBox.square(
+                      dimension: 126,
+                      child: Flow(
+                        clipBehavior: Clip.none,
+                        delegate: _ReportPaintMotion(_assistantMotion, () {
+                          if (!motion) return Matrix4.identity();
+                          final tip = (_progressFraction - .5) * _progressWidth;
+                          final phase = _flow.value * (2 * math.pi * 4);
+                          final sway = math.sin(phase);
+                          final lift = 1.25 * (math.cos(phase) - 1);
+                          return Matrix4.translationValues(
+                              63 + tip + 4 * sway,
+                              lift + 63,
+                              0,
+                            )
+                            ..rotateZ(.04 * sway)
+                            ..translateByDouble(-63, -63, 0, 1);
+                        }),
+                        children: const [
+                          GuideAssistantStill(
+                            key: ValueKey('guide-report-assistant'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    liveRegion: true,
+                    label: context.uiLabel('正在生成报告'),
+                    child: ClipRRect(
+                      key: const ValueKey('guide-report-progress'),
+                      borderRadius: BorderRadius.circular(5),
+                      child: ColoredBox(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: dark ? .17 : .12,
+                        ),
+                        child: SizedBox(
+                          width: _progressWidth,
+                          height: 6,
+                          child: Flow(
+                            delegate: _ReportPaintMotion(
+                              _progress,
+                              () => Matrix4.diagonal3Values(
+                                _progressFraction,
+                                1,
+                                1,
+                              ),
+                            ),
+                            children: [
+                              DecoratedBox(
+                                key: const ValueKey(
+                                  'guide-report-progress-fill',
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(5),
+                                  gradient: LinearGradient(
+                                    colors: dark
+                                        ? const [
+                                            Color(0xff9db8f7),
+                                            Color(0xffe4c8f5),
+                                          ]
+                                        : const [
+                                            Color(0xff6f8fc1),
+                                            Color(0xffa481ad),
+                                          ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -187,6 +279,22 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
       ),
     );
   }
+}
+
+class _ReportPaintMotion extends FlowDelegate {
+  _ReportPaintMotion(Listenable motion, this.transform)
+    : super(repaint: motion);
+
+  final Matrix4 Function() transform;
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    context.paintChild(0, transform: transform());
+  }
+
+  @override
+  bool shouldRepaint(_ReportPaintMotion oldDelegate) =>
+      oldDelegate.transform != transform;
 }
 
 class _WaterRipples extends CustomPainter {
@@ -200,80 +308,45 @@ class _WaterRipples extends CustomPainter {
   final List<_Touch> touches;
   final bool dark;
 
+  static final _contour = Path()
+    ..moveTo(1, 0)
+    ..cubicTo(1, .55, .51, 1.02, -.02, 1)
+    ..cubicTo(-.57, .98, -1.02, .58, -1, .02)
+    ..cubicTo(-.98, -.54, -.55, -1.02, -.03, -1)
+    ..cubicTo(.55, -.98, 1, -.55, 1, 0)
+    ..close();
+
   @override
   void paint(Canvas canvas, Size size) {
     if (touches.isEmpty || size.isEmpty) return;
     final span = math.min(size.width, size.height);
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+    final stroke = Paint()..style = PaintingStyle.stroke;
+    final light = dark ? const Color(0xffe8eaff) : const Color(0xffe8d3e6);
     for (final touch in touches) {
       final life = touch.reducedMotion ? _stillLife : _rippleLife;
-      final age =
-          ((clock.value - touch.started).inMilliseconds / life.inMilliseconds)
-              .clamp(0.0, 1.0);
-      final fronts = touch.reducedMotion
-          ? 1
-          : touch.strength < 1
-          ? 2
-          : 3;
+      final elapsed = (clock.value - touch.started).inMicroseconds / 1000;
+      final fronts = touch.reducedMotion || touch.strength < 1 ? 1 : 2;
       for (var band = 0; band < fronts; band++) {
-        final t = age - band * .12;
-        if (t < 0) continue;
-        final energy =
-            math.pow(1 - age, 1.80).toDouble() *
-            touch.strength /
-            (1 + band * .34);
+        final delay = 115 * band;
+        if (elapsed < delay) continue;
+        final t = ((elapsed - delay) / (life.inMilliseconds - delay)).clamp(
+          0.0,
+          1.0,
+        );
+        final energy = (1 - t) * (1 - t) * touch.strength / (1 + band * .28);
         final radius = touch.reducedMotion
             ? 19.0
-            : 10 + (1 - math.pow(1 - t, 1.65).toDouble()) * span * .59;
-        final position = touch.position + Offset(t * 4, t * 7);
-        final bounds = Rect.fromCircle(center: position, radius: radius);
-        final wave = Path();
-        for (var step = 0; step <= 66; step++) {
-          final angle = step / 66 * math.pi * 2;
-          final deformation =
-              radius *
-              (.030 * math.sin(angle * 3 + t * 4) +
-                  .016 * math.cos(angle * 5 - t * 3));
-          final length = radius + deformation;
-          final x = position.dx + length * math.cos(angle);
-          final y = position.dy + length * math.sin(angle) * .76;
-          if (step == 0) {
-            wave.moveTo(x, y);
-          } else {
-            wave.lineTo(x, y);
-          }
-        }
-        wave.close();
-        final light = const Color(0xfffffafc);
-        final shade = dark ? const Color(0xff251d35) : const Color(0xff6a596f);
+            : 8 + Curves.easeOutQuad.transform(t) * span * .42;
+        canvas.save();
+        canvas.translate(touch.position.dx, touch.position.dy);
+        canvas.scale(radius, radius * .83);
         canvas.drawPath(
-          wave.shift(Offset(.65, 1.7 + t * 2)),
+          _contour,
           stroke
-            ..shader = null
-            ..strokeWidth = 2.4 + t * 2.6
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.7)
-            ..color = shade.withValues(alpha: energy * .20),
+            ..color = light.withValues(alpha: energy * (dark ? .46 : .60))
+            ..strokeWidth = (1.45 + t * 1.05) / radius,
         );
-        canvas.drawPath(
-          wave,
-          stroke
-            ..color = Colors.white
-            ..strokeWidth = 1.5 + t * 1.4
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .70)
-            ..shader = SweepGradient(
-              colors: [
-                light.withValues(alpha: energy * .06),
-                light.withValues(alpha: energy * .54),
-                light.withValues(alpha: energy * .12),
-                light.withValues(alpha: energy * .70),
-                light.withValues(alpha: energy * .06),
-              ],
-              stops: const [0, .24, .48, .71, 1],
-              transform: GradientRotation(t * .52 + band * .19),
-            ).createShader(bounds),
-        );
+        canvas.restore();
       }
     }
   }

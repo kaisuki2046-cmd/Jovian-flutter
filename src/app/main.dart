@@ -266,6 +266,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
             location.sections.isEmpty && location.profileHistory == null,
         onTabSelected: _navigation.selectTab,
         openFortune: _navigation.openFortune,
+        embeddedFortune: _buildInlineFortune,
         openWelcome: _navigation.openWelcome,
         sectionsFor: _navigation.sectionsFor,
         onSectionPopped: _navigation.accountSectionPopped,
@@ -343,6 +344,17 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         ),
       );
 
+  Widget _buildInlineFortune() => FortunePage(
+    embedded: true,
+    account: widget.account,
+    loadDisplay: loadFortuneDisplay,
+    readServerTime: widget.readFortuneTime,
+    connectOnline: () => configureFortuneOnline(
+      widget.readFortuneTime,
+      readNativeSession: widget.account?.readNativeSession,
+    ),
+  );
+
   Widget _fortunePermissionsPage() => _accountEntry(
     AccountSectionPage(
       account: widget.account,
@@ -367,6 +379,7 @@ class _AppHome extends StatefulWidget {
     required this.allowPageSwipe,
     required this.onTabSelected,
     required this.openFortune,
+    required this.embeddedFortune,
     required this.openWelcome,
     required this.sectionsFor,
     required this.onSectionPopped,
@@ -384,6 +397,7 @@ class _AppHome extends StatefulWidget {
   final bool allowPageSwipe;
   final ValueChanged<JovianTab> onTabSelected;
   final void Function(String? archiveId, {FortunePeriod? period}) openFortune;
+  final Widget Function() embeddedFortune;
   final VoidCallback openWelcome;
   final List<AccountDestination> Function(JovianTab) sectionsFor;
   final void Function(JovianTab, AccountDestination) onSectionPopped;
@@ -475,17 +489,25 @@ class _AppHomeState extends State<_AppHome> {
         (widget.tab != JovianTab.divination || !_guideHistoryVisible),
     onTabSelected: widget.onTabSelected,
     buildPage: (context, tab, active, selectTab) => switch (tab) {
-      JovianTab.destiny => DestinyPage(
-        key: ValueKey(_scope),
-        loadPlaces: loadBirthPlaces,
-        calculateReading: calculateDestinyReading,
-        requestReport: configureDestinyReport(
-          readNativeSession: widget.account?.readNativeSession,
-        ),
-        account: widget.account,
+      JovianTab.destiny => _sectionNavigator(
+        context,
+        tab,
         active: active,
-        openFortune: widget.openFortune,
-        openFortunePeriod: (period) => widget.openFortune(null, period: period),
+        child: DestinyPage(
+          key: ValueKey(_scope),
+          loadPlaces: loadBirthPlaces,
+          calculateReading: calculateDestinyReading,
+          requestReport: configureDestinyReport(
+            readNativeSession: widget.account?.readNativeSession,
+          ),
+          account: widget.account,
+          active: active,
+          coveredByPage: ModalRoute.isCurrentOf(context) == false,
+          openFortune: widget.openFortune,
+          embeddedFortune: widget.embeddedFortune,
+          openFortunePeriod: (period) =>
+              widget.openFortune(null, period: period),
+        ),
       ),
       JovianTab.synastry => SynastryPage(
         key: ValueKey(_scope),

@@ -62,15 +62,17 @@ typedef FortunePeriodSample = ({
 
 typedef FortuneLuckyColor = ({String label, Color color});
 
-String fortuneNoteTitle(FortunePeriod period) => switch (period) {
-  FortunePeriod.day => '每日运势',
-  FortunePeriod.week => '每周运势',
-  FortunePeriod.month => '每月运势',
-  FortunePeriod.year => '每年运势',
-};
+enum FortuneNoteTopic {
+  daily('出行建议', FortunePaperTone.peach),
+  outfit('幸运色', FortunePaperTone.sage),
+  wealth('财运', FortunePaperTone.blue),
+  romance('桃花运', FortunePaperTone.lilac);
 
-DateTime fortuneMondayOf(DateTime date) =>
-    DateUtils.addDaysToDate(date, DateTime.monday - date.weekday);
+  const FortuneNoteTopic(this.label, this.tone);
+
+  final String label;
+  final FortunePaperTone tone;
+}
 
 int fortuneDayOrdinal(DateTime date) => DateTime.utc(
   date.year,

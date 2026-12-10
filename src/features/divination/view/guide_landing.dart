@@ -192,7 +192,7 @@ class _AssistantHead extends StatelessWidget {
       children: [
         ClipRect(
           child: SizedBox(
-            height: extent * .70,
+            height: extent * .84,
             width: extent,
             child: ShaderMask(
               blendMode: BlendMode.dstIn,
@@ -202,11 +202,11 @@ class _AssistantHead extends StatelessWidget {
                 colors: [
                   Colors.white,
                   Colors.white,
-                  Color(0xf2ffffff),
-                  Color(0x91ffffff),
+                  Color(0xe8ffffff),
+                  Color(0x70ffffff),
                   Colors.transparent,
                 ],
-                stops: [0, .81, .89, .95, 1],
+                stops: [0, .72, .82, .94, 1],
               ).createShader(bounds),
               child: Stack(
                 alignment: Alignment.topCenter,

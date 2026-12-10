@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/ritual/coin_cast_ritual.dart';
+import '../src/features/divination/view/ritual/coin_cast_scene.dart';
+import '../src/features/divination/view/ritual/coin_ink_floor.dart';
 import '../src/features/divination/view/ritual/coin_toss_motion.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/ui/interface_language.dart';
@@ -44,6 +48,48 @@ Widget _rig({
 );
 
 void main() {
+  testWidgets('six casts use distinct motion styles', (tester) async {
+    final styles = <CoinTossStyle>{};
+    final tosses = <List<int>>[];
+    for (var step = 0; step <= 6; step++) {
+      await tester.pumpWidget(
+        _rig(tosses: tosses, toss: () {}, settled: (_) {}),
+      );
+      if (step > 0) {
+        final scene = tester.widget<CoinCastScene>(find.byType(CoinCastScene));
+        expect(scene.moving, isTrue);
+        expect(styles.add(scene.style), isTrue);
+        await tester.pump();
+        await tester.pump(coinTossDuration + const Duration(milliseconds: 30));
+      }
+      tosses.add([2, 3, 2]);
+    }
+    expect(styles, CoinTossStyle.values.toSet());
+  });
+
+  testWidgets('entry hint rocks the shell while the button stays tappable', (
+    tester,
+  ) async {
+    var presses = 0;
+    final rig = _rig(tosses: [], toss: () => presses++, settled: (_) {});
+    await tester.pumpWidget(rig);
+    final button = find.byKey(_tossButton);
+    final shell = find.descendant(of: button, matching: find.byType(Image));
+    final label = find.text('点击龟壳开始投掷');
+    final rest = tester.getRect(shell);
+    final buttonBounds = tester.getRect(button);
+    expect(tester.widget<Text>(label).style?.fontWeight, FontWeight.w700);
+    await tester.pump(const Duration(milliseconds: 380));
+    expect((tester.getCenter(shell) - rest.center).distance, greaterThan(6));
+    expect(tester.getRect(button), buttonBounds);
+    await tester.tap(button);
+    expect(presses, 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+    expect(tester.getRect(shell), rest);
+    expect(label, findsNothing);
+  });
+
   for (final size in [const Size(320, 568), const Size(360, 804)]) {
     testWidgets('casting fits and can toss without scrolling at $size', (
       tester,
@@ -164,10 +210,106 @@ void main() {
   });
 
   test(
+    'settled coin faces use the same perspective as the ink arrangement',
+    () {
+      for (final width in [248.0, 360.0, 560.0]) {
+        final layout = coinStageLayout(width, heightLimit: width * .78);
+        final ground = layout.ground;
+        final near = ground.project(Offset(0, ground.radius));
+        final far = ground.project(Offset(0, -ground.radius));
+        final center = ground.project(Offset.zero);
+        expect(near.dy, lessThan(layout.height));
+        expect(near.dy - center.dy, greaterThan(center.dy - far.dy));
+        final cluster =
+            [
+              for (var i = 0; i < 3; i++) ground.project(ground.contact(i)),
+            ].reduce((a, b) => a + b) /
+            3;
+        expect((cluster - center).distance, lessThan(width * .015));
+
+        for (var index = 0; index < 3; index++) {
+          final pose = coinTossPose(
+            1,
+            index,
+            2,
+            width,
+            heightLimit: width * .78,
+          );
+          final matrix = ground.coinTransform(pose, 0);
+          final worldCenter = ground.contact(index);
+          final edge = Offset(layout.coinSize / 2, 0);
+          final flatEdge =
+              worldCenter +
+              Offset(math.cos(pose.spin), math.sin(pose.spin)) *
+                  edge.dx *
+                  pose.scale;
+          final actual =
+              MatrixUtils.transformPoint(matrix, edge) + Offset(pose.x, pose.y);
+          expect((actual - ground.project(flatEdge)).distance, lessThan(.001));
+        }
+      }
+    },
+  );
+
+  test(
+    'every toss uses a continuous flight and settles inside a compact stage',
+    () {
+      const width = 290.0;
+      final layout = coinStageLayout(width, heightLimit: 150);
+      const previousStyle = CoinTossStyle.gather;
+      final previous = CoinTossPath(
+        width: width,
+        layout: layout,
+        style: previousStyle,
+      );
+      for (final style in CoinTossStyle.values) {
+        final path = CoinTossPath(
+          width: width,
+          layout: layout,
+          style: style,
+          previousStyle: previousStyle,
+        );
+        for (final (index, landing) in coinLandingTimes.indexed) {
+          final release = style.release[index];
+          final start = path.at(0, index, 3, previous: 2);
+          final rest = path.at(1, index, 3, previous: 2);
+          expect(start.contact, previous.at(1, index, 2).contact);
+          expect(visibleCoinFace(rest), 3);
+          final quarter = (landing - release) / 4;
+          final early = path.at(release + quarter, index, 3);
+          final middle = path.at(release + 2 * quarter, index, 3);
+          final late = path.at(release + 3 * quarter, index, 3);
+          expect(late.x - middle.x, closeTo(middle.x - early.x, .001));
+          expect(
+            late.flip - middle.flip,
+            closeTo(middle.flip - early.flip, .001),
+          );
+          var last = start;
+          for (var frame = 1; frame <= 100; frame++) {
+            final current = path.at(frame / 100, index, 3);
+            expect(current.y, greaterThan(layout.coinSize * .60));
+            expect(
+              (current.x - last.x) * (rest.x - start.x),
+              greaterThanOrEqualTo(-.001),
+            );
+            last = current;
+          }
+        }
+      }
+    },
+  );
+
+  test(
     'coins slow on ascent and speed up on descent under the same gravity',
     () {
       const width = 360.0;
       final accelerations = <double>[];
+      final layout = coinStageLayout(width);
+      for (final style in CoinTossStyle.values) {
+        final path = CoinTossPath(width: width, layout: layout, style: style);
+        double y(double time) => path.at(time, 0, 2).y;
+        accelerations.add(y(.46) - 2 * y(.36) + y(.26));
+      }
       for (final (index, landing) in coinLandingTimes.indexed) {
         double y(double time) => coinTossPose(time, index, 2, width).y;
         final positions = [
@@ -228,9 +370,12 @@ void main() {
       await tester.pump(coinTossDuration);
       expect(settled, isEmpty);
       expect(find.text('静心凝神，每次投掷时想着问题。'), findsOneWidget);
-      expect(find.byKey(const ValueKey('coin-ritual-gold')), findsOneWidget);
+      expect(
+        tester.widget<CoinInkFloor>(find.byType(CoinInkFloor)).flowing,
+        isTrue,
+      );
       final firstCoin = find.byKey(const ValueKey('coin-ritual-coin-0'));
-      final restingY = tester.widget<Positioned>(firstCoin).top!;
+      final restingY = tester.getCenter(firstCoin).dy;
       expect(find.text('已完成 5 / 6 次'), findsOneWidget);
       await tester.tap(find.byKey(_tossButton));
       await tester.pump();
@@ -239,29 +384,18 @@ void main() {
       expect(find.text('已完成 6 / 6 次'), findsNothing);
       expect(tester.widget<InkWell>(find.byKey(_tossButton)).onTap, isNull);
       await tester.pump(coinTossDuration * 0.42);
-      expect(
-        tester.widget<Positioned>(firstCoin).top!,
-        lessThan(restingY - 90),
-      );
+      expect(tester.getCenter(firstCoin).dy, lessThan(restingY - 90));
       await tester.pump(coinTossDuration * 0.55);
       expect(settled, isEmpty);
       await tester.pump(const Duration(milliseconds: 60));
       expect(attempts, 1);
       expect(settled, [6]);
       expect(find.text('六爻已成'), findsOneWidget);
-      expect(tester.widget<Positioned>(firstCoin).top, closeTo(restingY, 1));
+      expect(tester.getCenter(firstCoin).dy, closeTo(restingY, 1));
       expect(find.text('上爻 · 背 / 字 / 背 · 8'), findsOneWidget);
       expect(find.text('已完成 6 / 6 次'), findsOneWidget);
       expect(
-        find.byKey(const ValueKey('coin-ritual-face-0-3')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('coin-ritual-face-1-2')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('coin-ritual-face-2-3')),
+        find.bySemanticsLabel('第 1 枚铜钱，背面；第 2 枚铜钱，字面；第 3 枚铜钱，背面'),
         findsOneWidget,
       );
       expect(tester.widget<InkWell>(find.byKey(_tossButton)).onTap, isNull);
@@ -349,7 +483,10 @@ void main() {
         width: 250,
       );
       await tester.pumpWidget(page(pending: true));
-      expect(find.byKey(const ValueKey('coin-ritual-gold')), findsNothing);
+      expect(
+        tester.widget<CoinInkFloor>(find.byType(CoinInkFloor)).flowing,
+        isFalse,
+      );
       expect(find.text('正在投掷…'), findsOneWidget);
       expect(tester.widget<InkWell>(find.byKey(_tossButton)).onTap, isNull);
       await tester.pumpWidget(page());

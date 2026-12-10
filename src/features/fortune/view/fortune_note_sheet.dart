@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
@@ -32,7 +31,7 @@ class FortuneNoteSheet extends StatelessWidget {
   const FortuneNoteSheet({
     super.key,
     required this.date,
-    required this.period,
+    this.topic = FortuneNoteTopic.daily,
     required this.tone,
     required this.sample,
     required this.onOpen,
@@ -43,7 +42,7 @@ class FortuneNoteSheet extends StatelessWidget {
   });
 
   final DateTime date;
-  final FortunePeriod period;
+  final FortuneNoteTopic topic;
   final FortunePaperTone tone;
   final FortunePeriodSample sample;
   final List<FortuneLuckyColor> luckyColors;
@@ -74,22 +73,63 @@ class FortuneNoteSheet extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 4,
               children: [
-                _CalendarDate(
-                  date: date,
-                  period: period,
-                  title: fortuneNoteTitle(period),
-                  ink: accent,
-                ),
-                _CalendarOutings(
-                  advice: sample.outing,
-                  ink: ink,
-                  accent: accent,
-                ),
+                _CalendarDate(date: date, title: topic.label, ink: accent),
+                if (topic == FortuneNoteTopic.daily)
+                  _CalendarOutings(
+                    advice: sample.outing,
+                    ink: ink,
+                    accent: accent,
+                  )
+                else if (topic == FortuneNoteTopic.outfit)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 6,
+                    children: [
+                      for (final shade in luckyColors)
+                        Column(
+                          spacing: 4,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 58,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: shade.color,
+                                border: Border.all(
+                                  color: accent.withValues(alpha: .27),
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            UiText(
+                              shade.label,
+                              style: TextStyle(color: accent, fontSize: 13),
+                            ),
+                          ],
+                        ),
+                    ],
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: UiText(
+                      topic == FortuneNoteTopic.wealth
+                          ? sample.finances.summary
+                          : sample.romance.summary,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 Expanded(
                   child: _CalendarNotes(
                     sample: sample,
                     date: date,
-                    period: period,
+                    topic: topic,
                     luckyColors: luckyColors,
                     accent: accent,
                     calloutOutset: _noteHorizontalPadding + sideOverhang,
@@ -117,31 +157,18 @@ class FortuneNoteSheet extends StatelessWidget {
 class _CalendarDate extends StatelessWidget {
   const _CalendarDate({
     required this.date,
-    required this.period,
     required this.title,
     required this.ink,
   });
 
   final DateTime date;
-  final FortunePeriod period;
   final String title;
   final Color ink;
 
   @override
   Widget build(BuildContext context) {
     final english = context.uiLanguage == InterfaceLanguage.english;
-    final format = MaterialLocalizations.of(context);
-    final start = fortuneMondayOf(date);
-    final end = DateUtils.addDaysToDate(start, 6);
-    String weekDay(DateTime value) => start.year == end.year
-        ? format.formatShortMonthDay(value)
-        : format.formatCompactDate(value);
-    final caption = switch (period) {
-      FortunePeriod.day => format.formatMediumDate(date),
-      FortunePeriod.week => '${weekDay(start)} – ${weekDay(end)}',
-      FortunePeriod.month => format.formatMonthYear(date),
-      FortunePeriod.year => format.formatYear(date),
-    };
+    final caption = MaterialLocalizations.of(context).formatMediumDate(date);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
@@ -198,15 +225,6 @@ class _CalendarOutings extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 3,
           children: [
-            UiText(
-              '出行建议',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: accent,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
             for (final (label, text, color) in [
               (english ? 'Do' : '宜', advice.favorable, accent),
               (english ? 'Skip' : '忌', advice.unfavorable, avoidInk),
@@ -254,7 +272,7 @@ class _CalendarNotes extends StatelessWidget {
   const _CalendarNotes({
     required this.sample,
     required this.date,
-    required this.period,
+    required this.topic,
     required this.luckyColors,
     required this.accent,
     required this.calloutOutset,
@@ -263,7 +281,7 @@ class _CalendarNotes extends StatelessWidget {
 
   final FortunePeriodSample sample;
   final DateTime date;
-  final FortunePeriod period;
+  final FortuneNoteTopic topic;
   final List<FortuneLuckyColor> luckyColors;
   final Color accent;
   final double calloutOutset;
@@ -271,7 +289,6 @@ class _CalendarNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final daily = period == FortunePeriod.day;
     final outline = accent.withValues(alpha: .38);
     const panel = Color(0xfffaf5ec);
     const ink = Color(0xff242722);
@@ -322,6 +339,41 @@ class _CalendarNotes extends StatelessWidget {
           ),
         );
 
+    Widget tip(String title, String message, {bool tailOnLeft = false}) =>
+        callout(title, UiText(message, style: body), tailOnLeft: tailOnLeft);
+    final left = switch (topic) {
+      FortuneNoteTopic.daily => [
+        tip('桃花运', sample.romance.summary),
+        tip('财运', sample.finances.summary),
+      ],
+      FortuneNoteTopic.outfit => [tip('主色', '今天把主色穿在上衣上。')],
+      FortuneNoteTopic.wealth => [tip('账单', '看看有没有重复扣费。')],
+      FortuneNoteTopic.romance => [tip('开场', '发一句轻松的问候吧。')],
+    };
+    final right = switch (topic) {
+      FortuneNoteTopic.daily => callout(
+        '幸运色',
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 5,
+          children: [
+            for (final color in luckyColors)
+              Row(
+                spacing: 3,
+                children: [
+                  FortuneColorDot(color: color.color, border: outline),
+                  Expanded(child: UiText(color.label, style: body)),
+                ],
+              ),
+          ],
+        ),
+        tailOnLeft: true,
+      ),
+      FortuneNoteTopic.outfit => tip('搭配', '用浅色内搭或配饰提亮。', tailOnLeft: true),
+      FortuneNoteTopic.wealth => tip('购物', '想买的先放进清单。', tailOnLeft: true),
+      FortuneNoteTopic.romance => tip('见面', '有空就约杯咖啡。', tailOnLeft: true),
+    };
+
     return LayoutBuilder(
       builder: (context, bounds) {
         final paperWidth = bounds.maxWidth + 2 * _noteHorizontalPadding;
@@ -341,7 +393,7 @@ class _CalendarNotes extends StatelessWidget {
                   height: math.min(bounds.maxHeight, assistantMaxHeight),
                   child: CustomPaint(
                     painter: _CalendarAssistant(
-                      variant: _assistantVariant(date, period),
+                      variant: _assistantVariant(date, topic),
                     ),
                   ),
                 ),
@@ -358,14 +410,7 @@ class _CalendarNotes extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 8,
-                  children: [
-                    callout('桃花运', UiText(sample.romance.summary, style: body)),
-                    if (daily)
-                      callout(
-                        '财运',
-                        UiText(sample.finances.summary, style: body),
-                      ),
-                  ],
+                  children: left,
                 ),
                 calloutWidth,
                 const Alignment(0, -.07),
@@ -377,39 +422,7 @@ class _CalendarNotes extends StatelessWidget {
               top: 0,
               bottom: 0,
               width: calloutWidth,
-              child: fitCallouts(
-                daily
-                    ? callout(
-                        '幸运色',
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 5,
-                          children: [
-                            for (final color in luckyColors)
-                              Row(
-                                spacing: 3,
-                                children: [
-                                  FortuneColorDot(
-                                    color: color.color,
-                                    border: outline,
-                                  ),
-                                  Expanded(
-                                    child: UiText(color.label, style: body),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                        tailOnLeft: true,
-                      )
-                    : callout(
-                        '财运',
-                        UiText(sample.finances.summary, style: body),
-                        tailOnLeft: true,
-                      ),
-                calloutWidth,
-                const Alignment(0, .35),
-              ),
+              child: fitCallouts(right, calloutWidth, const Alignment(0, .35)),
             ),
           ],
         );

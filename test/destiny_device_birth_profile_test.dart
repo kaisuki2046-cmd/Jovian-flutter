@@ -49,7 +49,15 @@ Map<String, Object?> _birthFields([String? date = '1998-08-09']) => {
 };
 
 Future<void> _openBirthEditor(WidgetTester tester) async {
-  final edit = find.widgetWithText(FilledButton, '修改个人信息');
+  final chart = find.descendant(
+    of: find.byKey(const ValueKey('destiny-shortcut-switcher')),
+    matching: find.text('命理'),
+  );
+  await tester.ensureVisible(chart);
+  await tester.pump();
+  await tester.tap(chart);
+  await tester.pump();
+  final edit = find.widgetWithText(TextButton, '填写出生资料');
   await tester.ensureVisible(edit);
   await tester.tap(edit);
   await tester.pumpAndSettle();
@@ -245,10 +253,6 @@ void main() {
       await tap('确认并同步测算');
       expect(calculations, 1);
       expect(reportRequests, 0);
-      final chartTab = find.byTooltip('命理');
-      await tester.ensureVisible(chartTab);
-      await tester.tap(chartTab);
-      await tester.pumpAndSettle();
       expect(find.text('查看命盘'), findsOneWidget);
 
       await grant();
@@ -435,6 +439,19 @@ void main() {
 
       remoteBirth = _birthFields(null);
       await mount('restore-device-and-report');
+      final chart = find.descendant(
+        of: find.byKey(const ValueKey('destiny-shortcut-switcher')),
+        matching: find.text('命理'),
+      );
+      await tester.ensureVisible(chart);
+      await tester.pump();
+      await tester.tap(chart);
+      await tester.pump();
+      final savedReading = find.widgetWithText(TextButton, '查看已存解读');
+      await tester.ensureVisible(savedReading);
+      await tester.pump();
+      await tester.tap(savedReading);
+      await tester.pumpAndSettle();
       expect(find.text('上次解读'), findsOneWidget);
       expect(find.text('测试解读。'), findsOneWidget);
       final beforeReturn = latestReads;
@@ -471,13 +488,17 @@ void main() {
 
       remoteBirth = _birthFields('2000-01-02');
       await mount('restore-remote-precedence');
-      await tester.tap(find.text('重新测算'));
-      await tester.pumpAndSettle();
+      await _openBirthEditor(tester);
       expect(
         find.widgetWithText(OutlinedButton, '2000 年 1 月 2 日'),
         findsOneWidget,
       );
       await tester.tap(find.text('返回入口'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(savedReading);
+      await tester.pump();
+      await tester.tap(savedReading);
       await tester.pumpAndSettle();
 
       final deleteLocal = find.text('删除本机档案');

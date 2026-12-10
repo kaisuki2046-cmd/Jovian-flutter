@@ -10,13 +10,15 @@ import 'package:jovian_destiny/jovian_destiny.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/report_glass_surface.dart';
 import '../../../../ui/theme.dart';
 import '../../../destiny/view/destiny_report_text.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../control/personal_report_loader.dart';
 import '../model/personal_report_data.dart';
-import 'reports_page.dart';
+import 'shensha_letter_native.dart'
+    if (dart.library.js_interop) 'shensha_letter_web.dart';
 
 part 'personal_report_bottle.dart';
 part 'personal_report_chapters.dart';
@@ -68,25 +70,43 @@ PageRoute<void> personalReportRoute(
 enum _ReportView { elements, zodiac, tenGods, shenSha, chapter }
 
 class PersonalReportPage extends StatelessWidget {
-  const PersonalReportPage({super.key, required this.account});
+  const PersonalReportPage({
+    super.key,
+    required this.account,
+    this.embedded = false,
+    this.onPrepareChart,
+    this.onOpenSavedReading,
+  });
 
-  final AccountController account;
+  final AccountController? account;
+  final bool embedded;
+  final VoidCallback? onPrepareChart;
+  final VoidCallback? onOpenSavedReading;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: account,
-    builder: (context, _) {
-      final owner = account.sessionChanging ? null : account.authorizedSession;
+  Widget build(BuildContext context) {
+    final current = account;
+    Widget report(BuildContext context, Widget? child) {
+      final owner = current?.sessionChanging == false
+          ? current?.authorizedSession
+          : null;
       return ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: _PersonalReportSheet(
           key: ValueKey((account, owner?.scope)),
           account: account,
           owner: owner,
+          embedded: embedded,
+          onPrepareChart: onPrepareChart,
+          onOpenSavedReading: onOpenSavedReading,
         ),
       );
-    },
-  );
+    }
+
+    return current == null
+        ? report(context, null)
+        : ListenableBuilder(listenable: current, builder: report);
+  }
 }
 
 class _PersonalReportSheet extends StatefulWidget {
@@ -94,10 +114,16 @@ class _PersonalReportSheet extends StatefulWidget {
     super.key,
     required this.account,
     required this.owner,
+    required this.embedded,
+    this.onPrepareChart,
+    this.onOpenSavedReading,
   });
 
-  final AccountController account;
+  final AccountController? account;
   final AccountSession? owner;
+  final bool embedded;
+  final VoidCallback? onPrepareChart;
+  final VoidCallback? onOpenSavedReading;
 
   @override
   State<_PersonalReportSheet> createState() => _PersonalReportSheetState();
@@ -105,9 +131,13 @@ class _PersonalReportSheet extends StatefulWidget {
 
 class _PersonalReportSheetState extends State<_PersonalReportSheet> {
   final _closed = Completer<void>();
-  late final _reading = switch (widget.owner) {
-    final owner? => loadPersonalReport(widget.account, owner, _closed.future),
-    null => null,
+  late final _reading = switch ((widget.account, widget.owner)) {
+    (final account?, final owner?) => loadPersonalReport(
+      account,
+      owner,
+      _closed.future,
+    ),
+    _ => null,
   };
   _ReportView? _detail;
   _ReportChapterTarget? _chapter;
@@ -122,10 +152,6 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
   }
 
   void _close() => Navigator.of(context).pop();
-
-  void _openArchive() => Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => ReportsPage(account: widget.account)),
-  );
 
   void _open(_ReportView view) => setState(() => _detail = view);
 
@@ -166,6 +192,22 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
     PersonalReportData data,
     bool loading,
   ) {
+    final overview = _ReportOverview(
+      data: data,
+      loading: loading,
+      name: data.example ? '一束' : widget.owner?.displayName,
+      embedded: widget.embedded,
+      onPrepareChart: widget.onPrepareChart,
+      onOpenSavedReading: widget.onOpenSavedReading,
+      onOpen: widget.embedded
+          ? (view) => _openEmbeddedDetail(data, view)
+          : _open,
+      onOpenChapter: widget.embedded
+          ? (chapter) =>
+                _openEmbeddedDetail(data, _ReportView.chapter, chapter: chapter)
+          : _openChapter,
+    );
+    if (widget.embedded) return overview;
     final colors = Theme.of(context).colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final current = _detail;
@@ -246,15 +288,16 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                                   ),
                                 ),
                               ),
-                              PositionedDirectional(
-                                start: 8,
-                                top: 3,
-                                child: _ReportSheetAction(
-                                  label: '已保存的报告',
-                                  icon: Icons.folder_open_rounded,
-                                  onPressed: _openArchive,
+                              if (current != null)
+                                PositionedDirectional(
+                                  start: 8,
+                                  top: 3,
+                                  child: _ReportSheetAction(
+                                    label: '返回上一级报告',
+                                    icon: Icons.arrow_back_rounded,
+                                    onPressed: _back,
+                                  ),
                                 ),
-                              ),
                               PositionedDirectional(
                                 end: 8,
                                 top: 3,
@@ -277,15 +320,7 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                                   enabled: current == null,
                                   child: ExcludeFocus(
                                     excluding: current != null,
-                                    child: _ReportOverview(
-                                      data: data,
-                                      loading: loading,
-                                      name: data.example
-                                          ? '一束'
-                                          : widget.owner?.displayName,
-                                      onOpen: _open,
-                                      onOpenChapter: _openChapter,
-                                    ),
+                                    child: overview,
                                   ),
                                 ),
                               ),
@@ -294,7 +329,6 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                                   key: ValueKey(current),
                                   view: current,
                                   data: data,
-                                  back: _back,
                                   chapter: _chapter,
                                   zodiacIndex: _zodiacIndex,
                                   onZodiacChanged: (index) =>
@@ -310,6 +344,35 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  void _openEmbeddedDetail(
+    PersonalReportData data,
+    _ReportView view, {
+    _ReportChapterTarget? chapter,
+  }) {
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => Scaffold(
+            appBar: jovianTabToolbar(
+              context,
+              label: '我的报告',
+              automaticallyImplyLeading: true,
+            ),
+            body: SafeArea(
+              child: _PersonalReportDetail(
+                view: view,
+                data: data,
+                chapter: chapter,
+                zodiacIndex: _zodiacIndex,
+                onZodiacChanged: (index) => _zodiacIndex = index,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -351,6 +414,9 @@ class _ReportOverview extends StatefulWidget {
     required this.name,
     required this.onOpen,
     required this.onOpenChapter,
+    required this.embedded,
+    this.onPrepareChart,
+    this.onOpenSavedReading,
   });
 
   final PersonalReportData data;
@@ -358,6 +424,9 @@ class _ReportOverview extends StatefulWidget {
   final String? name;
   final ValueChanged<_ReportView> onOpen;
   final ValueChanged<_ReportChapterTarget> onOpenChapter;
+  final bool embedded;
+  final VoidCallback? onPrepareChart;
+  final VoidCallback? onOpenSavedReading;
 
   @override
   State<_ReportOverview> createState() => _ReportOverviewState();
@@ -410,19 +479,26 @@ class _ReportOverviewState extends State<_ReportOverview>
 
   double _topicScrollOffset() {
     final introHeight = _introHeightAtTransition;
-    return _scroll.hasClients && introHeight != null
-        ? math.max(0, _scroll.offset - introHeight)
+    final scroll = _activeScroll;
+    return scroll != null && introHeight != null
+        ? math.max(0, scroll.offset - introHeight)
         : 0;
+  }
+
+  ScrollController? get _activeScroll {
+    final controller = widget.embedded
+        ? PrimaryScrollController.maybeOf(context)
+        : _scroll;
+    return controller?.positions.length == 1 ? controller : null;
   }
 
   void _commitTopic(_ReportTopic topic) {
     if (topic == _topic) return;
     final introHeight = _introKey.currentContext?.size?.height;
-    if (introHeight != null &&
-        _scroll.hasClients &&
-        _scroll.offset > introHeight) {
+    final scroll = _activeScroll;
+    if (introHeight != null && scroll != null && scroll.offset > introHeight) {
       // Keep the strip pinned while revealing the first card of the new topic.
-      _scroll.jumpTo(introHeight);
+      scroll.jumpTo(introHeight);
     }
     setState(() => _topic = topic);
   }
@@ -461,9 +537,13 @@ class _ReportOverviewState extends State<_ReportOverview>
         final inset = narrow ? 12.0 : 18.0;
         final gap = narrow ? 8.0 : 10.0;
         final stripHeight = _ReportTopicStrip.heightOf(context);
+        final bottomInset = widget.embedded
+            ? MediaQuery.paddingOf(context).bottom
+            : 0.0;
         return CustomScrollView(
           key: const ValueKey('personal-report-overview'),
-          controller: _scroll,
+          controller: widget.embedded ? null : _scroll,
+          primary: widget.embedded ? true : null,
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
@@ -472,6 +552,24 @@ class _ReportOverviewState extends State<_ReportOverview>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (widget.onPrepareChart != null ||
+                        widget.onOpenSavedReading != null)
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 6,
+                        children: [
+                          if (widget.onOpenSavedReading case final open?)
+                            TextButton(
+                              onPressed: open,
+                              child: const UiText('查看已存解读'),
+                            ),
+                          if (widget.onPrepareChart case final prepare?)
+                            TextButton(
+                              onPressed: prepare,
+                              child: const UiText('填写出生资料'),
+                            ),
+                        ],
+                      ),
                     Column(
                       children: [
                         UiText(
@@ -583,10 +681,10 @@ class _ReportOverviewState extends State<_ReportOverview>
                 scrollPastStrip: _topicScrollOffset,
                 onMove: _moveTopics,
                 onChoose: _choose,
-                padding: EdgeInsets.fromLTRB(inset, 7, inset, 24),
+                padding: EdgeInsets.fromLTRB(inset, 7, inset, 24 + bottomInset),
                 minimumHeight: math.max(
                   0.0,
-                  constraints.maxHeight - stripHeight - 46,
+                  constraints.maxHeight - stripHeight - 46 - bottomInset,
                 ),
                 data: data,
                 onOpen: widget.onOpenChapter,
@@ -613,39 +711,13 @@ class _ReportGlass extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final dark = colors.brightness == Brightness.dark;
-    final corners = BorderRadius.circular(radius);
-    final edge = dark ? const Color(0x69d2d2d2) : const Color(0xe6ffffff);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: corners,
-        boxShadow: [
-          BoxShadow(
-            color: dark ? const Color(0x56000000) : const Color(0x30050c1b),
-            blurRadius: 20,
-            offset: const Offset(0, 9),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Color.alphaBlend(
-          colors.onSurface.withValues(alpha: dark ? .035 : .055),
-          colors.surface,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: corners,
-          side: BorderSide(color: edge),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(padding: padding, child: child),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ReportGlassSurface(
+    radius: radius,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
 }
 
 class _ReportLabel extends StatelessWidget {
@@ -684,7 +756,6 @@ class _PersonalReportDetail extends StatelessWidget {
     super.key,
     required this.view,
     required this.data,
-    required this.back,
     required this.chapter,
     required this.zodiacIndex,
     required this.onZodiacChanged,
@@ -692,34 +763,15 @@ class _PersonalReportDetail extends StatelessWidget {
 
   final _ReportView view;
   final PersonalReportData data;
-  final VoidCallback back;
   final _ReportChapterTarget? chapter;
   final int zodiacIndex;
   final ValueChanged<int> onZodiacChanged;
 
   @override
   Widget build(BuildContext context) {
-    final inset = switch (view) {
-      _ReportView.zodiac || _ReportView.shenSha => 12.0,
-      _ => 22.0,
-    };
+    final inset = view == _ReportView.zodiac ? 12.0 : 22.0;
     const top = 8.0;
     const bottom = 18.0;
-    const backHeight = 42.0;
-    final header = Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: SizedBox(
-        height: backHeight,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-          ),
-          onPressed: back,
-          icon: const Icon(Icons.chevron_left_rounded, size: 18),
-          label: const UiText('返回上一级报告'),
-        ),
-      ),
-    );
     return LayoutBuilder(
       builder: (context, bounds) {
         final body = switch (view) {
@@ -727,40 +779,25 @@ class _PersonalReportDetail extends StatelessWidget {
             placements: _reportPlacements(data),
             initialIndex: zodiacIndex,
             onChanged: onZodiacChanged,
-            availableHeight: bounds.maxHeight - top - backHeight - bottom,
+            availableHeight: bounds.maxHeight - top - bottom,
           ),
           _ReportView.elements => _ElementDetail(data: data),
           _ReportView.tenGods => _TenGodDetail(data: data),
-          _ReportView.shenSha => _ShenShaDetail(
-            key: ValueKey((data.origin, data.shenSha.length)),
-            data: data,
+          _ReportView.shenSha => const ShenShaLetterViewport(
+            key: ValueKey('personal-report-shensha-letter'),
+            asset: '$_shenLetterDirectory/index.html',
           ),
           _ReportView.chapter => _ReportChapterReader(
             data: data,
             target: chapter!,
           ),
         };
-        final fullCard = view == _ReportView.shenSha;
+        if (view == _ReportView.shenSha) return body;
         return Padding(
-          padding: EdgeInsets.fromLTRB(
-            inset,
-            fullCard ? 0 : top,
-            inset,
-            fullCard ? 6 : 0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              Expanded(
-                child: fullCard
-                    ? body
-                    : ListView(
-                        padding: const EdgeInsets.only(bottom: bottom),
-                        children: [body],
-                      ),
-              ),
-            ],
+          padding: EdgeInsets.fromLTRB(inset, top, inset, 0),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: bottom),
+            children: [body],
           ),
         );
       },

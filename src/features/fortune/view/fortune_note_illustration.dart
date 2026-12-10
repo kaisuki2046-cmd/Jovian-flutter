@@ -60,20 +60,16 @@ typedef _AssistantVariant = ({
   _AssistantPose pose,
   _AssistantFace face,
   bool mirrored,
+  FortuneNoteTopic topic,
 });
 
-_AssistantVariant _assistantVariant(DateTime date, FortunePeriod period) {
-  final ordinal = switch (period) {
-    FortunePeriod.day => fortuneDayOrdinal(date),
-    FortunePeriod.week => (fortuneDayOrdinal(fortuneMondayOf(date)) - 4) ~/ 7,
-    FortunePeriod.month => date.year * 12 + date.month - 1,
-    FortunePeriod.year => date.year,
-  };
+_AssistantVariant _assistantVariant(DateTime date, FortuneNoteTopic topic) {
+  final ordinal = fortuneDayOrdinal(date) + topic.index;
   return (
     pose: _AssistantPose.values[ordinal % _AssistantPose.values.length],
-    face: _AssistantFace
-        .values[(ordinal + period.index) % _AssistantFace.values.length],
+    face: _AssistantFace.values[ordinal % _AssistantFace.values.length],
     mirrored: (ordinal ~/ _AssistantPose.values.length).isOdd,
+    topic: topic,
   );
 }
 
@@ -160,6 +156,7 @@ class _CalendarAssistant extends CustomPainter {
       fill..color = const Color(0xff566474).withValues(alpha: .13),
     );
 
+    canvas.save();
     canvas.translate(75, 70 + lift);
     canvas.rotate(tilt);
     if (variant.mirrored) canvas.scale(-1, 1);
@@ -336,6 +333,62 @@ class _CalendarAssistant extends CustomPainter {
     };
     canvas.drawPath(marks, gesture);
     canvas.restore();
+    _drawProp(canvas);
+    canvas.restore();
+  }
+
+  void _drawProp(Canvas canvas) {
+    final ink = Paint()
+      ..color = const Color(0xff645c60)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35
+      ..strokeJoin = StrokeJoin.round;
+    final fill = Paint();
+    switch (variant.topic) {
+      case FortuneNoteTopic.daily:
+        break;
+      case FortuneNoteTopic.outfit:
+        canvas.save();
+        canvas.translate(121, 103);
+        canvas.rotate(.23);
+        final green = RRect.fromLTRBR(
+          -10,
+          -9,
+          3,
+          9,
+          const Radius.circular(2.5),
+        );
+        final pearl = RRect.fromLTRBR(
+          0,
+          -7,
+          12,
+          11,
+          const Radius.circular(2.5),
+        );
+        canvas.drawRRect(green, fill..color = const Color(0xffb6c8a7));
+        canvas.drawRRect(green, ink);
+        canvas.drawRRect(pearl, fill..color = const Color(0xfff7ebd9));
+        canvas.drawRRect(pearl, ink);
+        canvas.restore();
+      case FortuneNoteTopic.wealth:
+        const center = Offset(121, 103);
+        canvas.drawCircle(center, 11.5, fill..color = const Color(0xffe4c27f));
+        canvas.drawCircle(center, 11.5, ink);
+        canvas.drawCircle(center, 8, ink);
+        final hole = Rect.fromCenter(center: center, width: 5, height: 5);
+        canvas.drawRect(hole, fill..color = const Color(0xfffbf1d5));
+        canvas.drawRect(hole, ink);
+      case FortuneNoteTopic.romance:
+        final heart = Path()
+          ..moveTo(120, 110)
+          ..cubicTo(115, 106, 108, 103, 109, 97)
+          ..cubicTo(110, 91, 118, 91, 121, 97)
+          ..cubicTo(125, 90, 133, 92, 133, 98)
+          ..cubicTo(133, 104, 126, 108, 120, 110)
+          ..close();
+        canvas.drawPath(heart, fill..color = const Color(0xffe8a8b4));
+        canvas.drawPath(heart, ink);
+    }
   }
 
   @override

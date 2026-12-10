@@ -117,64 +117,75 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
     child: Focus(
       autofocus: true,
       skipTraversal: true,
-      child: Column(
-        children: [
-          _strip(context),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, bounds) => GestureDetector(
-                key: const ValueKey('fortune-period-swipe'),
-                behavior: HitTestBehavior.opaque,
-                dragStartBehavior: DragStartBehavior.down,
-                onHorizontalDragStart: _beginDrag,
-                onHorizontalDragUpdate: (details) =>
-                    _track(details, bounds.maxWidth, strip: false),
-                onHorizontalDragEnd: _finishContentDrag,
-                onHorizontalDragCancel: () => _snap(widget.period.index),
-                child: ClipRect(
-                  child: AnimatedBuilder(
-                    animation: _position,
-                    child: widget.content,
-                    builder: (context, active) {
-                      final index = widget.period.index;
-                      final position = _position.value;
-                      final visible = {position.floor(), position.ceil()}
-                        ..remove(index);
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          for (final index in visible)
-                            Positioned.fill(
-                              key: ValueKey(_periods[index]),
-                              child: Transform.translate(
-                                offset: Offset(
-                                  (index - position) * bounds.maxWidth,
-                                  0,
-                                ),
-                                child: IgnorePointer(
-                                  child: ExcludeSemantics(
-                                    child: widget.preview(_periods[index]),
+      child: LayoutBuilder(
+        builder: (context, viewport) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: viewport.maxHeight),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: viewport.maxWidth,
+                  child: _strip(context),
+                ),
+              ),
+            ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, bounds) => GestureDetector(
+                  key: const ValueKey('fortune-period-swipe'),
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onHorizontalDragStart: _beginDrag,
+                  onHorizontalDragUpdate: (details) =>
+                      _track(details, bounds.maxWidth, strip: false),
+                  onHorizontalDragEnd: _finishContentDrag,
+                  onHorizontalDragCancel: () => _snap(widget.period.index),
+                  child: ClipRect(
+                    child: AnimatedBuilder(
+                      animation: _position,
+                      child: widget.content,
+                      builder: (context, active) {
+                        final index = widget.period.index;
+                        final position = _position.value;
+                        final visible = {position.floor(), position.ceil()}
+                          ..remove(index);
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            for (final index in visible)
+                              Positioned.fill(
+                                key: ValueKey(_periods[index]),
+                                child: Transform.translate(
+                                  offset: Offset(
+                                    (index - position) * bounds.maxWidth,
+                                    0,
+                                  ),
+                                  child: IgnorePointer(
+                                    child: ExcludeSemantics(
+                                      child: widget.preview(_periods[index]),
+                                    ),
                                   ),
                                 ),
                               ),
+                            Transform.translate(
+                              key: const ValueKey('fortune-period-active'),
+                              offset: Offset(
+                                (index - position) * bounds.maxWidth,
+                                0,
+                              ),
+                              child: active,
                             ),
-                          Transform.translate(
-                            key: const ValueKey('fortune-period-active'),
-                            offset: Offset(
-                              (index - position) * bounds.maxWidth,
-                              0,
-                            ),
-                            child: active,
-                          ),
-                        ],
-                      );
-                    },
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

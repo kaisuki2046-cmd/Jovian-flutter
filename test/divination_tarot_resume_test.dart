@@ -14,7 +14,7 @@ const _selected = [4, 17, 31];
 const _resume = '继续本次仪式';
 
 void main() {
-  test('early flips and the transition to casting survive reload', () async {
+  test('a completed draw can start casting immediately after reload', () async {
     final service = DivinationServiceFixture()..failReport = false;
     final store = DivinationRecoveryFixture();
     final first = service.connect(store);
@@ -27,29 +27,15 @@ void main() {
       await first.pick(slot);
     }
     final draw = first.reading!.snapshot.tarotDraw!.toJson();
-    expect(first.showingEarlyTarot, isTrue);
     expect(first.reading!.snapshot.chart, isNull);
-    await first.toss();
     expect(service.calls, isNot(contains('POST /reading/toss')));
     expect(service.calls, isNot(contains('POST /reading/report')));
-    await first.revealTarotSlots({_selected.first});
-    first.dispose();
-
-    final revealing = service.connect(store);
-    await revealing.restore();
-    expect(revealing.showingEarlyTarot, isTrue);
-    expect(revealing.revealedTarotSlots, {_selected.first});
-    await revealing.finishEarlyTarot();
-    expect(revealing.showingEarlyTarot, isTrue);
-    await revealing.revealTarotSlots(_selected.toSet());
-    await revealing.finishEarlyTarot();
     store.state = decodeGuideRecovery(jsonEncode(store.state!.toJson()));
-    revealing.dispose();
+    first.dispose();
 
     final casting = service.connect(store);
     addTearDown(casting.dispose);
     await casting.restore();
-    expect(casting.showingEarlyTarot, isFalse);
     expect(casting.reading!.snapshot.tosses, isEmpty);
     for (var step = 0; step < 6; step++) {
       await casting.toss();
@@ -194,7 +180,7 @@ void main() {
     final completed = service.connect(store);
     await _open(tester, completed);
     expect(find.text(_resume), findsNothing);
-    await _tap(tester, '查看解读报告');
+    expect(find.text('查看解读报告'), findsNothing);
     expect(find.text('塔罗对照报告。'), findsOneWidget);
     expect(service.calls, ['GET /reading', 'GET /reading']);
     expect(tester.takeException(), isNull);
@@ -219,7 +205,7 @@ void main() {
       _selected.first,
     });
     expect(find.text(_resume), findsNothing);
-    await _tap(tester, '查看解读报告');
+    expect(find.text('查看解读报告'), findsNothing);
     expect(find.text('塔罗对照报告。'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _close(tester, restored);
@@ -255,7 +241,7 @@ void main() {
       final restored = service.connect(store);
       await _open(tester, restored);
       expect(find.text(_resume), findsNothing);
-      await _tap(tester, '查看解读报告');
+      expect(find.text('查看解读报告'), findsNothing);
       expect(find.text('塔罗对照报告。'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _close(tester, restored);

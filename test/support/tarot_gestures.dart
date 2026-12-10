@@ -3,6 +3,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/features/divination/view/ritual/tarot_fan_v2.dart';
+import '../../src/features/divination/view/ritual/tarot_fan_v2_layout.dart';
+
+Offset completeTarotPull(
+  TarotFanV2Layout layout,
+  int index,
+  List<double> units,
+) {
+  final fan = [
+    for (final (i, unit) in units.indexed) layout.pose(i, unit, 0, 0),
+  ];
+  final normal = layout.outward(units[index]);
+  for (var step = 6; step <= 32; step++) {
+    for (final side in [1, -1]) {
+      final delta = normal * (layout.height * step * .08 * side);
+      final upright = (
+        center: fan[index].center + delta,
+        width: layout.width * 1.10,
+        angle: 0.0,
+        lift: 1.0,
+      );
+      if (!fan.any((card) => TarotFanV2Layout.overlap(upright, card)))
+        return delta;
+    }
+  }
+  throw StateError('No complete pull for card $index');
+}
 
 Future<void> dragTarotCard(WidgetTester tester, int slot) async {
   final fan = find.byType(TarotRitualFanV2);
@@ -17,7 +43,7 @@ Future<void> dragTarotCard(WidgetTester tester, int slot) async {
   final units = layout.units(available.length, 0, 0);
   final point = tester.getTopLeft(fan) + layout.exposedPoint(index, units);
   final drag = await tester.startGesture(point);
-  await drag.moveBy(layout.outward(units[index]) * (layout.height * .4));
+  await drag.moveBy(completeTarotPull(layout, index, units));
   await drag.up();
   await tester.pump();
 }

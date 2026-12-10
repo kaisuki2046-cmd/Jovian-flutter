@@ -109,18 +109,9 @@ void main() {
       {39, 38},
       {39, 38, 37},
     ]);
-    expect(quickReading, findsOneWidget);
-    final draw = online.reading!.snapshot.tarotDraw!;
-    for (final (index, card) in draw.cards.indexed) {
-      final position = [
-        'Present situation',
-        'Key influence',
-        'Direction',
-      ][index];
-      expect(
-        find.text('$position  ${card.face.traditionalMeaning}'),
-        findsOneWidget,
-      );
+    expect(quickReading, findsNothing);
+    for (final card in online.reading!.snapshot.tarotDraw!.cards) {
+      expect(find.text(card.face.card.name), findsWidgets);
     }
     final reading = find.text('Swipe up to view the reading');
     await tester.ensureVisible(reading);

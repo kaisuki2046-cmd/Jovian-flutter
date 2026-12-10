@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -21,8 +21,9 @@ import '../src/features/synastry/model/synastry_relationship.dart';
 import '../src/features/synastry/synastry.dart';
 import '../src/features/synastry/view/synastry_orb_field.dart';
 import '../src/features/synastry/view/synastry_pair_header.dart';
+import '../src/features/synastry/view/synastry_relationship_picker.dart';
 import '../src/features/synastry/view/synastry_report_page.dart'
-    show SynastryCurrentReading;
+    show SynastryCurrentReading, SynastryReadingPaper;
 import '../src/features/synastry/view/synastry_report_transition.dart';
 import '../src/shared/http/json_client.dart';
 import '../src/ui/frosted_glass.dart';
@@ -52,78 +53,217 @@ void main() {
   });
   tearDown(dispatcher.clearAccessibilityFeaturesTestValue);
 
-  testWidgets('the first relationship preview eases in from the screen edge', (
+  testWidgets(
+    'avatar effects play one pass for each selected relationship in order',
+    (tester) async {
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
+      Widget scene(Set<SynastryRelationship> relationships) => MaterialApp(
+        home: Center(
+          child: SynastryPairHeader(
+            owner: 'A',
+            partner: 'B',
+            onOwnerPressed: null,
+            onPartnerPressed: null,
+            diameter: 84,
+            gap: 14,
+            relationships: relationships,
+          ),
+        ),
+      );
+
+      void expectMark(SynastryRelationship current) {
+        for (final relationship in SynastryRelationship.values) {
+          expect(
+            find.byKey(ValueKey(('synastry-relationship-mark', relationship))),
+            relationship == current ? findsOneWidget : findsNothing,
+          );
+        }
+      }
+
+      const pass = synastryRelationshipPassDuration;
+      const lastFrame = Duration(milliseconds: 1);
+      await tester.pumpWidget(
+        scene(SynastryRelationship.values.reversed.toSet()),
+      );
+      await tester.pump();
+      for (final relationship in SynastryRelationship.values) {
+        expectMark(relationship);
+        await tester.pump(pass - lastFrame);
+        expectMark(relationship);
+        await tester.pump(lastFrame * 2);
+        await tester.pump();
+      }
+      expectMark(SynastryRelationship.family);
+
+      await tester.pumpWidget(
+        scene({
+          SynastryRelationship.collaboration,
+          SynastryRelationship.friendship,
+        }),
+      );
+      expectMark(SynastryRelationship.friendship);
+      await tester.pump(pass + lastFrame);
+      await tester.pump();
+      expectMark(SynastryRelationship.collaboration);
+
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      await tester.pump(pass);
+      expectMark(SynastryRelationship.collaboration);
+    },
+  );
+
+  testWidgets('fixed choices support keyboard selection and deselection', (
     tester,
   ) async {
-    dispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures();
-    final preview = ValueNotifier<double?>(null);
-    addTearDown(preview.dispose);
-    Widget scene([SynastryRelationship? relationship]) => MaterialApp(
-      theme: ThemeData.dark(),
-      home: SynastryOrbField(
-        merge: const AlwaysStoppedAnimation(0.0),
-        merging: false,
-        active: false,
-        preview: preview,
-        relationship: relationship,
+    final selected = <SynastryRelationship>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => SynastryRelationshipPicker(
+              selected: selected,
+              onToggle: (relationship) => setState(() {
+                if (!selected.remove(relationship)) selected.add(relationship);
+              }),
+            ),
+          ),
+        ),
       ),
     );
-    await tester.pumpWidget(scene());
-    final field = find.descendant(
-      of: find.byType(SynastryOrbField),
-      matching: find.byType(CustomPaint),
-    );
-    final size = tester.getSize(field);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, {SynastryRelationship.family});
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(selected, {
+      SynastryRelationship.family,
+      SynastryRelationship.friendship,
+    });
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(selected, {SynastryRelationship.family});
+  });
 
-    double topRim() {
-      final canvas = TestRecordingCanvas();
-      tester.widget<CustomPaint>(field).painter!.paint(canvas, size);
-      final args = canvas.invocations
-          .map((call) => call.invocation)
-          .where((call) => call.memberName == #drawCircle)
-          .elementAt(4)
-          .positionalArguments;
-      return (args[0] as Offset).dy + (args[1] as double);
+  testWidgets('a locked reading only shows the selected relationship', (
+    tester,
+  ) async {
+    final readings = {
+      for (final relation in SynastryRelationship.values)
+        relation: '${relation.label}专属解读。',
+    };
+    final body = readings.entries
+        .map((entry) => '## ${entry.key.label}\n\n${entry.value}')
+        .join('\n\n');
+
+    for (final edition in SynastryEdition.choices) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SynastryReadingPaper(
+              key: ValueKey(edition),
+              body: body,
+              edition: SynastryEdition.kinship,
+              savedAt: null,
+              fromArchive: false,
+              lockedRelationships: {edition.relationship},
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(ChoiceChip), findsNothing);
+      for (final entry in readings.entries) {
+        final expected = entry.key == edition.relationship
+            ? findsOneWidget
+            : findsNothing;
+        expect(find.text(entry.key.label), expected);
+        expect(find.text(entry.value, findRichText: true), expected);
+      }
     }
 
-    final rest = topRim();
-    expect(rest, closeTo(size.height * .16, .001));
-    preview.value = 1;
-    await tester.pump();
-    expect(topRim(), closeTo(rest, .001));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(topRim(), inExclusiveRange(rest, size.height / 2));
-    await tester.pump(const Duration(milliseconds: 450));
-    expect(topRim(), closeTo(size.height / 2, .001));
-
-    preview.value = 2;
-    final beforeConfirm = topRim();
-    preview.value = null;
-    await tester.pumpWidget(scene(SynastryRelationship.friendship));
-    expect(topRim(), closeTo(beforeConfirm, .001));
-    await tester.pump(const Duration(milliseconds: 550));
-    expect(topRim(), inExclusiveRange(beforeConfirm, size.height / 2));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(topRim(), closeTo(size.height / 2, .001));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SynastryReadingPaper(
+            body: '## 亲情\n\n只有亲情解读。',
+            edition: SynastryEdition.kinship,
+            savedAt: null,
+            fromArchive: true,
+            lockedRelationships: {SynastryRelationship.friendship},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('本次未生成所选关系的解读。'), findsOneWidget);
+    expect(find.text('只有亲情解读。', findRichText: true), findsNothing);
   });
+
+  testWidgets(
+    'selected relationship orbs ease in together and return independently',
+    (tester) async {
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
+      Widget scene(Set<SynastryRelationship> relationships) => MaterialApp(
+        theme: ThemeData.dark(),
+        home: SynastryOrbField(
+          merge: const AlwaysStoppedAnimation(0.0),
+          merging: false,
+          active: false,
+          relationships: relationships,
+        ),
+      );
+      await tester.pumpWidget(scene({}));
+      final field = find.descendant(
+        of: find.byType(SynastryOrbField),
+        matching: find.byType(CustomPaint),
+      );
+      final size = tester.getSize(field);
+
+      Offset rims() {
+        final painter = tester.widget<CustomPaint>(field).painter!;
+        final (top, topRadius) = _orbCircle(painter, size, 0);
+        final (left, leftRadius) = _orbCircle(painter, size, 3);
+        return Offset(left.dx + leftRadius, top.dy + topRadius);
+      }
+
+      final rest = rims();
+      final center = size.center(Offset.zero);
+      expect(rest.dy, closeTo(size.height * .16, .001));
+      await tester.pumpWidget(
+        scene({SynastryRelationship.friendship, SynastryRelationship.family}),
+      );
+      expect((rims() - rest).distance, lessThan(.001));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(rims().dx, inExclusiveRange(rest.dx, center.dx));
+      expect(rims().dy, inExclusiveRange(rest.dy, center.dy));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect((rims() - center).distance, lessThan(.001));
+
+      await tester.pumpWidget(scene({SynastryRelationship.friendship}));
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(rims().dx, closeTo(rest.dx, .001));
+      expect(rims().dy, closeTo(center.dy, .001));
+    },
+  );
 
   testWidgets('equal-sized circular rims meet the center on different phones', (
     tester,
   ) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final preview = ValueNotifier<double?>(null);
-    addTearDown(preview.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData.dark(),
-        home: SynastryOrbField(
-          merge: const AlwaysStoppedAnimation(0.0),
-          merging: false,
-          active: false,
-          preview: preview,
-        ),
+    Widget scene(Set<SynastryRelationship> relationships) => MaterialApp(
+      theme: ThemeData.dark(),
+      home: SynastryOrbField(
+        merge: const AlwaysStoppedAnimation(0.0),
+        merging: false,
+        active: false,
+        relationships: relationships,
       ),
     );
     final paintFinder = find.descendant(
@@ -136,8 +276,6 @@ void main() {
       Offset(0, 1),
       Offset(-1, 0),
     ];
-    const wheelSlots = [1.0, 3.0, 2.0, 0.0];
-
     for (final (size, pixelRatio) in const [
       (Size(320, 568), 2.0),
       (Size(360, 800), 2.5),
@@ -147,42 +285,16 @@ void main() {
     ]) {
       tester.view.devicePixelRatio = pixelRatio;
       tester.view.physicalSize = size * pixelRatio;
-      await tester.pump();
-      final painter = tester.widget<CustomPaint>(paintFinder).painter!;
+      await tester.pumpWidget(scene({}));
+      final resting = tester.widget<CustomPaint>(paintFinder).painter!;
       expect(tester.getSize(paintFinder), size);
+      final (_, primaryRadius) = _orbCircle(resting, size, 0);
+      await tester.pumpWidget(scene(SynastryRelationship.values.toSet()));
+      final painter = tester.widget<CustomPaint>(paintFinder).painter!;
       final screenCenter = size.center(Offset.zero);
-
-      (Offset, double) circleAt(int index, double? wheelPosition) {
-        preview.value = wheelPosition;
-        final canvas = TestRecordingCanvas();
-        painter.paint(canvas, size);
-        final calls = canvas.invocations.map((call) => call.invocation);
-        expect(calls.map((call) => call.memberName), [
-          #save,
-          #clipRect,
-          ...List.filled(8, #drawCircle),
-          #restore,
-        ]);
-        final args = calls
-            .where((call) => call.memberName == #drawCircle)
-            .elementAt(4 + index)
-            .positionalArguments;
-        return (args[0] as Offset, args[1] as double);
-      }
-
-      final (_, primaryRadius) = circleAt(0, null);
       for (final (index, direction) in directions.indexed) {
-        final slot = wheelSlots[index];
-        final (start, radius) = circleAt(index, null);
-        final (middle, middleRadius) = circleAt(
-          index,
-          slot == 3 ? 2.5 : slot + .5,
-        );
-        final (end, endRadius) = circleAt(index, slot);
+        final (end, radius) = _orbCircle(painter, size, index);
         expect(radius, primaryRadius);
-        expect(middleRadius, radius);
-        expect(endRadius, radius);
-        expect((middle - (start + end) / 2).distance, lessThan(.001));
         expect(
           (end - direction * radius - screenCenter).distance,
           lessThan(.001),
@@ -253,7 +365,7 @@ void main() {
     await openBirthPicker(tester, '选择出生地点');
     expect(find.text('浙江省'), findsOneWidget);
     expect(find.text('美国'), findsNothing);
-    final search = find.widgetWithText(TextField, '搜索城市或区县');
+    final search = find.widgetWithText(TextField, '搜索城市');
     await tester.enterText(search, '纽约');
     await tester.pumpAndSettle();
     expect(find.text('目录中没有匹配的地点。'), findsOneWidget);
@@ -403,25 +515,47 @@ void main() {
       expect(bounds.left, closeTo(leftAvatar.left, .01));
       expect(bounds.right, closeTo(rightAvatar.right, .01));
     }
-    void expectControlsInsideOrbRims(Finder relationButton) {
-      final field = tester.getRect(find.byType(SynastryOrbField));
-      final inset = field.height * synastryOrbRestingInsetFraction;
-      expect(
-        tester.getRect(find.byType(SynastryPairHeader)).top,
-        closeTo(field.top + inset + 14, .01),
+    final glass = find.byKey(const ValueKey('synastry-relationship-glass'));
+    Finder option(SynastryRelationship relationship) =>
+        find.byKey(ValueKey(('synastry-relationship-option', relationship)));
+    void expectOptionAlignment(SynastryRelationship relationship) {
+      final button = option(relationship);
+      final label = find.text(relationship.label);
+      final icon = find.descendant(
+        of: button,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Icon && widget.icon != Icons.check_rounded,
+        ),
       );
+      final labelRect = tester.getRect(label);
+      final iconRect = tester.getRect(icon);
+      final centered = iconRect.expandToInclude(labelRect);
+      expect(centered.center.dx, closeTo(tester.getCenter(button).dx, .01));
+      expect(iconRect.center.dy, closeTo(labelRect.center.dy, .01));
+      expect(labelRect.left - iconRect.right, closeTo(8, .01));
+    }
+
+    void expectControlLayout() {
+      expect(glass, findsOneWidget);
+      expect(find.byType(ListWheelScrollView), findsNothing);
+      for (final relationship in SynastryRelationship.values) {
+        expectOptionAlignment(relationship);
+      }
+      final panel = tester.getRect(glass);
+      final hint = tester.getRect(find.text('点击双方头像输入信息'));
+      expect(panel.top - hint.bottom, closeTo(14, .01));
+      expect(panel.width, closeTo(tester.getSize(startButton).width, .01));
       expect(
-        tester.getRect(startButton).bottom,
-        closeTo(field.bottom - inset - 14, .01),
-      );
-      expect(
-        tester.getRect(inviteButton).top -
-            tester.getRect(relationButton).bottom,
-        greaterThanOrEqualTo(26),
+        tester.getRect(inviteButton).top - panel.bottom,
+        inInclusiveRange(18, 26),
       );
       expect(
         tester.getRect(startButton).top - tester.getRect(inviteButton).bottom,
         closeTo(6, .01),
+      );
+      expect(
+        tester.getRect(startButton).bottom,
+        lessThanOrEqualTo(tester.view.physicalSize.height - 90),
       );
     }
 
@@ -488,24 +622,17 @@ void main() {
     expect(find.text('B 方'), findsNothing);
     expect(find.text('唱片盒'), findsNothing);
 
-    final pickerButton = find.widgetWithText(OutlinedButton, '选择关系');
-    expectControlsInsideOrbRims(pickerButton);
-    expect(glassTint(pickerButton), glassColor);
-    final picker = tester.getRect(pickerButton);
-    expect(picker.width, closeTo(tester.getSize(startButton).width * .69, .01));
-    expect(tester.widget<Text>(find.text('选择关系')).textAlign, TextAlign.center);
-    Finder mark(SynastryRelationship relationship) =>
-        find.byKey(ValueKey(('synastry-relationship-mark', relationship)));
-    final heart = mark(SynastryRelationship.romance);
-    expect(heart, findsNothing);
+    expectControlLayout();
+    final picker = tester.getRect(glass);
     expect(picker.center.dx, pair.center.dx);
+    for (final label in ['亲情', '友情', '爱情', '合作']) {
+      final text = find.text(label);
+      expect(text.hitTestable(), findsOneWidget);
+      expect(tester.widget<Text>(text).style?.fontSize, 18);
+    }
     final hint = tester.getRect(find.text('点击双方头像输入信息'));
     expect(hint.center.dx, picker.center.dx);
     expect(hint.top, greaterThan(pair.bottom));
-    expect(hint.bottom, lessThan(picker.top));
-    await _tap(tester, '选择关系');
-    final wheel = find.byType(ListWheelScrollView);
-    final glass = find.byKey(const ValueKey('synastry-relationship-glass'));
     final blur = tester.widget<BackdropFilter>(
       find.descendant(of: glass, matching: find.byType(BackdropFilter)),
     );
@@ -518,79 +645,92 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: glass, matching: find.byType(Material)),
+      find.descendant(
+        of: glass,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.type != MaterialType.button,
+        ),
+      ),
       findsNothing,
     );
-    expect(tester.getCenter(wheel).dx, closeTo(picker.center.dx, .01));
-    expect(tester.getCenter(wheel).dy, closeTo(picker.center.dy, .01));
+    Finder mark(SynastryRelationship relationship) =>
+        find.byKey(ValueKey(('synastry-relationship-mark', relationship)));
+    final heart = mark(SynastryRelationship.romance);
     SynastryOrbField field() => tester.widget(find.byType(SynastryOrbField));
-    expect(field().preview!.value, 1);
-    expect(mark(SynastryRelationship.friendship), findsOneWidget);
-    final friendshipSize = tester.getSize(
-      mark(SynastryRelationship.friendship),
-    );
-    final drag = await tester.startGesture(tester.getCenter(wheel));
-    await drag.moveBy(const Offset(0, -24));
-    await tester.pump();
-    expect(field().relationship, isNull);
-    expect(field().preview!.value, inExclusiveRange(1, 2));
-    expect(heart, findsOneWidget);
-    await drag.up();
+    Color fill(SynastryRelationship relationship) => tester
+        .widget<TextButton>(option(relationship))
+        .style!
+        .backgroundColor!
+        .resolve({})!;
+    final positions = {
+      for (final relationship in SynastryRelationship.values)
+        relationship: tester.getRect(option(relationship)),
+    };
+    expect(field().relationships, isEmpty);
+    for (final relationship in positions.keys) {
+      expect(fill(relationship), Colors.transparent);
+    }
+    expect(heart, findsNothing);
+
+    const friendship = SynastryRelationship.friendship;
+    const family = SynastryRelationship.family;
+    await tester.tap(option(friendship));
     await tester.pumpAndSettle();
+    expect(field().relationships, {friendship});
+    final friendshipSize = tester.getSize(mark(friendship));
+    final orange = fill(friendship);
+    expect(orange.r, greaterThan(orange.g));
+    expect(orange.g, greaterThan(orange.b));
+    await tester.tap(option(family));
+    await tester.pumpAndSettle();
+    expect(field().relationships, {friendship, family});
+    expect(fill(friendship), orange);
+    final gray = fill(family);
+    expect(gray.a, greaterThan(0));
+    expect(gray.b - gray.r, lessThan(.2));
+    expect(mark(family), findsOneWidget);
+    expect(tester.getSize(mark(family)), friendshipSize);
+    for (final entry in positions.entries) {
+      expect(tester.getRect(option(entry.key)), entry.value);
+      expectOptionAlignment(entry.key);
+    }
+    await _tap(tester, '亲情');
+    expect(field().relationships, {friendship});
+    expect(fill(family), Colors.transparent);
+    expect(fill(friendship), orange);
+
+    await _tap(tester, '友情');
     await _tap(tester, '爱情');
-    expect(wheel, findsNothing);
-    expect(field().relationship, SynastryRelationship.romance);
-    expect(field().preview!.value, isNull);
+    expect(field().relationships, {SynastryRelationship.romance});
     expect(glassTint(startButton), glassColor);
-    expect(glassTint(find.widgetWithText(OutlinedButton, '爱情')), glassColor);
     final heartBounds = tester.getRect(heart);
-    final heartSize = tester.getSize(heart);
-    expect(heartSize, friendshipSize);
+    expect(tester.getSize(heart), friendshipSize);
     expect(heartBounds.center.dx, pair.center.dx);
     final gap = rightAvatar.left - leftAvatar.right;
     expect(heartBounds.width, closeTo((gap * .86).clamp(10.0, 16.0) * 2, .01));
-    await _tap(tester, '爱情');
-    await tester.drag(wheel, const Offset(0, 42));
-    await tester.pumpAndSettle();
-    expect(field().preview!.value, 1);
-    expect(heart, findsNothing);
-    await tester.tapAt(const Offset(12, 60));
-    await tester.pumpAndSettle();
-    expect(field().preview!.value, isNull);
-    expect(field().relationship, SynastryRelationship.friendship);
-    expect(find.widgetWithText(OutlinedButton, '友情'), findsOneWidget);
-    await _tap(tester, '友情');
-    await tester.drag(wheel, const Offset(0, -42));
-    await tester.pumpAndSettle();
-    expect(field().preview!.value, 2);
-    await tester.tapAt(const Offset(12, 60));
-    await tester.pumpAndSettle();
-    expect(wheel, findsNothing);
-    expect(field().preview!.value, isNull);
-    expect(field().relationship, SynastryRelationship.romance);
-    expect(heart, findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '爱情'), findsOneWidget);
-    await _tap(tester, '爱情');
-    await _tap(tester, '亲情');
-    expect(mark(SynastryRelationship.family), findsOneWidget);
-    expect(tester.getSize(mark(SynastryRelationship.family)), heartSize);
-    await _tap(tester, '亲情');
-    await tester.drag(wheel, const Offset(0, -124));
-    await tester.pumpAndSettle();
-    expect(mark(SynastryRelationship.collaboration), findsOneWidget);
-    expect(find.text('事业'), findsNothing);
     await _tap(tester, '合作');
-    final collaboration = find.widgetWithText(OutlinedButton, '合作');
-    expect(collaboration, findsOneWidget);
-    expect(glassTint(startButton), glassColor);
-    expect(glassTint(collaboration), glassColor);
-    expect(mark(SynastryRelationship.collaboration), findsOneWidget);
-    expect(tester.getSize(mark(SynastryRelationship.collaboration)), heartSize);
+    await _tap(tester, '友情');
+    expect(field().relationships, {
+      friendship,
+      SynastryRelationship.romance,
+      SynastryRelationship.collaboration,
+    });
+    expect(tester.getSize(mark(friendship)), friendshipSize);
+    expect(find.text('事业'), findsNothing);
+
+    await tester.drag(glass, const Offset(0, -24));
+    await tester.pumpAndSettle();
+    expect(field().relationships, hasLength(3));
+    await tester.tapAt(const Offset(12, 60));
+    await tester.pumpAndSettle();
+    expect(glass, findsOneWidget);
+    expect(field().relationships, hasLength(3));
     for (final size in const [Size(360, 740), Size(390, 844), Size(430, 932)]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
-      expectControlsInsideOrbRims(collaboration);
+      expectControlLayout();
     }
+    expect(tester.getSize(glass).height, greaterThan(picker.height));
     tester.view.physicalSize = const Size(320, 500);
     await tester.pumpAndSettle();
     await tester.ensureVisible(startButton);
@@ -640,16 +780,18 @@ void main() {
       const AssetImage('src/features/synastry/assets/sample-b-dog.jpg'),
     );
     expect(
-      tester.getTopLeft(find.text('选择关系')).dy,
+      tester
+          .getTopLeft(find.byKey(const ValueKey('synastry-relationship-glass')))
+          .dy,
       greaterThan(tester.getBottomLeft(find.byType(SynastryPairHeader)).dy),
     );
     final start = find.widgetWithText(TextButton, '开始合盘');
     expect(tester.widget<TextButton>(start).onPressed, isNull);
+    await tester.ensureVisible(start);
     await tester.tap(start);
     await tester.pumpAndSettle();
     expect(comparisons, 0);
-    await _tap(tester, '选择关系');
-    expect(find.byType(ListWheelScrollView), findsOneWidget);
+    expect(find.byType(ListWheelScrollView), findsNothing);
     expect(tester.widget<TextButton>(start).onPressed, isNull);
     await tester.tapAt(const Offset(12, 60));
     await tester.pumpAndSettle();
@@ -697,7 +839,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('当前使用测试资料，展示本机计算结果。'), findsOneWidget);
+    expect(find.text('当前使用测试资料，未生成在线解读。'), findsOneWidget);
+    expect(find.text('双人盘面对照'), findsNothing);
     await tester.tap(find.byTooltip('分享合盘报告'));
     await tester.pumpAndSettle();
     expect(find.text('xw211&Ljoslundr').hitTestable(), findsOneWidget);
@@ -1049,7 +1192,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(field.merge.value, 1);
     expect(find.text('合盘报告'), findsOneWidget);
-    expect(find.text('双人盘面对照'), findsOneWidget);
+    expect(find.text('双人盘面对照'), findsNothing);
     expect(comparisons, 1);
     expect(
       ModalRoute.of(tester.element(find.text('合盘报告'))),
@@ -1136,17 +1279,27 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     var latestReads = 0;
+    final id = 'a' * 64;
+    final title = SynastryEdition.romance.archiveTitleForPair(
+      'xw211',
+      'Ljoslundr',
+    );
+    final archive = {..._archived(id, '恢复后'), 'title': title};
     final account = await _fixtureAccount((request) {
-      expect(request.url.path, '/account/reading-history/latest');
-      return ++latestReads == 1
-          ? _json({'error': 'unavailable'}, 503)
-          : _json({
-              ..._archived('a' * 64, '恢复后'),
-              'title': SynastryEdition.romance.archiveTitleForPair(
-                'xw211',
-                'Ljoslundr',
-              ),
-            });
+      return switch (request.url.path) {
+        '/account/reading-history/latest' =>
+          ++latestReads == 1
+              ? _json({'error': 'unavailable'}, 503)
+              : _json(archive),
+        '/account/reading-history' => _json({
+          'entries': [_entry(id, title)],
+          'nextCursor': null,
+        }),
+        final path when path == '/account/reading-history/$id' => _json(
+          archive,
+        ),
+        final path => throw StateError('Unexpected path $path'),
+      };
     }, member: true);
     await tester.pumpWidget(
       MaterialApp(
@@ -1156,7 +1309,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('暂时无法读取已存合盘。'), findsOneWidget);
     await _tap(tester, '重试读取');
-    await _tap(tester, '查看最近报告');
+    expect(find.text('查看最近报告'), findsNothing);
+    await tester.tap(find.byTooltip('合盘记录'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'xw211 & Ljoslundr');
     expect(find.text('恢复后爱情正文'), findsOneWidget);
     await tester.tap(find.byTooltip('分享合盘报告'));
     await tester.pumpAndSettle();
@@ -1181,7 +1337,7 @@ void main() {
   });
 
   testWidgets(
-    'English comparison and a long report keep their layout on a narrow page',
+    'a long report only shows the selected relationships on a narrow page',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 700);
@@ -1194,8 +1350,8 @@ void main() {
               request.url.path == '/account/reading-history') {
             final report = (jsonDecode(request.body) as Map)['report'] as Map;
             expect((report['sections'] as List).first['title'], '亲情');
-            expect(report['title'], '合盘 · 亲情 · Avery & Riley');
-            return _json(_entry('a' * 64, '合盘 · 亲情 · Avery & Riley'));
+            expect(report['title'], '合盘 · 友情 · Avery & Riley');
+            return _json(_entry('a' * 64, '合盘 · 友情 · Avery & Riley'));
           }
           if (request.url.path == '/account/reading-history') {
             return _json({'entries': [], 'nextCursor': null});
@@ -1237,8 +1393,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'Riley');
       await _fillProfile(tester, '1992-07-02');
       await _tap(tester, 'Confirm person B’s details');
-      await _tap(tester, 'Choose a relationship');
       await _tap(tester, 'Family');
+      await _tap(tester, 'Friendship');
       final start = find.text('Start comparison');
       await tester.ensureVisible(start);
       await tester.tap(start);
@@ -1250,19 +1406,43 @@ void main() {
       );
       expect(panel, const Rect.fromLTWH(8, 8, 304, 684));
       result.complete({
-        for (final key in ['family', 'friendship', 'romance', 'collaboration'])
-          key: List.filled(30, '保存在同一份合盘报告中的段落。').join('\n\n'),
+        'family': 'Family interpretation.',
+        'friendship': [
+          'Friendship interpretation.',
+          ...List.filled(30, '保存在同一份合盘报告中的段落。'),
+        ].join('\n\n'),
+        'romance': 'Romance interpretation.',
+        'collaboration': 'Collaboration interpretation.',
       });
       await tester.pumpAndSettle();
 
       expect(find.text('Compatibility reading').hitTestable(), findsOneWidget);
-      final collaboration = find.widgetWithText(ChoiceChip, 'Collaboration');
-      await tester.ensureVisible(collaboration);
-      await tester.tap(collaboration);
-      await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(collaboration).selected, isTrue);
-      await _tap(tester, 'BaZi · Available');
-      expect(find.text('八字真实对照事实'), findsOneWidget);
+      final reading = find.byType(SynastryCurrentReading);
+      final friendship = find.descendant(
+        of: reading,
+        matching: find.text('Friendship'),
+      );
+      expect(friendship, findsOneWidget);
+      expect(
+        find.text('Friendship interpretation.', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Family interpretation.', findRichText: true),
+        findsOneWidget,
+      );
+      for (final text in [
+        'Romance interpretation.',
+        'Collaboration interpretation.',
+        'Chart comparison',
+        'BaZi · Available',
+      ]) {
+        expect(find.text(text, findRichText: true), findsNothing);
+      }
+      expect(
+        find.descendant(of: reading, matching: find.byType(ChoiceChip)),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
       await _back(tester);
       await tester.tap(find.byTooltip('Compatibility history'));
@@ -1372,8 +1552,8 @@ void main() {
         (inputs.last['chart'] as Map)['calculatedAt'],
         '1992-07-04T00:00:00.000Z',
       );
-      await _tap(tester, '八字 · 可用');
-      expect(find.text('八字真实对照事实'), findsOneWidget);
+      expect(find.text('双人盘面对照'), findsNothing);
+      expect(find.text('八字 · 可用'), findsNothing);
       expect(find.text('登录或进入游客体验后生成解读'), findsOneWidget);
       expect(calculations.map((profile) => profile.date.day), [1, 2, 3, 4]);
       expect(onlineCalls, 0);
@@ -1453,6 +1633,7 @@ void main() {
                 ? _json(_archived(latest, '最近'))
                 : _json(_archived(older, '匹配'));
           }(),
+          _ when path.endsWith(latest) => _json(_archived(latest, '最近')),
           _ when path.endsWith(older) => _json(_archived(older, '早期')),
           _ => throw StateError('Unexpected path $path'),
         };
@@ -1476,11 +1657,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, '查看最近报告');
-      expect(find.text('从合盘存档读取'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, '亲情'), findsOneWidget);
-      expect(find.text('读取本人盘面'), findsNothing);
-      await _back(tester);
+      expect(find.text('查看最近报告'), findsNothing);
       await tester.tap(find.byTooltip('合盘记录'));
       await tester.pumpAndSettle();
       expect(find.text('合盘记录'), findsOneWidget);
@@ -1490,6 +1667,12 @@ void main() {
       final next = tester.getTopLeft(find.text('若宁 & 许川'));
       expect(first.dy, next.dy);
       expect(first.dx, lessThan(next.dx));
+
+      await _tap(tester, '小满 & 林舟');
+      expect(find.text('从合盘存档读取'), findsOneWidget);
+      expect(find.text('最近友情正文'), findsOneWidget);
+      expect(find.text('读取本人盘面'), findsNothing);
+      await _back(tester);
 
       final categories = find.byKey(
         const PageStorageKey('synastry-history-categories'),
@@ -2149,13 +2332,24 @@ Future<void> _fillProfile(WidgetTester tester, String date) async {
   await confirmBirthPicker(tester);
   await openBirthPicker(tester, '选择出生地点');
   final context = tester.element(find.byType(TextField).last);
-  final search = find.widgetWithText(TextField, context.uiLabel('搜索城市或区县'));
+  final search = find.widgetWithText(TextField, context.uiLabel('搜索城市'));
   await tester.enterText(search, '杭州');
   await tester.pumpAndSettle();
   await _tap(tester, '杭州市');
   final gender = context.uiLabel('女');
   await confirmBirthPicker(tester);
   await _tap(tester, gender);
+}
+
+(Offset, double) _orbCircle(CustomPainter painter, Size size, int index) {
+  final canvas = TestRecordingCanvas();
+  painter.paint(canvas, size);
+  final circle = canvas.invocations
+      .map((call) => call.invocation)
+      .where((call) => call.memberName == #drawCircle)
+      .elementAt(4 + index)
+      .positionalArguments;
+  return (circle[0] as Offset, circle[1] as double);
 }
 
 Finder _avatar(SynastrySide side) => find
@@ -2171,10 +2365,8 @@ Future<void> _tapAvatar(WidgetTester tester, SynastrySide side) =>
 Future<void> _tap(WidgetTester tester, String label) =>
     _tapTarget(tester, find.text(label));
 
-Future<void> _chooseRelationship(WidgetTester tester, String label) async {
-  await _tap(tester, '选择关系');
-  await _tap(tester, label);
-}
+Future<void> _chooseRelationship(WidgetTester tester, String label) =>
+    _tap(tester, label);
 
 Future<void> _tapTarget(WidgetTester tester, Finder found) async {
   if (found.evaluate().isEmpty) {

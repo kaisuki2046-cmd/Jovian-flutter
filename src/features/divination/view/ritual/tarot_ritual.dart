@@ -9,6 +9,7 @@ import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../tarot_cards.dart';
 import 'tarot_deck.dart';
 import 'tarot_foil.dart';
 import 'tarot_fan_v2.dart';
@@ -20,6 +21,7 @@ const _hoverMs = 1000;
 const _dropMs = 165;
 const _transferMs = _approachMs + _hoverMs + _dropMs;
 const _flightCurve = Cubic(.28, .28, .22, 1);
+const _cardTextGap = 16.0;
 typedef _CardPose = ({Rect frame, double roll, double yaw, double opacity});
 
 class TarotRitualPanel extends StatefulWidget {
@@ -38,6 +40,7 @@ class TarotRitualPanel extends StatefulWidget {
     required this.finish,
     required this.revealTargets,
     required this.captureDocks,
+    required this.trailSeed,
     this.pile,
     this.playEntrance = true,
     this.hideFaces = false,
@@ -47,6 +50,7 @@ class TarotRitualPanel extends StatefulWidget {
   });
 
   final int slotCount;
+  final int trailSeed;
   final List<int> selectedSlots;
   final TarotDraw? draw;
   final Set<int> revealed;
@@ -82,22 +86,22 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
   Timer? _finalHold;
   ({_CardPose pose, double start})? _returning;
   bool _landed = false;
-  (Size, int, EdgeInsets)? _fanGeometryKey;
+  (Size, int, EdgeInsets, int)? _fanGeometryKey;
   TarotFanV2Layout? _fanGeometry;
 
   TarotFanV2Layout _fanLayout(BuildContext context, Size size) {
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final padding = EdgeInsets.only(
-      left: viewPadding.left,
       right: viewPadding.right,
       bottom: MediaQuery.paddingOf(context).bottom,
     );
-    final key = (size, widget.slotCount, padding);
+    final key = (size, widget.slotCount, padding, widget.trailSeed);
     if (_fanGeometryKey != key) {
       _fanGeometry = TarotFanV2Layout.fit(
         size,
         capacity: key.$2,
         padding: padding,
+        seed: widget.trailSeed,
       );
       _fanGeometryKey = key;
     }
@@ -230,6 +234,7 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
           to: to,
           angle: origin.angle,
           opacity: origin.opacity,
+          pullFlash: origin.pullFlash,
         );
       });
       widget.cardFlight?.call(true);
@@ -238,92 +243,148 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
     widget.choose(slot);
   }
 
-  Widget _positions() => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final (index, label) in tarotPositionLabels.indexed)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: _TarotPosition(
-              frame: widget.revealTargets[index],
-              label: label,
-              card: widget.draw!.cards[index],
-              revealed: widget.revealed.contains(
-                widget.draw!.cards[index].slot,
-              ),
-              active: widget.active,
-              reducedMotion: widget.reducedMotion,
-              highlight: _highlight,
-              hideFace: widget.hideFaces,
-              reveal: widget.reveal,
-            ),
+  Widget _positions() => LayoutBuilder(
+    builder: (context, bounds) {
+      const gap = 8.0;
+      final cards = widget.draw!.cards;
+      final height =
+          math.max(1.0, bounds.maxHeight - gap * (cards.length - 1)) /
+          cards.length;
+      final width = math.min(
+        124.0,
+        math.min(bounds.maxWidth * .47, height * tarotAspectRatio),
+      );
+      final theme = Theme.of(context).textTheme;
+      final painter = TextPainter(
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      );
+      // Reserve the same text column before and after flipping each card.
+      var textWidth = 0.0;
+      for (final (label, style) in [
+        for (final label in tarotPositionLabels)
+          (context.uiLabel(label), theme.labelLarge),
+        for (final card in cards) (card.face.card.name, theme.titleMedium),
+        (context.uiLabel('正位'), theme.bodySmall),
+        (context.uiLabel('逆位'), theme.bodySmall),
+      ]) {
+        painter.text = TextSpan(
+          text: label,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        );
+        painter.layout();
+        textWidth = math.max(textWidth, painter.width.ceilToDouble());
+      }
+      painter.dispose();
+      return Center(
+        child: SizedBox(
+          width: width + _cardTextGap + textWidth,
+          child: Column(
+            key: const ValueKey('tarot-reveal-positions'),
+            spacing: gap,
+            children: [
+              for (final (index, label) in tarotPositionLabels.indexed)
+                Expanded(
+                  child: _TarotPosition(
+                    frame: widget.revealTargets[index],
+                    width: width,
+                    label: label,
+                    card: cards[index],
+                    revealed: widget.revealed.contains(cards[index].slot),
+                    active: widget.active,
+                    reducedMotion: widget.reducedMotion,
+                    highlight: _highlight,
+                    hideFace: widget.hideFaces,
+                    reveal: widget.reveal,
+                  ),
+                ),
+            ],
           ),
         ),
-    ],
+      );
+    },
   );
 
-  Widget _docks(int occupied, double width) => Center(
-    heightFactor: 1,
-    child: SizedBox(
-      width: math.min(460, width),
-      child: Row(
-        children: [
-          for (final (i, label) in tarotPositionLabels.indexed)
-            Expanded(
+  Widget _docks(int occupied, double width, TarotFanV2Layout layout) =>
+      SizedBox(
+        key: const ValueKey('tarot-selection-docks'),
+        width: width,
+        child: LayoutBuilder(
+          builder: (context, rail) {
+            final slotHeight = math.min(
+              rail.maxHeight / tarotPositionLabels.length,
+              layout.height + 20,
+            );
+            return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(
-                    width: math.min(46, width * .095),
-                    child: AspectRatio(
-                      key: _targets[i],
-                      aspectRatio: tarotAspectRatio,
-                      child: Semantics(
-                        container: true,
-                        excludeSemantics: true,
-                        label: context
-                            .uiLabel(
-                              i < occupied ? '{position}已选牌' : '{position}空白卡位',
-                            )
-                            .replaceFirst('{position}', context.uiLabel(label)),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(3),
-                            border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.outlineVariant,
-                            ),
-                          ),
-                          child: i < occupied
-                              ? const ClipRRect(
-                                  borderRadius: BorderRadius.all(
-                                    Radius.circular(3),
-                                  ),
-                                  child: TarotBackArt(),
-                                )
-                              : null,
+                  for (final (index, label) in tarotPositionLabels.indexed)
+                    SizedBox(
+                      height: slotHeight,
+                      child: Center(
+                        child: _dock(
+                          index,
+                          label,
+                          occupied > index,
+                          layout.width,
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  UiText(
-                    label,
-                    style: Theme.of(context).textTheme.labelSmall,
-                    textAlign: TextAlign.center,
-                  ),
                 ],
               ),
+            );
+          },
+        ),
+      );
+
+  Widget _dock(int index, String label, bool occupied, double width) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: width,
+          child: AspectRatio(
+            key: _targets[index],
+            aspectRatio: TarotFanV2Layout.cardAspectRatio,
+            child: Semantics(
+              container: true,
+              excludeSemantics: true,
+              label: context
+                  .uiLabel(occupied ? '{position}已选牌' : '{position}空白卡位')
+                  .replaceFirst('{position}', context.uiLabel(label)),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: occupied
+                    ? const ClipRRect(
+                        borderRadius: BorderRadius.all(Radius.circular(3)),
+                        child: TarotBackArt(),
+                      )
+                    : null,
+              ),
             ),
-        ],
-      ),
-    ),
-  );
+          ),
+        ),
+        const SizedBox(height: 2),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: UiText(
+              label,
+              style: Theme.of(context).textTheme.labelSmall,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _pickFooter(BuildContext context, int heldCount) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -361,80 +422,55 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          UiText(
-            '轻触牌面逐张翻开',
-            style: theme.textTheme.bodyMedium,
-            textAlign: TextAlign.center,
+          Expanded(
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              customSemanticsActions:
+                  !revealed && !widget.hideFaces && widget.active
+                  ? {
+                      CustomSemanticsAction(
+                        label: context.uiLabel('全部翻开'),
+                      ): () =>
+                          widget.reveal(null),
+                    }
+                  : null,
+              child: _positions(),
+            ),
           ),
-          const SizedBox(height: 12),
-          Semantics(
-            container: true,
-            explicitChildNodes: true,
-            customSemanticsActions:
-                !revealed && !widget.hideFaces && widget.active
-                ? {
-                    CustomSemanticsAction(label: context.uiLabel('全部翻开')): () =>
-                        widget.reveal(null),
-                  }
-                : null,
-            child: _positions(),
-          ),
-          if (revealed)
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: widget.reducedMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              builder: (context, t, child) => Opacity(
-                opacity: t,
-                child: Transform.translate(
-                  offset: Offset(0, 8 * (1 - t)),
-                  child: child,
-                ),
-              ),
-              child: Semantics(
-                liveRegion: true,
-                container: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 14),
-                    const Divider(height: 1),
-                    const SizedBox(height: 12),
-                    Semantics(
-                      header: true,
-                      child: UiText('三张牌简读', style: theme.textTheme.titleSmall),
-                    ),
-                    for (final (index, card) in draw.cards.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text:
-                                    '${context.uiLabel(tarotPositionLabels[index])}  ',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              TextSpan(text: card.face.traditionalMeaning),
-                            ],
-                          ),
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                    _ContinueHint(
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              AnimatedOpacity(
+                opacity: revealed ? 1 : 0,
+                duration: widget.reducedMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                child: ExcludeSemantics(
+                  excluding: !revealed,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: _ContinueHint(
                       label: widget.finishLabel == '继续六爻起卦'
                           ? '上滑继续六爻起卦'
                           : '上滑查看解读',
-                      reducedMotion: widget.reducedMotion,
+                      reducedMotion: widget.reducedMotion || !revealed,
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              if (!revealed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: UiText(
+                    '轻触牌面逐张翻开',
+                    style: theme.textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+            ],
+          ),
         ],
       );
     }
@@ -452,49 +488,50 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
       key: _area,
       fit: StackFit.expand,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: _docks(heldCount, constraints.maxWidth),
-                ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, fan) {
-                      final layout = _fanLayout(context, fan.biggest);
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          RepaintBoundary(
-                            child: TarotRitualFanV2(
-                              layout: layout,
-                              held: held,
-                              busy: disabled,
-                              reducedMotion: widget.reducedMotion,
-                              pile: widget.pile,
-                              playEntrance: widget.playEntrance,
-                              choose: _choose,
-                            ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, row) {
+                  final left = MediaQuery.viewPaddingOf(context).left + 6;
+                  final dockWidth = (row.maxWidth * .205).clamp(58.0, 108.0);
+                  final layout = _fanLayout(
+                    context,
+                    Size(
+                      math.max(0, row.maxWidth - left - dockWidth),
+                      row.maxHeight,
+                    ),
+                  );
+                  return Row(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(left: left),
+                        child: _docks(heldCount, dockWidth, layout),
+                      ),
+                      Expanded(
+                        child: RepaintBoundary(
+                          child: TarotRitualFanV2(
+                            layout: layout,
+                            held: held,
+                            busy: disabled,
+                            reducedMotion: widget.reducedMotion,
+                            pile: widget.pile,
+                            playEntrance: widget.playEntrance,
+                            choose: _choose,
                           ),
-                          Center(
-                            child: IgnorePointer(
-                              child: SizedBox(
-                                width: layout.footerWidth,
-                                child: _pickFooter(context, heldCount),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-            );
-          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 3, 12, 8),
+              child: _pickFooter(context, heldCount),
+            ),
+          ],
         ),
         if (flight != null && !_landed)
           Positioned.fill(
@@ -531,8 +568,23 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
                                   elevation: 3,
                                   shape: const TarotCardShape(),
                                   clipBehavior: Clip.antiAlias,
-                                  child: TarotFoilBack(
-                                    flightAngle: -pose.yaw * 180 / math.pi,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      TarotFoilBack(
+                                        flightAngle: -pose.yaw * 180 / math.pi,
+                                      ),
+                                      if (flight.pullFlash case final start?
+                                          when _returning == null)
+                                        TarotPullFlash(
+                                          progress:
+                                              start +
+                                              _motion.value *
+                                                  _transferMs /
+                                                  (tarotPullFlashSeconds *
+                                                      1000),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -559,6 +611,7 @@ class _CardFlight {
     required this.to,
     required this.angle,
     required this.opacity,
+    this.pullFlash,
   });
 
   final int slot;
@@ -567,6 +620,7 @@ class _CardFlight {
   final Rect to;
   final double angle;
   final double opacity;
+  final double? pullFlash;
 
   _CardPose returnToFan(_CardPose start, double progress) => (
     frame: Rect.lerp(start.frame, from, progress)!,
@@ -692,19 +746,23 @@ class _ContinueHintState extends State<_ContinueHint>
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 160, bottom: 4),
+    padding: const EdgeInsets.only(top: 10, bottom: 2),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         FadeTransition(
           opacity: _pulse,
-          child: const Icon(Icons.keyboard_arrow_up, size: 20),
+          child: const Icon(Icons.keyboard_arrow_up, size: 26),
         ),
         const SizedBox(width: 4),
         Flexible(
           child: UiText(
             widget.label,
-            style: Theme.of(context).textTheme.labelMedium,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],
@@ -715,6 +773,7 @@ class _ContinueHintState extends State<_ContinueHint>
 class _TarotPosition extends StatelessWidget {
   const _TarotPosition({
     required this.frame,
+    required this.width,
     required this.label,
     required this.card,
     required this.revealed,
@@ -725,6 +784,7 @@ class _TarotPosition extends StatelessWidget {
     required this.hideFace,
   });
   final GlobalKey frame;
+  final double width;
   final String label;
   final TarotDrawnCard card;
   final bool revealed, active, reducedMotion, hideFace;
@@ -752,38 +812,11 @@ class _TarotPosition extends StatelessWidget {
       }
     }
 
-    final face = Material(
-      shape: const TarotCardShape(),
-      clipBehavior: Clip.antiAlias,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: revealed ? 1 : 0),
-        duration: reducedMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 330),
-        curve: Curves.easeOutCubic,
-        builder: (context, progress, _) {
-          final turned = progress >= .5;
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, .0018)
-              ..rotateY((turned ? progress - 1 : progress) * math.pi),
-            child: turned
-                ? RotatedBox(
-                    quarterTurns:
-                        card.face.orientation == TarotOrientation.reversed
-                        ? 2
-                        : 0,
-                    child: Image.asset(
-                      'src/features/divination/assets/tarot/${card.face.card.id}.jpg',
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
-                  )
-                : TarotFoilBack(active: active && !reducedMotion && !hideFace),
-          );
-        },
-      ),
+    final face = TarotTurningCard(
+      card: card,
+      revealed: revealed,
+      reducedMotion: reducedMotion,
+      animateBack: active && !hideFace,
     );
     final glow = LayoutBuilder(
       builder: (context, bounds) {
@@ -907,45 +940,63 @@ class _TarotPosition extends StatelessWidget {
         child: touch,
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
       children: [
-        AspectRatio(
-          key: frame,
-          aspectRatio: tarotAspectRatio,
-          child: Opacity(
-            opacity: hideFace ? 0 : 1,
-            child: Semantics(
-              button: enabled,
-              label: revealed
-                  ? card.face.card.name
-                  : context
-                        .uiLabel('翻开{position}牌')
-                        .replaceFirst('{position}', position),
-              onTap: enabled ? flip : null,
-              excludeSemantics: true,
-              child: interactive,
+        SizedBox(
+          width: width,
+          child: AspectRatio(
+            key: frame,
+            aspectRatio: tarotAspectRatio,
+            child: Opacity(
+              opacity: hideFace ? 0 : 1,
+              child: Semantics(
+                button: enabled,
+                label: revealed
+                    ? card.face.card.name
+                    : context
+                          .uiLabel('翻开{position}牌')
+                          .replaceFirst('{position}', position),
+                onTap: enabled ? flip : null,
+                excludeSemantics: true,
+                child: interactive,
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          position,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.labelMedium,
+        const SizedBox(width: _cardTextGap),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, bounds) => FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox(
+                width: bounds.maxWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(position, style: theme.textTheme.labelLarge),
+                    if (revealed) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        card.face.card.name,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      UiText(
+                        card.face.orientation == TarotOrientation.reversed
+                            ? '逆位'
+                            : '正位',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
-        if (revealed) ...[
-          Text(
-            card.face.card.name,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall,
-          ),
-          UiText(
-            card.face.orientation == TarotOrientation.reversed ? '逆位' : '正位',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.labelSmall,
-          ),
-        ],
       ],
     );
   }

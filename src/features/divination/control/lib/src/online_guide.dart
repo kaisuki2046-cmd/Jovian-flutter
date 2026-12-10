@@ -406,21 +406,12 @@ class OnlineGuideController {
       _tarotPicks?.map((card) => card.slot).toList(growable: false);
   Set<int>? get revealedTarotSlots => _revealsFor(_reading?.snapshot);
 
-  bool get showingEarlyTarot {
-    final snapshot = _reading?.snapshot;
-    return canContinue &&
-        !_tarotRevealFinished &&
-        snapshot != null &&
-        snapshot.tarotFirst &&
-        snapshot.stage == GuideStage.cast &&
-        snapshot.tosses.isEmpty;
-  }
-
   bool get needsTarotReveal {
     final snapshot = _reading?.snapshot;
     final revealed = _revealsFor(snapshot);
     return canContinue &&
         snapshot != null &&
+        !snapshot.tarotFirst &&
         revealed != null &&
         !snapshot.selectedSlots.every(revealed.contains);
   }
@@ -462,14 +453,6 @@ class OnlineGuideController {
     );
     _emit();
     await saved;
-  }
-
-  Future<void> finishEarlyTarot() {
-    if (!showingEarlyTarot || needsTarotReveal) return Future.value();
-    return _run(() async {
-      _tarotRevealFinished = true;
-      await _save();
-    }, revisiting: true);
   }
 
   List<LegacyGuideConversation> get legacyConversations => _legacyConversations;
@@ -833,7 +816,6 @@ class OnlineGuideController {
     final cards = _tarotPicks;
     if (_busy ||
         _token == null ||
-        showingEarlyTarot ||
         state?.stage != GuideStage.cast ||
         (cards != null && cards.length != TarotPosition.values.length)) {
       return Future.value();

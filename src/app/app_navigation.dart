@@ -5,6 +5,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../features/account/account.dart';
+import '../ui/swipe_back.dart';
 import 'app_browser_history.dart';
 import 'app_shell.dart';
 
@@ -69,6 +70,7 @@ class JovianLocation {
 }
 
 const _fortunePaths = {'/fortune', '/modules/fortune'};
+const _destinyReportPath = '/destiny/reports';
 const _tabAliases = {
   '/destiny': JovianTab.destiny,
   '/modules/destiny': JovianTab.destiny,
@@ -155,6 +157,7 @@ RouteInformation initialJovianRoute(JovianTab fallback) {
     if (path != '/' &&
         (_fortunePaths.contains(path) ||
             path == '/welcome' ||
+            path == _destinyReportPath ||
             _tabAliases.containsKey(path) ||
             path.startsWith('/account/') ||
             JovianTab.values.any((tab) => tab.path == path))) {
@@ -199,6 +202,12 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
     }
     if (path == '/welcome')
       return const JovianLocation(JovianTab.destiny, welcome: true);
+    if (path == _destinyReportPath) {
+      return JovianLocation(
+        JovianTab.destiny,
+        sections: [accountDestination(AccountSection.reports)],
+      );
+    }
     for (final history in ProfileHistory.values) {
       if (history.path == path) {
         return JovianLocation(history.tab, profileHistory: history);
@@ -274,7 +283,11 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
       final id = target.profileId;
       return RouteInformation(
         uri: Uri(
-          path: '/account/${target.section.slug}',
+          path:
+              configuration.tab == JovianTab.destiny &&
+                  target.section == AccountSection.reports
+              ? _destinyReportPath
+              : '/account/${target.section.slug}',
           queryParameters: id == null
               ? null
               : {
@@ -439,6 +452,11 @@ class JovianRouter extends RouterDelegate<JovianLocation>
   final _pendingSections = <(JovianTab, AccountDestination), Completer<void>>{};
   final _accountLeaveGuards = <AccountDestination, Future<bool> Function()>{};
 
+  bool _leavesAccount(JovianLocation next) =>
+      _location.tab == JovianTab.account &&
+      next.tab != JovianTab.account &&
+      !next.welcome;
+
   VoidCallback protectAccountSection(
     AccountDestination section,
     Future<bool> Function() guard,
@@ -458,6 +476,8 @@ class JovianRouter extends RouterDelegate<JovianLocation>
     if (_accountLeaveGuards.isEmpty || _location == next) return true;
     final removed = next.welcome
         ? _accountLeaveGuards.keys.toList()
+        : _leavesAccount(next)
+        ? sectionsFor(JovianTab.account)
         : sectionsFor(
             next.tab,
           ).where((section) => !next.sections.contains(section)).toList();
@@ -476,8 +496,17 @@ class JovianRouter extends RouterDelegate<JovianLocation>
   List<AccountDestination> sectionsFor(JovianTab tab) =>
       _sectionsByTab[tab] ?? const [];
 
-  void selectTab(JovianTab tab) =>
-      _navigate(JovianLocation(tab, sections: sectionsFor(tab)));
+  Future<void> selectTab(JovianTab tab) async {
+    final previous = _location;
+    final next = JovianLocation(tab, sections: sectionsFor(tab));
+    if (_leavesAccount(next) &&
+        _accountLeaveGuards.isNotEmpty &&
+        (!await _allowHistoryNavigation(next, {}) ||
+            !identical(_location, previous))) {
+      return;
+    }
+    _navigate(next);
+  }
 
   void openProfileHistory(ProfileHistory history) =>
       _navigate(JovianLocation(history.tab, profileHistory: history));
@@ -527,9 +556,12 @@ class JovianRouter extends RouterDelegate<JovianLocation>
   }
 
   Future<void> openAccountSection(AccountDestination section) {
-    final tab = section.section == AccountSection.socialProfile
-        ? _location.tab
-        : _sectionTab(section.section);
+    final tab = switch (section.section) {
+      AccountSection.socialProfile => _location.tab,
+      AccountSection.reports when _location.tab == JovianTab.destiny =>
+        JovianTab.destiny,
+      _ => _sectionTab(section.section),
+    };
     final sections = sectionsFor(tab);
     final previous = sections.indexOf(section);
     final completion = _pendingSections.putIfAbsent((
@@ -559,11 +591,15 @@ class JovianRouter extends RouterDelegate<JovianLocation>
   void _storeLocation(JovianLocation next) {
     if (!next.welcome) _welcomeOrigin = null;
     final tab = next.tab;
+    final resetAccount = _leavesAccount(next);
+    if (resetAccount) _sectionsByTab.remove(JovianTab.account);
     _location = next;
     _sectionsByTab[tab] = next.sections;
     final removed = [
       for (final key in _pendingSections.keys)
-        if (key.$1 == tab && !next.sections.contains(key.$2)) key,
+        if ((key.$1 == tab && !next.sections.contains(key.$2)) ||
+            (resetAccount && key.$1 == JovianTab.account))
+          key,
     ];
     for (final key in removed) {
       _pendingSections.remove(key)!.complete();
@@ -611,47 +647,58 @@ class JovianRouter extends RouterDelegate<JovianLocation>
     final underneath = welcomeOrigin ?? _location;
     return JovianViewport(
       fullWidth: _location.tab == JovianTab.synastry,
-      child: Navigator(
-        key: navigatorKey,
-        pages: [
-          MaterialPage<void>(
-            key: const ValueKey('jovian-home'),
-            name: underneath.tab.path,
-            child: shell(underneath),
-          ),
-          if (underneath.fortunePath case final path?)
+      child: NavigatorSwipeBack(
+        navigator: navigatorKey,
+        onFallback: _location.profileHistory == null
+            ? null
+            : () {
+                if (_location.profileHistory case final history?) {
+                  Router.neglect(context, () => closeProfileHistory(history));
+                }
+              },
+        child: Navigator(
+          key: navigatorKey,
+          pages: [
             MaterialPage<void>(
-              key: _fortuneKey,
-              name: path,
-              child: fortune(
-                underneath.archiveId,
-                underneath.fortunePermissionsPeriod ?? underneath.fortunePeriod,
+              key: const ValueKey('jovian-home'),
+              name: underneath.tab.path,
+              child: shell(underneath),
+            ),
+            if (underneath.fortunePath case final path?)
+              MaterialPage<void>(
+                key: _fortuneKey,
+                name: path,
+                child: fortune(
+                  underneath.archiveId,
+                  underneath.fortunePermissionsPeriod ??
+                      underneath.fortunePeriod,
+                ),
               ),
-            ),
-          if (underneath.fortunePermissionsPeriod != null)
-            MaterialPage<void>(
-              key: _fortunePermissionsKey,
-              child: fortunePermissions(),
-            ),
-          if (welcomeOrigin != null)
-            MaterialPage<void>(
-              key: _welcomeKey,
-              name: '/welcome',
-              child: shell(_location),
-            ),
-        ],
-        onDidRemovePage: (page) {
-          if (page.key == _welcomeKey && _location.welcome) {
-            Router.neglect(context, closeWelcome);
-          }
-          if (page.key == _fortunePermissionsKey &&
-              _location.fortunePermissionsPeriod != null) {
-            Router.neglect(context, () => _setFortunePermissions(null));
-          }
-          if (page.key == _fortuneKey && _location.fortunePath != null) {
-            Router.neglect(context, () => selectTab(JovianTab.destiny));
-          }
-        },
+            if (underneath.fortunePermissionsPeriod != null)
+              MaterialPage<void>(
+                key: _fortunePermissionsKey,
+                child: fortunePermissions(),
+              ),
+            if (welcomeOrigin != null)
+              MaterialPage<void>(
+                key: _welcomeKey,
+                name: '/welcome',
+                child: shell(_location),
+              ),
+          ],
+          onDidRemovePage: (page) {
+            if (page.key == _welcomeKey && _location.welcome) {
+              Router.neglect(context, closeWelcome);
+            }
+            if (page.key == _fortunePermissionsKey &&
+                _location.fortunePermissionsPeriod != null) {
+              Router.neglect(context, () => _setFortunePermissions(null));
+            }
+            if (page.key == _fortuneKey && _location.fortunePath != null) {
+              Router.neglect(context, () => selectTab(JovianTab.destiny));
+            }
+          },
+        ),
       ),
     );
   }

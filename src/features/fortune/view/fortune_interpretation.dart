@@ -4,9 +4,10 @@ import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
+import 'fortune_dashboard_card.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_period_overview.dart';
-import 'fortune_timeline.dart';
+import 'fortune_topic_illustration.dart';
 
 class FortuneInterpretation extends StatefulWidget {
   const FortuneInterpretation({
@@ -159,39 +160,87 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
     );
     if (report == null) return controls;
     final tone = FortunePaperTone.forPeriod(report.period);
+    final almanac = fortune.almanac;
+    final outing = almanac == null || (almanac.yi.isEmpty && almanac.ji.isEmpty)
+        ? null
+        : FortuneOutingCard(
+            period: report.period,
+            advice: (
+              favorable: almanac.yi.take(3).join('、'),
+              unfavorable: almanac.ji.take(3).join('、'),
+              detail: [
+                if (almanac.yi.isNotEmpty)
+                  '${context.uiLabel('宜')} ${almanac.yi.join('、')}',
+                if (almanac.ji.isNotEmpty)
+                  '${context.uiLabel('忌')} ${almanac.ji.join('、')}',
+              ].join('\n'),
+            ),
+          );
+
+    Widget excerpt(String section) => Text(
+      ReportBody.excerpt(report.sections[section]!),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    Widget highlight({
+      required String section,
+      required IconData icon,
+      required FortuneCardTone tone,
+      required FortuneTopicIllustrationKind graphic,
+      required double illustrationHeight,
+    }) => FortuneDashboardCard(
+      icon: icon,
+      title: UiText(fortuneSectionTitles[section]!),
+      tone: tone,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 5,
+        children: [
+          FortuneTopicIllustration(
+            kind: graphic,
+            color: tone.ink,
+            height: illustrationHeight,
+          ),
+          excerpt(section),
+        ],
+      ),
+      details: ReportBody(report.sections[section]!),
+    );
+
+    final wealth = highlight(
+      section: 'wealth',
+      icon: Icons.account_balance_wallet_rounded,
+      tone: FortuneCardTone.lime,
+      graphic: FortuneTopicIllustrationKind.wealth,
+      illustrationHeight: 64,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
         controls,
-        FortuneTimeline(
-          accent: tone.accent,
+        FortuneDashboardCard(
+          icon: Icons.auto_awesome_rounded,
+          title: UiText(fortuneSectionTitles['overall']!),
+          featured: true,
           paper: tone.notePaper,
-          items: [
-            for (final MapEntry(:key, :value) in fortuneSectionTitles.entries)
-              FortuneTimelineItem(
-                icon: switch (key) {
-                  'wealth' => Icons.account_balance_wallet_rounded,
-                  'romance' => Icons.favorite_rounded,
-                  _ => Icons.auto_awesome_rounded,
-                },
-                title: UiText(value),
-                featured: key == 'overall',
-                tone: switch (key) {
-                  'wealth' => FortuneTimelineTone.lime,
-                  'romance' => FortuneTimelineTone.coral,
-                  _ => null,
-                },
-                minimumMarkerHeight: switch (key) {
-                  'overall' => 72,
-                  'wealth' => 56,
-                  _ => 46,
-                },
-                markerCoverage: key == 'romance' ? .48 : .72,
-                gapAfter: key == 'overall' ? 17 : 30,
-                child: ReportBody(report.sections[key]!),
-              ),
-          ],
+          accent: tone.accent,
+          child: excerpt('overall'),
+          details: ReportBody(report.sections['overall']!),
+        ),
+        FortuneDashboardPair(
+          staggered: true,
+          left: outing == null
+              ? wealth
+              : Column(spacing: 10, children: [outing, wealth]),
+          right: highlight(
+            section: 'romance',
+            icon: Icons.favorite_rounded,
+            tone: FortuneCardTone.coral,
+            graphic: FortuneTopicIllustrationKind.romance,
+            illustrationHeight: 95,
+          ),
         ),
       ],
     );
@@ -369,20 +418,13 @@ class _FortuneCard extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Semantics(
-            header: true,
-            child: UiText(title, style: Theme.of(context).textTheme.titleLarge),
-          ),
-          ...children,
-        ],
-      ),
+  Widget build(BuildContext context) => FortuneDashboardCard(
+    icon: Icons.auto_stories_outlined,
+    title: UiText(title),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: children,
     ),
   );
 }

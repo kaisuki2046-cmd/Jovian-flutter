@@ -26,6 +26,18 @@
 - 账户、社交、合盘邀请和总结服务 Node 测试：87 项通过。shu 新增的历史删除入口已沿用功能版的会话续期。
 - 已生成 Web 和原生 WebView 共用的本机计算资源；`flutter build web --no-pub --target src/app/main.dart` 成功。
 - 新版合盘首页的多人链接创建、授权确认、分享回调和邀请记录导航，使用模拟服务覆盖了 Android / iOS Widget 环境。此结果不等同于真机分享、真实 AI 生成、部署后链接唤起或 iOS 构建验收。
-- Android 调试构建未通过：本机多个插件的 Kotlin 编译报 `Could not close incremental caches`；以环境变量关闭增量编译重试仍失败。尚未完成 Android APK、模拟器、真机与 iOS 构建验收；Web 构建和 Widget 测试不能替代这些检查。
+- Android 初次调试构建受 Kotlin 缓存问题阻碍；后续已完成 Release 测试 APK 构建与签名核验，见下方补充。尚未进行该安装包的模拟器、真机和 iOS 验收。
 
 重新构建前运行 `npm ci`、`node tool/legacy_compute/build.mjs` 和 `flutter pub get`，运行或打包入口均为 `src/app/main.dart`。独立工作区本次复用了本机 Node 依赖，计算资源构建临时使用依赖真实路径；该临时脚本已删除，不属于提交内容。服务地址与分享域名按 README 的构建参数配置，本次构建仅验证编译与资源，不用于生产发布。
+
+## Android 安装包补充
+
+本轮继续按用户要求生成可安装的整合测试包。详细异常显示 Kotlin 增量缓存重复注册；使用 Gradle 命令参数 `-Pkotlin.incremental=false -Pkotlin.compiler.execution.strategy=in-process --no-daemon` 后，原先失败的 `:flutter_timezone:compileDebugKotlin` 已单独通过。完整构建沿用这些参数，不修改业务源码或全局 Gradle 设置。
+
+安装包沿用本机既有合盘测试服务配置。核对测试域名的 `assetlinks.json` 后，最终包使用该域名已认可的 `com.jovian.preview` 包名及本机既有测试签名（SHA-256 指纹以 `96:64:B7:77` 开头），显示名为「木星环（shu 整合）」。这是可覆盖原测试版的 Release 测试构建，不用于生产发布。版本标识为 `0.1.15-shu.1`（115）。配置、构建脚本、输出包放在 Git 忽略的本地目录。
+
+Release Lint 检查发现 `android/app/src/main/res/xml/jovian_local_network.xml` 的三个本地地址缺少 `includeSubdomains` 属性。本轮将其显式设为 `false`，明确仅匹配既有本地地址，不扩大明文网络例外。保留 Lint 检查，不跳过错误。
+
+最终结果：`:app:assembleRelease` 成功，包含 `lintVitalRelease`；`apksigner verify` 通过，APK v2 签名与测试域名认可的证书完全匹配。`aapt` 核对包名、版本、显示名、三个 CPU 架构（arm64-v8a / armeabi-v7a / x86_64）、HTTPS 分享域名和 `/invites/synastry/` 路径均正确。包大小 112.5 MiB，最低 Android 7.0（API 24）。这属于构建与静态包检查，尚未安装到设备实测。
+
+本机产物：`E:/app-flutter/.local/shu-package/Jovian-shu-0.1.15-shu.1.apk`。SHA-256：`7AD94E175F3E418B253CD47DE5B129B2C5BAB83B5688A51C9D0EF07F71CCE634`。同目录的 `build.ps1` 可按本机配置复现构建，签名密码仅从已有 DPAPI 文件读取到进程环境，不写入脚本或提交。服务地址为 `https://jovian-182-92-206-237.sslip.io`，未上传安装包、未部署后端。

@@ -20,30 +20,50 @@ class _NoteDeck extends StatefulWidget {
 
 class _NoteDeckState extends State<_NoteDeck>
     with SingleTickerProviderStateMixin {
+  static const _autoAdvanceDelay = Duration(seconds: 15);
+
   late final _travel = AnimationController(
     vsync: this,
     lowerBound: -1,
     upperBound: 1,
     value: 0,
   );
+  late final AppLifecycleListener _lifecycle;
+  final _heldPointers = <int>{};
+  Timer? _autoAdvance;
   int _index = 0;
   int? _requestedIndex;
   bool _covered = false;
+  bool _reduceMotion = false;
 
-  bool get _motion => widget.motion && !MediaQuery.disableAnimationsOf(context);
+  bool get _motion => widget.motion && !_reduceMotion;
+
+  bool get _canAutoAdvance =>
+      _motion &&
+      !_covered &&
+      _heldPointers.isEmpty &&
+      !_travel.isAnimating &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   int _neighbor(int step) => (_index + step) % FortuneNoteTopic.values.length;
 
   @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncAutoAdvance());
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _updateCoverage();
   }
 
   @override
   void didUpdateWidget(covariant _NoteDeck oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.coveredByPage != oldWidget.coveredByPage) _updateCoverage();
+    _updateCoverage();
   }
 
   void _updateCoverage() {
@@ -55,16 +75,49 @@ class _NoteDeckState extends State<_NoteDeck>
       _travel.value = 0;
     }
     _covered = covered;
+    _syncAutoAdvance();
+  }
+
+  void _cancelAutoAdvance() {
+    _autoAdvance?.cancel();
+    _autoAdvance = null;
+  }
+
+  void _syncAutoAdvance() {
+    if (!_canAutoAdvance) {
+      _cancelAutoAdvance();
+      return;
+    }
+    _autoAdvance ??= Timer(_autoAdvanceDelay, () {
+      _autoAdvance = null;
+      if (_canAutoAdvance) unawaited(_settle(1));
+    });
+  }
+
+  void _holdPointer(int pointer) {
+    _heldPointers.add(pointer);
+    _syncAutoAdvance();
+  }
+
+  void _releasePointer(int pointer) {
+    _heldPointers.remove(pointer);
+    _syncAutoAdvance();
   }
 
   @override
   void dispose() {
+    _cancelAutoAdvance();
+    _lifecycle.dispose();
     _travel.dispose();
     super.dispose();
   }
 
   void _selectNote(int index) {
-    if (index == _index) return;
+    if (index == _index) {
+      _cancelAutoAdvance();
+      _syncAutoAdvance();
+      return;
+    }
     final count = FortuneNoteTopic.values.length;
     final distance = (index - _index) % count;
     final step = distance <= count ~/ 2 ? 1 : -1;
@@ -73,6 +126,7 @@ class _NoteDeckState extends State<_NoteDeck>
 
   Future<void> _settle(int step, {int? target}) async {
     if (_travel.isAnimating) return;
+    _cancelAutoAdvance();
     _requestedIndex = target;
     if (_motion) {
       try {
@@ -93,6 +147,7 @@ class _NoteDeckState extends State<_NoteDeck>
       _requestedIndex = null;
       _travel.value = 0;
     });
+    _syncAutoAdvance();
   }
 
   void _release(double velocity) {
@@ -111,7 +166,7 @@ class _NoteDeckState extends State<_NoteDeck>
     final note = widget.note;
     final motion = _motion;
 
-    return CallbackShortcuts(
+    final deck = CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             unawaited(_settle(-1)),
@@ -262,6 +317,12 @@ class _NoteDeckState extends State<_NoteDeck>
           ],
         ),
       ),
+    );
+    return Listener(
+      onPointerDown: (event) => _holdPointer(event.pointer),
+      onPointerUp: (event) => _releasePointer(event.pointer),
+      onPointerCancel: (event) => _releasePointer(event.pointer),
+      child: deck,
     );
   }
 }

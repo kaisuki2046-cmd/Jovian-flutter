@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../model/synastry_relationship.dart';
+import 'synastry_connection_paint.dart';
 
 const synastryMergeDuration = Duration(milliseconds: 4300);
 const synastryOrbRestingInsetFraction = .16;
@@ -19,12 +20,17 @@ class SynastryOrbField extends StatefulWidget {
     required this.merging,
     required this.active,
     this.relationships = const {},
+    this.showSelection = true,
   });
 
   final Animation<double> merge;
   final bool merging;
   final bool active;
   final Set<SynastryRelationship> relationships;
+  final bool showSelection;
+
+  Set<SynastryRelationship> get _visibleSelection =>
+      showSelection ? relationships : const {};
 
   @override
   State<SynastryOrbField> createState() => _SynastryOrbFieldState();
@@ -71,6 +77,7 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
     final moving =
         widget.active &&
         !widget.merging &&
+        widget._visibleSelection.isNotEmpty &&
         !synastryReduceMotion(context) &&
         TickerMode.valuesOf(context).enabled &&
         ModalRoute.isCurrentOf(context) != false;
@@ -92,13 +99,14 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
   void didUpdateWidget(covariant SynastryOrbField oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncDrift();
-    if (!setEquals(widget.relationships, oldWidget.relationships)) {
+    final previous = oldWidget._visibleSelection;
+    if (!setEquals(widget._visibleSelection, previous)) {
       _start = List.generate(
         _orbRelationships.length,
-        (index) => _reach(index, oldWidget.relationships),
+        (index) => _reach(index, previous),
       );
       _animateSelection(
-        duration: oldWidget.relationships.isEmpty
+        duration: previous.isEmpty && !_selection.isAnimating
             ? _firstSelectionDuration
             : _selectionDuration,
       );
@@ -121,7 +129,7 @@ class _SynastryOrbFieldState extends State<SynastryOrbField>
             drift: _drift,
             merge: widget.merge,
             selection: _selection,
-            reach: (index) => _reach(index, widget.relationships),
+            reach: (index) => _reach(index, widget._visibleSelection),
             dark: Theme.of(context).brightness == Brightness.dark,
           ),
           isComplex: true,
@@ -148,10 +156,10 @@ class _OrbPainter extends CustomPainter {
   final bool dark;
 
   static const _layers = [
-    (Alignment.topCenter, Color(0xffee761e)),
-    (Alignment.centerRight, Color(0xff4269e9)),
-    (Alignment.bottomCenter, Color(0xffc349d4)),
-    (Alignment.centerLeft, Color(0xffaaaabf)),
+    (Alignment.topCenter, synastryFriendshipGlow),
+    (Alignment.centerRight, synastryCollaborationGlow),
+    (Alignment.bottomCenter, synastryRomanceGlow),
+    (Alignment.centerLeft, synastryFamilyGlow),
     (Alignment(1, -.74), Color(0xff8eaa2d)),
     (Alignment(1, .68), Color(0xff58b0d9)),
     (Alignment(-1, -.74), Color(0xff329c72)),
@@ -175,24 +183,21 @@ class _OrbPainter extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    // Paint the four ambient arcs below the relationship orbs.
     for (final index in const [4, 5, 6, 7, 0, 1, 2, 3]) {
       final beat = drift.value * _tau + index * .78;
       final (edge, tint) = _layers[index];
       final primary = index < 4;
       final vertical = edge.x == 0;
       final direction = vertical ? Offset(0, edge.y) : Offset(edge.x, 0);
-      final halfAxis = vertical ? center.dy : center.dx;
       final radius = primary ? primaryRadius : unit * .35;
-      final restingReach = primary
-          ? halfAxis * (2 * synastryOrbRestingInsetFraction)
-          : unit * .21;
-      final driftDistance = math.sin(beat) * unit * .023;
+      final selectionReach = primary ? reach(index) : 0.0;
+      final reveal = math.max(selectionReach, _phase(t, .012, .19));
+      if (reveal <= 0) continue;
+      final driftDistance = math.sin(beat) * unit * .018;
       final restingCenter =
           edge.alongSize(size) +
-          direction * (radius - restingReach + driftDistance);
+          direction * (radius + unit * .035 + driftDistance);
       // At full selection the inward rim touches the exact screen center.
-      final selectionReach = primary ? reach(index) : 0.0;
       final start = primary
           ? Offset.lerp(
               restingCenter,
@@ -210,10 +215,7 @@ class _OrbPainter extends CustomPainter {
       final mergeRadius = unit * .255 * pulse;
       final paintedRadius = (radius + (mergeRadius - radius) * pull) * shrink;
       final strength = primary ? 1.0 : .64 + .36 * pull;
-      final restingContrast =
-          (1 - selectionReach) * (1 - pull) * (dark ? .22 : .40);
-      final opacity =
-          strength * (1 + restingContrast) * (1 - _phase(t, .92, 1));
+      final opacity = strength * reveal * (1 - _phase(t, .92, 1));
       _paintOrb(canvas, position, paintedRadius, tint, opacity);
     }
     canvas.restore();

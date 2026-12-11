@@ -4,7 +4,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
-import 'fortune_period_overview.dart' show FortunePaperTone;
+import 'fortune_period_palette.dart';
 
 class FortunePeriodPager extends StatefulWidget {
   const FortunePeriodPager({
@@ -202,7 +202,8 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: colors.surfaceContainerHighest,
+            color: dark ? colors.surfaceContainerLow : Colors.white,
+            border: Border.all(color: colors.onSurface.withValues(alpha: .09)),
           ),
           child: Padding(
             padding: const EdgeInsets.all(3),
@@ -228,16 +229,19 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
                           animation: _position,
                           builder: (context, _) {
                             final position = _position.value;
-                            final left = FortunePaperTone.forPeriod(
+                            final left = fortunePeriodColors(
                               _periods[position.floor()],
-                            ).accent;
-                            final right = FortunePaperTone.forPeriod(
+                              theme.brightness,
+                            );
+                            final right = fortunePeriodColors(
                               _periods[position.ceil()],
-                            ).accent;
+                              theme.brightness,
+                            );
+                            final fraction = position - position.floor();
                             final accent = Color.lerp(
-                              left,
-                              right,
-                              position - position.floor(),
+                              left.ink,
+                              right.ink,
+                              fraction,
                             )!;
                             return Align(
                               alignment: Alignment(
@@ -248,13 +252,13 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
                                 widthFactor: 1 / _periods.length,
                                 heightFactor: 1,
                                 child: DecoratedBox(
+                                  key: const ValueKey('fortune-period-thumb'),
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(11),
-                                    color: Color.alphaBlend(
-                                      accent.withValues(
-                                        alpha: dark ? .35 : .14,
-                                      ),
-                                      colors.surface,
+                                    color: Color.lerp(
+                                      left.lead,
+                                      right.lead,
+                                      fraction,
                                     ),
                                     border: Border.all(
                                       color: accent.withValues(
@@ -291,7 +295,10 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
                                       ),
                                     ),
                                     foregroundColor: period == widget.period
-                                        ? colors.onSurface
+                                        ? fortunePeriodColors(
+                                            period,
+                                            theme.brightness,
+                                          ).ink
                                         : colors.onSurfaceVariant,
                                   ),
                                   onPressed: () => _snap(index),

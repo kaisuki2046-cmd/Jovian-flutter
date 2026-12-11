@@ -54,14 +54,16 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
   int? _pointerId, _grippedSlot;
   Offset? _downAt, _waitAt, _mouseAt;
   FanCardPose? _grabbed, _returnFrom;
-  List<FanCardPose> _fanAtGrip = const [];
   Offset _following = Offset.zero;
-  bool _outside = false;
+  Offset _pullNormal = Offset.zero;
+  double? _pullSide;
   double _flash = 1;
   double _returnTime = 0, _wheel = 0;
   Timer? _dwellTimer;
 
   bool get _dragging => _grabbed != null;
+  bool get _pullAccepted => _pullSide != null;
+  double get _drawDistance => (_layout.width * .55).clamp(18.0, 38.0);
   bool get _ready => !widget.busy && _entrance >= 1 && _returnFrom == null;
   RenderBox? get _box =>
       _surface.currentContext?.findRenderObject() as RenderBox?;
@@ -156,7 +158,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
         _spread.advance(target, dt, frequency: 22, damping: .92);
       }
     }
-    if (_outside && !direct) {
+    if (_pullAccepted && !direct) {
       _flash = math.min(1, _flash + dt / tarotPullFlashSeconds);
     }
     if (_returnFrom != null) {
@@ -202,7 +204,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
         _spread.resting;
     if (_entrance >= 1 &&
         (settled || _dragging) &&
-        (!_outside || direct || _flash == 1) &&
+        (!_pullAccepted || direct || _flash == 1) &&
         _returnFrom == null &&
         _closingFrom == null) {
       _ticker.stop();
@@ -297,10 +299,8 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     _setFocus(index.toDouble());
   }
 
-  double _pullDistance(Offset delta, int index) {
-    final normal = _layout.outward(_units[index]);
-    return delta.dx * normal.dx + delta.dy * normal.dy;
-  }
+  double _across(Offset delta, Offset normal) =>
+      delta.dx * normal.dx + delta.dy * normal.dy;
 
   FanCardPose _pose(int index) =>
       _layout.pose(index, _units[index], _peak, _spread.value.clamp(0.0, 1.0));
@@ -308,7 +308,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
   FanCardPose _dragPose(Offset offset) {
     final initial = _grabbed!;
     final power = Curves.easeOut.transform(
-      (offset.distance / (_layout.width * .64)).clamp(0.0, 1.0),
+      (offset.distance / _drawDistance).clamp(0.0, 1.0),
     );
     final angle = math.atan2(math.sin(initial.angle), math.cos(initial.angle));
     return (
@@ -319,9 +319,19 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     );
   }
 
-  bool _fullyOutside(FanCardPose pose, Offset offset) =>
-      offset.distance >= _layout.width * .64 &&
-      !_fanAtGrip.any((card) => TarotFanV2Layout.overlap(pose, card));
+  void _followPull(Offset delta) {
+    final across = _across(delta, _pullNormal);
+    if (!_pullAccepted && across.abs() >= _drawDistance) {
+      _pullSide = across.sign;
+      _flash = 0;
+    }
+    final side = _pullSide;
+    // Keep the card raised once drawn. A thumb can drift back when it lifts.
+    final correction = side == null
+        ? 0.0
+        : math.max(0.0, _drawDistance - across * side) * side;
+    _following = delta + _pullNormal * correction;
+  }
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointerId || !_ready) return;
@@ -335,17 +345,16 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     if (!_dragging) {
       final index = _slots.indexOf(_grippedSlot!);
       if (index < 0) return;
+      final normal = _layout.outward(_units[index]);
       if (_touching) {
         // Follow the row until the finger clearly pulls across it.
         final next = _hit(point);
-        final pull = _pullDistance(delta, index).abs();
+        final pull = _across(delta, normal).abs();
         final slide = math.sqrt(
           math.max(0, delta.distanceSquared - pull * pull),
         );
         final skipsAlongTrail = next != null && (next - index).abs() >= 3;
-        if (skipsAlongTrail ||
-            pull < math.max(9, _layout.height * .14) ||
-            pull < slide * 1.25) {
+        if (skipsAlongTrail || pull < 8 || pull < slide * .85) {
           if (next != null && (next != index || slide > 6)) {
             _previewTouch(next, point);
           }
@@ -355,13 +364,10 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
         return;
       }
       _dwellTimer?.cancel();
-      _fanAtGrip = [for (var i = 0; i < _slots.length; i++) _pose(i)];
-      _grabbed = _fanAtGrip[index];
+      _pullNormal = normal;
+      _grabbed = _pose(index);
     }
-    _following = delta;
-    final outside = _fullyOutside(_dragPose(delta), delta);
-    if (outside && !_outside) _flash = 0;
-    _outside = outside;
+    _followPull(delta);
     _wake();
   }
 
@@ -373,10 +379,10 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     _dwellTimer?.cancel();
     if (_dragging) {
       final slot = _grippedSlot!;
-      final distance = position - _downAt!;
-      final pose = _dragPose(cancelled ? _following : distance);
-      final submit = !cancelled && _fullyOutside(pose, distance);
-      final flash = _outside ? _flash : 0.0;
+      if (!cancelled) _followPull(position - _downAt!);
+      final pose = _dragPose(_following);
+      final submit = !cancelled && _pullAccepted;
+      final flash = _flash;
       _clearGrab();
       _show = false;
       if (submit) {
@@ -406,8 +412,8 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     _returnFrom = null;
     _downAt = null;
     _following = Offset.zero;
-    _fanAtGrip = const [];
-    _outside = false;
+    _pullNormal = Offset.zero;
+    _pullSide = null;
     _flash = 1;
   }
 
@@ -539,7 +545,7 @@ class _TarotRitualFanV2State extends State<TarotRitualFanV2>
     }
     final lift = pose.lift;
     final back = _staticBack(slot, decode);
-    final flash = raised && _outside && _flash < 1;
+    final flash = raised && _pullAccepted && _flash < 1;
     final decorated = lift < .025
         ? back
         : DecoratedBox(

@@ -15,6 +15,8 @@ import 'fortune_interpretation.dart';
 import 'fortune_month_calendar.dart';
 import 'fortune_note_history_page.dart';
 import 'fortune_period_overview.dart';
+import 'fortune_period_palette.dart';
+import 'fortune_period_planning.dart';
 import 'fortune_period_pager.dart';
 import 'fortune_report_history.dart';
 
@@ -223,79 +225,99 @@ class _FortuneSessionState extends State<_FortuneSession> {
         )
       : _contentPadding;
 
-  Widget _periodContent(BuildContext context) => SingleChildScrollView(
-    key: const PageStorageKey('fortune-current-period-scroll'),
-    controller: widget.embedded ? null : _scroll,
-    primary: widget.embedded ? true : null,
-    padding: _periodPadding(context),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_fortune.displayedPeriod == FortunePeriod.month) ...[
-          FortuneMonthCalendar(
+  Widget _periodContent(BuildContext context) {
+    final showSample =
+        _fortune.published == null && _fortune.savedReport == null;
+    final monthCalendar = _fortune.displayedPeriod == FortunePeriod.month
+        ? FortuneMonthCalendar(
             key: const ValueKey('fortune-month-calendar'),
             today: _calendarToday(),
-          ),
-          const SizedBox(height: 18),
-        ],
-        _dateControls(context),
-        if (!widget.embedded &&
-            (_fortune.syncingTime || _fortune.loadingPreview))
-          const LinearProgressIndicator(),
-        if (widget.scope case final scope?) ...[
-          _archives(context),
-          if (_fortune.hasChart)
-            FortuneInterpretation(
-              key: ValueKey((
-                FortuneInterpretation,
-                _fortune.displayedWindow?.contextKey,
-              )),
+          )
+        : null;
+    return SingleChildScrollView(
+      key: const PageStorageKey('fortune-current-period-scroll'),
+      controller: widget.embedded ? null : _scroll,
+      primary: widget.embedded ? true : null,
+      padding: _periodPadding(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _dateControls(context),
+          if (!widget.embedded &&
+              (_fortune.syncingTime || _fortune.loadingPreview))
+            const LinearProgressIndicator(),
+          if (widget.scope case final scope?) ...[
+            _archives(context),
+            if (_fortune.hasChart)
+              FortuneInterpretation(
+                key: ValueKey((
+                  FortuneInterpretation,
+                  _fortune.displayedWindow?.contextKey,
+                )),
+                fortune: _fortune,
+                openAiPermissions: () => _openAiPermissions(context),
+                monthCalendar: monthCalendar,
+              ),
+            if (_fortune.savedReport case final saved?)
+              _savedArchive(context, saved),
+            if (_fortune.published == null &&
+                _fortune.savedReport != null &&
+                _fortune.displayedPeriod != FortunePeriod.day)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    if (monthCalendar != null) monthCalendar,
+                    FortunePeriodPlanning(period: _fortune.displayedPeriod),
+                  ],
+                ),
+              ),
+            if (_fortune.online != null &&
+                _fortune.hasChart &&
+                _fortune.displayedPeriod == FortunePeriod.day)
+              FortuneAdvice(
+                key: ValueKey((
+                  FortuneAdvice,
+                  _fortune.published?.runId ??
+                      _fortune.displayedWindow?.contextKey,
+                )),
+                onRequest:
+                    _fortune.busy ||
+                        (!_fortune.canGenerate && _fortune.published == null)
+                    ? null
+                    : _fortune.getAdvice,
+                groups: _fortune.advice,
+                loading: _fortune.loadingAdvice,
+                error: _fortune.adviceError,
+              ),
+            FortuneReportHistory(
+              account: widget.account!,
+              owner: widget.ownerId!,
+              scope: scope,
               fortune: _fortune,
-              openAiPermissions: () => _openAiPermissions(context),
             ),
-          if (_fortune.savedReport case final saved?) _savedArchive(saved),
-          if (_fortune.online != null &&
-              _fortune.hasChart &&
-              _fortune.displayedPeriod == FortunePeriod.day)
-            FortuneAdvice(
-              key: ValueKey((
-                FortuneAdvice,
-                _fortune.published?.runId ??
-                    _fortune.displayedWindow?.contextKey,
-              )),
-              onRequest:
-                  _fortune.busy ||
-                      (!_fortune.canGenerate && _fortune.published == null)
-                  ? null
-                  : _fortune.getAdvice,
-              groups: _fortune.advice,
-              loading: _fortune.loadingAdvice,
-              error: _fortune.adviceError,
+          ] else
+            const UiText('登录或进入游客体验后，可以保存并查看运势解读。'),
+          if (showSample)
+            Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 24),
+              child: FortunePeriodOverview(
+                key: ValueKey(_fortune.displayedPeriod),
+                period: _fortune.displayedPeriod,
+                monthCalendar: monthCalendar,
+              ),
             ),
-          FortuneReportHistory(
-            account: widget.account!,
-            owner: widget.ownerId!,
-            scope: scope,
-            fortune: _fortune,
-          ),
-        ] else
-          const UiText('登录或进入游客体验后，可以保存并查看运势解读。'),
-        if (_fortune.published == null && _fortune.savedReport == null)
-          Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 24),
-            child: FortunePeriodOverview(
-              key: ValueKey(_fortune.displayedPeriod),
-              period: _fortune.displayedPeriod,
-            ),
-          ),
-        if (_fortune.online == null) ...[
-          if (_fortune.preview case final preview?)
-            _PreviewCard(preview: preview, clock: _fortune.display!.clock),
-          if (_fortune.almanac case final day?) _AlmanacCard(day: day),
+          if (_fortune.online == null) ...[
+            if (_fortune.preview case final preview?)
+              _PreviewCard(preview: preview, clock: _fortune.display!.clock),
+            if (_fortune.almanac case final day?) _AlmanacCard(day: day),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   DateTime _calendarToday() {
     final instant = _fortune.referenceTime ?? DateTime.now();
@@ -327,10 +349,6 @@ class _FortuneSessionState extends State<_FortuneSession> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (period == FortunePeriod.month) ...[
-            FortuneMonthCalendar(today: today),
-            const SizedBox(height: 18),
-          ],
           _periodHeader(
             context,
             period,
@@ -344,7 +362,12 @@ class _FortuneSessionState extends State<_FortuneSession> {
                 : '${context.uiLabel('日期时区')} ${_fortune.displayedZone}',
           ),
           const SizedBox(height: 16),
-          FortunePeriodOverview(period: period),
+          FortunePeriodOverview(
+            period: period,
+            monthCalendar: period == FortunePeriod.month
+                ? FortuneMonthCalendar(today: today)
+                : null,
+          ),
         ],
       ),
     );
@@ -409,7 +432,13 @@ class _FortuneSessionState extends State<_FortuneSession> {
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final tone = FortunePaperTone.forPeriod(period);
+    final dark = theme.brightness == Brightness.dark;
+    final historyColor = dark
+        ? const Color(0xffd4c5ee)
+        : const Color(0xff574379);
+    final historyFill = dark
+        ? const Color(0xff322b43)
+        : const Color(0xffeee8f8);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 3,
@@ -448,17 +477,19 @@ class _FortuneSessionState extends State<_FortuneSession> {
             if (period == FortunePeriod.day)
               TextButton.icon(
                 style: TextButton.styleFrom(
-                  backgroundColor: Color.alphaBlend(
-                    tone.accent.withValues(alpha: .08),
-                    colors.surface,
-                  ),
+                  foregroundColor: historyColor,
+                  backgroundColor: historyFill,
                   padding: const EdgeInsets.symmetric(horizontal: 11),
                 ),
                 onPressed: onHistory,
                 icon: const Icon(Icons.sticky_note_2_outlined, size: 17),
                 label: const UiText('历史便签'),
               ),
-            TextButton(onPressed: onRefresh, child: const UiText('刷新日期')),
+            TextButton.icon(
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const UiText('刷新日期'),
+            ),
           ],
         ),
       ],
@@ -505,14 +536,17 @@ class _FortuneSessionState extends State<_FortuneSession> {
     );
   }
 
-  Widget _savedArchive(ArchivedReport saved) {
-    final tone = FortunePaperTone.forPeriod(_fortune.displayedPeriod);
+  Widget _savedArchive(BuildContext context, ArchivedReport saved) {
+    final palette = fortunePeriodColors(
+      _fortune.displayedPeriod,
+      Theme.of(context).brightness,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: FortuneDashboardCard(
-        accent: tone.accent,
-        paper: tone.notePaper,
         icon: Icons.description_rounded,
+        iconColor: palette.ink,
+        surfaceColor: palette.lead,
         title: Text(saved.entry.title),
         featured: true,
         child: Column(

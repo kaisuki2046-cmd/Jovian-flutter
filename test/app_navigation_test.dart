@@ -16,9 +16,37 @@ import '../src/features/fortune/view/fortune_period_overview.dart'
     show FortunePeriodOverview;
 import '../src/features/fortune/view/fortune_period_pager.dart';
 import '../src/features/social/view/message_components.dart';
+import '../src/features/synastry/synastry.dart' show SynastryInviteLink;
 import 'support/birth_picker_fixture.dart';
 
 void main() {
+  test('invitation routes retain their trusted origin and entry tab', () async {
+    final origin = Uri.https('invite.example.test');
+    final parser = JovianRouteParser(synastryOrigin: origin);
+    const id = '00000000-0000-4000-8000-000000000001';
+    final direct = JovianLocation(
+      JovianTab.messages,
+      synastryInvite: const SynastryInviteLink.direct(id),
+    );
+    expect(
+      await parser.parseRouteInformation(
+        parser.restoreRouteInformation(direct),
+      ),
+      direct,
+    );
+    final path = '/invites/synastry/${'a' * 43}';
+    final external = await parser.parseRouteInformation(
+      RouteInformation(uri: origin.resolve(path)),
+    );
+    expect(external.tab, JovianTab.synastry);
+    expect(external.synastryInvite?.external, isTrue);
+    expect(parser.restoreRouteInformation(external).uri, origin.resolve(path));
+    final unknown = await parser.parseRouteInformation(
+      RouteInformation(uri: Uri.https('other.example.test', path)),
+    );
+    expect(unknown.synastryInvite, isNull);
+  });
+
   test(
     'the earliest saved version of a daily note survives repeat views',
     () async {
@@ -145,10 +173,20 @@ void main() {
       await tester.pumpWidget(const JovianApp());
       await tester.pumpAndSettle();
 
-      _expectModuleTitle(tester, '命理');
+      final scrollingTitle = find.byKey(
+        const ValueKey('destiny-scrolling-title'),
+      );
+      expect(find.widgetWithText(AppBar, '今日运势'), findsNothing);
+      expect(tester.getCenter(scrollingTitle).dx, closeTo(160, 1));
       expect(find.byTooltip('关闭动效'), findsNothing);
       expect(find.text('开始解读'), findsNothing);
       final todayNote = find.byKey(const ValueKey('destiny-note-front'));
+      await tester.drag(todayNote, const Offset(0, -255));
+      await tester.pumpAndSettle();
+      expect(scrollingTitle.hitTestable(), findsNothing);
+      await tester.dragFrom(const Offset(160, 125), const Offset(0, 370));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(scrollingTitle).dy, greaterThanOrEqualTo(0));
       final pager = find.byType(FortunePeriodPager).last;
       final periods = find.descendant(
         of: pager,
@@ -156,21 +194,16 @@ void main() {
       );
       Finder dot(FortuneNoteTopic topic) =>
           find.byKey(ValueKey(('fortune-topic-dot', topic)));
-      Finder letter(FortuneNoteTopic topic) =>
-          find.byKey(ValueKey(('fortune-topic-letter', topic)));
-      expect(find.text('今日运势'), findsNothing);
-      for (final (index, topic) in FortuneNoteTopic.values.indexed) {
-        final character = ['今', '日', '运', '势'][index];
+      Finder icon(FortuneNoteTopic topic) =>
+          find.byKey(ValueKey(('fortune-topic-icon', topic)));
+      for (final topic in FortuneNoteTopic.values) {
+        expect(tester.widget<CustomPaint>(icon(topic)).painter, isNotNull);
         expect(
-          find.descendant(of: letter(topic), matching: find.text(character)),
-          findsOneWidget,
-        );
-        expect(
-          tester.getBottomLeft(letter(topic)).dy,
+          tester.getBottomLeft(icon(topic)).dy,
           lessThan(tester.getTopLeft(dot(topic)).dy),
         );
         expect(
-          tester.getCenter(letter(topic)).dx,
+          tester.getCenter(icon(topic)).dx,
           closeTo(tester.getCenter(dot(topic)).dx, 1),
         );
       }
@@ -179,11 +212,12 @@ void main() {
         final activeStyle =
             tester.widget<AnimatedContainer>(activeDot).decoration
                 as BoxDecoration;
-        final activeLetter = tester
-            .widget<AnimatedDefaultTextStyle>(letter(activeTopic))
-            .style;
+        final activeIconSize = tester.getSize(icon(activeTopic)).width;
         expect(activeStyle.color, activeTopic.tone.notePaper);
-        expect(activeLetter.color, (activeStyle.border! as Border).top.color);
+        expect(
+          (activeStyle.border! as Border).top.color,
+          activeTopic.tone.accent,
+        );
         final otherColors = <Color?>{};
         for (final topic in FortuneNoteTopic.values.where(
           (item) => item != activeTopic,
@@ -194,11 +228,10 @@ void main() {
           final style =
               tester.widget<AnimatedContainer>(inactiveDot).decoration
                   as BoxDecoration;
-          final inactiveLetter = tester
-              .widget<AnimatedDefaultTextStyle>(letter(topic))
-              .style;
-          expect(activeLetter.fontSize, greaterThan(inactiveLetter.fontSize!));
-          expect(activeLetter.color, isNot(inactiveLetter.color));
+          expect(
+            activeIconSize,
+            greaterThan(tester.getSize(icon(topic)).width),
+          );
           otherColors.add(style.color);
         }
         expect(otherColors, hasLength(1));
@@ -329,6 +362,94 @@ void main() {
         of: activePeriod,
         matching: find.byKey(const ValueKey('fortune-outing-card')),
       );
+      final overviewCard = find.descendant(
+        of: activePeriod,
+        matching: find.byKey(const ValueKey('fortune-overview-reading-card')),
+      );
+      final periodSample = fortunePeriodSamples[FortunePeriod.day]!;
+      final headline = find.descendant(
+        of: overviewCard,
+        matching: find.text(periodSample.summary),
+      );
+      final reading = find.descendant(
+        of: overviewCard,
+        matching: find.text(periodSample.reading),
+      );
+      expect(headline, findsOneWidget);
+      expect(reading, findsOneWidget);
+      expect(
+        find.descendant(
+          of: overviewCard,
+          matching: find.byKey(const ValueKey('fortune-overview-orbit')),
+        ),
+        findsOneWidget,
+      );
+      expect(detailText(periodSample.reading), findsOneWidget);
+      expect(
+        tester.widget<Text>(headline).style!.fontSize!,
+        greaterThan(tester.widget<Text>(reading).style!.fontSize!),
+      );
+      expect(
+        tester.getTopLeft(headline).dy,
+        lessThan(tester.getTopLeft(reading).dy),
+      );
+      expect(
+        tester.getTopLeft(overviewCard).dy,
+        lessThan(tester.getTopLeft(outingCard).dy),
+      );
+      final wealth = find.descendant(
+        of: activePeriod,
+        matching: find.byKey(const ValueKey('fortune-wealth-card')),
+      );
+      final romance = find.descendant(
+        of: activePeriod,
+        matching: find.byKey(const ValueKey('fortune-romance-card')),
+      );
+      expect(
+        tester.getTopLeft(wealth).dy,
+        closeTo(tester.getBottomLeft(outingCard).dy + 10, .1),
+      );
+      expect(
+        tester.getTopLeft(romance).dy,
+        closeTo(tester.getBottomLeft(swatchCard).dy + 10, .1),
+      );
+      expect(tester.getTopLeft(wealth).dx, tester.getTopLeft(outingCard).dx);
+      expect(tester.getTopLeft(romance).dx, tester.getTopLeft(swatchCard).dx);
+      expect(
+        tester.getTopLeft(romance).dy,
+        lessThan(tester.getTopLeft(wealth).dy),
+      );
+      expect(
+        tester.getTopLeft(romance).dy,
+        lessThan(tester.getTopLeft(detailText('行动建议')).dy),
+      );
+      Color? cardFill(Finder card) => tester
+          .widget<Material>(
+            find.descendant(of: card, matching: find.byType(Material)).first,
+          )
+          .color;
+      expect(cardFill(outingCard), Colors.white);
+      expect(cardFill(swatchCard), cardFill(outingCard));
+      expect(cardFill(wealth), cardFill(outingCard));
+      expect(cardFill(romance), isNot(cardFill(outingCard)));
+      expect(cardFill(overviewCard), isNot(cardFill(romance)));
+      expect(cardFill(overviewCard), isNot(cardFill(outingCard)));
+      final iconColors = <Color?>{};
+      for (final (card, icon) in [
+        (outingCard, Icons.directions_walk_rounded),
+        (swatchCard, Icons.palette_rounded),
+        (wealth, Icons.account_balance_wallet_rounded),
+        (romance, Icons.favorite_rounded),
+      ]) {
+        iconColors.add(
+          tester
+              .widget<Icon>(
+                find.descendant(of: card, matching: find.byIcon(icon)),
+              )
+              .color,
+        );
+      }
+      expect(iconColors, hasLength(4));
       expect(
         tester.getTopLeft(swatchCard).dy,
         tester.getTopLeft(outingCard).dy,
@@ -341,9 +462,7 @@ void main() {
         tester.getSize(outingCard).height,
         greaterThan(tester.getSize(swatchCard).height),
       );
-      final outingDetail = find.text(
-        fortunePeriodSamples[FortunePeriod.day]!.outing.detail,
-      );
+      final outingDetail = find.text(periodSample.outing.detail);
       expect(outingDetail, findsNothing);
       await tester.ensureVisible(detailText('出行建议'));
       await tester.tap(detailText('出行建议'));
@@ -453,19 +572,24 @@ void main() {
       await finishFortuneTransition();
       expectPeriodPage('本月');
       expect(detailText('历史便签'), findsNothing);
-      expect(detailText('先安排行程，再推进手头的事。'), findsOneWidget);
+      expect(detailText('给这个月定一个看得见的成果。'), findsOneWidget);
+      expect(detailText('本月关键节点'), findsOneWidget);
+      expect(detailText('本月重点'), findsOneWidget);
+      expect(detailText('出行建议'), findsNothing);
       final today = tester.widget<FortuneMonthCalendar>(calendar).today;
       Finder calendarDay(DateTime date) => find.byKey(
         ValueKey(('fortune-calendar-day', date.year, date.month, date.day)),
       );
       expect(calendarDay(today), findsOneWidget);
       expect(
-        tester.getBottomLeft(calendar).dy,
-        lessThan(tester.getTopLeft(detailText('先安排行程，再推进手头的事。')).dy),
+        tester.getTopLeft(calendar).dy,
+        greaterThan(tester.getBottomLeft(detailText('给这个月定一个看得见的成果。')).dy),
       );
-      await tester.tap(
-        find.byKey(const ValueKey('fortune-calendar-next-month')),
+      final nextMonth = find.byKey(
+        const ValueKey('fortune-calendar-next-month'),
       );
+      await tester.ensureVisible(nextMonth);
+      await tester.tap(nextMonth);
       await tester.pump();
       expect(
         calendarDay(DateTime.utc(today.year, today.month + 1)),
@@ -492,7 +616,10 @@ void main() {
       await finishFortuneTransition();
       expectPeriodPage('本周');
       expect(calendar, findsNothing);
-      expect(find.text('本周运势分布'), findsOneWidget);
+      expect(find.text('一周节奏'), findsOneWidget);
+      expect(find.text('工作与安排'), findsOneWidget);
+      expect(find.text('关系与休息'), findsOneWidget);
+      expect(detailText('出行建议'), findsNothing);
       await tester.tap(find.byType(BackButton).hitTestable());
       await tester.pumpAndSettle();
 
@@ -587,7 +714,7 @@ void main() {
         tester.widget<FortunePeriodPager>(pager).period,
         FortunePeriod.week,
       );
-      expect(find.text('本周运势分布'), findsOneWidget);
+      expect(find.text('一周节奏'), findsOneWidget);
       expect(tester.getTopLeft(periods).dy, closeTo(stripTop, 1));
       final inner = nested.innerController.position;
       inner.jumpTo(96);
@@ -605,16 +732,21 @@ void main() {
         FortunePeriod.month,
       );
       for (final title in topics) {
-        expect(detailText(title), findsOneWidget);
+        expect(detailText(title), findsNothing);
       }
       expect(detailText('幸运色'), findsNothing);
-      expect(find.text('先安排行程，再推进手头的事。'), findsOneWidget);
+      expect(find.text('给这个月定一个看得见的成果。'), findsOneWidget);
+      expect(find.text('本月关键节点'), findsOneWidget);
       await tester.tap(find.descendant(of: periods, matching: find.text('本年')));
       await finishFortuneTransition();
       expect(
         tester.widget<FortunePeriodPager>(pager).period,
         FortunePeriod.year,
       );
+      expect(detailText('四季路线图'), findsOneWidget);
+      expect(detailText('年度机会与挑战'), findsOneWidget);
+      expect(detailText('年度主题'), findsOneWidget);
+      expect(detailText('本月关键节点'), findsNothing);
       expect(inner.pixels, closeTo(96, 1));
       expect(tester.takeException(), isNull);
     },
@@ -827,7 +959,9 @@ void main() {
       await tester.pumpWidget(const JovianApp());
       await tester.pumpAndSettle();
       expect(_selection(tester), JovianTab.synastry.index);
-      _expectModuleTitle(tester, '合盘');
+      expect(find.widgetWithText(AppBar, '合盘'), findsNothing);
+      expect(find.text('你们之间，有着怎样的羁绊？').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('合盘记录').hitTestable(), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));
       await tester.pump();

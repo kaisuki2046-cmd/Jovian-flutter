@@ -5,6 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../model/synastry_relationship.dart';
 
+const synastryFamilyGlow = Color(0xffffbd86);
+const synastryFriendshipGlow = Color(0xff79cfa1);
+const synastryRomanceGlow = Color(0xfff480b1);
+const synastryCollaborationGlow = Color(0xff78a5fa);
+const synastryConnectorWidth = 2.1;
+
 (Color ink, Color glow) synastryConnectionColors(
   ThemeData theme,
   SynastryRelationship? relationship,
@@ -13,19 +19,19 @@ import '../model/synastry_relationship.dart';
   return switch (relationship) {
     SynastryRelationship.romance => (
       dark ? const Color(0xffff8fc6) : const Color(0xffbe225f),
-      const Color(0xfff54798),
+      synastryRomanceGlow,
     ),
     SynastryRelationship.friendship => (
-      dark ? const Color(0xffffcc89) : const Color(0xffa65816),
-      const Color(0xffffa14c),
+      dark ? const Color(0xffa0e5bf) : const Color(0xff2e805a),
+      synastryFriendshipGlow,
     ),
     SynastryRelationship.collaboration => (
       dark ? const Color(0xffa7c8ff) : const Color(0xff255ac5),
-      const Color(0xff609bff),
+      synastryCollaborationGlow,
     ),
     SynastryRelationship.family => (
-      dark ? const Color(0xffdce0f0) : const Color(0xff626878),
-      const Color(0xffb3bad5),
+      dark ? const Color(0xffffd3a9) : const Color(0xffb86b31),
+      synastryFamilyGlow,
     ),
     null => (theme.colorScheme.onSurfaceVariant, Colors.transparent),
   };
@@ -45,9 +51,10 @@ void paintSynastryConnectionTrail(
   Color glow, {
   required double head,
   required double length,
+  double width = 1.3,
   bool loop = true,
 }) {
-  final line = synastryConnectionStroke(ink, 1.3);
+  final line = synastryConnectionStroke(ink, width);
   final tail = head - length;
   final start = loop ? tail : math.max(0.0, tail);
   final end = loop ? head : math.min(1.0, head);
@@ -69,7 +76,7 @@ void paintSynastryConnectionTrail(
     haloPath,
     synastryConnectionStroke(
       glow.withValues(alpha: .46 * ((end - tail) / length).clamp(0.0, 1.0)),
-      3.8,
+      width + 2.5,
     )..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.8),
   );
 

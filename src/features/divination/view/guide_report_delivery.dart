@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
@@ -12,6 +13,12 @@ const _stillLife = Duration(milliseconds: 360);
 const _dragRippleSpacing = 76.0;
 const _dragRippleInterval = Duration(milliseconds: 400);
 const _progressWidth = 156.0;
+const _tipInterval = Duration(seconds: 10);
+const _readingTips = [
+  '六爻用三枚铜钱投六次，从下往上排成一卦。',
+  '梅花易数可以从时间或数字取数，再由数字推得卦象。',
+  '同一张塔罗牌放在不同牌位，解读的重点也会随之改变。',
+];
 
 typedef _Touch = ({
   Offset position,
@@ -43,6 +50,8 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
   );
   late final _assistantMotion = Listenable.merge([_flow, _progress]);
   late final AppLifecycleListener _lifecycle;
+  final _tipIndex = ValueNotifier(0);
+  Timer? _tipTimer;
 
   // Leave the last stretch for the finished report from the gateway.
   double get _progressFraction =>
@@ -61,8 +70,17 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
   }
 
   void _syncFlow() {
-    if (guideMotionEnabled(context) &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+    final active =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (active) {
+      _tipTimer ??= Timer.periodic(_tipInterval, (_) {
+        _tipIndex.value = (_tipIndex.value + 1) % _readingTips.length;
+      });
+    } else {
+      _tipTimer?.cancel();
+      _tipTimer = null;
+    }
+    if (active && guideMotionEnabled(context)) {
       if (!_flow.isAnimating) _flow.repeat();
       if (!_progress.isAnimating && !_progress.isCompleted) _progress.forward();
     } else {
@@ -126,6 +144,8 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
   @override
   void dispose() {
     _lifecycle.dispose();
+    _tipTimer?.cancel();
+    _tipIndex.dispose();
     _flow.dispose();
     _progress.dispose();
     _ticker.dispose();
@@ -187,92 +207,135 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
               ),
             ),
           ),
-          Center(
-            child: IgnorePointer(
-              child: Column(
-                key: const ValueKey('guide-report-loading'),
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Semantics(
-                    label: context.uiLabel('戴着蓝色耳机的果冻章鱼助手'),
-                    image: true,
-                    child: SizedBox.square(
-                      dimension: 126,
-                      child: Flow(
-                        clipBehavior: Clip.none,
-                        delegate: _ReportPaintMotion(_assistantMotion, () {
-                          if (!motion) return Matrix4.identity();
-                          final tip = (_progressFraction - .5) * _progressWidth;
-                          final phase = _flow.value * (2 * math.pi * 4);
-                          final sway = math.sin(phase);
-                          final lift = 1.25 * (math.cos(phase) - 1);
-                          return Matrix4.translationValues(
-                              63 + tip + 4 * sway,
-                              lift + 63,
-                              0,
-                            )
-                            ..rotateZ(.04 * sway)
-                            ..translateByDouble(-63, -63, 0, 1);
-                        }),
-                        children: const [
-                          GuideAssistantStill(
-                            key: ValueKey('guide-report-assistant'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Semantics(
-                    liveRegion: true,
-                    label: context.uiLabel('正在生成报告'),
-                    child: ClipRRect(
-                      key: const ValueKey('guide-report-progress'),
-                      borderRadius: BorderRadius.circular(5),
-                      child: ColoredBox(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: dark ? .17 : .12,
-                        ),
-                        child: SizedBox(
-                          width: _progressWidth,
-                          height: 6,
+          IgnorePointer(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final centerY = constraints.maxHeight / 2;
+                final assistantSize = math.min(126.0, centerY * .68);
+                final half = assistantSize / 2;
+                final width = math.min(
+                  _progressWidth,
+                  constraints.maxWidth * .60,
+                );
+                return Stack(
+                  key: const ValueKey('guide-report-loading'),
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                      bottom: centerY + 17,
+                      child: Semantics(
+                        label: context.uiLabel('戴着蓝色耳机的果冻章鱼助手'),
+                        image: true,
+                        child: SizedBox.square(
+                          dimension: assistantSize,
                           child: Flow(
-                            delegate: _ReportPaintMotion(
-                              _progress,
-                              () => Matrix4.diagonal3Values(
-                                _progressFraction,
-                                1,
-                                1,
-                              ),
-                            ),
-                            children: [
-                              DecoratedBox(
-                                key: const ValueKey(
-                                  'guide-report-progress-fill',
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(5),
-                                  gradient: LinearGradient(
-                                    colors: dark
-                                        ? const [
-                                            Color(0xff9db8f7),
-                                            Color(0xffe4c8f5),
-                                          ]
-                                        : const [
-                                            Color(0xff6f8fc1),
-                                            Color(0xffa481ad),
-                                          ],
-                                  ),
-                                ),
+                            clipBehavior: Clip.none,
+                            delegate: _ReportPaintMotion(_assistantMotion, () {
+                              if (!motion) return Matrix4.identity();
+                              final tip = (_progressFraction - .5) * width;
+                              final phase = _flow.value * (2 * math.pi * 4);
+                              final sway = math.sin(phase);
+                              final lift = 1.25 * (math.cos(phase) - 1);
+                              return Matrix4.translationValues(
+                                  half + tip + 4 * sway,
+                                  lift + half,
+                                  0,
+                                )
+                                ..rotateZ(.04 * sway)
+                                ..translateByDouble(-half, -half, 0, 1);
+                            }),
+                            children: const [
+                              GuideAssistantStill(
+                                key: ValueKey('guide-report-assistant'),
                               ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                    Semantics(
+                      liveRegion: true,
+                      label: context.uiLabel('正在生成报告'),
+                      child: ClipRRect(
+                        key: const ValueKey('guide-report-progress'),
+                        borderRadius: BorderRadius.circular(5),
+                        child: ColoredBox(
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: dark ? .17 : .12,
+                          ),
+                          child: SizedBox(
+                            width: width,
+                            height: 6,
+                            child: Flow(
+                              delegate: _ReportPaintMotion(
+                                _progress,
+                                () => Matrix4.diagonal3Values(
+                                  _progressFraction,
+                                  1,
+                                  1,
+                                ),
+                              ),
+                              children: [
+                                DecoratedBox(
+                                  key: const ValueKey(
+                                    'guide-report-progress-fill',
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(5),
+                                    gradient: LinearGradient(
+                                      colors: dark
+                                          ? const [
+                                              Color(0xff9db8f7),
+                                              Color(0xffe4c8f5),
+                                            ]
+                                          : const [
+                                              Color(0xff6f8fc1),
+                                              Color(0xffa481ad),
+                                            ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: centerY + 20,
+                      left: 20,
+                      right: 20,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 300),
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: _tipIndex,
+                            builder: (context, index, _) => AnimatedSwitcher(
+                              duration: motion
+                                  ? const Duration(milliseconds: 280)
+                                  : Duration.zero,
+                              child: UiText(
+                                _readingTips[index],
+                                key: ValueKey('guide-report-tip-$index'),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 12,
+                                  height: 1.45,
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: dark ? .66 : .60,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],

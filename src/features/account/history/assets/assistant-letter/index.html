@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>神煞卡牌</title>
-  <link rel="preload" as="image" href="assets/card-huagai-framed.png">
+  <link rel="preload" as="image" href="assets/card-huagai-framed.webp">
   <style>
     /* ===== 色板与尺寸 ===== */
     :root {
@@ -18,13 +18,6 @@
       --lilac: #B2A2D8;
       --neon: #5FCBFF;
       --stock: #f7f0e6;
-      --paper-grain: none;
-      --envelope-height: .86;
-      --covered-art: 24%;
-      --print-ink: saturate(.83) contrast(.95) sepia(.05);
-      --shadow-card: 1px 2px 3px #392c2225, 5px 10px 24px #40312329;
-      --shadow-small: 1px 1px 2px #392c2229, 3px 5px 11px #4031232b;
-      --radius-card: 13px;
       --radius-art: 8px;
       --radius-pill: 999px;
       --radius-tag: 9px;
@@ -68,6 +61,7 @@
       width: 100%;
       height: 100dvh;
       overflow: hidden;
+      touch-action: pan-y pinch-zoom;
     }
     .home {
       height: 100%;
@@ -78,9 +72,9 @@
       padding-block: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
       scrollbar-width: none;
       overscroll-behavior: contain;
+      touch-action: pan-y pinch-zoom;
     }
     .home[inert] { visibility: hidden; }
-    .home.is-opening[inert] { visibility: visible; }
     .chip-button {
       display: inline-grid;
       place-items: center;
@@ -110,114 +104,38 @@
     :root[data-appearance="dark"] .home :is(.chip--light, .arrow-face) { background: #39343f; }
     :root[data-appearance="dark"] .home .page-dot:not([aria-current="true"]) span { background: #eeeaf34d; }
 
-    /* ===== 堆叠信封与原地换卡 ===== */
+
+    /* ===== 叠放卡牌 ===== */
     .inbox {
       display: flex;
       flex: 1 0 auto;
       flex-direction: column;
       justify-content: center;
-      padding-block: 0;
-      touch-action: pan-y pinch-zoom;
       user-select: none;
     }
     .home::-webkit-scrollbar { display: none; }
     .fan-stage {
-      --envelope-width: min(calc(100cqw - 32px), 204px);
-      --closed-card-height: calc(var(--envelope-width) * 1.5 * var(--envelope-height));
-      --stack-rise: calc(var(--envelope-width) * .365);
-      --stack-top: 9px;
-      --stack-foot: 18px;
+      --card-width: 0px;
+      --stack-rise: 0px;
       position: relative;
       isolation: isolate;
       flex: none;
-      height: calc(var(--closed-card-height) + var(--stack-rise) + var(--stack-top) + var(--stack-foot));
-    }
-    .fan-stage::before {
-      content: "";
-      position: absolute;
-      z-index: -1;
-      inset: auto calc(50% - var(--envelope-width) * .61) 12px;
-      height: 30px;
-      background: radial-gradient(ellipse at center, #55442e26, transparent 72%);
-      filter: blur(8px);
-      pointer-events: none;
+      width: 100%;
+      height: calc(var(--card-width) * 1.5 + var(--stack-rise) + 12px);
     }
     .fan-card {
       position: absolute;
-      top: var(--stack-top);
-      left: calc(50% - var(--envelope-width) / 2);
-      width: var(--envelope-width);
-      height: var(--closed-card-height);
-      transform-origin: center;
-      filter: drop-shadow(1px 4px 6px #40312334);
-      transform: perspective(960px) translate3d(var(--card-x, 0px), var(--card-y, 0px), var(--card-z, 0px))
-                 rotateZ(var(--card-roll, 0deg)) rotateY(var(--card-yaw, 0deg)) rotateX(var(--card-pitch, 0deg));
+      top: 4px;
+      left: calc(50% - var(--card-width) / 2);
+      width: var(--card-width);
+      transform-origin: 50% 26%;
       will-change: transform;
+      touch-action: none;
     }
-    .fan-face {
-      position: absolute;
-      inset: 0 0 auto;
-      height: calc(100% / var(--envelope-height));
-      clip-path: inset(0 0 var(--covered-art));
-      background: var(--card-face) center / contain no-repeat;
-    }
-    .envelope-pocket {
-      --pocket-shoulder: 64%;
-      --pocket-valley: 72%;
-      --pocket-ink: color-mix(in srgb, var(--pocket-paper), #26212b 58%);
-      --foil-width: clamp(1.7px, .64cqw, 2.6px);
-      --foil-edge: linear-gradient(128deg, #a8783e, #ebcc87 26%, #fff1c4 38%,
-        #b98846 56%, #eccf8e 73%, #fff2c5 82%, #ae7e42);
-      position: absolute;
-      inset: 0 2% .4%;
-      container-type: inline-size;
-      pointer-events: none;
-      border-radius: 0 0 7% 7% / 0 0 5.4% 5.4%;
-      clip-path: polygon(0 var(--pocket-shoulder), 50% var(--pocket-valley),
-        100% var(--pocket-shoulder), 100% 100%, 0 100%);
-      background: var(--foil-edge);
-    }
-    .envelope-pocket[data-theme="yima"] {
-      --pocket-shoulder: 61.5%;
-      --pocket-valley: 69.5%;
-    }
-    .envelope-pocket::before {
-      content: "";
-      position: absolute;
-      inset: 0 var(--foil-width) var(--foil-width);
-      border-radius: inherit;
-      clip-path: polygon(0 calc(var(--pocket-shoulder) + var(--foil-width) * 1.65),
-        50% calc(var(--pocket-valley) + var(--foil-width) * 1.65),
-        100% calc(var(--pocket-shoulder) + var(--foil-width) * 1.65), 100% 100%, 0 100%);
-      background:
-        var(--paper-grain) left bottom / 152px 152px repeat,
-        linear-gradient(150deg, #fbf4e89e 30%, transparent 98%) var(--pocket-paper);
-    }
-    .envelope-seal {
-      position: absolute;
-      top: 85%;
-      left: 50%;
-      display: grid;
-      place-items: center;
-      width: 15%;
-      aspect-ratio: 1;
-      translate: -50% -50%;
-      border-radius: 50%;
-      background:
-        var(--paper-grain) center / 152px 152px,
-        color-mix(in srgb, var(--pocket-paper), #fbf4e8 65%);
-      box-shadow: 0 1px 3px #4b33264d;
-      color: var(--pocket-ink);
-      font: 600 8cqw / 1 "Songti SC", Georgia, serif;
-    }
-    .envelope-seal::before {
-      content: "";
-      position: absolute;
-      inset: 8%;
-      border: 1px solid #a8783e;
-      border-radius: inherit;
-      opacity: .64;
-    }
+    .fan-card[hidden] { will-change: auto; }
+    .fan-card:focus-visible { outline-offset: 0; border-radius: 5%; }
+    .detail-panel .fan-card[data-depth="0"] { cursor: default; }
+    .fan-stage.is-moving .fan-card:focus-visible { outline-color: transparent; }
 
     /* ===== 首页标题、操作与分页 ===== */
     .home-copy {
@@ -291,41 +209,7 @@
     .collection-label small { color: var(--ink-2); font-size: 10px; }
     .collection-empty { margin-top: 10px; color: var(--ink-2); line-height: 1.75; }
 
-    /* ===== 抽出信笺 ===== */
-    .fan-card.opening-source { visibility: hidden; }
-    .letter-opening {
-      position: absolute;
-      inset: 0;
-      z-index: 4;
-      overflow: hidden;
-    }
-    .opening-pose {
-      position: absolute;
-      top: 0;
-      left: 0;
-      transform-origin: top left;
-    }
-    .opening-back, .opening-paper {
-      position: absolute;
-    }
-    .opening-back {
-      inset: 5% 4% 1%;
-      border-radius: 5%;
-      opacity: 0;
-      background:
-        var(--paper-grain) center / 152px 152px,
-        linear-gradient(155deg, #fbf4e8, var(--pocket-paper));
-      box-shadow: 0 2px 9px #392c2233;
-    }
-    .opening-paper {
-      inset: 0 0 auto;
-      aspect-ratio: var(--card-ratio, 2 / 3);
-      isolation: isolate;
-      transform-origin: top left;
-      background: var(--card-face) center / contain no-repeat;
-    }
-
-    /* ===== 展开后的信封详情 ===== */
+    /* ===== 大卡详情 ===== */
     .overlay {
       position: absolute;
       inset: 0;
@@ -344,20 +228,13 @@
       overflow-x: hidden;
       overscroll-behavior: contain;
       scrollbar-width: none;
-      animation: detail-in 340ms cubic-bezier(.18,.67,.29,1) both;
+      touch-action: pan-y pinch-zoom;
+      animation: detail-in 220ms cubic-bezier(.18,.67,.29,1) both;
     }
     .detail-panel::-webkit-scrollbar { display: none; }
-    .overlay.from-envelope .detail-panel { animation: none; }
-    .detail-card {
-      position: relative;
-      flex: none;
-      width: min(100%, 460px);
-      transform: perspective(1000px) translateX(var(--read-x, 0px))
-                 rotateZ(var(--read-roll, 0deg)) rotateY(var(--read-yaw, 0deg));
-      touch-action: pan-y pinch-zoom;
-    }
     .detail-hero {
       position: relative;
+      display: block;
       aspect-ratio: var(--card-ratio, 2 / 3);
       isolation: isolate;
     }
@@ -369,8 +246,8 @@
     .close-button {
       position: absolute;
       z-index: 2;
-      right: 0;
-      top: 0;
+      right: max(7px, env(safe-area-inset-right), calc((100% - 460px) / 2));
+      top: max(7px, env(safe-area-inset-top));
       display: grid;
       place-items: center;
     }
@@ -385,14 +262,6 @@
       font-size: 11px;
     }
     .detail-pager { flex: none; }
-    .detail-name {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
     .rate-note { margin: 0 0 9px; text-align: center; font-size: 10.5px; color: var(--ink-2); }
     :root[data-appearance="dark"] .rate-note { color: #c6c0cb; }
     .card-inscription {
@@ -423,8 +292,8 @@
       line-height: 1.6;
       text-wrap: pretty;
     }
-    :is(.detail-card, .opening-pose)[data-theme="yima"] .card-inscription-tags { top: 60.8%; }
-    :is(.detail-card, .opening-pose)[data-theme="yima"] .card-inscription-copy { top: 68.6%; }
+    [data-theme="yima"] .card-inscription-tags { top: 60.8%; }
+    [data-theme="yima"] .card-inscription-copy { top: 68.6%; }
     :root[data-appearance="dark"] .detail-pager .page-dot span { background: #eeeaf34d; }
     :root[data-appearance="dark"] .detail-pager .page-dot[aria-current="true"] span { background: #eeeaf3; }
 
@@ -434,6 +303,9 @@
       pointer-events: none;
       z-index: 1;
     }
+    :is(.scene-light, .scene-star, .scene-flowers, .scene-petal) { display: none; }
+    .detail-panel .fan-stage:not(.is-moving) .fan-card[data-depth="0"]
+      :is(.scene-light, .scene-star, .scene-flowers, .scene-petal) { display: block; }
     .scene-light {
       left: var(--moon-x);
       top: var(--moon-y);
@@ -471,8 +343,8 @@
       animation: petal-drift 5.2s ease-in-out var(--delay, 0s) infinite;
     }
     @keyframes detail-in {
-      from { opacity: .55; filter: blur(5px); transform: perspective(900px) translateY(11px) rotateX(4deg); }
-      to { opacity: 1; filter: blur(0); transform: perspective(900px) translateY(0) rotateX(0deg); }
+      from { opacity: 0; transform: translate3d(0, 9px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
     @keyframes moon-glow {
       from { opacity: .24; transform: scale(.82); }
@@ -494,11 +366,11 @@
 
     /* ===== 短屏与减弱动效 ===== */
     @media (max-height: 700px) {
-      .fan-stage { --stack-top: 7px; --stack-foot: 14px; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
-      .scene-light, .scene-star, .scene-flowers, .scene-petal { display: none; }
+      .detail-panel .fan-stage:not(.is-moving) .fan-card[data-depth="0"]
+        :is(.scene-light, .scene-star, .scene-flowers, .scene-petal) { display: none; }
     }
   </style>
 </head>
@@ -506,7 +378,7 @@
   <main class="phone" aria-label="神煞卡牌">
     <div class="home" id="home">
       <section class="inbox" id="inbox" aria-label="神煞卡牌">
-        <div class="fan-stage" id="fan-stage" role="group" aria-label="信封卡"></div>
+        <div class="fan-stage" id="fan-stage" role="group" aria-label="神煞牌堆"></div>
         <div class="home-copy">
           <div class="headline">
             <button class="arrow" id="previous" type="button" aria-label="上一张"><span class="arrow-face press" aria-hidden="true">‹</span></button>
@@ -518,39 +390,21 @@
             <button class="chip-button" id="home-save" type="button" aria-pressed="false"><span class="chip chip--light press">♡ 收藏</span></button>
             <button class="chip-button" id="collection-tab" type="button" aria-controls="collection" hidden><span class="chip chip--light press">我的收藏</span></button>
           </div>
-          <nav class="pager" id="home-pager" aria-label="选择信封"></nav>
+          <nav class="pager" id="home-pager" aria-label="选择神煞卡"></nav>
         </div>
       </section>
 
       <section class="collection" id="collection" aria-labelledby="collection-title" hidden>
         <button id="collection-return" type="button" aria-controls="inbox">‹ 返回卡牌</button>
         <h1 id="collection-title">我的收藏</h1>
-        <p class="collection-empty" id="collection-empty">收藏后的信封会出现在这里。</p>
+        <p class="collection-empty" id="collection-empty">收藏后的卡牌会出现在这里。</p>
         <ul class="collection-list" id="collection-list"></ul>
       </section>
     </div>
 
-    <div class="letter-opening" id="letter-opening" aria-hidden="true" hidden></div>
-    <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="角色卡详情" hidden>
+    <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="神煞卡牌详情" hidden>
+      <button class="close-button" id="close-detail" type="button" aria-label="关闭详情"><span class="press" aria-hidden="true">✕</span></button>
       <div class="detail-panel">
-        <article class="detail-card" id="detail-card" aria-labelledby="detail-name">
-          <h2 class="detail-name" id="detail-name" aria-live="polite"></h2>
-          <div class="detail-hero" id="detail-hero">
-            <div class="detail-image" id="detail-image" role="img"></div>
-            <i class="scene-light" id="scene-moon" aria-hidden="true" hidden></i>
-            <i class="scene-star" style="--x:18%;--y:22%" aria-hidden="true"></i>
-            <i class="scene-star" style="--x:76%;--y:29%;--delay:-1.3s" aria-hidden="true"></i>
-            <i class="scene-star" style="--x:89%;--y:46%;--delay:-2.1s" aria-hidden="true"></i>
-            <i class="scene-flowers" id="scene-flowers" aria-hidden="true" hidden></i>
-            <i class="scene-petal" style="--x:12%;--y:50%;--delay:-.7s" aria-hidden="true"></i>
-            <i class="scene-petal" style="--x:82%;--y:53%;--delay:-2.8s" aria-hidden="true"></i>
-            <div class="card-inscription" id="detail-inscription">
-              <div class="card-inscription-tags" aria-label="分类与命盘出现率"><span></span><span id="detail-rate"></span></div>
-              <p class="card-inscription-copy"></p>
-            </div>
-            <button class="close-button" id="close-detail" type="button" aria-label="关闭详情"><span class="press" aria-hidden="true">✕</span></button>
-          </div>
-        </article>
         <nav class="pager detail-pager" id="detail-pager" aria-label="选择角色卡"></nav>
         <p class="rate-note">出现率按 518,400 种干支组合等权估算</p>
       </div>
@@ -576,21 +430,18 @@
       {"theme":"yima","title":"驿马","category":"变动类","rate":36.6,"description":"驿马取奔走迁徙之象，传统命理常用它来谈出行、迁居和环境转换。","ratio":"1055 / 1491","flowers":[17,54]}
     ];
 
-    /* ===== 渲染信封、详情与收藏 ===== */
+    /* ===== 渲染卡牌与收藏 ===== */
     if (new URLSearchParams(location.search).get('appearance') === 'dark') {
       document.documentElement.dataset.appearance = 'dark';
     }
     const byId = (id) => document.getElementById(id);
+    const phone = document.querySelector('.phone');
     const home = byId('home');
     const inbox = byId('inbox');
-    const openingLayer = byId('letter-opening');
     const overlay = byId('overlay');
     const detailPanel = overlay.querySelector('.detail-panel');
     const fanStage = byId('fan-stage');
-    const headline = inbox.querySelector('.headline');
-    const detailCard = byId('detail-card');
-    const detailHero = byId('detail-hero');
-    const detailInscription = byId('detail-inscription');
+    const homeCopy = inbox.querySelector('.home-copy');
     const closeButton = byId('close-detail');
     const homeSave = byId('home-save');
     const collection = byId('collection');
@@ -604,70 +455,40 @@
     let activeIndex = 0;
     let returnFocus = null;
 
-    /* ===== 纸浆纹理 ===== */
-    function setPaperGrain() {
-      const tile = document.createElement('canvas');
-      tile.width = tile.height = 220;
-      const context = tile.getContext('2d');
-      if (!context) return;
-
-      let seed = 747318;
-      const nextSample = () => {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-      const grain = context.createImageData(tile.width, tile.height);
-      for (let index = 0; index < grain.data.length; index += 4) {
-        const bright = nextSample() > .54;
-        grain.data[index] = bright ? 255 : 74;
-        grain.data[index + 1] = bright ? 246 : 60;
-        grain.data[index + 2] = bright ? 221 : 45;
-        grain.data[index + 3] = nextSample() * (bright ? 27 : 20);
-      }
-      context.putImageData(grain, 0, 0);
-      context.lineWidth = .7;
-      for (let index = 0; index < 360; index++) {
-        const x = nextSample() * tile.width;
-        const y = nextSample() * tile.height;
-        const length = .6 + nextSample() * 3.4;
-        context.strokeStyle = nextSample() > .55 ? '#fff9e656' : '#5b49382e';
-        context.beginPath();
-        context.moveTo(x, y);
-        context.lineTo(x + length, y + (nextSample() - .5) * length);
-        context.stroke();
-      }
-      document.documentElement.style.setProperty('--paper-grain', `url("${tile.toDataURL()}")`);
-    }
-
     function artwork(letter) {
-      return 'assets/card-' + letter.theme + '-framed.png';
+      return 'assets/card-' + letter.theme + '-framed.webp';
     }
-
-    // These colors and seals match the Flutter cards on the report cover.
-    const envelopes = {
-      huagai: ['#bdafd2', '盖'], peach: ['#e1b5bd', '桃'], tianchu: ['#dec08b', '厨'],
-      wenchang: ['#b1c8ae', '昌'], tianyi: ['#aac2c9', '乙'], yuede: ['#bfc6dc', '月'],
-      tiande: ['#b3cccb', '德'], guoyin: ['#d4b29c', '印'], fuxing: ['#e2afa4', '福'],
-      lu: ['#c4ca9d', '禄'], yima: ['#abbed8', '驿']
-    };
 
     function applyArtwork(element, letter) {
       element.style.setProperty('--card-face', 'url("' + artwork(letter) + '")');
       element.style.setProperty('--card-ratio', letter.ratio ?? '2 / 3');
     }
 
+
     fanStage.innerHTML = letters.map(letter => {
-      const [paper, seal] = envelopes[letter.theme];
-      return `<button class="fan-card" data-theme="${letter.theme}" style="--pocket-paper:${paper}" type="button">
-        <span class="fan-face" aria-hidden="true"></span>
-        <span class="envelope-pocket" data-theme="${letter.theme}" aria-hidden="true"><span class="envelope-seal">${seal}</span></span>
+      const moon = letter.moon
+        ? '<i class="scene-light" style="--moon-x:' + letter.moon[0] + '%;--moon-y:' + letter.moon[1] + '%"></i>' : '';
+      const flowers = letter.flowers
+        ? '<i class="scene-flowers" style="--flower-x:' + letter.flowers[0] + '%;--flower-y:' + letter.flowers[1] + '%"></i>' : '';
+      return `<button class="fan-card" data-theme="${letter.theme}" type="button" hidden>
+        <span class="detail-hero" aria-hidden="true">
+          <span class="detail-image"></span>
+          ${moon}${flowers}
+          <i class="scene-star" style="--x:18%;--y:22%"></i>
+          <i class="scene-star" style="--x:76%;--y:29%;--delay:-1.3s"></i>
+          <i class="scene-petal" style="--x:12%;--y:50%;--delay:-.7s"></i>
+          <span class="card-inscription">
+            <span class="card-inscription-tags"><span>${letter.category}</span><span>约 ${letter.rate.toFixed(1)}%</span></span>
+            <span class="card-inscription-copy">${letter.description}</span>
+          </span>
+        </span>
       </button>`;
     }).join('');
 
     const fanCards = [...fanStage.children];
-    fanCards.forEach((element, index) => applyArtwork(element, letters[index]));
+    fanCards.forEach((card, index) => applyArtwork(card, letters[index]));
     const dots = letters.map((letter, index) => `
-      <button class="page-dot" type="button" aria-label="第 ${index + 1} 封：${letter.title}">
+      <button class="page-dot" type="button" aria-label="第 ${index + 1} 张：${letter.title}">
         <span aria-hidden="true"></span>
       </button>`).join('');
     homePager.innerHTML = dots;
@@ -713,294 +534,247 @@
       return ((index % letters.length) + letters.length) % letters.length;
     }
 
+
     const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-    const stackStepRatio = .073;
-    const visibleDepth = Math.min(5, letters.length - 1);
-    const stackOffsets = [0, .023, -.018, .024, -.015, .012];
-    const stackTilts = [0, -1.35, .8, -1.5, .6, -.65];
-    const deck = {
-      order: letters.map((_, index) => index),
-      poses: [],
-      width: 0,
-      moving: false,
-      flying: false,
-      queued: null,
-      cancel: () => {}
-    };
+    const visibleDepth = Math.min(4, letters.length - 1);
+    const stackStepRatio = .046;
+    const deck = { width: 0, slots: [], currentIndex: null, previousIndex: null,
+      traveler: -1, raised: false, visible: [], motion: null, frame: 0 };
+    const warmArtwork = new Map();
 
-    function dampedTravel(displacement, velocity, paint, landed) {
-      if (reducedMotion.matches || (Math.abs(displacement) < .001 && Math.abs(velocity) < .01)) {
-        paint(0);
-        landed?.();
-        return () => {};
-      }
-      // x'' + 2γx' + ω₀²x = 0，阻尼略低于临界值。
-      const damping = 21;
-      const frequency = 14;
-      const sineWeight = (velocity + damping * displacement) / frequency;
-      const started = performance.now();
-      let frame;
-      function tick(now) {
-        const elapsed = Math.max(0, now - started) / 1000;
-        const decay = Math.exp(-damping * elapsed);
-        if (elapsed > .22 && decay * (Math.abs(displacement) + Math.abs(sineWeight)) < .0015) {
-          paint(0);
-          landed?.();
-          return;
-        }
-        paint(decay * (displacement * Math.cos(frequency * elapsed) + sineWeight * Math.sin(frequency * elapsed)));
-        frame = requestAnimationFrame(tick);
-      }
-      frame = requestAnimationFrame(tick);
-      return () => cancelAnimationFrame(frame);
-    }
-
-    function restingPoses() {
-      const step = deck.width * stackStepRatio;
-      return fanCards.map((_, index) => {
-        const depth = deck.order.indexOf(index);
-        return {
-          x: deck.width * stackOffsets[depth % stackOffsets.length],
-          y: Math.max(0, visibleDepth - depth) * step,
-          z: 8 - depth * 2.6,
-          roll: stackTilts[depth % stackTilts.length],
-          yaw: 0,
-          pitch: 0
-        };
-      });
-    }
-
-    function blendPose(from, to, amount) {
+    function stackPosition(depth) {
+      const layer = Math.min(depth, visibleDepth + 1);
+      const last = layer > visibleDepth;
       return {
-        x: from.x + (to.x - from.x) * amount,
-        y: from.y + (to.y - from.y) * amount,
-        z: from.z + (to.z - from.z) * amount,
-        roll: from.roll + (to.roll - from.roll) * amount,
-        yaw: from.yaw + (to.yaw - from.yaw) * amount,
-        pitch: from.pitch + (to.pitch - from.pitch) * amount
+        x: deck.width * (last ? .044 : layer * .024),
+        y: deck.width * Math.max(0, visibleDepth - layer) * stackStepRatio,
+        scale: 1 - layer * .029,
+        roll: last ? 1.5 : layer * 1.35
       };
     }
 
-    function paintDeck(poses, outerCard = -1) {
-      deck.poses = poses;
+    function renderStack(first, previous, traveler, raised) {
+      if (deck.currentIndex === first && deck.previousIndex === previous &&
+          deck.traveler === traveler && deck.raised === raised) return;
+      Object.assign(deck, { currentIndex: first, previousIndex: previous, traveler, raised });
+      deck.visible = [];
       fanCards.forEach((card, index) => {
-        const { x, y, z, roll, yaw, pitch } = poses[index];
-        card.style.zIndex = index === outerCard ? fanCards.length + 1 : fanCards.length - deck.order.indexOf(index);
-        card.style.setProperty('--card-x', `${x}px`);
-        card.style.setProperty('--card-y', `${y}px`);
-        card.style.setProperty('--card-z', `${z}px`);
-        card.style.setProperty('--card-roll', `${roll}deg`);
-        card.style.setProperty('--card-yaw', `${yaw}deg`);
-        card.style.setProperty('--card-pitch', `${pitch}deg`);
-
+        const depth = wrap(index - first);
+        const previousDepth = wrap(index - previous);
+        const inFront = raised && index === traveler;
+        card.hidden = depth > visibleDepth && previousDepth > visibleDepth && index !== traveler;
+        card.style.zIndex = String(inFront ? letters.length + 1 : letters.length - depth);
+        if (card.hidden) return;
+        deck.visible.push(index);
       });
+    }
+
+    function paintPose(index, pose) {
+      fanCards[index].style.transform =
+        'translate3d(' + pose.x + 'px,' + pose.y + 'px,0) rotate(' + pose.roll + 'deg) scale(' + pose.scale + ')';
+    }
+
+    function paintRest() {
+      renderStack(activeIndex, activeIndex, -1, false);
+      for (const index of deck.visible) paintPose(index, deck.slots[wrap(index - activeIndex)]);
     }
 
     function layoutDeck() {
       const stageWidth = fanStage.clientWidth;
-      if (!stageWidth) return;
-      const homeStyle = getComputedStyle(home);
-      const stageStyle = getComputedStyle(fanStage);
-      const availableHeight = home.clientHeight - headline.offsetHeight
-        - parseFloat(homeStyle.paddingTop) - parseFloat(homeStyle.paddingBottom)
-        - parseFloat(stageStyle.getPropertyValue('--stack-top'))
-        - parseFloat(stageStyle.getPropertyValue('--stack-foot'));
-      const layers = visibleDepth;
-      const widthLimit = Math.max(1, (stageWidth - 20) / 1.08);
-      const envelopeHeight = Number(stageStyle.getPropertyValue('--envelope-height'));
-      const heightLimit = availableHeight / (1.5 * envelopeHeight + layers * stackStepRatio);
-      const width = Math.floor(clamp(heightLimit, Math.min(148, widthLimit), widthLimit));
+      if (!stageWidth || inbox.hidden && overlay.hidden) return;
+      const reading = !overlay.hidden;
+      const container = reading ? detailPanel : home;
+      const style = getComputedStyle(container);
+      const controls = reading
+        ? detailPager.offsetHeight + detailPanel.querySelector('.rate-note').offsetHeight + 9
+        : homeCopy.offsetHeight;
+      const available = container.clientHeight - parseFloat(style.paddingTop)
+        - parseFloat(style.paddingBottom) - controls - 12;
+      const widthLimit = Math.max(1, Math.min((stageWidth - 18) / 1.10, reading ? 460 : 400));
+      const width = Math.floor(clamp(available / (1.5 + visibleDepth * stackStepRatio),
+        Math.min(148, widthLimit), widthLimit));
       if (width === deck.width) return;
       deck.width = width;
-      fanStage.style.setProperty('--envelope-width', `${width}px`);
-      fanStage.style.setProperty('--stack-rise', `${layers * width * stackStepRatio}px`);
-      if (!deck.moving) paintDeck(restingPoses());
+      deck.slots = letters.map((_, depth) => stackPosition(depth));
+      fanStage.style.setProperty('--card-width', width + 'px');
+      fanStage.style.setProperty('--stack-rise', visibleDepth * width * stackStepRatio + 'px');
+      finishMotion();
     }
 
-    function landDeck(landed) {
-      deck.cancel();
-      deck.moving = false;
-      deck.flying = false;
-      paintDeck(restingPoses());
-      landed?.();
-      const queued = deck.queued;
-      deck.queued = null;
-      queued?.();
+    function beginTurn(direction) {
+      return { start: activeIndex, end: wrap(activeIndex + direction), direction, progress: 0 };
     }
 
-    function returnDeck() {
-      if (!deck.moving || deck.flying) return;
-      deck.cancel();
-      const start = deck.poses;
-      const rest = restingPoses();
-      deck.cancel = dampedTravel(-1, 0, (offset) => {
-        paintDeck(start.map((pose, index) => blendPose(pose, rest[index], 1 + offset)));
-      }, landDeck);
+    function paintTurn(turn, progress) {
+      turn.progress = progress;
+      const forward = turn.direction === 1;
+      const traveler = forward ? turn.start : turn.end;
+      const exchanged = progress >= .49;
+      renderStack(exchanged ? turn.end : turn.start, exchanged ? turn.start : turn.end,
+        traveler, forward ? !exchanged : exchanged);
+
+      const arc = Math.sin(Math.PI * progress);
+      for (const index of deck.visible) {
+        const depth = wrap(index - turn.start);
+        const from = deck.slots[depth];
+        const to = deck.slots[wrap(index - turn.end)];
+        const delay = index === traveler ? 0 : Math.min(depth, visibleDepth) * .025;
+        const remaining = 1 - clamp((progress - delay) / (1 - delay), 0, 1);
+        const amount = 1 - remaining * remaining;
+        const pose = {
+          x: from.x + (to.x - from.x) * amount,
+          y: from.y + (to.y - from.y) * amount,
+          scale: from.scale + (to.scale - from.scale) * amount,
+          roll: from.roll + (to.roll - from.roll) * amount
+        };
+        if (index === traveler) {
+          const side = forward ? -1 : 1;
+          pose.x += side * deck.width * .62 * arc;
+          pose.y -= deck.width * .087 * arc;
+          pose.roll += side * 16 * arc;
+        } else if (!forward && index === turn.start) {
+          pose.x += deck.width * .50 * arc * (1 - progress);
+          pose.roll += 6 * arc;
+        }
+        paintPose(index, pose);
+      }
     }
 
-    function smoothStep(progress) {
-      const x = clamp(progress, 0, 1);
-      return x * x * (3 - 2 * x);
+    function finishMotion() {
+      cancelAnimationFrame(deck.frame);
+      deck.frame = 0;
+      deck.motion = null;
+      fanStage.classList.remove('is-moving');
+      if (deck.width) paintRest();
     }
 
-    function cubic(start, first, second, end, time) {
-      const remaining = 1 - time;
-      return remaining ** 3 * start + 3 * remaining ** 2 * time * first
-        + 3 * remaining * time ** 2 * second + time ** 3 * end;
-    }
-
-    function flyCard(outgoing, direction, velocity, landed) {
-      deck.cancel();
-      if (reducedMotion.matches || !overlay.hidden || inbox.hidden || !deck.poses.length) {
-        landDeck(landed);
+    function settleTurn(turn, commit, velocity, landed) {
+      if (commit) setSelected(turn.end);
+      if (reducedMotion.matches || !deck.width || inbox.hidden && overlay.hidden) {
+        finishMotion();
+        landed?.();
         return;
       }
-
-      const start = deck.poses;
-      const rest = restingPoses();
-      const from = start[outgoing];
-      const to = rest[outgoing];
-      const { offsetWidth: width, offsetHeight: height } = fanCards[outgoing];
-
-      // 卡片完全离开裁剪区后才换层。此时运动曲线仍在向下弯。
-      const boundary = fanStage.clientWidth / 2 + Math.hypot(width, height) / 2 + 19;
-      const edge = direction * boundary;
-      const turn = .45;
-      const duration = clamp(605 - Math.abs(velocity) * .105, 435, 605);
-      const launch = clamp(Math.abs(velocity) * duration * turn / 3000, 21, Math.abs(edge - from.x) * .5);
-      const started = performance.now();
-      let frame;
-      deck.moving = true;
-      deck.flying = true;
-      paintDeck(start, outgoing);
-
-      function tick(now) {
-        const progress = clamp((now - started) / duration, 0, 1);
-        if (progress === 1) {
-          landDeck(landed);
-          return;
-        }
-
-        const leaving = progress < turn;
-        const x = leaving
-          ? cubic(from.x, from.x + direction * launch, edge, edge, progress / turn)
-          : cubic(edge, edge, to.x, to.x, (progress - turn) / (1 - turn));
-        const poses = start.map((pose, index) => {
-          if (index === outgoing) {
-            return {
-              x,
-              y: cubic(from.y, from.y - 9, to.y + 65, to.y, progress),
-              z: cubic(from.z, 25, -43, to.z, progress),
-              roll: cubic(from.roll, direction * 29, to.roll - direction * 7, to.roll, progress),
-              yaw: cubic(from.yaw, direction * -23, to.yaw + 7, to.yaw, progress),
-              pitch: cubic(from.pitch, -6, to.pitch + 7, to.pitch, progress)
-            };
-          }
-
-          const lifting = index === activeIndex;
-          const delay = lifting ? .10 : .14 + deck.order.indexOf(index) * .012;
-          const amount = smoothStep((progress - delay) / .62);
-          const moving = blendPose(pose, rest[index], amount);
-          if (lifting) moving.z += Math.sin(Math.PI * amount) * 3;
-          return moving;
-        });
-        paintDeck(poses, leaving ? outgoing : -1);
-        frame = requestAnimationFrame(tick);
+      const from = turn.progress;
+      const target = commit ? 1 : 0;
+      if (from === target) {
+        finishMotion();
+        return;
       }
-
-      frame = requestAnimationFrame(tick);
-      deck.cancel = () => cancelAnimationFrame(frame);
+      const duration = commit ? clamp(308 - from * 176 - Math.abs(velocity) * .035, 175, 308) : 140;
+      const started = performance.now();
+      deck.motion = turn;
+      fanStage.classList.add('is-moving');
+      function animate(now) {
+        const elapsed = clamp((now - started) / duration, 0, 1);
+        const eased = elapsed * (2 - elapsed);
+        paintTurn(turn, from + (target - from) * eased);
+        if (elapsed < 1) deck.frame = requestAnimationFrame(animate);
+        else {
+          finishMotion();
+          landed?.();
+        }
+      }
+      deck.frame = requestAnimationFrame(animate);
     }
 
-    function renderFan() {
+    function setSelected(index) {
+      activeIndex = index;
       const focusedCard = document.activeElement.closest('.fan-card');
-      fanCards.forEach((card, index) => {
-        const depth = deck.order.indexOf(index);
-        const title = letters[index].title;
+      byId('letter-title').textContent = letters[index].title;
+      fanCards.forEach((card, cardIndex) => {
+        const depth = wrap(cardIndex - index);
         const front = depth === 0;
+        const canOpen = front && overlay.hidden;
+        const title = letters[cardIndex].title;
+        const letter = letters[cardIndex];
         card.dataset.depth = depth;
         card.tabIndex = front ? 0 : -1;
-        if (front) card.setAttribute('aria-haspopup', 'dialog');
+        if (canOpen) card.setAttribute('aria-haspopup', 'dialog');
         else card.removeAttribute('aria-haspopup');
-        card.setAttribute('aria-label', `${front ? '查看详情' : '切换到'}：${title}`);
+        const label = front
+          ? (canOpen ? '查看详情：' : '') + title + '，' + letter.category + '，出现率约 ' + letter.rate + '%。' + letter.description
+          : '切换到：' + title;
+        card.setAttribute('aria-label', label);
       });
-      if (focusedCard && focusedCard !== fanCards[activeIndex]) {
-        fanCards[activeIndex].focus({ preventScroll: true });
-      }
-    }
-
-    function selectLetter(index, velocity = 0, landed, throwSide) {
-      if (deck.flying && overlay.hidden && !inbox.hidden && !reducedMotion.matches) {
-        if (index !== activeIndex) deck.queued = () => selectLetter(index, velocity, landed, throwSide);
-        return;
-      }
-      const outgoing = activeIndex;
-      let change = index - outgoing;
-      if (Math.abs(change) > letters.length / 2) change -= Math.sign(change) * letters.length;
-      if (change) {
-        const remaining = deck.order.filter((card) => card !== index && card !== outgoing);
-        deck.order = [index, ...remaining, outgoing];
-      }
-      activeIndex = index;
-      const letter = letters[index];
-      renderFan();
-      byId('letter-title').textContent = letter.title;
-      detailCard.dataset.theme = letter.theme;
-      applyArtwork(detailCard, letter);
-      byId('detail-image').setAttribute('aria-label', letter.title + '插画');
-      byId('detail-name').textContent = letter.title;
-      detailInscription.querySelector('.card-inscription-tags span').textContent = letter.category;
-      byId('detail-rate').textContent = '约 ' + letter.rate.toFixed(1) + '%';
-      detailInscription.querySelector('.card-inscription-copy').textContent = letter.description;
-      for (const [id, variable, position] of [
-        ['scene-moon', 'moon', letter.moon],
-        ['scene-flowers', 'flower', letter.flowers],
-      ]) {
-        const decoration = byId(id);
-        decoration.hidden = !position;
-        if (position) {
-          decoration.style.setProperty('--' + variable + '-x', position[0] + '%');
-          decoration.style.setProperty('--' + variable + '-y', position[1] + '%');
-        }
-      }
-      updateSave(homeSave);
-      [homePager, detailPager].forEach((pager) => {
+      for (const pager of [homePager, detailPager]) {
         pager.querySelector('[aria-current]')?.removeAttribute('aria-current');
         pager.children[index].setAttribute('aria-current', 'true');
-      });
-      if (change) {
-        if (!overlay.hidden) detailPanel.scrollTop = 0;
-        flyCard(outgoing, throwSide ?? -Math.sign(change), velocity, landed);
+      }
+      updateSave(homeSave);
+      // Load the cards at both ends before either one is dragged into view.
+      for (const adjacent of [wrap(index - 1), wrap(index + visibleDepth + 1)]) {
+        if (warmArtwork.has(adjacent)) continue;
+        const image = new Image();
+        image.src = artwork(letters[adjacent]);
+        warmArtwork.set(adjacent, image);
+        image.decode().catch(() => {});
+      }
+      // Keep keyboard focus within the deck once its new front becomes visible.
+      if (focusedCard && focusedCard !== fanCards[index]) {
+        requestAnimationFrame(() => {
+          if (activeIndex === index && document.activeElement === focusedCard) {
+            fanCards[index].focus({ preventScroll: true });
+          }
+        });
       }
     }
 
-    function step(direction, velocity = 0, landed) {
-      selectLetter(wrap(activeIndex + direction), velocity, landed);
+    function selectLetter(index) {
+      if (index === activeIndex) return;
+      finishMotion();
+      if (index === wrap(activeIndex + 1) || index === wrap(activeIndex - 1)) {
+        step(index === wrap(activeIndex + 1) ? 1 : -1);
+      } else {
+        setSelected(index);
+        paintRest();
+      }
     }
 
-    function addSwipe(surface, drag, release) {
+    function step(direction) {
+      finishMotion();
+      settleTurn(beginTurn(direction), true, 0);
+    }
+
+    function addSwipe(surface, handlersAt) {
       let gesture = null;
       let ignoreClick = false;
+      function paintGesture(current, offset) {
+        current.handlers.drag?.(offset, !current.painted);
+        current.painted = true;
+      }
       surface.addEventListener('pointerdown', (event) => {
         if (!event.isPrimary || event.button !== 0) return;
         ignoreClick = false;
+        // Touch targeting may enlarge a nearby card's hit area. Use the actual
+        // contact point so the blank space beside that card can still go back.
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        if (!hit) return;
+        const handlers = handlersAt(hit);
         gesture = {
+          handlers,
           id: event.pointerId, x: event.clientX, y: event.clientY,
-          lastX: event.clientX, sampledAt: event.timeStamp, velocity: 0, horizontal: false
+          scrollFrom: handlers.scroller?.scrollTop ?? 0,
+          lastX: event.clientX, sampledAt: event.timeStamp, velocity: 0,
+          axis: null, painted: false, frame: null, offset: 0
         };
       });
       surface.addEventListener('pointermove', (event) => {
         if (gesture?.id !== event.pointerId) return;
         const x = event.clientX - gesture.x;
         const y = event.clientY - gesture.y;
-        const firstDrag = !gesture.horizontal;
-        if (firstDrag && Math.max(Math.abs(x), Math.abs(y)) > 4) {
-          if (Math.abs(x) <= Math.abs(y) * 1.2) {
-            gesture = null;
-            return;
-          }
-          gesture.horizontal = true;
+        if (!gesture.axis) {
+          const horizontal = Math.abs(x);
+          const vertical = Math.abs(y);
+          if (horizontal >= 4 && horizontal >= vertical * .95) gesture.axis = 'x';
+          else if (vertical >= 9 && vertical > horizontal * 1.2) gesture.axis = 'y';
+          else return;
           surface.setPointerCapture(event.pointerId);
+        }
+        if (gesture.axis === 'y') {
+          const scroller = gesture.handlers.scroller;
+          if (scroller) scroller.scrollTop = gesture.scrollFrom - y;
+          return;
         }
         const elapsed = event.timeStamp - gesture.sampledAt;
         if (elapsed > 0) {
@@ -1010,23 +784,30 @@
           gesture.lastX = event.clientX;
           gesture.sampledAt = event.timeStamp;
         }
-        if (gesture.horizontal) drag(x, firstDrag);
+        if (!gesture.handlers.drag) return;
+        gesture.offset = x;
+        if (gesture.frame !== null) return;
+        const current = gesture;
+        current.frame = requestAnimationFrame(() => {
+          current.frame = null;
+          if (gesture === current) paintGesture(current, current.offset);
+        });
       });
       function endGesture(event) {
         if (gesture?.id !== event.pointerId) return;
         const x = event.clientX - gesture.x;
         const y = event.clientY - gesture.y;
         const velocity = event.timeStamp - gesture.sampledAt < 86 ? gesture.velocity : 0;
-        const swipe = event.type === 'pointerup' && Math.abs(x) > Math.abs(y) * 1.2
-          && (Math.abs(x) >= 14 || (Math.abs(x) >= 8 && Math.sign(x) * velocity > 245));
-        ignoreClick = gesture.horizontal || swipe;
+        const released = event.type === 'pointerup';
+        const horizontal = gesture.axis === 'x' || (!gesture.axis && released &&
+          Math.abs(x) >= 7 && Math.abs(x) >= Math.abs(y));
+        ignoreClick = horizontal || gesture.axis === 'y';
+        if (gesture.frame !== null) cancelAnimationFrame(gesture.frame);
+        if (horizontal && gesture.handlers.drag && released &&
+            (!gesture.painted || gesture.frame !== null || x !== gesture.offset)) paintGesture(gesture, x);
+        const { release } = gesture.handlers;
         gesture = null;
-        if (ignoreClick) {
-          const direction = swipe ? -Math.sign(x) : 0;
-          const haptic = swipe && event.pointerType === 'touch' && !reducedMotion.matches
-            ? () => navigator.vibrate?.(8) : undefined;
-          release(direction, event.type === 'pointerup' ? velocity : 0, haptic);
-        }
+        if (horizontal) release(released ? x : 0, released ? velocity : 0, event.pointerType);
       }
       surface.addEventListener('pointerup', endGesture);
       surface.addEventListener('pointercancel', endGesture);
@@ -1040,54 +821,55 @@
       }, true);
     }
 
-    let grabPoses = [];
-    addSwipe(inbox, (offset, firstDrag) => {
-      if (reducedMotion.matches || deck.flying) return;
-      if (firstDrag) {
-        deck.cancel();
-        deck.moving = true;
-        grabPoses = deck.poses;
-      }
-      if (!grabPoses.length) return;
-
-      const limit = Math.min(142, fanStage.clientWidth * .37);
-      const travel = limit * Math.tanh(offset / limit);
-      const strength = Math.abs(travel) / limit;
-      paintDeck(grabPoses.map((pose, index) => {
-        if (index !== activeIndex) return pose;
-        return {
-          x: pose.x + travel,
-          y: pose.y - 5 * strength,
-          z: pose.z + 7 * strength,
-          roll: pose.roll + travel * .075,
-          yaw: pose.yaw - travel * .10,
-          pitch: pose.pitch - 4 * strength
-        };
-      }));
-    }, (direction, velocity, haptic) => {
-      grabPoses = [];
-      if (direction) selectLetter(deck.order[1], velocity, haptic, -direction);
-      else returnDeck();
-    });
-
-    let readingOffset = 0;
-    let cancelReadingMotion = () => {};
-    function paintDetail(position) {
-      readingOffset = position;
-      detailCard.style.setProperty('--read-x', `${position * 21}px`);
-      detailCard.style.setProperty('--read-roll', `${position * 1.8}deg`);
-      detailCard.style.setProperty('--read-yaw', `${position * -4}deg`);
-      detailCard.style.setProperty('--light-angle', `${146 - position * 1.8}deg`);
-      detailCard.style.setProperty('--read-shadow-x', `${5 + position * .7}px`);
+    function cardGesture(travel, velocity, pointerType) {
+      const distance = Math.abs(travel);
+      const threshold = pointerType === 'touch' ? 10 : 18;
+      const turned = distance >= threshold ||
+        (distance >= 6 && Math.sign(travel) * velocity > 220);
+      const landed = turned && pointerType === 'touch' && !reducedMotion.matches
+        ? () => navigator.vibrate?.(8) : undefined;
+      return { direction: turned ? -Math.sign(travel) : 0, landed };
     }
-    addSwipe(detailCard, (offset) => {
-      if (reducedMotion.matches) return;
-      cancelReadingMotion();
-      paintDetail(clamp(offset / 118, -1, 1));
-    }, (direction, velocity, haptic) => {
-      if (direction) step(direction);
-      cancelReadingMotion();
-      cancelReadingMotion = dampedTravel(readingOffset, clamp(velocity / 118, -2, 2), paintDetail, haptic);
+
+
+    let draggedTurn = null;
+    const deckSwipe = {
+      get scroller() { return overlay.hidden ? home : detailPanel; },
+      drag: (offset, firstDrag) => {
+        if (reducedMotion.matches) return;
+        if (firstDrag) {
+          finishMotion();
+          draggedTurn = null;
+        }
+        const direction = offset ? -Math.sign(offset) : draggedTurn?.direction;
+        if (!direction) return;
+        if (draggedTurn?.direction !== direction) draggedTurn = beginTurn(direction);
+        const progress = Math.min(.43, Math.abs(offset) / (deck.width * 1.78));
+        fanStage.classList.add('is-moving');
+        paintTurn(draggedTurn, progress);
+      },
+      release: (travel, velocity, pointerType) => {
+        const { direction, landed } = cardGesture(travel, velocity, pointerType);
+        const turn = draggedTurn;
+        draggedTurn = null;
+        if (!turn && !direction) return;
+        const motion = turn && (!direction || turn.direction === direction) ? turn : beginTurn(direction);
+        settleTurn(motion, Boolean(direction), velocity, landed);
+      }
+    };
+
+    const outsideSwipe = {
+      release: (travel, velocity) => {
+        if (travel < 64 && (travel < 28 || velocity <= 550)) return;
+        if (!overlay.hidden) closeDetails();
+        else if (!collection.hidden) showCollection(false);
+        else if (window.ShenShaNavigation) window.ShenShaNavigation.postMessage('back');
+        else if (window.parent !== window) window.parent.postMessage('jovian-shensha-back', '*');
+      }
+    };
+    addSwipe(phone, (hit) => {
+      if (hit.closest('.fan-card')) return deckSwipe;
+      return outsideSwipe;
     });
     [homePager, detailPager].forEach((pager) => {
       [...pager.children].forEach((button, index) => button.addEventListener('click', () => selectLetter(index)));
@@ -1095,157 +877,69 @@
     byId('previous').addEventListener('click', () => step(-1));
     byId('next').addEventListener('click', () => step(1));
 
-    /* ===== 弹层打开、关闭与焦点 ===== */
-    let opening = null;
 
-    function showDetails() {
+    /* ===== 详情开关与焦点 ===== */
+    function openDetails(index, trigger) {
+      if (!overlay.hidden) return;
+      finishMotion();
+      returnFocus = trigger;
       overlay.hidden = false;
       home.inert = true;
+      detailPanel.prepend(fanStage);
       detailPanel.scrollTop = 0;
+      setSelected(index);
+      layoutDeck();
+      paintRest();
       closeButton.focus({ preventScroll: true });
     }
 
-    function clearOpening() {
-      const motion = opening;
-      if (!motion) return;
-      opening = null;
-      for (const animation of motion.animations) animation.cancel();
-      motion.source.classList.remove('opening-source');
-      home.classList.remove('is-opening');
-      openingLayer.hidden = true;
-      openingLayer.replaceChildren();
-    }
-
-    function animateOpening(motion, element, frames, duration, easing) {
-      const animation = element.animate(frames, { duration, easing, fill: 'both' });
-      motion.animations.push(animation);
-      return animation.finished;
-    }
-
-    async function openDetails(index, trigger) {
-      if (opening || !overlay.hidden) return;
-      returnFocus = trigger;
-      if (index !== activeIndex) selectLetter(index);
-      if (reducedMotion.matches || inbox.hidden || typeof openingLayer.animate !== 'function') {
-        showDetails();
-        return;
-      }
-
-      deck.queued = null;
-      landDeck();
-      const source = fanCards[index];
-      const bounds = source.getBoundingClientRect();
-      const viewport = openingLayer.parentElement.getBoundingClientRect();
-      if (!bounds.width || viewport.height < 180) {
-        showDetails();
-        return;
-      }
-
-      const motion = { source, animations: [] };
-      opening = motion;
-      try {
-        const letter = letters[index];
-        const pose = document.createElement('div');
-        pose.className = 'opening-pose';
-        pose.dataset.theme = letter.theme;
-        pose.style.width = `${bounds.width}px`;
-        pose.style.height = `${bounds.height}px`;
-        pose.style.transform = `translate(${bounds.left - viewport.left}px, ${bounds.top - viewport.top}px)`;
-        applyArtwork(pose, letter);
-        pose.style.setProperty('--pocket-paper', envelopes[letter.theme][0]);
-        const back = document.createElement('div');
-        const pocket = source.querySelector('.envelope-pocket').cloneNode(true);
-        const paper = document.createElement('div');
-        const inscription = detailInscription.cloneNode(true);
-        inscription.removeAttribute('id');
-        inscription.querySelector('#detail-rate').removeAttribute('id');
-        back.className = 'opening-back';
-        paper.className = 'opening-paper';
-        paper.append(inscription);
-        pose.append(back, paper, pocket);
-        openingLayer.replaceChildren(pose);
-        openingLayer.hidden = false;
-        home.classList.add('is-opening');
-        home.inert = true;
-        source.classList.add('opening-source');
-
-        const fanFace = source.querySelector('.fan-face').getBoundingClientRect();
-        paper.style.top = `${(fanFace.height - paper.getBoundingClientRect().height) / 2}px`;
-        const seated = paper.getBoundingClientRect();
-        const cut = parseFloat(getComputedStyle(paper).getPropertyValue('--covered-art')) / 100;
-        const concealed = Math.max(0, seated.bottom - (fanFace.bottom - fanFace.height * cut));
-        const pocketBounds = pocket.getBoundingClientRect();
-        const valley = parseFloat(getComputedStyle(pocket).getPropertyValue('--pocket-valley')) / 100;
-        const raise = seated.bottom - (pocketBounds.top + pocketBounds.height * valley);
-        const drawn = `translateY(-${raise}px)`;
-        await Promise.all([
-          animateOpening(motion, paper, [
-            { transform: 'none', clipPath: `inset(0 0 ${concealed}px)` },
-            { transform: drawn, clipPath: 'inset(0 0 0px)' },
-          ], 320, 'cubic-bezier(.25,.65,.24,1)'),
-          animateOpening(motion, back, [{ opacity: 0 }, { opacity: 1 }], 135, 'ease-out'),
-        ]);
-        if (opening !== motion) return;
-
-        overlay.classList.add('from-envelope');
-        overlay.hidden = false;
-        detailPanel.scrollTop = 0;
-        const from = paper.getBoundingClientRect();
-        const to = detailHero.getBoundingClientRect();
-        const moveX = to.left - from.left;
-        const moveY = to.top - from.top - raise;
-        const expanded = `translate(${moveX}px,${moveY}px) scale(${to.width / from.width},${to.height / from.height})`;
-        const reveal = 'cubic-bezier(.18,.69,.30,1)';
-        await Promise.all([
-          animateOpening(motion, paper, [
-            { transform: drawn, opacity: 1 },
-            { opacity: 1, offset: .5 },
-            { transform: expanded, opacity: 0 },
-          ], 265, reveal),
-          animateOpening(motion, home, [{ opacity: 1 }, { opacity: 0 }], 175, 'ease-out'),
-          animateOpening(motion, back, [{ opacity: 1 }, { opacity: 0 }], 175, 'ease-out'),
-          animateOpening(motion, pocket, [{ opacity: 1 }, { opacity: 0 }], 175, 'ease-out'),
-          animateOpening(motion, detailPanel, [
-            { opacity: 0, filter: 'blur(3px)' },
-            { opacity: 0, offset: .18 },
-            { opacity: 1, filter: 'blur(0)' },
-          ], 265, reveal),
-        ]);
-      } catch {
-        // A cancelled motion has already handed control back to the caller.
-      } finally {
-        if (opening === motion) {
-          clearOpening();
-          showDetails();
-        }
-      }
-    }
-
     function closeDetails() {
-      clearOpening();
-      cancelReadingMotion();
-      paintDetail(0);
+      if (overlay.hidden) return;
+      finishMotion();
       overlay.hidden = true;
-      overlay.classList.remove('from-envelope');
       home.inert = false;
-      let target = returnFocus;
-      if (!target?.isConnected) {
-        target = collectionList.querySelector(`[data-index="${returnFocus?.dataset.index}"]`) || collectionReturn;
-      } else if (target.matches('.fan-card')) {
-        target = fanCards[activeIndex];
-      }
-      target?.focus({ preventScroll: true });
+      inbox.insertBefore(fanStage, homeCopy);
+      setSelected(activeIndex);
+      layoutDeck();
+      paintRest();
+      const target = returnFocus?.matches('.fan-card') ? fanCards[activeIndex] : returnFocus;
+      (target?.isConnected ? target : collectionReturn)?.focus({ preventScroll: true });
       returnFocus = null;
     }
 
+    function activateCardButton(button, activate) {
+      let touch = null;
+      let handled = false;
+      button.addEventListener('pointerdown', (event) => {
+        handled = false;
+        touch = event.isPrimary && event.pointerType === 'touch'
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+          : null;
+      });
+      button.addEventListener('pointercancel', () => { touch = null; });
+      button.addEventListener('pointerup', (event) => {
+        if (touch?.id === event.pointerId &&
+            Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < 6) {
+          handled = true;
+          activate(button);
+        }
+        touch = null;
+      });
+      button.addEventListener('click', (event) => {
+        // A touch release can be followed by a synthesized click. Keyboard activation still uses click.
+        if (!handled || event.detail === 0) activate(button);
+        handled = false;
+      });
+    }
+
     fanCards.forEach((button, index) => {
-      button.addEventListener('click', () => {
-        if (index === activeIndex) openDetails(index, button);
-        else selectLetter(index);
+      activateCardButton(button, () => {
+        if (index !== activeIndex) selectLetter(index);
+        else if (overlay.hidden) openDetails(index, button);
       });
     });
-    closeButton.addEventListener('click', closeDetails);
-    byId('open-detail').addEventListener('click', (event) => openDetails(activeIndex, event.currentTarget));
+    activateCardButton(closeButton, closeDetails);
+    activateCardButton(byId('open-detail'), (button) => openDetails(activeIndex, button));
     homeSave.addEventListener('click', toggleSave);
     collectionReturn.addEventListener('click', () => showCollection(false));
     collectionTab.addEventListener('click', () => showCollection(true));
@@ -1254,18 +948,9 @@
       if (button) openDetails(Number(button.dataset.index), button);
     });
     overlay.addEventListener('click', (event) => {
-      if (!event.target.closest('.detail-card, button')) closeDetails();
+      if (!event.target.closest('.fan-stage, button')) closeDetails();
     });
     document.addEventListener('keydown', (event) => {
-      if (opening) {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeDetails();
-        } else if (event.key === 'Tab') {
-          event.preventDefault();
-        }
-        return;
-      }
       const modalOpen = !overlay.hidden;
       if (event.key === 'Escape' && modalOpen) {
         event.preventDefault();
@@ -1286,20 +971,11 @@
       }
     });
 
-    reducedMotion.addEventListener('change', () => {
-      if (opening && reducedMotion.matches) {
-        clearOpening();
-        showDetails();
-      }
-      landDeck();
-      cancelReadingMotion();
-      paintDetail(0);
-    });
-    setPaperGrain();
-    selectLetter(0);
+    reducedMotion.addEventListener('change', finishMotion);
+    setSelected(0);
     layoutDeck();
     const deckLayoutObserver = new ResizeObserver(layoutDeck);
-    [home, fanStage, headline].forEach(element => deckLayoutObserver.observe(element));
+    [home, fanStage, homeCopy, detailPanel].forEach(element => deckLayoutObserver.observe(element));
   </script>
 </body>
 </html>

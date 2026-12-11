@@ -269,8 +269,6 @@ class _NoteDeckState extends State<_NoteDeck>
 class _FortunePageDots extends StatelessWidget {
   const _FortunePageDots({required this.selected, required this.onSelect});
 
-  static const _characters = ['今', '日', '运', '势'];
-
   final int selected;
   final ValueChanged<int> onSelect;
 
@@ -292,6 +290,9 @@ class _FortunePageDots extends StatelessWidget {
     final activeInk = dark
         ? Color.lerp(topic.tone.accent, topic.tone.notePaper, .45)!
         : topic.tone.accent;
+    final inactiveInk = theme.colorScheme.onSurfaceVariant.withValues(
+      alpha: .76,
+    );
     final inactiveDot = dark
         ? const Color(0xff858486)
         : const Color(0xffb0afb0);
@@ -320,21 +321,20 @@ class _FortunePageDots extends StatelessWidget {
               spacing: 4,
               children: [
                 SizedBox(
-                  height: MediaQuery.textScalerOf(context).scale(25),
+                  height: 26,
                   child: Center(
-                    child: AnimatedDefaultTextStyle(
-                      key: ValueKey(('fortune-topic-letter', topic)),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: active ? 1 : 0),
                       duration: duration,
                       curve: Curves.easeOut,
-                      style: theme.textTheme.labelLarge!.copyWith(
-                        color: active
-                            ? activeInk
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontSize: active ? 21 : 15,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                        height: 1.1,
+                      builder: (context, progress, _) => CustomPaint(
+                        key: ValueKey(('fortune-topic-icon', topic)),
+                        size: Size.square(17 + 7 * progress),
+                        painter: _FortuneTopicGlyph(
+                          topic,
+                          Color.lerp(inactiveInk, activeInk, progress)!,
+                        ),
                       ),
-                      child: Text(_characters[index]),
                     ),
                   ),
                 ),
@@ -364,6 +364,82 @@ class _FortunePageDots extends StatelessWidget {
       ),
     );
   }
+}
+
+class _FortuneTopicGlyph extends CustomPainter {
+  const _FortuneTopicGlyph(this.topic, this.color);
+
+  final FortuneNoteTopic topic;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    final outline = jovianGlyphOutline(color);
+    final fill = Paint()..color = color;
+    const center = Offset(12, 12);
+    switch (topic) {
+      case FortuneNoteTopic.daily:
+        canvas.drawCircle(center, 9, outline);
+        final needle = Path()
+          ..moveTo(16.2, 7.8)
+          ..lineTo(13.9, 13.9)
+          ..lineTo(7.8, 16.2)
+          ..lineTo(10.1, 10.1)
+          ..close();
+        canvas.drawPath(needle, outline);
+      case FortuneNoteTopic.outfit:
+        final palette = Path()
+          ..moveTo(12, 3)
+          ..cubicTo(7, 3, 3, 6.8, 3, 12)
+          ..cubicTo(3, 17, 6.8, 21, 11, 21)
+          ..cubicTo(13.4, 21, 14.2, 19.1, 13, 17.4)
+          ..cubicTo(11.7, 15.6, 12.6, 14.2, 14.5, 14.2)
+          ..lineTo(17.7, 14.2)
+          ..cubicTo(21, 14.2, 21.8, 10.9, 20.2, 7.7)
+          ..cubicTo(18.8, 4.9, 15.6, 3, 12, 3)
+          ..close();
+        canvas.drawPath(palette, outline);
+        canvas.drawCircle(const Offset(7.3, 11.7), 1.1, fill);
+        canvas.drawCircle(const Offset(10.2, 7.7), 1.1, fill);
+        canvas.drawCircle(const Offset(15.3, 8.2), 1.1, fill);
+      case FortuneNoteTopic.wealth:
+        canvas.drawCircle(center, 8.65, outline);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: center, width: 5.6, height: 5.6),
+            const Radius.circular(.65),
+          ),
+          outline,
+        );
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: 6.1),
+          -.99 * pi,
+          .4 * pi,
+          false,
+          jovianGlyphOutline(color, width: 1.2),
+        );
+      case FortuneNoteTopic.romance:
+        canvas.save();
+        canvas.translate(center.dx, center.dy);
+        final petal = Path()
+          ..moveTo(-2.94, -4.05)
+          ..cubicTo(-5.5, -7.8, -3.9, -11.1, -1.55, -10.05)
+          ..quadraticBezierTo(-.6, -9.66, 0, -8.8)
+          ..quadraticBezierTo(.6, -9.66, 1.55, -10.05)
+          ..cubicTo(3.9, -11.1, 5.5, -7.8, 2.94, -4.05);
+        for (var index = 0; index < 5; index++) {
+          canvas.drawPath(petal, outline);
+          canvas.rotate(2 * pi / 5);
+        }
+        canvas.drawCircle(Offset.zero, 1.25, fill);
+        canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FortuneTopicGlyph oldDelegate) =>
+      oldDelegate.topic != topic || oldDelegate.color != color;
 }
 
 class _NoteDeckClipper extends CustomClipper<Rect> {

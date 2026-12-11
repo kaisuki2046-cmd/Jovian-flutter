@@ -5,6 +5,9 @@ import { openPassageCatalog } from './knowledge/claims-sqlite.mjs';
 import { buildSummaryMaterials } from './prompt-materials.mjs';
 import { createAccountPermissionReader, ModelPermissionError, requireModelPermission } from '../../account/server-entry.mjs';
 import { groupSummaryEvidence, selectSummaryEvidence } from './select-summary-evidence.mjs';
+import { createInvitations, InvitationError } from '../control/invitations.mjs';
+import { openInvitationStore } from '../storage/invitations.mjs';
+import { createInviteDirectory, handleInvitations, isInvitationRoute } from './invitations.mjs';
 const { collectEntryEvidence } = await import('./match-evidence.mjs');
 
 const route = '/synastry/summary';
@@ -33,15 +36,58 @@ export function createDeepSeekSummary({ apiKey, model = 'deepseek-flash', transp
   };
 }
 
-export function createSummaryServer({ complete, databasePath = ':memory:', catalog, readPermission } = {}) {
+const reportSections = ['family', 'friendship', 'romance', 'collaboration'];
+
+export function createSummaryServer({ complete, databasePath = ':memory:', catalog, readPermission,
+  invitationOptions } = {}) {
   const knowledge = openPassageCatalog(databasePath, catalog);
   let active = 0;
+  const invitations = invitationOptions && createInvitations({
+    ...invitationOptions,
+    generate: complete && (async (a, b, signal, assertAllowed) => {
+      const [{ compareCharts }, { prepareSynastrySummary }] = await Promise.all([
+        import('../control/compare.ts'), import('../control/summary.ts'),
+      ]);
+      const comparison = compareCharts({ mode: 'manual_subject', chart: a }, { mode: 'manual_subject', chart: b });
+      const evidence = collectEntryEvidence(prepareSynastrySummary(comparison), knowledge);
+      if (!evidence) throw new Error('Unsupported invitation evidence');
+      const materials = selectSummaryEvidence(groupSummaryEvidence(evidence));
+      await assertAllowed();
+      if (active >= 2) throw new InvitationError(429, 'invite_generation_busy');
+      active++;
+      try {
+        const output = await complete(materials, signal);
+        if (!reportSections.every((key) => typeof output?.[key] === 'string' && output[key].trim())) {
+          throw new Error('Incomplete invitation report');
+        }
+        const report = Object.fromEntries(reportSections.map((key) => [key, output[key]]));
+        const basis = Object.fromEntries(reportSections.map((key) => [
+          key, materials[key].basis.map(({ id, direction, interpretation, source }) => ({ id, direction, interpretation, source })),
+        ]));
+        return { report, basis };
+      } finally {
+        active--;
+      }
+    }),
+  });
   const server = createServer({ headersTimeout: 8000, requestTimeout: 10000 }, async (request, response) => {
     const send = (status, value) => {
       if (response.destroyed || response.writableEnded) return;
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify(value));
     };
+    if (isInvitationRoute(request.url.split('?')[0])) {
+      const origin = request.headers.origin;
+      // Start-web checks readiness with a plain local OPTIONS, without a CORS preflight method.
+      if (invitations && readPermission && request.url === '/synastry/invitations' && request.method === 'OPTIONS'
+          && /^http:\/\/localhost:\d+$/u.test(origin ?? '') && !request.headers['access-control-request-method']) {
+        response.writeHead(204, { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' });
+        return response.end();
+      }
+      return handleInvitations(request, new URL(request.url, 'http://localhost'), send, {
+        service: invitations, readPermission, internalKey: invitationOptions?.internalKey,
+      });
+    }
     const origin = request.headers.origin;
     if (origin) {
       if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/u.test(origin)) return send(403, { error: 'Origin is not allowed.' });
@@ -84,13 +130,18 @@ export function createSummaryServer({ complete, databasePath = ':memory:', catal
       const output = await complete(materials, AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]));
       return send(200, output);
     } catch (error) {
-      if (error instanceof ModelPermissionError) return send(error.status, { error: error.message });
+      if (error instanceof ModelPermissionError) {
+        return send(error.status, { error: error.message });
+      }
       return send(502, { error: 'Could not generate the summary.' });
     } finally {
       active--;
     }
   });
-  server.once('close', () => knowledge.close());
+  server.once('close', () => {
+    invitations?.close();
+    knowledge.close();
+  });
   return server;
 }
 
@@ -127,7 +178,23 @@ if (runningDirectly && knowledgeCommand === '--knowledge-scores') {
   const apiKey = process.env.DEEPSEEK_API_KEY?.trim() || (keyFile && readFileSync(keyFile, 'utf8').trim());
   if (apiKey && /\s/u.test(apiKey)) throw new Error('DeepSeek key file must contain a single key.');
   const complete = apiKey ? createDeepSeekSummary({ apiKey, model: process.env.SYNASTRY_DEEPSEEK_MODEL || undefined }) : undefined;
-  const server = createSummaryServer({ complete, databasePath, readPermission: createAccountPermissionReader() });
+  const internalKey = process.env.SYNASTRY_INVITE_ACCOUNT_KEY?.trim();
+  const accountBase = process.env.SYNASTRY_INVITE_ACCOUNT_URL;
+  const readPermission = createAccountPermissionReader({ baseUrl: accountBase || undefined });
+  const invitationOptions = internalKey ? {
+    internalKey,
+    directory: createInviteDirectory({
+      key: internalKey,
+      baseUrl: accountBase || 'http://127.0.0.1:' + (process.env.APP_ACCOUNT_PORT ?? 8787),
+    }),
+    externalBase: process.env.SYNASTRY_INVITE_PUBLIC_ORIGIN,
+    tokenKey: process.env.SYNASTRY_INVITE_SIGNING_KEY,
+    store: openInvitationStore(process.env.SYNASTRY_INVITE_DB
+      || fileURLToPath(new URL('../../../../.local/synastry-invitations.sqlite', import.meta.url))),
+  } : undefined;
+  const server = createSummaryServer({
+    complete, databasePath, readPermission, invitationOptions,
+  });
   server.listen(Number(process.env.SYNASTRY_PORT ?? 8812), '127.0.0.1', () => {
     const url = 'http://127.0.0.1:' + server.address().port;
     console.log('Synastry summary service: ' + url + (complete ? '' : ' (DeepSeek not configured)'));

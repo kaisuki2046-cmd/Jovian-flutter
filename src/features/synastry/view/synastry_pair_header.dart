@@ -22,6 +22,7 @@ class SynastryPairHeader extends StatelessWidget {
     required this.gap,
     required this.relationships,
     this.active = true,
+    this.traceRings = true,
     this.ownerAvatar,
     this.partnerAvatar,
   });
@@ -36,6 +37,7 @@ class SynastryPairHeader extends StatelessWidget {
   final double gap;
   final Set<SynastryRelationship> relationships;
   final bool active;
+  final bool traceRings;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +72,7 @@ class SynastryPairHeader extends StatelessWidget {
               gap: gap,
               relationships: relationships,
               active: active,
+              traceRings: traceRings,
             ),
           ),
         ),
@@ -190,12 +193,14 @@ class _PairConnection extends StatefulWidget {
     required this.gap,
     required this.relationships,
     required this.active,
+    required this.traceRings,
   });
 
   final double diameter;
   final double gap;
   final Set<SynastryRelationship> relationships;
   final bool active;
+  final bool traceRings;
 
   @override
   State<_PairConnection> createState() => _PairConnectionState();
@@ -278,7 +283,7 @@ class _PairConnectionState extends State<_PairConnection>
           gap: widget.gap,
           ink: ink,
           glow: glow,
-          trace: motion,
+          trace: widget.traceRings ? motion : null,
           markSize: relationship == null ? 0 : markSize,
         ),
         child: relationship == null
@@ -379,7 +384,7 @@ class _PairConnector extends CustomPainter {
     final (outline, route) = _geometry;
     canvas.drawPath(
       outline,
-      synastryConnectionStroke(ink.withValues(alpha: .34), 1),
+      synastryConnectionStroke(ink.withValues(alpha: .34), 1.6),
     );
     if (route == null || trace == null) return;
     paintSynastryConnectionTrail(
@@ -389,6 +394,7 @@ class _PairConnector extends CustomPainter {
       glow,
       head: trace!.value,
       length: .24,
+      width: 1.8,
     );
   }
 
@@ -460,7 +466,7 @@ class _RelationshipMark extends CustomPainter {
       _path,
       synastryConnectionStroke(
         ink.withValues(alpha: trace == null ? .9 : .46),
-        1,
+        1.45,
       ),
     );
     if (trace case final motion?) {

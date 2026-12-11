@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import 'fortune_period_palette.dart';
 
 class FortuneMonthCalendar extends StatefulWidget {
   const FortuneMonthCalendar({super.key, required this.today});
@@ -36,11 +38,11 @@ class _FortuneMonthCalendarState extends State<FortuneMonthCalendar> {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: dark ? const Color(0xff30473d) : const Color(0xffcde7d9),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xff30473d).withValues(alpha: dark ? .30 : .15),
+            color: Colors.black.withValues(alpha: dark ? .30 : .10),
             offset: const Offset(0, 4),
             blurRadius: 11,
           ),
@@ -160,13 +162,15 @@ class _CalendarCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final format = MaterialLocalizations.of(context);
+    // The illustrated cover is printed on light paper in either app theme.
+    final palette = fortunePeriodColors(FortunePeriod.month, Brightness.light);
     return LayoutBuilder(
       builder: (context, bounds) {
         final height = (bounds.maxWidth * .43).clamp(128.0, 170.0).toDouble();
         return SizedBox(
           height: height,
           child: CustomPaint(
-            painter: const _CoverPaper(),
+            painter: _CoverPaper(palette),
             child: Stack(
               children: [
                 PositionedDirectional(
@@ -213,8 +217,8 @@ class _CalendarCover extends StatelessWidget {
                               children: [
                                 Text(
                                   format.formatYear(month),
-                                  style: const TextStyle(
-                                    color: Color(0xff72544d),
+                                  style: TextStyle(
+                                    color: palette.ink,
                                     fontSize: 13,
                                     height: 1,
                                     fontWeight: FontWeight.w700,
@@ -230,7 +234,7 @@ class _CalendarCover extends StatelessWidget {
                                       'fortune-calendar-month',
                                     ),
                                     style: TextStyle(
-                                      color: const Color(0xffa25c76),
+                                      color: palette.ink,
                                       fontSize: height * .48,
                                       height: 1,
                                       letterSpacing: -2,
@@ -283,7 +287,7 @@ class _CalendarCover extends StatelessWidget {
     icon: Icon(icon),
     iconSize: 19,
     padding: EdgeInsets.zero,
-    color: const Color(0xff74515e),
+    color: fortunePeriodColors(FortunePeriod.month, Brightness.light).ink,
     constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
     onPressed: onPressed,
   );
@@ -380,16 +384,14 @@ class _CalendarDay extends StatelessWidget {
 }
 
 class _CoverPaper extends CustomPainter {
-  const _CoverPaper();
+  const _CoverPaper(this.palette);
+
+  final FortunePeriodColors palette;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xfffaeedb),
-    );
     canvas.drawPath(
       Path()
         ..moveTo(w * .52, h * .24)
@@ -398,7 +400,7 @@ class _CoverPaper extends CustomPainter {
         ..cubicTo(w * .77, h * .99, w * .52, h * .91, w * .46, h * .74)
         ..cubicTo(w * .40, h * .56, w * .47, h * .35, w * .52, h * .24)
         ..close(),
-      Paint()..color = const Color(0xffefdae5),
+      Paint()..color = palette.secondary,
     );
     canvas.drawPath(
       Path()
@@ -409,7 +411,7 @@ class _CoverPaper extends CustomPainter {
         ..moveTo(w * .91, h * .68)
         ..quadraticBezierTo(w * .935, h * .65, w * .947, h * .60),
       Paint()
-        ..color = const Color(0xffc297ae)
+        ..color = palette.secondaryInk.withValues(alpha: .51)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
         ..strokeCap = StrokeCap.round,
@@ -417,7 +419,7 @@ class _CoverPaper extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CoverPaper old) => false;
+  bool shouldRepaint(_CoverPaper old) => old.palette != palette;
 }
 
 class _CalendarPaper extends CustomPainter {
@@ -442,8 +444,8 @@ class _CalendarPaper extends CustomPainter {
       paper.lineTo(3 + edge.nextDouble() * 2, y);
     }
     paper.close();
-    canvas.drawShadow(paper, const Color(0xa86e7868), 2, false);
-    canvas.drawPath(paper, Paint()..color = const Color(0xfffcf6e9));
+    canvas.drawShadow(paper, const Color(0x80666666), 2, false);
+    canvas.drawPath(paper, Paint()..color = Colors.white);
 
     final stitch = Paint()
       ..color = const Color(0xffa36478)

@@ -20,6 +20,7 @@ public final class MainActivity extends FlutterActivity {
     private MethodChannel attachmentPreviewChannel;
     private MethodChannel legacyPreferencesChannel;
     private MethodChannel legacyReadingChannel;
+    private MethodChannel synastryInviteChannel;
 
     @Override
     public void configureFlutterEngine(FlutterEngine flutterEngine) {
@@ -54,6 +55,14 @@ public final class MainActivity extends FlutterActivity {
             }
         });
         var messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
+        synastryInviteChannel = new MethodChannel(messenger, "jovian/synastry_invite");
+        synastryInviteChannel.setMethodCallHandler((call, result) -> {
+            if ("share".equals(call.method)) {
+                result.success(call.arguments instanceof String text && shareSynastryInvite(text));
+            } else {
+                result.notImplemented();
+            }
+        });
         legacyPreferencesChannel = new MethodChannel(messenger, "jovian/legacy_preferences",
             StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue());
         legacyPreferencesChannel.setMethodCallHandler((call, result) -> {
@@ -136,6 +145,7 @@ public final class MainActivity extends FlutterActivity {
         if (attachmentPreviewChannel != null) attachmentPreviewChannel.setMethodCallHandler(null);
         if (legacyPreferencesChannel != null) legacyPreferencesChannel.setMethodCallHandler(null);
         if (legacyReadingChannel != null) legacyReadingChannel.setMethodCallHandler(null);
+        if (synastryInviteChannel != null) synastryInviteChannel.setMethodCallHandler(null);
         if (coinAudio != null) coinAudio.release();
         super.cleanUpFlutterEngine(flutterEngine);
     }
@@ -147,6 +157,26 @@ public final class MainActivity extends FlutterActivity {
         }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException error) {
+            return false;
+        }
+    }
+
+    private boolean shareSynastryInvite(String text) {
+        String base = BuildConfig.SYNASTRY_INVITE_ORIGIN;
+        // Flutter supplies the notice. Check the complete payload and revalidate its link here.
+        int lineBreak = text.indexOf('\n');
+        if (base.isEmpty() || lineBreak <= 0 || lineBreak != text.lastIndexOf('\n')) return false;
+        String link = text.substring(lineBreak + 1);
+        String prefix = base + "/invites/synastry/";
+        if (!link.startsWith(prefix)) return false;
+        String token = link.substring(prefix.length());
+        if (!token.matches("[A-Za-z0-9_-]{43}")) return false;
+        Intent share = new Intent(Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        try {
+            startActivity(Intent.createChooser(share, null));
             return true;
         } catch (ActivityNotFoundException | SecurityException error) {
             return false;

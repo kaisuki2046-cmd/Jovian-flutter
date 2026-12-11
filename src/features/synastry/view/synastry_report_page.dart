@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
@@ -6,6 +8,7 @@ import '../../account/account.dart';
 import '../control/synastry_page_controller.dart';
 import '../model/synastry_relationship.dart';
 import 'synastry_orb_field.dart';
+import 'synastry_report_overview.dart';
 import 'synastry_report_transition.dart';
 import 'synastry_share_sheet.dart';
 
@@ -127,7 +130,8 @@ class _ReportDialog extends StatelessWidget {
         label: context.uiLabel('合盘报告'),
         child: Material(
           key: const ValueKey('synastry-report-panel'),
-          color: colors.surface,
+          color: theme.scaffoldBackgroundColor,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
             side: BorderSide(color: colors.outlineVariant),
@@ -186,6 +190,9 @@ class SynastryCurrentReading extends StatelessWidget {
     required this.controller,
     required this.edition,
     required this.relationships,
+    required this.first,
+    required this.second,
+    this.ownerPhoto,
     this.retryComparison,
     this.openAccount,
     this.openPermissions,
@@ -194,6 +201,9 @@ class SynastryCurrentReading extends StatelessWidget {
   final SynastryPageController controller;
   final SynastryEdition edition;
   final Set<SynastryRelationship> relationships;
+  final SynastryReportPerson first;
+  final SynastryReportPerson second;
+  final Future<Uint8List?>? ownerPhoto;
   final VoidCallback? retryComparison;
   final VoidCallback? openAccount;
   final VoidCallback? openPermissions;
@@ -206,39 +216,58 @@ class SynastryCurrentReading extends StatelessWidget {
       final chart = controller.result;
       final hasSession = controller.hasSession;
       final needsPermission = controller.needsPermission;
+      final fullReading = report == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SynastryReadingPaper(
+                  key: ObjectKey(report),
+                  body: report,
+                  edition: controller.reportEdition ?? edition,
+                  lockedRelationships: relationships,
+                  savedAt: controller.savedAt,
+                  fromArchive: controller.reportFromArchive,
+                ),
+                if (controller.needsSave)
+                  TextButton(
+                    onPressed: controller.busy ? null : controller.retrySave,
+                    child: const UiText('重试存档'),
+                  ),
+              ],
+            );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
           if (controller.busy || controller.restoringLatest)
             LinearProgressIndicator(semanticsLabel: context.uiLabel('正在处理合盘')),
+          if (chart != null)
+            FutureBuilder<Uint8List?>(
+              future: ownerPhoto,
+              builder: (context, snapshot) {
+                final photo = snapshot.data;
+                return SynastryReportOverview(
+                  result: chart,
+                  edition: edition,
+                  first: photo == null
+                      ? first
+                      : (name: first.name, image: MemoryImage(photo)),
+                  second: second,
+                  sample: controller.usesSampleProfiles,
+                  approximate: controller.usesApproximateBirthTime,
+                  firstChart: controller.a,
+                  secondChart: controller.b,
+                  fullReading: fullReading,
+                  openFullReading: fullReading != null && controller.reportFromArchive,
+                );
+              },
+            ),
           if (controller.message case final message?) _Notice(message),
           if (chart != null && controller.usesApproximateBirthTime)
             const _Notice('本次合盘使用了暂估的出生时间，盘面会随实际时间变化。'),
-          if (report != null) ...[
-            SynastryReadingPaper(
-              key: ObjectKey(report),
-              body: report,
-              edition: controller.reportEdition ?? edition,
-              lockedRelationships: relationships,
-              savedAt: controller.savedAt,
-              fromArchive: controller.reportFromArchive,
-            ),
-            if (controller.needsSave)
-              TextButton(
-                onPressed: controller.busy ? null : controller.retrySave,
-                child: const UiText('重试存档'),
-              ),
-          ],
+          if (fullReading != null && chart == null) fullReading,
           if (chart != null && report == null) ...[
-            Text(
-              [
-                for (final relationship in SynastryRelationship.values)
-                  if (relationships.contains(relationship))
-                    context.uiLabel(relationship.label),
-              ].join(' · '),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
             if (controller.usesSampleProfiles)
               const _Notice('当前使用测试资料，未生成在线解读。')
             else ...[
@@ -296,6 +325,7 @@ class SynastryReadingPaper extends StatefulWidget {
     required this.savedAt,
     required this.fromArchive,
     this.lockedRelationships,
+    this.statusLabel,
   });
 
   final String body;
@@ -303,6 +333,7 @@ class SynastryReadingPaper extends StatefulWidget {
   final DateTime? savedAt;
   final bool fromArchive;
   final Set<SynastryRelationship>? lockedRelationships;
+  final String? statusLabel;
 
   @override
   State<SynastryReadingPaper> createState() => _ReadingPaperState();
@@ -358,7 +389,9 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final date = widget.savedAt?.toLocal();
-    final subtitle = date == null
+    final subtitle = widget.statusLabel != null
+        ? context.uiLabel(widget.statusLabel!)
+        : date == null
         ? context.uiLabel('本次解读暂未存档')
         : '${context.uiLabel('已存档 · ')}${MaterialLocalizations.of(context).formatMediumDate(date)}';
     final locked = widget.lockedRelationships;

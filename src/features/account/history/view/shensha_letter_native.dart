@@ -1,14 +1,21 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show Factory;
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../../ui/interface_language.dart';
 
 class ShenShaLetterViewport extends StatefulWidget {
-  const ShenShaLetterViewport({super.key, required this.asset});
+  const ShenShaLetterViewport({
+    super.key,
+    required this.asset,
+    required this.onBack,
+  });
 
   final String asset;
+  final VoidCallback onBack;
 
   @override
   State<ShenShaLetterViewport> createState() => _ShenShaLetterViewportState();
@@ -46,6 +53,12 @@ class _ShenShaLetterViewportState extends State<ShenShaLetterViewport> {
       final view = WebViewController();
       await view.setBackgroundColor(Colors.transparent);
       await view.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await view.addJavaScriptChannel(
+        'ShenShaNavigation',
+        onMessageReceived: (message) {
+          if (mounted && message.message == 'back') widget.onBack();
+        },
+      );
       await view.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) {
@@ -95,6 +108,13 @@ class _ShenShaLetterViewportState extends State<ShenShaLetterViewport> {
     if (controller == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    return WebViewWidget(controller: controller);
+    return WebViewWidget(
+      controller: controller,
+      gestureRecognizers: {
+        // Forward pointer-down immediately so the card can claim the drag
+        // before a parent navigator or tab pager recognizes it.
+        Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new),
+      },
+    );
   }
 }

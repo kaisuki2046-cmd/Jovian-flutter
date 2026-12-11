@@ -172,7 +172,8 @@ void main() {
     expect(chosen, isEmpty);
 
     final pull = await tester.startGesture(point(26));
-    await pull.moveBy(completeTarotPull(layout, 26, units));
+    final draw = layout.outward(units[26]) * (layout.width * .60);
+    await pull.moveBy(draw);
     await tester.pump();
     final card = find.byKey(const ValueKey('tarot-slot-26'));
     final transform = tester.widget<Transform>(
@@ -182,7 +183,18 @@ void main() {
     expect(transform.transform.entry(0, 1), closeTo(0, .001));
     expect(flash, findsOneWidget);
     expect(chosen, isEmpty);
+    await pull.moveTo(point(26) + draw * .56);
+    await tester.pump();
+    expect(flash, findsOneWidget);
     await pull.up();
+    await tester.pumpAndSettle();
+    expect(chosen, [26]);
+
+    final cancelled = await tester.startGesture(point(36));
+    await cancelled.moveBy(layout.outward(units[36]) * (layout.width * .6));
+    await tester.pump();
+    expect(flash, findsOneWidget);
+    await cancelled.cancel();
     await tester.pumpAndSettle();
     expect(chosen, [26]);
   });

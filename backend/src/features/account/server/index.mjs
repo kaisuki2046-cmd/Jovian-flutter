@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openAccountStore } from '../storage/account-store.mjs';
 import { createAccountHandler } from './handler.mjs';
+import { createSynastryLifecycleNotifier } from './synastry-invitations.mjs';
 import { loadEmailDelivery, loadLocalAuthProvider, loadTencentSmsDelivery } from './auth-provider.mjs';
 import { eraseDivinationAccount } from '../../divination/server-entry.mjs';
 import { eraseFortuneAccount } from '../../fortune/server-entry.mjs';
@@ -30,11 +31,19 @@ function authorizedAccounts(key) {
 }
 
 mkdirSync(dirname(database), { recursive: true });
-const store = openAccountStore(database);
+const synastryInviteKey = process.env.SYNASTRY_INVITE_ACCOUNT_KEY?.trim();
+const inviteLifecycle = createSynastryLifecycleNotifier({
+  key: synastryInviteKey,
+  baseUrl: process.env.SYNASTRY_INVITE_SERVICE_URL || 'http://127.0.0.1:' + (process.env.SYNASTRY_PORT ?? 8812),
+});
+const store = openAccountStore(database, { trackSynastryGuestEnds: Boolean(inviteLifecycle) });
 store.purgeGuests(Date.now());
 const handler = createAccountHandler({
   store, webOrigin,
   publishedAgreements,
+  synastryInviteKey,
+  notifySynastryDeletion: inviteLifecycle?.accountDeleted,
+  notifySynastryGuestEnded: inviteLifecycle?.guestEnded,
   eraseReadings(userId, legacyTokens) {
     eraseDivinationAccount(userId, legacyTokens);
     eraseFortuneAccount(userId);
@@ -47,7 +56,10 @@ const handler = createAccountHandler({
   phoneCodesEnabled: Boolean(deliverPhoneCode) || (process.env.APP_PHONE_CODES ?? (authProvider ? 'local' : 'off')) === 'local',
 });
 const guestCleanup = setInterval(() => store.purgeGuests(Date.now()), 60 * 60 * 1000);
-const deletionRetry = setInterval(handler.retryPendingDeletions, 60_000);
+const deletionRetry = setInterval(() => {
+  handler.retryPendingDeletions();
+  void handler.retryPendingSynastryGuestEnds();
+}, 60_000);
 guestCleanup.unref();
 deletionRetry.unref();
 const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handler);

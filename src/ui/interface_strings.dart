@@ -1,5 +1,12 @@
 // Shared wording from the RN interface catalog. Flutter-only labels follow below.
 const englishInterfaceStrings = <String, String>{
+  "关系概览": "Overview",
+  "专项洞察": "Insights",
+  "命理依据": "Chart evidence",
+  "完整解读": "Full reading",
+  "共同视角": "Together",
+  "A 看 B": "A views B",
+  "B 看 A": "B views A",
   "在这里，慢慢认识自己": "A little space to get to know yourself",
   "登录": "Sign in",
   "注册": "Sign up",
@@ -482,6 +489,26 @@ const englishInterfaceStrings = <String, String>{
   "算一件事": "Ask a question",
   "看合盘": "Compare charts",
   "你的问题": "Your question",
+  "想问什么？": "What's on your mind?",
+  "正在发送": "Sending",
+  "点助手的左脸颊": "Tap the assistant’s left cheek",
+  "点助手的右脸颊": "Tap the assistant’s right cheek",
+  "点助手的脑门": "Tap the assistant’s forehead",
+  "点助手的小脚": "Tap the assistant’s feet",
+  "想看眼下的局面？塔罗可以从三张牌聊起。":
+      "Curious about where things stand? Start with three tarot cards.",
+  "塔罗的三张牌，分别看现状、关键影响和趋势。":
+      "Your three cards show the situation, what shapes it, and where it may go.",
+  "六爻要投六次铜钱，一次定一爻。":
+      "For Liuyao, toss the coins six times, once for each line.",
+  "投铜钱时，记得在心里想着你的问题。": "Keep your question in mind as you toss the coins.",
+  "挑一件最想弄清的事，问具体一点就好。":
+      "Pick one thing you want to understand and ask about it in detail.",
+  "不知道怎么问？点加号看看快捷提问。": "Not sure what to ask? Tap the plus for quick prompts.",
+  "梅花易数会从起卦时的信息里找线索。":
+      "Meihua looks for clues in the details used to cast the reading.",
+  "报告里可以切换塔罗、六爻和梅花易数。":
+      "Switch between Tarot, Liuyao, and Meihua in the report.",
   "发送": "Send",
   "停止": "Stop",
   "星象手记": "Star journal",
@@ -678,6 +705,12 @@ const englishInterfaceStrings = <String, String>{
   "投掷第 ": "Toss ",
   " 次": "",
   "正在生成报告": "Generating your report",
+  "六爻用三枚铜钱投六次，从下往上排成一卦。":
+      "In Liuyao, six tosses of three coins build a hexagram from the bottom up.",
+  "梅花易数可以从时间或数字取数，再由数字推得卦象。":
+      "Meihua Yishu can turn a time or a set of numbers into a hexagram.",
+  "同一张塔罗牌放在不同牌位，解读的重点也会随之改变。":
+      "A tarot card can take on a different meaning in each position of a spread.",
   "历史追问": "Previous follow-up questions",
   "返回算事": "Back to readings",
   "返回个人中心": "Back to profile",
@@ -818,6 +851,7 @@ const englishInterfaceStrings = <String, String>{
   "继续测十题": "Answer 10 more questions",
   "本次合盘使用了暂估的出生时间，盘面会随实际时间变化。":
       "This comparison uses an estimated birth time. The chart may change with the actual time.",
+  "你们之间，有着怎样的羁绊？": "What bond connects you?",
   "点击双方头像输入信息": "Tap both avatars to enter details.",
   "测试资料加载失败，请刷新重试。": "The test profiles could not load. Refresh to try again.",
   "当前使用测试资料，展示本机计算结果。":
@@ -856,6 +890,13 @@ const englishInterfaceStrings = <String, String>{
   "合盘报告": "Compatibility report",
   "开始合盘": "Start comparison",
   "邀请好友合盘": "Invite a friend",
+  "邀请互相关注的好友": "Invite a mutual follower",
+  "发送到第三方平台邀请": "Share an invite link",
+  "邀请记录": "Invitation history",
+  "请在 Android 或 iOS 版木星环使用站外分享。":
+      "Open Jovian on Android or iOS to share an invite.",
+  "当前版本未连接合盘邀请服务。": "This build is not connected to the invitation service.",
+  "当前版本未配置站外邀请域名。": "This build has no public invitation domain configured.",
   "登录后可向互相关注的好友发送合盘邀请。": "Sign in to invite a friend who follows you back.",
   "当前列表中没有互相关注的好友。": "No mutual follows in this list.",
   "邀请你一起合盘。打开木星环的「合盘」页即可开始。":
@@ -1046,6 +1087,7 @@ const englishInterfaceStrings = <String, String>{
   "停留展开牌缝，向外拖出一张": "Pause to widen the fan, then pull a card outward",
   "全部翻开": "Reveal all cards",
   "轻触牌面逐张翻开": "Tap each card to reveal it",
+  "轻触牌面翻开牌": "Tap a card to turn it over",
   "上滑继续六爻起卦": "Swipe up to continue to Liu Yao casting",
   "上滑查看解读": "Swipe up to view the reading",
   "牌堆已就绪": "The deck is ready",

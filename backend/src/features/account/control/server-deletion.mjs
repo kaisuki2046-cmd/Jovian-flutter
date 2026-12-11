@@ -2,13 +2,20 @@ import { randomBytes } from 'node:crypto';
 import { tokenHash } from '../auth/model/session-secret.mjs';
 import { fail } from './account-failure.mjs';
 
-export function createDeletionControl({ store, auth, now, eraseReadings }) {
-  function tryCleanup(job) {
+export function createDeletionControl({ store, auth, now, eraseReadings, notifySynastryDeletion }) {
+  const cleaning = new Set();
+
+  async function tryCleanup(job) {
+    if (cleaning.has(job.receiptHash)) return;
+    cleaning.add(job.receiptHash);
     try {
       eraseReadings(job.ownerId, JSON.parse(job.tokens));
+      if (notifySynastryDeletion) await notifySynastryDeletion(job.ownerId);
       store.completeDeletion(job.receiptHash, now());
     } catch (error) {
       console.error('Account deletion cleanup pending', error.name);
+    } finally {
+      cleaning.delete(job.receiptHash);
     }
   }
 
@@ -42,7 +49,7 @@ export function createDeletionControl({ store, auth, now, eraseReadings }) {
       await auth.verifyDeletion(user, token, body);
       const tokens = [...new Set(legacy.map(tokenHash))];
       if (!store.beginDeletion(user.id, token, receiptHash, tokens, now())) fail(401);
-      tryCleanup(store.getDeletionReceipt(receiptHash));
+      await tryCleanup(store.getDeletionReceipt(receiptHash));
       return { status: 200, clearSession: true, body: readStatus(receiptHash) };
     },
     async status({ ip, readInput }) {

@@ -10,6 +10,7 @@ import '../../../ui/swipe_back.dart';
 import '../../../ui/theme.dart';
 
 import 'composer_attachment.dart';
+import 'composer_attachment_view.dart';
 import 'guide_composer.dart';
 import 'guide_conversation.dart';
 import 'guide_landing.dart';
@@ -410,6 +411,7 @@ class _GuideFormState extends State<GuideForm>
     route = readingReportRoute(
       context,
       reading,
+      revealTarotOnOpen: archived != null,
       history:
           archived ??
           owner?.history
@@ -735,8 +737,6 @@ class _GuideFormState extends State<GuideForm>
     super.build(context);
     final online = widget.online;
     final returnFromHistory = widget.returnFromHistory;
-    final showBack =
-        returnFromHistory != null && _openLegacyConversation == null;
     final (width: actionWidth, :edge, :iconSize) =
         jovianTabToolbarActionMetrics(context);
     final deliveringReport =
@@ -769,49 +769,37 @@ class _GuideFormState extends State<GuideForm>
           back: _closeHistory,
         ),
       ),
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        forceMaterialTransparency: true,
-        toolbarHeight: 64 * jovianPageScale(context),
-        leadingWidth: edge + actionWidth * (showBack ? 2 : 1),
-        leading: Padding(
-          padding: EdgeInsetsDirectional.only(start: edge),
-          child: Row(
-            children: [
-              if (showBack)
-                SizedBox(
-                  width: actionWidth,
-                  child: BackButton(onPressed: returnFromHistory),
-                ),
-              SizedBox(
-                width: actionWidth,
+      appBar: _openLegacyConversation == null
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: false,
+              forceMaterialTransparency: true,
+              toolbarHeight: 64 * jovianPageScale(context),
+              leadingWidth: edge + actionWidth,
+              leading: Padding(
+                padding: EdgeInsetsDirectional.only(start: edge),
                 child: _historyAction(context, iconSize),
               ),
-            ],
-          ),
-        ),
-        actionsPadding: EdgeInsetsDirectional.only(end: edge),
-        actions: [
-          SizedBox(
-            width: actionWidth,
-            child: IconButton(
-              tooltip: context.uiLabel('新对话'),
-              icon: Icon(Icons.add_comment_outlined, size: iconSize),
-              onPressed: online?.busy == true
-                  ? null
-                  : () => _restart(newConversation: true),
+              actionsPadding: EdgeInsetsDirectional.only(end: edge),
+              actions: [
+                SizedBox(
+                  width: actionWidth,
+                  child: IconButton(
+                    tooltip: context.uiLabel('新对话'),
+                    icon: Icon(Icons.add_comment_outlined, size: iconSize),
+                    onPressed: online?.busy == true
+                        ? null
+                        : () => _restart(newConversation: true),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
       body: SizedBox.expand(
         child: deliveringReport
             ? const GuideReportDelivery()
-            : SafeArea(
-                top: false,
-                bottom: _openLegacyConversation != null,
-                child: _pageBody(),
-              ),
+            : _openLegacyConversation == null
+            ? _pageBody()
+            : SafeArea(top: false, bottom: true, child: _pageBody()),
       ),
     );
     return SwipeBack(
@@ -898,64 +886,82 @@ class _GuideFormState extends State<GuideForm>
     final transcript =
         online?.activeTranscript ?? const <GuideTranscriptTurn>[];
     final lastTurn = transcript.lastOrNull;
-    final composer = GuideComposer(
-      form: _form,
-      text: _question,
-      focus: _questionFocus,
-      hint: busy && _pendingQuestion != null
+    final composerBusy = busy || _attachmentSelection != null;
+    return GuideLanding(
+      formKey: _form,
+      controller: _question,
+      focusNode: _questionFocus,
+      historyButton: _historyAction(context, 24),
+      backButton: widget.returnFromHistory == null
+          ? null
+          : BackButton(onPressed: widget.returnFromHistory),
+      onNewQuestion: busy ? null : () => _restart(newConversation: true),
+      hintText: busy && _pendingQuestion != null
           ? _pendingQuestion!.text
           : previousQuestion == null
           ? '输入你想测算的问题…'
           : '接着上一题问',
-      sendLabel: '发送消息',
-      busy: busy || _attachmentSelection != null,
-      textSendingAvailable: online != null,
-      send: _sendQuestion,
-      stop: online?.canStopUnderstanding == true
+      isSending: composerBusy,
+      canSendText: online != null,
+      hasAttachments: _draftAttachments.isNotEmpty,
+      onSubmit: (_) => _sendQuestion(),
+      onStop: online?.canStopUnderstanding == true
           ? online!.stopUnderstanding
           : null,
-      suggest: _setSuggestedQuestion,
-      startQuestion: _questionFocus.requestFocus,
-      openSynastry: widget.openSynastry,
-      questionBubble: true,
-      actions: [if (online == null) const UiText('算事服务当前未连接，暂时无法发送问题。')],
-      attachments: _draftAttachments,
-      addAttachment: widget.attachmentPicker == null ? null : _addAttachment,
-      removeAttachment: _removeAttachment,
-      attachmentError: _attachmentError,
-    );
-    return GuideLanding(
-      center: Column(
-        children: [
-          if (!busy && reading?.report == null) ...[
-            if (previousQuestion != null)
-              Text(previousQuestion, textAlign: TextAlign.center),
-            if (lastTurn?.reply != null &&
-                lastTurn?.readingId == null &&
-                online?.canRetry != true) ...[
-              ChatTimeLabel(sentAt: lastTurn!.sentAt),
-              Text(lastTurn.question, textAlign: TextAlign.center),
-              Semantics(
-                liveRegion: true,
-                child: Text(lastTurn.reply!, textAlign: TextAlign.center),
-              ),
-            ],
-            for (final files in _offlineAttachments)
-              GuideQuestionBubble('', attachments: files),
-            for (final turn in transcript)
-              if (turn.readingId == null && turn.attachmentNames.isNotEmpty)
-                GuideQuestionBubble(
-                  '',
-                  attachmentNames: turn.attachmentNames,
-                  attachments: _messageFiles[turn.id] ?? const [],
-                ),
-            if (reading != null && online != null)
-              ..._reportRecovery(online, reading),
-            ..._feedback(),
-          ],
-          composer,
-        ],
+      actionButton: GuideComposerMenu(
+        busy: composerBusy,
+        suggest: _setSuggestedQuestion,
+        startQuestion: _questionFocus.requestFocus,
+        openSynastry: widget.openSynastry,
+        addAttachment: widget.attachmentPicker == null ? null : _addAttachment,
       ),
+      draftDetails: [
+        if (_attachmentError case final message?)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ),
+        if (_draftAttachments.isNotEmpty)
+          ComposerAttachmentTray(
+            attachments: _draftAttachments,
+            remove: composerBusy ? null : _removeAttachment,
+          ),
+      ],
+      details: [
+        if (online == null) const UiText('算事服务当前未连接，暂时无法发送问题。'),
+        if (!busy && reading?.report == null) ...[
+          if (previousQuestion != null)
+            Text(previousQuestion, textAlign: TextAlign.center),
+          if (lastTurn?.reply != null &&
+              lastTurn?.readingId == null &&
+              online?.canRetry != true) ...[
+            ChatTimeLabel(sentAt: lastTurn!.sentAt),
+            Text(lastTurn.question, textAlign: TextAlign.center),
+            Semantics(
+              liveRegion: true,
+              child: Text(lastTurn.reply!, textAlign: TextAlign.center),
+            ),
+          ],
+          for (final files in _offlineAttachments)
+            GuideQuestionBubble('', attachments: files),
+          for (final turn in transcript)
+            if (turn.readingId == null && turn.attachmentNames.isNotEmpty)
+              GuideQuestionBubble(
+                '',
+                attachmentNames: turn.attachmentNames,
+                attachments: _messageFiles[turn.id] ?? const [],
+              ),
+          if (reading != null && online != null)
+            ..._reportRecovery(online, reading),
+          ..._feedback(),
+        ],
+      ],
     );
   }
 
@@ -971,7 +977,16 @@ class _GuideFormState extends State<GuideForm>
         ?.reply;
     final canContinue = online?.canContinue != false;
     return GuideLanding(
-      belowBubble: canContinue
+      controller: _question,
+      showComposer: false,
+      historyButton: _historyAction(context, 24),
+      backButton: widget.returnFromHistory == null
+          ? null
+          : BackButton(onPressed: widget.returnFromHistory),
+      onNewQuestion: online?.busy == true
+          ? null
+          : () => _restart(newConversation: true),
+      resumeAction: canContinue
           ? TextButton(
               onPressed: _openRitual,
               style: TextButton.styleFrom(
@@ -981,24 +996,22 @@ class _GuideFormState extends State<GuideForm>
               child: const UiText('继续本次仪式', style: TextStyle(fontSize: 13)),
             )
           : null,
-      center: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(ritual.question, textAlign: TextAlign.center),
+      details: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(ritual.question, textAlign: TextAlign.center),
+        ),
+        if (clarification != null)
+          Text(clarification, textAlign: TextAlign.center),
+        if (turn != null && turn.attachmentNames.isNotEmpty)
+          GuideQuestionBubble(
+            '',
+            attachmentNames: turn.attachmentNames,
+            attachments: _messageFiles[turn.id] ?? const [],
           ),
-          if (clarification != null)
-            Text(clarification, textAlign: TextAlign.center),
-          if (turn != null && turn.attachmentNames.isNotEmpty)
-            GuideQuestionBubble(
-              '',
-              attachmentNames: turn.attachmentNames,
-              attachments: _messageFiles[turn.id] ?? const [],
-            ),
-          if (!canContinue)
-            TextButton(onPressed: _restart, child: const UiText('另问一件事')),
-        ],
-      ),
+        if (!canContinue)
+          TextButton(onPressed: _restart, child: const UiText('另问一件事')),
+      ],
     );
   }
 

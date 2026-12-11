@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show pi;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -6,6 +7,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../bootstrap/fortune.dart' show loadFortuneDisplay;
+import '../../../ui/glyph_style.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/theme.dart';
 import '../../account/account.dart' show AccountController;
@@ -120,6 +122,7 @@ class _DestinyDashboardState extends State<DestinyDashboard>
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => [
+            const SliverToBoxAdapter(child: _DestinyTitle()),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -151,6 +154,31 @@ class _DestinyDashboardState extends State<DestinyDashboard>
       ),
     ),
   );
+}
+
+class _DestinyTitle extends StatelessWidget {
+  const _DestinyTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = jovianPageScale(context);
+    return Container(
+      constraints: BoxConstraints(minHeight: 64 * scale),
+      alignment: Alignment.center,
+      child: Semantics(
+        header: true,
+        child: UiText(
+          '今日运势',
+          key: const ValueKey('destiny-scrolling-title'),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontSize: 26 * scale,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 enum _DestinySection {

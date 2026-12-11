@@ -5,6 +5,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../features/account/account.dart';
+import '../features/synastry/synastry.dart' show SynastryInviteLink;
 import '../ui/swipe_back.dart';
 import 'app_browser_history.dart';
 import 'app_shell.dart';
@@ -29,6 +30,7 @@ class JovianLocation {
     this.legacyFortuneLink = false,
     this.welcome = false,
     this.profileHistory,
+    this.synastryInvite,
     this.sections = const [],
   });
 
@@ -40,7 +42,21 @@ class JovianLocation {
   final bool legacyFortuneLink;
   final bool welcome;
   final ProfileHistory? profileHistory;
+  final SynastryInviteLink? synastryInvite;
   final List<AccountDestination> sections;
+
+  JovianLocation withSynastryInvite(SynastryInviteLink? link) => JovianLocation(
+    tab,
+    fortunePath: fortunePath,
+    archiveId: archiveId,
+    fortunePeriod: fortunePeriod,
+    fortunePermissionsPeriod: fortunePermissionsPeriod,
+    legacyFortuneLink: legacyFortuneLink,
+    welcome: welcome,
+    profileHistory: profileHistory,
+    sections: sections,
+    synastryInvite: link,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -53,6 +69,7 @@ class JovianLocation {
       legacyFortuneLink == other.legacyFortuneLink &&
       welcome == other.welcome &&
       profileHistory == other.profileHistory &&
+      synastryInvite == other.synastryInvite &&
       listEquals(sections, other.sections);
 
   @override
@@ -65,11 +82,13 @@ class JovianLocation {
     legacyFortuneLink,
     welcome,
     profileHistory,
+    synastryInvite,
     Object.hashAll(sections),
   );
 }
 
 const _fortunePaths = {'/fortune', '/modules/fortune'};
+const _directInvitePath = '/synastry/invite/';
 const _destinyReportPath = '/destiny/reports';
 const _tabAliases = {
   '/destiny': JovianTab.destiny,
@@ -173,7 +192,9 @@ RouteInformation initialJovianRoute(JovianTab fallback) {
 }
 
 class JovianRouteParser extends RouteInformationParser<JovianLocation> {
-  const JovianRouteParser();
+  const JovianRouteParser({this.synastryOrigin});
+
+  final Uri? synastryOrigin;
 
   @override
   Future<JovianLocation> parseRouteInformation(RouteInformation information) =>
@@ -182,6 +203,21 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
   JovianLocation _read(RouteInformation information) {
     final path = _routePath(information.uri);
     final state = information.state;
+    final uri = information.uri;
+    final invite = SynastryInviteLink.parse(
+      !uri.hasAuthority && uri.path.startsWith(_directInvitePath)
+          ? 'jovian://synastry/invite/${uri.toString().substring(_directInvitePath.length)}'
+          : uri.toString(),
+      externalOrigin: synastryOrigin,
+    );
+    if (invite != null) {
+      return JovianLocation(
+        !invite.external && state == JovianTab.messages.name
+            ? JovianTab.messages
+            : JovianTab.synastry,
+        synastryInvite: invite,
+      );
+    }
     if (_fortunePaths.contains(path)) {
       final query = information.uri.queryParametersAll;
       FortunePeriod? readPeriod(String key) {
@@ -274,6 +310,14 @@ class JovianRouteParser extends RouteInformationParser<JovianLocation> {
 
   @override
   RouteInformation restoreRouteInformation(JovianLocation configuration) {
+    if (configuration.synastryInvite case final link?) {
+      final uri = link.external
+          ? synastryOrigin?.resolve('/invites/synastry/${link.value}')
+          : Uri(path: '$_directInvitePath${link.value}');
+      if (uri != null) {
+        return RouteInformation(uri: uri, state: configuration.tab.name);
+      }
+    }
     if (configuration.profileHistory case final history?) {
       return RouteInformation(uri: Uri(path: history.path));
     }
@@ -326,10 +370,12 @@ class JovianRouteInformationProvider extends PlatformRouteInformationProvider {
   JovianRouteInformationProvider({
     required super.initialRouteInformation,
     required this.navigation,
+    this.parser = const JovianRouteParser(),
   }) : _reportedUri = initialRouteInformation.uri,
        _acceptedEntry = kIsWeb ? currentBrowserEntry() ?? 0 : null;
 
   final JovianRouter navigation;
+  final JovianRouteParser parser;
   Uri _reportedUri;
   int? _acceptedEntry;
   ({RouteInformation route, int? entry})? _pending;
@@ -385,13 +431,13 @@ class JovianRouteInformationProvider extends PlatformRouteInformationProvider {
     final confirmed = <AccountDestination>{};
     var requested = _pending!;
     var permission = await navigation._allowHistoryNavigation(
-      const JovianRouteParser()._read(requested.route),
+      parser._read(requested.route),
       confirmed,
     );
     while (!_closed && permission && !identical(requested, _pending)) {
       requested = _pending!;
       permission = await navigation._allowHistoryNavigation(
-        const JovianRouteParser()._read(requested.route),
+        parser._read(requested.route),
         confirmed,
       );
     }
@@ -433,11 +479,13 @@ class JovianRouter extends RouterDelegate<JovianLocation>
     required this.shell,
     required this.fortune,
     required this.fortunePermissions,
+    this.synastryInvitation,
   });
 
   final Widget Function(JovianLocation) shell;
   final Widget Function(String?, FortunePeriod?) fortune;
   final Widget Function() fortunePermissions;
+  final Widget Function(SynastryInviteLink)? synastryInvitation;
 
   static const _welcomeKey = ValueKey('jovian-welcome');
   static const _fortuneKey = ValueKey('jovian-fortune');
@@ -543,6 +591,9 @@ class JovianRouter extends RouterDelegate<JovianLocation>
       ),
     );
   }
+
+  void openSynastryInvite(SynastryInviteLink link) =>
+      _navigate(_location.withSynastryInvite(link));
 
   void closeWelcome() {
     if (!_location.welcome) return;
@@ -679,6 +730,12 @@ class JovianRouter extends RouterDelegate<JovianLocation>
                 key: _fortunePermissionsKey,
                 child: fortunePermissions(),
               ),
+            if (underneath.synastryInvite case final link?
+                when synastryInvitation != null)
+              MaterialPage<void>(
+                key: ValueKey(link),
+                child: synastryInvitation!(link),
+              ),
             if (welcomeOrigin != null)
               MaterialPage<void>(
                 key: _welcomeKey,
@@ -687,6 +744,13 @@ class JovianRouter extends RouterDelegate<JovianLocation>
               ),
           ],
           onDidRemovePage: (page) {
+            if (_location.synastryInvite case final link?
+                when page.key == ValueKey(link)) {
+              Router.neglect(
+                context,
+                () => _navigate(_location.withSynastryInvite(null)),
+              );
+            }
             if (page.key == _welcomeKey && _location.welcome) {
               Router.neglect(context, closeWelcome);
             }

@@ -53,7 +53,7 @@ function allowPhoneOnlyUsers(db) {
   }
 }
 
-export function openAccountStore(path) {
+export function openAccountStore(path, { trackSynastryGuestEnds = false } = {}) {
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA foreign_keys = ON;
@@ -72,6 +72,7 @@ export function openAccountStore(path) {
       expires_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS account_guest_sessions_expiry ON account_guest_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS account_synastry_guest_ends (guest_id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS account_reading_profiles (
       user_id TEXT PRIMARY KEY REFERENCES account_users(id) ON DELETE CASCADE,
       data TEXT NOT NULL
@@ -185,9 +186,16 @@ export function openAccountStore(path) {
 
   const transaction = (run) => inTransaction(db, run);
   const guestByToken = db.prepare('SELECT id, expires_at AS expiresAt FROM account_guest_sessions WHERE token_hash = ? AND expires_at > ?');
+  const guestById = db.prepare('SELECT id, expires_at AS expiresAt FROM account_guest_sessions WHERE id = ? AND expires_at > ?');
   const insertGuest = db.prepare('INSERT INTO account_guest_sessions (id, token_hash, expires_at) VALUES (?, ?, ?)');
   const revokeGuest = db.prepare('DELETE FROM account_guest_sessions WHERE token_hash = ?');
   const purgeGuests = db.prepare('DELETE FROM account_guest_sessions WHERE expires_at <= ?');
+  const queueEndedGuest = db.prepare(`INSERT OR IGNORE INTO account_synastry_guest_ends
+    SELECT id FROM account_guest_sessions WHERE token_hash = ?`);
+  const queueExpiredGuests = db.prepare(`INSERT OR IGNORE INTO account_synastry_guest_ends
+    SELECT id FROM account_guest_sessions WHERE expires_at <= ?`);
+  const nextGuestEnds = db.prepare('SELECT guest_id FROM account_synastry_guest_ends ORDER BY rowid LIMIT 25');
+  const completeGuestEnd = db.prepare('DELETE FROM account_synastry_guest_ends WHERE guest_id = ?');
   const getGuest = (token, now) => token ? guestByToken.get(token, now) : undefined;
 
   function getArchiveIdentity(token, now) {
@@ -224,12 +232,21 @@ export function openAccountStore(path) {
       Boolean(hasSocialIdentity.get(userId, namespace, provider, subject)),
     getArchiveIdentity,
     getGuest,
+    getGuestById: (id, now) => guestById.get(id, now),
     startGuest({ id, token, expiresAt }) {
       insertGuest.run(id, token, expiresAt);
       return { id, expiresAt };
     },
-    revokeGuest: (token) => revokeGuest.run(token),
-    purgeGuests: (now) => purgeGuests.run(now),
+    revokeGuest: (token) => transaction(() => {
+      if (trackSynastryGuestEnds) queueEndedGuest.run(token);
+      return revokeGuest.run(token);
+    }),
+    purgeGuests: (now) => transaction(() => {
+      if (trackSynastryGuestEnds) queueExpiredGuests.run(now);
+      return purgeGuests.run(now);
+    }),
+    pendingSynastryGuestEnds: () => nextGuestEnds.all().map(({ guest_id }) => guest_id),
+    completeSynastryGuestEnd: (id) => completeGuestEnd.run(id),
     register({ id, email, phone, displayName, salt, passwordHash, tokenHash, expiresAt, now }) {
       return transaction(() => {
         if (nicknameTaken(displayName)) return;

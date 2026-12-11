@@ -18,6 +18,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "JovianAttachmentPreview") {
       AttachmentPreview.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "JovianSynastryInviteShare") {
+      SynastryInviteShare.register(with: registrar)
+    }
     let messenger = engineBridge.applicationRegistrar.messenger()
     LegacyReading.register(with: messenger)
     let reference = FlutterMethodChannel(name: "jovian/reading_reference", binaryMessenger: messenger)
@@ -53,6 +56,45 @@ import UIKit
         return
       }
       result(nil)
+    }
+  }
+}
+
+private enum SynastryInviteShare {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "jovian/synastry_invite", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "share" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let text = call.arguments as? String, !text.isEmpty else {
+        result(false)
+        return
+      }
+      DispatchQueue.main.async {
+        guard let presenter = registrar.viewController,
+          let view = presenter.viewIfLoaded,
+          view.window?.windowScene?.activationState == .foregroundActive,
+          presenter.presentedViewController == nil else {
+          result(false)
+          return
+        }
+
+        // Flutter validates the invite URL; keep the notice and link in one share item.
+        let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        if presenter.traitCollection.userInterfaceIdiom == .pad {
+          share.modalPresentationStyle = .popover
+          share.popoverPresentationController?.sourceView = view
+          share.popoverPresentationController?.sourceRect = CGRect(
+            x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+          share.popoverPresentationController?.permittedArrowDirections = []
+        }
+        presenter.present(share, animated: true) { [weak share] in
+          result(share?.presentingViewController != nil)
+        }
+      }
     }
   }
 }

@@ -1417,6 +1417,11 @@ void main() {
         }
         final entry = find.byKey(ValueKey(('report-reading-entry', method, 0)));
         if (method == ReadingReportMethod.tarot) {
+          expect(find.text('轻触牌面翻开牌'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey(('report-tarot-reflection', 0))),
+            findsNothing,
+          );
           expect(find.text(reading), findsNothing);
           expect(
             tester
@@ -1428,6 +1433,7 @@ void main() {
           await tester.tap(entry);
           await tester.pumpAndSettle();
         } else {
+          expect(find.text('轻触牌面翻开牌'), findsNothing);
           expect(find.text(reading), findsOneWidget);
           expect(
             find.byType(
@@ -1583,14 +1589,16 @@ void main() {
       await tester.tap(find.byTooltip('会话历史'));
       await tester.pumpAndSettle();
       await _tap(tester, divinationFixtureDetails);
-      expect(find.byType(TarotTurningCard), findsNWidgets(3));
-      final first = find.byKey(
-        const ValueKey(('report-reading-entry', ReadingReportMethod.tarot, 0)),
+      expect(
+        tester
+            .widgetList<TarotTurningCard>(find.byType(TarotTurningCard))
+            .map((card) => card.revealed),
+        [true, true, true],
       );
-      await tester.ensureVisible(first);
-      await tester.tap(first);
-      await tester.pumpAndSettle();
+      expect(find.text('轻触牌面翻开牌'), findsNothing);
       expect(find.text(tarotReading), findsOneWidget);
+      expect(find.text('第二张牌显示还有变动。'), findsOneWidget);
+      expect(find.text('第三张牌说明可以准备。'), findsOneWidget);
       expect(find.text(tarotDetail), findsNothing);
       expect(tester.takeException(), isNull);
     },

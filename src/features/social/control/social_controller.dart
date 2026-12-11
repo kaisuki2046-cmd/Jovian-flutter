@@ -115,8 +115,13 @@ class SocialController implements MessageHistory {
         (item) => item.id,
       );
 
+  Future<SocialResultPage<SocialProfile>> listPage(
+    SocialList direction, {
+    String? before,
+  }) => _api.list(direction, before);
+
   SocialPaginator<SocialProfile> list(SocialList direction) => SocialPaginator(
-    (before) => _api.list(direction, before),
+    (before) => listPage(direction, before: before),
     (item) => item.id,
   );
 

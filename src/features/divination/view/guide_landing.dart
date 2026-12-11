@@ -1,25 +1,440 @@
 import 'dart:math' as math;
 
+import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/tab_dock.dart' show tabDockHeightWithSafeArea;
-import 'guide_assistant_sprite.dart';
+import 'guide_assistant_sprite.dart' show guideMotionEnabled;
+import 'guide_assistant_speech.dart';
 import 'guide_glow.dart';
+import 'jelly_assistant.dart';
 
-const _portrait = 'src/features/divination/assets/assistant/portrait.png';
+/// The landing screen from the supplied design, hosted by the guide scaffold.
+class GuideLanding extends StatelessWidget {
+  const GuideLanding({
+    super.key,
+    required this.controller,
+    this.focusNode,
+    this.onSubmit,
+    this.formKey,
+    this.historyButton,
+    this.backButton,
+    this.onNewQuestion,
+    this.actionButton,
+    this.onStop,
+    this.details = const [],
+    this.draftDetails = const [],
+    this.resumeAction,
+    this.isSending = false,
+    this.canSendText = true,
+    this.hasAttachments = false,
+    this.showComposer = true,
+    this.ambientMotion = true,
+    this.title = '想问什么？',
+    this.hintText = '输入你想测算的问题…',
+  });
 
-class GuideLanding extends StatefulWidget {
-  const GuideLanding({super.key, required this.center, this.belowBubble});
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onSubmit;
+  final GlobalKey<FormState>? formKey;
+  final Widget? historyButton, backButton;
+  final VoidCallback? onNewQuestion;
+  final Widget? actionButton;
+  final VoidCallback? onStop;
+  final List<Widget> details, draftDetails;
+  final Widget? resumeAction;
+  final bool isSending;
+  final bool canSendText, hasAttachments, showComposer;
+  final bool ambientMotion;
+  final String title;
+  final String hintText;
 
-  final Widget center;
-  final Widget? belowBubble;
+  void _send(String value) {
+    final question = value.trim();
+    if (!isSending && (question.isEmpty ? hasAttachments : canSendText)) {
+      onSubmit?.call(question);
+    }
+  }
 
   @override
-  State<GuideLanding> createState() => _GuideLandingState();
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xffffedf6) : const Color(0xff302334);
+    final muted = dark ? const Color(0xffd0baca) : const Color(0xff6a5268);
+    final accent = dark ? const Color(0xffedb2d0) : const Color(0xff733f62);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final safeSides = MediaQuery.viewPaddingOf(context);
+    final dockSpace = math.max(
+      bottomPadding,
+      tabDockHeightWithSafeArea(MediaQuery.viewPaddingOf(context).bottom),
+    );
+
+    final safeTop = MediaQuery.paddingOf(context).top;
+    const toolbarHeight = 49.0;
+    final contentTop = safeTop + toolbarHeight;
+
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, viewport) {
+          final width = math.min(viewport.maxWidth, 480.0);
+          final height = math.max(0.0, viewport.maxHeight - contentTop);
+          final usable = math.max(1.0, height - keyboard);
+          final normalTop = (height * .19).clamp(22.0, 134.0);
+          // Keep the resting position if the keyboard fits below the
+          // composer, with room to scroll on short screens.
+          final top = keyboard == 0
+              ? normalTop
+              : math.min(normalTop, math.max(8.0, usable - 133));
+          final glow = guideGlowSize(Size(viewport.maxWidth, height));
+          final contentHeight = math.max(1.0, height - dockSpace);
+          // Return the assistant to the flow beneath the composer. Short
+          // screens use less space before the portrait to keep it in view.
+          final spaceBelowComposer = contentHeight - normalTop - 108;
+          final gap = math.min(
+            (contentHeight * .105).clamp(33.0, 99.0),
+            math.max(15.0, spaceBelowComposer - 180),
+          );
+          final assistantWidth = [
+            math.max(0.0, width - 10),
+            (contentHeight * .56).clamp(230.0, 422.0),
+            math.max(
+              130.0,
+              (spaceBelowComposer - gap) * JellyAssistant.stageAspectRatio,
+            ),
+          ].reduce(math.min);
+          final composerHeight = math.min(usable, contentHeight);
+          return Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              // Paint behind the toolbar so its edge never clips the glow.
+              Positioned(
+                top: contentTop + normalTop + 58 - glow.height / 2,
+                width: glow.width,
+                height: glow.height,
+                child: _LandingGlow(dark: dark, ambientMotion: ambientMotion),
+              ),
+              Positioned(
+                top: contentTop,
+                left: 0,
+                right: 0,
+                height: composerHeight,
+                child: SingleChildScrollView(
+                  key: const ValueKey('guide-landing-scroll'),
+                  hitTestBehavior: HitTestBehavior.deferToChild,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Center(
+                    child: SizedBox(
+                      width: width,
+                      child: Column(
+                        children: [
+                          SizedBox(height: top),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 21),
+                            child: Column(
+                              key: const ValueKey('guide-question-bubble'),
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    context.uiLabel(title),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: 'JovianSerif',
+                                      fontFamilyFallback: const [
+                                        'JovianSansSC',
+                                      ],
+                                      color: ink,
+                                      fontSize: width < 350 ? 30 : 35,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.19,
+                                    ),
+                                  ),
+                                ),
+                                if (showComposer) ...[
+                                  const SizedBox(height: 15),
+                                  ...draftDetails,
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 340,
+                                    ),
+                                    child: Form(
+                                      key: formKey,
+                                      child: _Composer(
+                                        controller: controller,
+                                        focusNode: focusNode,
+                                        busy: isSending,
+                                        send: _send,
+                                        canSendText: canSendText,
+                                        hasAttachments: hasAttachments,
+                                        stop: onStop,
+                                        actionButton: actionButton,
+                                        hint: hintText,
+                                        ink: ink,
+                                        muted: muted,
+                                        accent: accent,
+                                        dark: dark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                if (details.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: details,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (resumeAction case final action?) action,
+                          SizedBox(height: gap),
+                          SizedBox(
+                            width: assistantWidth,
+                            child: IgnorePointer(
+                              ignoring: keyboard > 0,
+                              child: GuideAssistantSpeech(
+                                ambientMotion: ambientMotion,
+                                enabled: keyboard == 0 && !isSending,
+                                insets: EdgeInsets.fromLTRB(
+                                  safeSides.left,
+                                  contentTop,
+                                  safeSides.right,
+                                  dockSpace,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: safeTop,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 540),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      child: SizedBox(
+                        height: toolbarHeight,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                if (backButton case final button?) button,
+                                if (historyButton case final button?)
+                                  IconTheme.merge(
+                                    data: IconThemeData(color: ink),
+                                    child: button,
+                                  ),
+                              ],
+                            ),
+                            IconButton(
+                              tooltip: context.uiLabel('新对话'),
+                              onPressed: onNewQuestion,
+                              color: ink,
+                              icon: const Icon(Icons.add_comment_outlined),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
-class _GuideLandingState extends State<GuideLanding>
+TextStyle _textStyle(Color ink, double size) => TextStyle(
+  color: ink,
+  fontSize: size,
+  height: 1.35,
+  fontFamily: 'JovianSansSC',
+);
+
+class _Composer extends StatelessWidget {
+  const _Composer({
+    required this.controller,
+    required this.focusNode,
+    required this.send,
+    required this.actionButton,
+    required this.hasAttachments,
+    required this.canSendText,
+    required this.stop,
+    required this.hint,
+    required this.ink,
+    required this.muted,
+    required this.accent,
+    required this.dark,
+    required this.busy,
+  });
+
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String> send;
+  final Widget? actionButton;
+  final VoidCallback? stop;
+  final bool hasAttachments, canSendText;
+  final String hint;
+  final Color ink;
+  final Color muted;
+  final Color accent;
+  final bool dark;
+  final bool busy;
+
+  // Match the space on both sides so the hint and draft stay on the centerline.
+  static const _actionWidth = 48.0;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    key: const ValueKey('guide-composer-glass'),
+    decoration: BoxDecoration(
+      color: (dark ? const Color(0xff574155) : Colors.white).withValues(
+        alpha: dark ? .46 : .35,
+      ),
+      border: Border.all(
+        color: dark ? const Color(0xff9d788e) : const Color(0xffead6df),
+      ),
+      borderRadius: BorderRadius.circular(27),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+      child: Row(
+        key: const ValueKey('guide-composer-row'),
+        children: [
+          SizedBox(
+            width: _actionWidth,
+            child: IconTheme.merge(
+              data: IconThemeData(color: ink),
+              child: actionButton ?? const SizedBox.shrink(),
+            ),
+          ),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([focusNode]),
+              builder: (context, _) => Semantics(
+                label: context.uiLabel('你的问题'),
+                child: TextFormField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  readOnly: busy,
+                  canRequestFocus: !busy,
+                  minLines: 1,
+                  maxLines: 3,
+                  maxLength: guideQuestionMaxLength,
+                  validator: (value) => validateGuideQuestion(value ?? ''),
+                  textInputAction: TextInputAction.send,
+                  keyboardType: TextInputType.text,
+                  onFieldSubmitted: send,
+                  cursorColor: accent,
+                  textAlign: TextAlign.center,
+                  style: _textStyle(ink, 16),
+                  decoration: InputDecoration(
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 13,
+                    ),
+                    hint: focusNode?.hasFocus == true
+                        ? null
+                        : FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.center,
+                            child: Text(
+                              context.uiLabel(hint),
+                              textAlign: TextAlign.center,
+                              softWrap: false,
+                              style: _textStyle(muted, 16),
+                            ),
+                          ),
+                    hintMaxLines: 1,
+                    counterText: '',
+                    errorMaxLines: 3,
+                    hintStyle: _textStyle(muted, 16),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: _actionWidth, child: _trailingAction(context)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _trailingAction(BuildContext context) {
+    if (stop case final cancel?) {
+      return IconButton(
+        tooltip: context.uiLabel('停止'),
+        color: accent,
+        icon: const Icon(Icons.stop_rounded),
+        onPressed: cancel,
+      );
+    }
+    if (busy) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        child: Center(
+          child: SizedBox.square(
+            dimension: 17,
+            child: CircularProgressIndicator(
+              color: accent,
+              strokeWidth: 2,
+              semanticsLabel: context.uiLabel('正在发送'),
+            ),
+          ),
+        ),
+      );
+    }
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) =>
+          value.text.trim().isEmpty && !hasAttachments
+          ? const SizedBox.shrink()
+          : IconButton(
+              tooltip: context.uiLabel('发送消息'),
+              color: accent,
+              icon: const Icon(Icons.arrow_upward_rounded),
+              onPressed: value.text.trim().isEmpty || canSendText
+                  ? () => send(value.text)
+                  : null,
+            ),
+    );
+  }
+}
+
+class _LandingGlow extends StatefulWidget {
+  const _LandingGlow({required this.dark, required this.ambientMotion});
+
+  final bool dark, ambientMotion;
+
+  @override
+  State<_LandingGlow> createState() => _LandingGlowState();
+}
+
+class _LandingGlowState extends State<_LandingGlow>
     with SingleTickerProviderStateMixin {
   late final _drift = AnimationController(
     vsync: this,
@@ -39,10 +454,16 @@ class _GuideLandingState extends State<GuideLanding>
     _syncMotion();
   }
 
+  @override
+  void didUpdateWidget(covariant _LandingGlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ambientMotion != widget.ambientMotion) _syncMotion();
+  }
+
   void _syncMotion() {
-    if (guideMotionEnabled(context) &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-        MediaQuery.viewInsetsOf(context).bottom == 0) {
+    if (widget.ambientMotion &&
+        guideMotionEnabled(context) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       if (!_drift.isAnimating) _drift.repeat();
     } else {
       _drift.stop();
@@ -57,177 +478,12 @@ class _GuideLandingState extends State<GuideLanding>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final largeText = theme.textTheme.apply(fontSizeFactor: 2);
-    return Theme(
-      data: theme.copyWith(textTheme: largeText),
-      child: DefaultTextStyle.merge(
-        style: largeText.bodyMedium,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final height = constraints.maxHeight;
-            final sceneWidth = math.min(constraints.maxWidth, 540.0);
-            final glow = guideGlowSize(constraints.biggest);
-            final glowHeight = math.min(glow.height, height * .52);
-            final questionHeight = (height * .20).clamp(92.0, 148.0);
-            final questionTop = math.max(
-              8.0,
-              height * .29 - questionHeight / 2,
-            );
-            final portraitSize =
-                math.min(sceneWidth * 1.07, height * .62) * .76;
-            // The extended Scaffold body puts the visible dock in padding.
-            // Use the device safe area to reserve it while the keyboard is up.
-            final dockHeight = math.max(
-              MediaQuery.paddingOf(context).bottom,
-              tabDockHeightWithSafeArea(
-                MediaQuery.viewPaddingOf(context).bottom,
-              ),
-            );
-            // The bottom of the eyes sits 60% down the cropped portrait.
-            final assistantTop = math.max(
-              questionTop + questionHeight,
-              math.min(
-                height * .65,
-                height - dockHeight - portraitSize * .60 - 20,
-              ),
-            );
-
-            return SingleChildScrollView(
-              key: const ValueKey('guide-landing-scroll'),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-              child: Column(
-                children: [
-                  SizedBox(height: questionTop),
-                  SizedBox(
-                    width: sceneWidth,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: OverflowBox(
-                              minWidth: glow.width,
-                              maxWidth: glow.width,
-                              minHeight: glowHeight,
-                              maxHeight: glowHeight,
-                              child: RepaintBoundary(
-                                child: CustomPaint(
-                                  key: const ValueKey('guide-question-glow'),
-                                  painter: GuideGlow(
-                                    dark: theme.brightness == Brightness.dark,
-                                    drift: _drift,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        ConstrainedBox(
-                          key: const ValueKey('guide-question-bubble'),
-                          constraints: BoxConstraints(
-                            maxWidth: math.max(0, sceneWidth - 30),
-                            minHeight: questionHeight,
-                          ),
-                          child: Align(child: widget.center),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    height: math.max(
-                      widget.belowBubble == null ? 0.0 : 44.0,
-                      assistantTop - questionTop - questionHeight,
-                    ),
-                    child: widget.belowBubble == null
-                        ? null
-                        : Align(
-                            alignment: Alignment.topCenter,
-                            child: widget.belowBubble,
-                          ),
-                  ),
-                  SizedBox(
-                    width: sceneWidth,
-                    height: height - assistantTop,
-                    child: Semantics(
-                      label: context.uiLabel('戴着蓝色耳机的果冻章鱼助手'),
-                      image: true,
-                      child: ClipRect(
-                        child: AnimatedBuilder(
-                          animation: _drift,
-                          child: _AssistantHead(extent: portraitSize),
-                          builder: (context, portrait) => Transform.translate(
-                            offset: Offset(
-                              0,
-                              math.sin(_drift.value * math.pi * 12) * 3,
-                            ),
-                            child: portrait,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+  Widget build(BuildContext context) => IgnorePointer(
+    child: RepaintBoundary(
+      child: CustomPaint(
+        key: const ValueKey('guide-question-glow'),
+        painter: GuideGlow(dark: widget.dark, drift: _drift),
       ),
-    );
-  }
-}
-
-class _AssistantHead extends StatelessWidget {
-  const _AssistantHead({required this.extent});
-
-  final double extent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      key: const ValueKey('guide-assistant-head'),
-      alignment: Alignment.topCenter,
-      children: [
-        ClipRect(
-          child: SizedBox(
-            height: extent * .84,
-            width: extent,
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white,
-                  Colors.white,
-                  Color(0xe8ffffff),
-                  Color(0x70ffffff),
-                  Colors.transparent,
-                ],
-                stops: [0, .72, .82, .94, 1],
-              ).createShader(bounds),
-              child: Stack(
-                alignment: Alignment.topCenter,
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    top: -extent * .055,
-                    width: extent,
-                    height: extent,
-                    child: Image.asset(
-                      _portrait,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+    ),
+  );
 }

@@ -428,6 +428,18 @@ void main() {
         JovianTab.destiny.index,
       );
 
+      final shenSha = find.text('神煞');
+      await tester.ensureVisible(shenSha);
+      await tester.pump();
+      await tester.tap(shenSha);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(find.widgetWithText(AppBar, '神煞'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, '我的报告'), findsNothing);
+      await tester.tap(find.byType(BackButton).hitTestable());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+
       await tester.tap(find.byKey(const ValueKey(JovianTab.account)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
@@ -998,6 +1010,8 @@ void main() {
         const ValueKey('personal-report-shensha-letter'),
       );
       expect(viewport, findsOneWidget);
+      expect(find.text('神煞').hitTestable(), findsOneWidget);
+      expect(find.text('我的报告').hitTestable(), findsNothing);
       final sheet = tester.getSize(
         find.byKey(const ValueKey('personal-report-sheet')),
       );

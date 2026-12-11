@@ -2,37 +2,161 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-enum FortuneTopicIllustrationKind { outing, romance, wealth }
+enum FortuneTopicIllustrationKind {
+  outing(0xff487994, 0xff9bc8e1),
+  romance(0xffaa536f, 0xffe7a5bc),
+  wealth(0xff8b682d, 0xffe0bd7a);
+
+  const FortuneTopicIllustrationKind(this._lightInk, this._darkInk);
+
+  final int _lightInk;
+  final int _darkInk;
+
+  Color inkFor(Brightness brightness) =>
+      Color(brightness == Brightness.dark ? _darkInk : _lightInk);
+}
 
 class FortuneTopicIllustration extends StatelessWidget {
   const FortuneTopicIllustration({
     super.key,
     required this.kind,
-    required this.color,
     required this.height,
+    this.inset = false,
   });
 
   final FortuneTopicIllustrationKind kind;
-  final Color color;
   final double height;
+  final bool inset;
 
   @override
   Widget build(BuildContext context) {
-    final ink = Theme.of(context).brightness == Brightness.dark
-        ? Color.lerp(color, Colors.white, .42)!
-        : color;
-    return SizedBox(
+    final colors = Theme.of(context).colorScheme;
+    final ink = kind.inkFor(colors.brightness);
+    final artwork = SizedBox(
       height: height,
-      child: CustomPaint(painter: _TopicPainter(kind, ink)),
+      child: CustomPaint(painter: _TopicPainter(kind, ink, colors.surface)),
     );
+    return inset
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: ink.withValues(alpha: .09),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: artwork,
+          )
+        : artwork;
   }
 }
 
+class FortuneOverviewOrbit extends StatelessWidget {
+  const FortuneOverviewOrbit({
+    super.key,
+    required this.ink,
+    required this.disc,
+    required this.bead,
+  });
+
+  final Color ink;
+  final Color disc;
+  final Color bead;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(
+      width: 76,
+      height: 66,
+      child: CustomPaint(painter: _OrbitPainter(ink, disc, bead)),
+    ),
+  );
+}
+
+class _OrbitPainter extends CustomPainter {
+  const _OrbitPainter(this.ink, this.disc, this.bead);
+
+  final Color ink;
+  final Color disc;
+  final Color bead;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final track = Rect.fromCircle(center: center, radius: 26);
+    canvas.drawCircle(center, 24, Paint()..color = disc);
+    canvas.drawArc(
+      track.inflate(4),
+      -2.64,
+      4.78,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 3.2
+        ..color = ink.withValues(alpha: .58),
+    );
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.51);
+    canvas.drawOval(
+      const Rect.fromLTWH(-36, -12, 72, 24),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = ink.withValues(alpha: .82),
+    );
+    canvas.restore();
+    final sparkle = Path()
+      ..moveTo(center.dx, center.dy - 13)
+      ..quadraticBezierTo(
+        center.dx + 3,
+        center.dy - 3,
+        center.dx + 12,
+        center.dy,
+      )
+      ..quadraticBezierTo(
+        center.dx + 3,
+        center.dy + 3,
+        center.dx,
+        center.dy + 13,
+      )
+      ..quadraticBezierTo(
+        center.dx - 3,
+        center.dy + 3,
+        center.dx - 12,
+        center.dy,
+      )
+      ..quadraticBezierTo(
+        center.dx - 3,
+        center.dy - 3,
+        center.dx,
+        center.dy - 13,
+      )
+      ..close();
+    canvas.drawPath(sparkle, Paint()..color = ink);
+    canvas.drawCircle(
+      center + const Offset(22, -20),
+      5.3,
+      Paint()..color = disc,
+    );
+    canvas.drawCircle(
+      center + const Offset(22, -20),
+      3.8,
+      Paint()..color = bead,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OrbitPainter oldDelegate) =>
+      oldDelegate.ink != ink ||
+      oldDelegate.disc != disc ||
+      oldDelegate.bead != bead;
+}
+
 class _TopicPainter extends CustomPainter {
-  const _TopicPainter(this.kind, this.ink);
+  const _TopicPainter(this.kind, this.ink, this.surface);
 
   final FortuneTopicIllustrationKind kind;
   final Color ink;
+  final Color surface;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -49,7 +173,7 @@ class _TopicPainter extends CustomPainter {
     );
     canvas.scale(scale);
     final soft = Paint()..color = ink.withValues(alpha: .12);
-    final fill = Paint()..color = ink.withValues(alpha: .28);
+    final fill = Paint()..color = ink.withValues(alpha: .34);
     final stroke = Paint()
       ..color = ink.withValues(alpha: .87)
       ..style = PaintingStyle.stroke
@@ -104,7 +228,7 @@ class _TopicPainter extends CustomPainter {
         canvas.drawCircle(
           coin,
           17,
-          Paint()..color = Color.lerp(ink, Colors.white, .76)!,
+          Paint()..color = Color.lerp(surface, ink, .24)!,
         );
         canvas.drawCircle(coin, 17, stroke);
         canvas.drawRRect(
@@ -144,5 +268,7 @@ class _TopicPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TopicPainter oldDelegate) =>
-      oldDelegate.kind != kind || oldDelegate.ink != ink;
+      oldDelegate.kind != kind ||
+      oldDelegate.ink != ink ||
+      oldDelegate.surface != surface;
 }

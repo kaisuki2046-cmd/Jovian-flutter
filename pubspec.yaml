@@ -40,6 +40,14 @@ flutter:
     - family: JovianSansSC
       fonts:
         - asset: src/ui/assets/NotoSansSC-Regular.otf
+    - family: JovianSerif
+      fonts:
+        - asset: src/ui/assets/JovianSerif-Semibold.ttf
+          weight: 600
+    - family: JovianSynastrySerif
+      fonts:
+        - asset: src/ui/assets/JovianSynastrySerif-Medium.ttf
+          weight: 500
     - family: JovianChartSymbols
       fonts:
         - asset: src/features/destiny/assets/NotoSansSymbols-Regular.ttf
@@ -48,6 +56,8 @@ flutter:
         - asset: src/features/social/assets/jovian-message-emoji.ttf
   assets:
     - src/ui/assets/NotoSansSC-OFL.txt
+    - src/ui/assets/JovianSerif-OFL.txt
+    - src/ui/assets/JovianSynastrySerif-OFL.txt
     - src/features/account/history/assets/assistant-letter/index.html
     - src/features/account/history/assets/assistant-letter/assets/
     - src/features/account/reading-profile/assets/

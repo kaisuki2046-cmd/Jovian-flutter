@@ -57,6 +57,12 @@ Web、Android 和 iOS 的投币反馈使用同一套声音节拍。减少动态�
 
 合盘可手动填写双方资料并使用原 TypeScript 排盘与比较。会员也可读取本人最近的命理档案。在线解读使用已有 `/synastry/summary` 服务，访客或会员开启合盘用途的 AI 授权后可生成并保存报告。
 
+Android 和 iOS 可从合盘页的「邀请好友合盘」或 B 方选择菜单发起邀请。站内邀请发到互相关注好友的私信。站外链接可转发给多人，每位接收者提交后生成独立报告。双方从「邀请记录」回看或撤回，也可在此粘贴链接。
+
+账户和合盘服务共享服务端 `SYNASTRY_INVITE_ACCOUNT_KEY`，本地启动器会为一次运行生成默认值。可用 `SYNASTRY_INVITE_ACCOUNT_URL` 和 `SYNASTRY_INVITE_SERVICE_URL` 指定内网服务地址，`SYNASTRY_INVITE_DB` 指定持久化邀请库。反向代理仅公开客户端邀请路由，排除 `/account/internal/` 和 `/synastry/invitations/internal/`。
+
+启用站外分享时，在合盘服务和 Flutter 构建中使用相同的 HTTPS `SYNASTRY_INVITE_PUBLIC_ORIGIN`。服务端另设稳定的 `SYNASTRY_INVITE_SIGNING_KEY`；两个密钥应独立且各至少 32 个非空白字符。网页宿主将 `/invites/synastry/*` 指向 Web 入口并返回 `Referrer-Policy: no-referrer`。Android 域名提供匹配发布包和签名的 `/.well-known/assetlinks.json`。iOS 将 `JOVIAN_RUNNER_ENTITLEMENTS` 设为 `Runner/Runner-SynastryInvites.entitlements`，设置 `JOVIAN_SYNASTRY_INVITE_HOST`，并提供使用真实应用标识的 `/.well-known/apple-app-site-association`。可用 `SYNASTRY_INVITE_INSTALL_URL` 和 `SYNASTRY_INVITE_IOS_INSTALL_URL` 配置网页安装入口。
+
 ```text
 app-flutter/
 ├── src/

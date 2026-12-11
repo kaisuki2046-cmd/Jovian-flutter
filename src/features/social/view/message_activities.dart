@@ -24,6 +24,9 @@ const _activityOptions = [
   (MessageActivity.exchange, '一起攒', Icons.auto_awesome_outlined, '收集演示星点'),
 ];
 
+typedef MessageInvitationAction =
+    ({String label, VoidCallback open})? Function(String body);
+
 MessageActivity? messageInvitation(String body) => _activityOptions
     .where((option) => body.startsWith('✦ ${option.$2} · '))
     .firstOrNull

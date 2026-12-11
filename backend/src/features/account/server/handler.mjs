@@ -12,6 +12,8 @@ import { maxReportBodyBytes } from '../../../shared/content-limits.mjs';
 import { createRelationshipControl } from '../../social/server-entry.mjs';
 import { profileForVisitor } from '../profile/model/profile.mjs';
 
+import { createSynastryInviteDirectory } from './synastry-invitations.mjs';
+
 const maxBody = 4096;
 const maxArchiveBody = maxReportBodyBytes;
 const destinyHistoryPath = '/account/destiny-history';
@@ -63,6 +65,7 @@ function requestToken(request, mode, cookieName) {
 
 export function createAccountHandler({ store, webOrigin, authProvider, deliverPhoneCode, deliverEmailCode, phoneCodesEnabled = true,
   isolateLocalSession = false, allowUnverifiedRegistration = false, publishedAgreements, eraseReadings = () => {},
+  synastryInviteKey, notifySynastryDeletion, notifySynastryGuestEnded,
   moderatorIds = [], privacyReviewerIds = [], now = Date.now }) {
   const origin = new URL(webOrigin);
   const secure = origin.protocol === 'https:';
@@ -79,7 +82,8 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
   const history = createDestinyHistoryControl({ store, now, limit: auth.limit });
   const readingHistory = createReadingHistoryControl({ store, now, limit: auth.limit });
   const agreements = createAgreementControl({ store, now, publishedAgreements, limit: auth.limit });
-  const deletion = createDeletionControl({ store, auth, now, eraseReadings });
+  const deletion = createDeletionControl({ store, auth, now, eraseReadings, notifySynastryDeletion });
+  const inviteDirectory = createSynastryInviteDirectory({ store, agreements, key: synastryInviteKey, now });
   const privacyRequests = createPrivacyRequestControl({ store: store.privacyRequests, now, limit: auth.limit, reviewerIds: privacyReviewerIds });
   const social = createRelationshipControl({
     store: store.social, now, fail, limit: auth.limit,
@@ -92,6 +96,22 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
     },
   });
   deletion.retryPending();
+
+  let flushingGuestEnds = false;
+  async function retryPendingSynastryGuestEnds() {
+    if (!notifySynastryGuestEnded || flushingGuestEnds) return;
+    flushingGuestEnds = true;
+    try {
+      for (const guest of store.pendingSynastryGuestEnds()) {
+        await notifySynastryGuestEnded(guest);
+        store.completeSynastryGuestEnd(guest);
+      }
+    } catch (error) {
+      console.error('Synastry guest cleanup pending', error.name);
+    } finally {
+      flushingGuestEnds = false;
+    }
+  }
 
   function setCookie(response, value, maxAge) {
     const attributes = '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secure ? '; Secure' : '');
@@ -116,6 +136,12 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
     }
 
     try {
+      const url = new URL(request.url, 'http://localhost');
+      const path = url.pathname;
+      if (path === '/account/internal/synastry-invite-eligibility') {
+        if (!inviteDirectory || request.method !== 'POST') fail(404);
+        return reply(response, 200, await inviteDirectory(request, () => readBody(request, 8192)));
+      }
       if (request.method === 'OPTIONS' && request.headers.origin === webOrigin) {
         response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
         response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -123,22 +149,24 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       }
       const mode = requestMode(request, webOrigin);
       const token = tokenHash(requestToken(request, mode, cookieName));
-      const url = new URL(request.url, 'http://localhost');
-      const path = url.pathname;
       const route = request.method + ' ' + path;
       const input = { ip: request.socket.remoteAddress, token, readInput: () => readBody(request) };
       const send = (outcome) => sendOutcome(response, mode, outcome);
       async function signIn(start) {
         const body = await input.readInput();
         const decisions = agreements.validateSignIn(body.acceptance);
-        const outcome = await start({ ...input, readInput: () => body });
         try {
-          agreements.recordSignIn(outcome.secret ? tokenHash(outcome.secret) : token, decisions);
-        } catch (error) {
-          if (outcome.secret) auth.logout(tokenHash(outcome.secret));
-          throw error;
+          const outcome = await start({ ...input, readInput: () => body });
+          try {
+            agreements.recordSignIn(outcome.secret ? tokenHash(outcome.secret) : token, decisions);
+          } catch (error) {
+            if (outcome.secret) auth.logout(tokenHash(outcome.secret));
+            throw error;
+          }
+          return send(outcome);
+        } finally {
+          void retryPendingSynastryGuestEnds();
         }
-        return send(outcome);
       }
 
       if (route === 'GET /account/auth/capabilities') {
@@ -219,7 +247,11 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
       if (route === 'POST /account/auth/register' || route === 'POST /account/auth/login') {
         return await signIn((verified) => auth.authenticate(route.endsWith('/register'), verified));
       }
-      if (route === 'POST /account/auth/logout') return send(auth.logout(token));
+      if (route === 'POST /account/auth/logout') {
+        const outcome = auth.logout(token);
+        void retryPendingSynastryGuestEnds();
+        return send(outcome);
+      }
 
       const recoveryRoute = /^POST \/account\/auth\/password-reset\/(code|verify|complete)$/.exec(route);
       if (recoveryRoute) return send(await auth.recoverPassword(recoveryRoute[1], input));
@@ -279,5 +311,6 @@ export function createAccountHandler({ store, webOrigin, authProvider, deliverPh
     }
   };
   handle.retryPendingDeletions = deletion.retryPending;
+  handle.retryPendingSynastryGuestEnds = retryPendingSynastryGuestEnds;
   return handle;
 }

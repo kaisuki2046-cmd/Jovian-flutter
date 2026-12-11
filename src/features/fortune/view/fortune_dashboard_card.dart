@@ -1,26 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/report_glass_surface.dart';
 import '../../../ui/theme.dart';
-
-enum FortuneCardTone {
-  butter(0xfff7e9b9, 0xff725319),
-  aqua(0xffcaeae6, 0xff1f6764),
-  coral(0xfff6d7d1, 0xff984a5d),
-  lime(0xffddeac8, 0xff4c6335),
-  periwinkle(0xffdce3f9, 0xff435c9b),
-  apricot(0xfff7dfc5, 0xff815025),
-  mint(0xffd5e9dc, 0xff35674c),
-  lavender(0xffeadcf4, 0xff735393),
-  orchid(0xffebdaef, 0xff7a4e80);
-
-  const FortuneCardTone(this._paper, this._ink);
-
-  final int _paper;
-  final int _ink;
-
-  Color get paper => Color(_paper);
-  Color get ink => Color(_ink);
-}
 
 class FortuneDashboardCard extends StatelessWidget {
   const FortuneDashboardCard({
@@ -28,33 +9,21 @@ class FortuneDashboardCard extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.child,
-    this.tone,
-    this.paper,
-    this.accent,
+    this.iconColor,
+    this.surfaceColor,
     this.featured = false,
     this.details,
-  }) : _showHeader = true;
-
-  const FortuneDashboardCard._reading({
-    required this.title,
-    required this.icon,
-    required this.child,
-    required this.tone,
-    required this.paper,
-    required this.accent,
-  }) : _showHeader = false,
-       featured = false,
-       details = null;
+    this.detailTitle,
+  });
 
   final Widget title;
   final IconData icon;
+  final Color? iconColor;
+  final Color? surfaceColor;
   final Widget child;
-  final FortuneCardTone? tone;
-  final Color? paper;
-  final Color? accent;
   final bool featured;
   final Widget? details;
-  final bool _showHeader;
+  final Widget? detailTitle;
 
   void _open(BuildContext context, Widget details) {
     Navigator.of(context, rootNavigator: true).push<void>(
@@ -64,7 +33,7 @@ class FortuneDashboardCard extends StatelessWidget {
           final scale = jovianPageScale(context);
           return Scaffold(
             appBar: AppBar(
-              title: title,
+              title: detailTitle ?? title,
               centerTitle: true,
               toolbarHeight: 64 * scale,
               titleTextStyle: theme.textTheme.titleLarge?.copyWith(
@@ -80,13 +49,14 @@ class FortuneDashboardCard extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
                     children: [
-                      FortuneDashboardCard._reading(
-                        title: title,
-                        icon: icon,
-                        tone: tone,
-                        paper: paper,
-                        accent: accent,
-                        child: details,
+                      ReportGlassSurface(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: DefaultTextStyle.merge(
+                            style: _bodyStyle(theme),
+                            child: details,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -99,38 +69,36 @@ class FortuneDashboardCard extends StatelessWidget {
     );
   }
 
+  static TextStyle? _bodyStyle(ThemeData theme) =>
+      theme.textTheme.bodyMedium?.copyWith(
+        fontSize: 14,
+        height: 1.48,
+        color: theme.colorScheme.onSurface,
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final tint = paper ?? tone?.paper;
-    final accent = this.accent ?? tone?.ink ?? colors.onSurfaceVariant;
-    final titleInk = dark ? Color.lerp(accent, colors.onSurface, .68)! : accent;
-    final surface = tint == null
-        ? dark
-              ? colors.surfaceContainerLow
-              : Colors.white
-        : Color.alphaBlend(
-            tint.withValues(alpha: dark ? .14 : .66),
-            colors.surface,
-          );
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(featured ? 25 : 21),
-      side: BorderSide(color: accent.withValues(alpha: dark ? .18 : .10)),
-    );
+    final dark = colors.brightness == Brightness.dark;
+    final tinted = surfaceColor != null;
+    final fill =
+        surfaceColor ?? (dark ? colors.surfaceContainerLow : Colors.white);
+    final iconInk = iconColor ?? colors.onSurfaceVariant;
     final detail = details;
     final header = Row(
-      spacing: 8,
+      spacing: 7,
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
-            color: accent.withValues(alpha: dark ? .18 : .11),
-            borderRadius: BorderRadius.circular(10),
+            color: tinted
+                ? Colors.white.withValues(alpha: dark ? .10 : .62)
+                : iconInk.withValues(alpha: dark ? .18 : .10),
+            borderRadius: BorderRadius.circular(9),
           ),
           child: SizedBox.square(
-            dimension: 28,
-            child: Icon(icon, color: titleInk, size: 16),
+            dimension: 26,
+            child: Icon(icon, color: iconInk, size: 16),
           ),
         ),
         Expanded(
@@ -138,7 +106,7 @@ class FortuneDashboardCard extends StatelessWidget {
             header: true,
             child: DefaultTextStyle.merge(
               style: theme.textTheme.titleSmall?.copyWith(
-                color: featured ? titleInk : colors.onSurface,
+                color: featured ? iconInk : colors.onSurface,
                 fontSize: featured ? 13 : 14,
                 fontWeight: FontWeight.w700,
               ),
@@ -147,47 +115,47 @@ class FortuneDashboardCard extends StatelessWidget {
           ),
         ),
         if (detail != null)
-          Icon(Icons.arrow_outward_rounded, color: titleInk, size: 15),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: colors.onSurfaceVariant,
+            size: 16,
+          ),
       ],
     );
     final inset = featured ? 17.0 : 12.0;
-    return Material(
-      color: surface,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: featured
-            ? BoxDecoration(
-                gradient: LinearGradient(
-                  begin: AlignmentDirectional.topStart,
-                  end: AlignmentDirectional.bottomEnd,
-                  colors: [
-                    surface,
-                    Color.alphaBlend(
-                      accent.withValues(alpha: dark ? .16 : .11),
-                      surface,
-                    ),
-                  ],
-                ),
-              )
-            : null,
+    final corners = BorderRadius.circular(featured ? 23 : 20);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: corners,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? .20 : .055),
+            blurRadius: featured ? 15 : 11,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: fill,
+        shape: RoundedRectangleBorder(
+          borderRadius: corners,
+          side: BorderSide(
+            color: tinted
+                ? Colors.white.withValues(alpha: dark ? .16 : .65)
+                : colors.onSurface.withValues(alpha: dark ? .18 : .07),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: detail == null ? null : () => _open(context, detail),
           child: Padding(
             padding: EdgeInsets.all(inset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: featured ? 13 : 9,
+              spacing: featured ? 10 : 9,
               children: [
-                if (_showHeader) header,
-                DefaultTextStyle.merge(
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 14,
-                    height: 1.48,
-                    color: colors.onSurface,
-                  ),
-                  child: child,
-                ),
+                header,
+                DefaultTextStyle.merge(style: _bodyStyle(theme), child: child),
               ],
             ),
           ),

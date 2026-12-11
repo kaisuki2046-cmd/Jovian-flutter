@@ -179,6 +179,19 @@ try {
         $env:DESTINY_HOST = '127.0.0.1'
         $env:DESTINY_ALLOWED_ORIGINS = $webOrigin
         $env:FORTUNE_ACCOUNT_BASE_URL = "http://127.0.0.1:$env:APP_ACCOUNT_PORT"
+        $env:SYNASTRY_INVITE_ACCOUNT_URL = "http://127.0.0.1:$env:APP_ACCOUNT_PORT"
+        $env:SYNASTRY_INVITE_SERVICE_URL = "http://127.0.0.1:$env:SYNASTRY_PORT"
+        Push-Location -LiteralPath $backend
+        try {
+            $inviteConfig = & $node --env-file-if-exists=.env -e 'const env = process.env; const key = env.SYNASTRY_INVITE_ACCOUNT_KEY?.trim() || require(''node:crypto'').randomBytes(32).toString(''base64url''); process.stdout.write(JSON.stringify({ key, origin: env.SYNASTRY_INVITE_PUBLIC_ORIGIN, install: env.SYNASTRY_INVITE_INSTALL_URL, iosInstall: env.SYNASTRY_INVITE_IOS_INSTALL_URL }));' | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or !$inviteConfig.key) { throw 'Could not configure synastry invitations.' }
+        } finally {
+            Pop-Location
+        }
+        $env:SYNASTRY_INVITE_ACCOUNT_KEY = $inviteConfig.key
+        if ($inviteConfig.origin) { $defines['SYNASTRY_INVITE_PUBLIC_ORIGIN'] = $inviteConfig.origin }
+        if ($inviteConfig.install) { $defines['SYNASTRY_INVITE_INSTALL_URL'] = $inviteConfig.install }
+        if ($inviteConfig.iosInstall) { $defines['SYNASTRY_INVITE_IOS_INSTALL_URL'] = $inviteConfig.iosInstall }
         if (!$env:FORTUNE_FACT_DIRECTORY) {
             $env:FORTUNE_FACT_DIRECTORY = Join-Path $backend '.local\fortune'
         }

@@ -107,9 +107,7 @@ class _DestinyPageState extends State<DestinyPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: jovianTabToolbar(context, label: '命理'),
     body: SafeArea(
-      top: false,
       bottom: false,
       child: ListenableBuilder(
         listenable: Listenable.merge([_controller, _birth, widget.account]),

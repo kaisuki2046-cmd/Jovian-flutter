@@ -1,3 +1,4 @@
+import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
@@ -7,6 +8,8 @@ import '../model/online_fortune.dart';
 import 'fortune_dashboard_card.dart';
 import 'fortune_display_labels.dart';
 import 'fortune_period_overview.dart';
+import 'fortune_period_palette.dart';
+import 'fortune_period_planning.dart';
 import 'fortune_topic_illustration.dart';
 
 class FortuneInterpretation extends StatefulWidget {
@@ -14,10 +17,12 @@ class FortuneInterpretation extends StatefulWidget {
     super.key,
     required this.fortune,
     required this.openAiPermissions,
+    this.monthCalendar,
   });
 
   final FortunePageController fortune;
   final VoidCallback openAiPermissions;
+  final Widget? monthCalendar;
 
   @override
   State<FortuneInterpretation> createState() => _FortuneInterpretationState();
@@ -159,12 +164,12 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       ],
     );
     if (report == null) return controls;
-    final tone = FortunePaperTone.forPeriod(report.period);
-    final almanac = fortune.almanac;
+    final period = report.period;
+    final palette = fortunePeriodColors(period, Theme.of(context).brightness);
+    final almanac = period == FortunePeriod.day ? fortune.almanac : null;
     final outing = almanac == null || (almanac.yi.isEmpty && almanac.ji.isEmpty)
         ? null
         : FortuneOutingCard(
-            period: report.period,
             advice: (
               favorable: almanac.yi.take(3).join('、'),
               unfavorable: almanac.ji.take(3).join('、'),
@@ -183,25 +188,42 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       overflow: TextOverflow.ellipsis,
     );
 
+    final (wealthLabel, romanceLabel) = switch (period) {
+      FortunePeriod.day => (('财运', 'Wealth'), ('桃花运', 'Romance')),
+      FortunePeriod.week => (
+        ('本周收支', 'Weekly finances'),
+        ('本周关系', 'Relationships this week'),
+      ),
+      FortunePeriod.month => (
+        ('本月财务', 'Monthly finances'),
+        ('本月关系', 'Relationships this month'),
+      ),
+      FortunePeriod.year => (
+        ('年度财务', 'Annual finances'),
+        ('年度关系', 'Relationships this year'),
+      ),
+    };
+
     Widget highlight({
       required String section,
+      required String title,
       required IconData icon,
-      required FortuneCardTone tone,
       required FortuneTopicIllustrationKind graphic,
       required double illustrationHeight,
     }) => FortuneDashboardCard(
       icon: icon,
-      title: UiText(fortuneSectionTitles[section]!),
-      tone: tone,
+      iconColor: graphic.inkFor(Theme.of(context).brightness),
+      surfaceColor:
+          graphic == FortuneTopicIllustrationKind.romance &&
+              period != FortunePeriod.year
+          ? palette.secondary
+          : null,
+      title: Text(title),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
         children: [
-          FortuneTopicIllustration(
-            kind: graphic,
-            color: tone.ink,
-            height: illustrationHeight,
-          ),
+          FortuneTopicIllustration(kind: graphic, height: illustrationHeight),
           excerpt(section),
         ],
       ),
@@ -210,38 +232,52 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
 
     final wealth = highlight(
       section: 'wealth',
+      title: wealthLabel.localized(context),
       icon: Icons.account_balance_wallet_rounded,
-      tone: FortuneCardTone.lime,
       graphic: FortuneTopicIllustrationKind.wealth,
       illustrationHeight: 64,
     );
+    final overall = report.sections['overall']!;
+    final opening = ReportBody.excerpt(overall);
+    final sentenceEnd = RegExp(
+      r'[。！？.!?](?=\s|[^0-9]|$)',
+    ).firstMatch(opening)?.end;
+    final (headline, reading) =
+        sentenceEnd != null &&
+            sentenceEnd <= 42 &&
+            opening.substring(sentenceEnd).trim().isNotEmpty
+        ? (
+            opening.substring(0, sentenceEnd),
+            opening.substring(sentenceEnd).trim(),
+          )
+        : (context.uiLabel(fortuneSectionTitles['overall']!), opening);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
+      spacing: 12,
       children: [
-        controls,
-        FortuneDashboardCard(
-          icon: Icons.auto_awesome_rounded,
-          title: UiText(fortuneSectionTitles['overall']!),
-          featured: true,
-          paper: tone.notePaper,
-          accent: tone.accent,
-          child: excerpt('overall'),
-          details: ReportBody(report.sections['overall']!),
+        FortuneOverviewReadingCard(
+          period: period,
+          title: const UiText('运势解读'),
+          headline: headline,
+          reading: reading,
+          details: ReportBody(overall),
         ),
+        if (period == FortunePeriod.month && widget.monthCalendar != null)
+          widget.monthCalendar!,
+        if (outing != null) outing,
+        if (period != FortunePeriod.day) FortunePeriodPlanning(period: period),
         FortuneDashboardPair(
           staggered: true,
-          left: outing == null
-              ? wealth
-              : Column(spacing: 10, children: [outing, wealth]),
+          left: wealth,
           right: highlight(
             section: 'romance',
+            title: romanceLabel.localized(context),
             icon: Icons.favorite_rounded,
-            tone: FortuneCardTone.coral,
             graphic: FortuneTopicIllustrationKind.romance,
-            illustrationHeight: 95,
+            illustrationHeight: 79,
           ),
         ),
+        controls,
       ],
     );
   }

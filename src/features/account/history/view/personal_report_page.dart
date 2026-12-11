@@ -67,7 +67,15 @@ PageRoute<void> personalReportRoute(
   );
 }
 
-enum _ReportView { elements, zodiac, tenGods, shenSha, chapter }
+enum _ReportView {
+  elements,
+  zodiac,
+  tenGods,
+  shenSha,
+  chapter;
+
+  String get navigationTitle => this == shenSha ? '神煞' : '我的报告';
+}
 
 class PersonalReportPage extends StatelessWidget {
   const PersonalReportPage({
@@ -276,9 +284,9 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                                       const SizedBox(height: 8),
                                       Semantics(
                                         header: true,
-                                        child: const UiText(
-                                          '我的报告',
-                                          style: TextStyle(
+                                        child: UiText(
+                                          current?.navigationTitle ?? '我的报告',
+                                          style: const TextStyle(
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -331,6 +339,7 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                                   data: data,
                                   chapter: _chapter,
                                   zodiacIndex: _zodiacIndex,
+                                  onBack: _back,
                                   onZodiacChanged: (index) =>
                                       _zodiacIndex = index,
                                 ),
@@ -360,7 +369,7 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
           builder: (context) => Scaffold(
             appBar: jovianTabToolbar(
               context,
-              label: '我的报告',
+              label: view.navigationTitle,
               automaticallyImplyLeading: true,
             ),
             body: SafeArea(
@@ -369,6 +378,11 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                 data: data,
                 chapter: chapter,
                 zodiacIndex: _zodiacIndex,
+                onBack: () {
+                  if (ModalRoute.isCurrentOf(context) == true) {
+                    unawaited(Navigator.of(context).maybePop());
+                  }
+                },
                 onZodiacChanged: (index) => _zodiacIndex = index,
               ),
             ),
@@ -758,6 +772,7 @@ class _PersonalReportDetail extends StatelessWidget {
     required this.data,
     required this.chapter,
     required this.zodiacIndex,
+    required this.onBack,
     required this.onZodiacChanged,
   });
 
@@ -765,6 +780,7 @@ class _PersonalReportDetail extends StatelessWidget {
   final PersonalReportData data;
   final _ReportChapterTarget? chapter;
   final int zodiacIndex;
+  final VoidCallback onBack;
   final ValueChanged<int> onZodiacChanged;
 
   @override
@@ -783,9 +799,10 @@ class _PersonalReportDetail extends StatelessWidget {
           ),
           _ReportView.elements => _ElementDetail(data: data),
           _ReportView.tenGods => _TenGodDetail(data: data),
-          _ReportView.shenSha => const ShenShaLetterViewport(
-            key: ValueKey('personal-report-shensha-letter'),
+          _ReportView.shenSha => ShenShaLetterViewport(
+            key: const ValueKey('personal-report-shensha-letter'),
             asset: '$_shenLetterDirectory/index.html',
+            onBack: onBack,
           ),
           _ReportView.chapter => _ReportChapterReader(
             data: data,

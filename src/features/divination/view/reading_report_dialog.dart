@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:jovian_divination/jovian_divination.dart';
@@ -8,6 +9,7 @@ import 'hexagram_card.dart';
 import 'liuyao_form.dart';
 import 'meihua_page.dart';
 import 'reading_report.dart';
+import 'ritual/tarot_deck.dart' show TarotCardShape;
 import 'ritual/tarot_ritual.dart' show tarotPositionLabels;
 import 'tarot_cards.dart';
 
@@ -19,12 +21,14 @@ DialogRoute<void> readingReportRoute(
   Offset? Function()? archiveTarget,
   ValueChanged<double>? onArchiveHighlight,
   GuideHistoryEntry? history,
+  bool revealTarotOnOpen = false,
 }) => _ReadingReportRoute(
   context,
   reading,
   archiveTarget,
   onArchiveHighlight,
   history,
+  revealTarotOnOpen,
 );
 
 class _ReadingReportRoute extends DialogRoute<void> {
@@ -34,6 +38,7 @@ class _ReadingReportRoute extends DialogRoute<void> {
     this.archiveTarget,
     this.onArchiveHighlight,
     GuideHistoryEntry? history,
+    bool revealTarotOnOpen,
   ) : reducedMotion = MediaQuery.disableAnimationsOf(context),
       super(
         context: context,
@@ -41,7 +46,11 @@ class _ReadingReportRoute extends DialogRoute<void> {
         barrierColor: Theme.of(
           context,
         ).colorScheme.scrim.withValues(alpha: .42),
-        builder: (_) => ReadingReportDialog(reading: reading, history: history),
+        builder: (_) => ReadingReportDialog(
+          reading: reading,
+          history: history,
+          revealTarotOnOpen: revealTarotOnOpen,
+        ),
       );
 
   final bool reducedMotion;
@@ -300,10 +309,16 @@ class ReadingReportEntry extends StatelessWidget {
 }
 
 class ReadingReportDialog extends StatelessWidget {
-  const ReadingReportDialog({super.key, required this.reading, this.history});
+  const ReadingReportDialog({
+    super.key,
+    required this.reading,
+    this.history,
+    this.revealTarotOnOpen = false,
+  });
 
   final OnlineReading reading;
   final GuideHistoryEntry? history;
+  final bool revealTarotOnOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -461,6 +476,7 @@ class ReadingReportDialog extends StatelessWidget {
                           method: method,
                           report: report,
                           chart: snapshot.chart,
+                          revealTarotOnOpen: revealTarotOnOpen,
                           historyNotes: method == ReadingReportMethod.tarot
                               ? _historyNotes()
                               : null,
@@ -512,12 +528,14 @@ class _ReportPage extends StatefulWidget {
     required this.method,
     required this.report,
     required this.chart,
+    required this.revealTarotOnOpen,
     this.historyNotes,
   });
 
   final ReadingReportMethod method;
   final ProReport? report;
   final GuideChart? chart;
+  final bool revealTarotOnOpen;
   final Widget? historyNotes;
 
   @override
@@ -525,11 +543,73 @@ class _ReportPage extends StatefulWidget {
 }
 
 class _ReportPageState extends State<_ReportPage>
-    with AutomaticKeepAliveClientMixin<_ReportPage> {
+    with
+        AutomaticKeepAliveClientMixin<_ReportPage>,
+        SingleTickerProviderStateMixin<_ReportPage> {
   final _revealed = <int>{};
+  AnimationController? _tarotCue;
+  TabController? _tabs;
+  bool _motionOff = true;
 
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.method == ReadingReportMethod.tarot) {
+      _tarotCue = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 3600),
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.method != ReadingReportMethod.tarot) return;
+    final tabs = DefaultTabController.of(context);
+    if (_tabs != tabs) {
+      _tabs?.removeListener(_syncTarotCue);
+      _tabs = tabs..addListener(_syncTarotCue);
+    }
+    _motionOff =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    _syncTarotCue();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReportPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.method == ReadingReportMethod.tarot) _syncTarotCue();
+  }
+
+  void _syncTarotCue() {
+    final cardCount = widget.chart?.tarot.cards.length ?? 0;
+    if (widget.revealTarotOnOpen ||
+        _motionOff ||
+        _tabs?.index != widget.method.index ||
+        _revealed.length >= cardCount) {
+      _tarotCue?.stop();
+      return;
+    }
+    final cue = _tarotCue;
+    if (cue != null && !cue.isAnimating) cue.repeat();
+  }
+
+  void _revealCard(int index) {
+    setState(() => _revealed.add(index));
+    _syncTarotCue();
+  }
+
+  @override
+  void dispose() {
+    _tabs?.removeListener(_syncTarotCue);
+    _tarotCue?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -542,7 +622,10 @@ class _ReportPageState extends State<_ReportPage>
     final outline = BorderSide(color: colors.outlineVariant);
     final current = widget.report;
     final structured = current is ProParagraphReport ? current : null;
-    final hasTarotCards = method == ReadingReportMethod.tarot && chart != null;
+    final tarotCardCount = method == ReadingReportMethod.tarot
+        ? chart?.tarot.cards.length ?? 0
+        : 0;
+    final hasTarotCards = tarotCardCount > 0;
     final chartNote = switch (method) {
       ReadingReportMethod.tarot => null,
       ReadingReportMethod.liuyao => chart?.liuyao.base.interpretation,
@@ -557,6 +640,19 @@ class _ReportPageState extends State<_ReportPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (!widget.revealTarotOnOpen &&
+              hasTarotCards &&
+              _revealed.length < tarotCardCount)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              child: UiText(
+                '轻触牌面翻开牌',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           if (structured == null && chart != null && !hasTarotCards)
             _ReportFigure(method: method, chart: chart),
           if (current != null || hasTarotCards) ...[
@@ -674,7 +770,8 @@ class _ReportPageState extends State<_ReportPage>
     final theme = Theme.of(context);
     final tarot = method == ReadingReportMethod.tarot;
     final card = tarot ? chart?.tarot.cards[index] : null;
-    final revealed = !tarot || _revealed.contains(index);
+    final revealed =
+        !tarot || widget.revealTarotOnOpen || _revealed.contains(index);
     final basis = paragraph == null || tarot
         ? null
         : _hexagramBasis(paragraph.text);
@@ -687,10 +784,16 @@ class _ReportPageState extends State<_ReportPage>
     final art = card != null
         ? AspectRatio(
             aspectRatio: .58,
-            child: TarotTurningCard(
-              card: card,
-              revealed: revealed,
-              reducedMotion: motionOff,
+            child: _ReportTarotCue(
+              index: index,
+              motion: _motionOff || revealed ? null : _tarotCue,
+              child: RepaintBoundary(
+                child: TarotTurningCard(
+                  card: card,
+                  revealed: revealed,
+                  reducedMotion: motionOff,
+                ),
+              ),
             ),
           )
         : figure != null
@@ -708,16 +811,14 @@ class _ReportPageState extends State<_ReportPage>
         SizedBox(
           key: ValueKey(('report-reading-entry', method, index)),
           width: artWidth,
-          child: tarot
+          child: tarot && !widget.revealTarotOnOpen
               ? Semantics(
                   label: context.uiLabel(label),
                   expanded: revealed,
                   button: true,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(6),
-                    onTap: revealed
-                        ? null
-                        : () => setState(() => _revealed.add(index)),
+                    onTap: revealed ? null : () => _revealCard(index),
                     child: art,
                   ),
                 )
@@ -765,6 +866,76 @@ class _ReportPageState extends State<_ReportPage>
       ],
     );
   }
+}
+
+class _ReportTarotCue extends StatelessWidget {
+  const _ReportTarotCue({
+    required this.index,
+    required this.motion,
+    required this.child,
+  });
+
+  final int index;
+  final Animation<double>? motion;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: motion ?? const AlwaysStoppedAnimation(1.0),
+    child: child,
+    builder: (context, child) {
+      final phase = ((motion?.value ?? 0) - index * .085) * 2 * math.pi;
+      final tilt = motion == null ? 0.0 : math.sin(2 * phase) * .68;
+      final strength = motion == null ? 0.0 : .10 + .38 * (1 - math.cos(phase));
+      return Transform(
+        key: ValueKey(('report-tarot-cue', index)),
+        alignment: Alignment.center,
+        transformHitTests: false,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, .0016)
+          ..rotateZ(tilt * .033)
+          ..rotateY(tilt * .16),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            child!,
+            if (strength > .01)
+              IgnorePointer(
+                child: ClipPath(
+                  clipper: const ShapeBorderClipper(shape: TarotCardShape()),
+                  child: DecoratedBox(
+                    key: ValueKey(('report-tarot-reflection', index)),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment(-1.65 + tilt, -1),
+                        end: Alignment(.35 + tilt, 1),
+                        stops: const [0, .33, .46, .57, .70, 1],
+                        colors: [
+                          Colors.transparent,
+                          const Color(
+                            0xffffe3b3,
+                          ).withValues(alpha: .11 * strength),
+                          const Color(
+                            0xfffff5df,
+                          ).withValues(alpha: .43 * strength),
+                          const Color(
+                            0xffd6e8ff,
+                          ).withValues(alpha: .34 * strength),
+                          const Color(
+                            0xffe5d8fa,
+                          ).withValues(alpha: .12 * strength),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _ReportDetailsDisclosure extends StatefulWidget {

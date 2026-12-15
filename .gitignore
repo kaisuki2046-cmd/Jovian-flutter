@@ -5,6 +5,7 @@
 /web/legacy-compute.js
 /tool/legacy_compute/native_assets/legacy-compute.html
 
+/web/dart-compute.js*
 /node_modules/
 /.env
 /.env.*

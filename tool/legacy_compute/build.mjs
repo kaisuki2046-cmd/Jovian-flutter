@@ -10,7 +10,8 @@ const { runBuild } = require('metro');
 const { getDefaultConfig, mergeConfig } = require('metro-config');
 
 const entry = fileURLToPath(new URL('./worker.ts', import.meta.url));
-const output = join(projectRoot, 'web', 'legacy-compute.js');
+// The old bundle is an oracle only. Flutter must not publish it as a web asset.
+const output = join(projectRoot, '.dart_tool', 'legacy_compute', 'legacy-compute.js');
 const nativeOutput = fileURLToPath(new URL('./native_assets/legacy-compute.html', import.meta.url));
 await mkdir(dirname(output), { recursive: true });
 const defaults = await getDefaultConfig(projectRoot);
@@ -52,4 +53,4 @@ await writeFile(nativeOutput, `<!doctype html>
 <script type="text/plain" id="jovian-compute-program">${program}</script>
 <script>${nativeRunner}</script>
 `);
-console.log('Built local calculation assets for Web and the native WebView.');
+console.log('Built test-only TypeScript reference assets.');

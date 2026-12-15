@@ -15,7 +15,9 @@
     "tencentcloud-sdk-nodejs-sms": "4.1.353"
   },
   "devDependencies": {
+    "@babel/core": "7.29.13",
     "@babel/plugin-transform-typescript": "7.29.9",
+    "@babel/traverse": "7.29.15",
     "metro": "0.87.1",
     "metro-babel-transformer": "0.87.1",
     "metro-config": "0.87.1",

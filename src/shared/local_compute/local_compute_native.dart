@@ -1,147 +1,79 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:math' as math;
+import 'dart:isolate';
 
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:flutter/services.dart';
+import 'package:jovian_civil_time/jovian_civil_time.dart';
 
-import 'local_compute_error.dart';
+import 'engine.dart';
 import 'local_compute_exchange.dart';
 
-const _asset = 'tool/legacy_compute/native_assets/legacy-compute.html';
-const _channel = 'JovianCompute';
+const isLocalComputeAvailable = true;
 
-bool get isLocalComputeAvailable => WebViewPlatform.instance != null;
+typedef _Request = ({
+  SendPort reply,
+  Map<String, Object?> operation,
+  Map<String, int Function(int)> offsets,
+});
 
+/// The final message transfers ownership instead of copying large fact lists.
+Future<void> _run(_Request request) async {
+  final reply = request.reply;
+  try {
+    final result = await calculate(
+      request.operation,
+      offsets: request.offsets,
+      onProgress: (stage) => reply.send({'stage': stage}),
+    );
+    Isolate.exit(reply, {'result': result});
+  } on FormatException catch (error) {
+    Isolate.exit(reply, {'error': error.message});
+  } catch (error, stack) {
+    traceFailure(error, stack);
+    Isolate.exit(reply, {'error': '本机计算失败，请重试。'});
+  }
+}
+
+/// Preserve cancellation while loading timezone assets and during CPU-heavy work.
 Future<Map<String, Object?>> runLocalCompute(
   Map<String, Object?> operation, {
   void Function(String stage)? onProgress,
   Future<void>? cancel,
 }) async {
-  if (!isLocalComputeAvailable) {
-    throw const LocalComputeException('unsupported', '此平台暂不支持本机排盘。');
-  }
-  final WebViewController controller;
-  try {
-    controller = WebViewController();
-  } catch (_) {
-    throw unavailableCompute;
-  }
   final job = LocalComputeExchange(onProgress, cancel);
-  final runner = _NativeComputeRunner(controller, job, operation);
-  unawaited(runner.load());
+  final port = ReceivePort();
+  Isolate? worker;
+  port.listen((event) {
+    if (event == null || event is List) {
+      job.fail(unavailableCompute);
+    } else {
+      job.accept(event);
+    }
+  });
+  Future<void> start() async {
+    try {
+      await initializeCivilTime(flutterAssets: rootBundle);
+      if (job.done) return;
+      final offsets = await prepareClocks(operation);
+      if (job.done) return;
+      worker = await Isolate.spawn<_Request>(
+        _run,
+        (reply: port.sendPort, operation: operation, offsets: offsets),
+        onError: port.sendPort,
+        onExit: port.sendPort,
+        debugName: 'jovian-${operation["name"]}',
+      );
+      if (job.done) worker?.kill(priority: Isolate.immediate);
+    } catch (error, stack) {
+      traceFailure(error, stack);
+      job.fail(unavailableCompute);
+    }
+  }
+
+  unawaited(start());
   try {
     return await job.result;
   } finally {
-    unawaited(runner.close());
-  }
-}
-
-class _NativeComputeRunner {
-  _NativeComputeRunner(this._controller, this._job, this._operation);
-
-  final WebViewController _controller;
-  final LocalComputeExchange _job;
-  final Map<String, Object?> _operation;
-  final _message = StringBuffer();
-  Future<void>? _channelRegistration;
-  bool _started = false;
-
-  Future<void> load() async {
-    try {
-      await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      if (_job.done) return;
-      await _controller.setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) {
-            final uri = Uri.tryParse(request.url);
-            final bundledPage =
-                uri != null &&
-                uri.scheme == 'file' &&
-                uri.path.endsWith('/$_asset');
-            return bundledPage
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent;
-          },
-          onWebResourceError: (error) {
-            if (error.isForMainFrame == true) _job.fail(unavailableCompute);
-          },
-        ),
-      );
-      if (_job.done) return;
-      final registration = _controller.addJavaScriptChannel(
-        _channel,
-        onMessageReceived: _receive,
-      );
-      _channelRegistration = registration;
-      await registration;
-      if (_job.done) return;
-      await _controller.loadFlutterAsset(_asset);
-    } catch (_) {
-      _job.fail(unavailableCompute);
-    }
-  }
-
-  void _receive(JavaScriptMessage event) {
-    if (_job.done) return;
-    final message = event.message;
-    if (message == 'ready' && !_started) {
-      _started = true;
-      unawaited(_sendOperation());
-      return;
-    }
-    if (_started && (message.startsWith('0') || message.startsWith('1'))) {
-      _message.write(message.substring(1));
-      if (message.startsWith('1')) {
-        final payload = _message.toString();
-        _message.clear();
-        _job.read(payload);
-      }
-      return;
-    }
-    _job.fail(invalidComputeReply);
-  }
-
-  Future<void> _sendOperation() async {
-    try {
-      final input = base64Encode(utf8.encode(jsonEncode(_operation)));
-      const chunkSize = 48 * 1024;
-      for (
-        var offset = 0;
-        offset < input.length && !_job.done;
-        offset += chunkSize
-      ) {
-        final next = input.substring(
-          offset,
-          math.min(offset + chunkSize, input.length),
-        );
-        await _controller.runJavaScript(
-          'window.jovianNativeCompute.append("$next")',
-        );
-      }
-      if (!_job.done)
-        await _controller.runJavaScript('window.jovianNativeCompute.run()');
-    } catch (_) {
-      _job.fail(unavailableCompute);
-    }
-  }
-
-  Future<void> close() async {
-    final registration = _channelRegistration;
-    if (registration == null) return;
-    try {
-      // Cancel the job immediately, then let native registration finish before
-      // removing its callback. A cancelled load never starts the worker.
-      await registration;
-      if (_started) {
-        await _controller.runJavaScript('window.jovianNativeCompute?.close()');
-      }
-    } catch (_) {
-      // The view may have registered its callback before setup failed.
-    }
-    try {
-      await _controller.removeJavaScriptChannel(_channel);
-    } catch (_) {
-      // The native view may already be gone during app teardown.
-    }
+    port.close();
+    worker?.kill(priority: Isolate.immediate);
   }
 }

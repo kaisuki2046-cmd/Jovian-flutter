@@ -9,7 +9,8 @@ import { projectRoot } from './paths.mjs';
 
 const browserDependencies = resolve(process.env.JOVIAN_BROWSER_TEST_ROOT ?? projectRoot);
 const { chromium } = createRequire(join(browserDependencies, 'package.json'))('playwright-core');
-const worker = await readFile(join(projectRoot, 'web', 'legacy-compute.js'));
+const worker = await readFile(join(projectRoot, '.dart_tool', 'legacy_compute', 'legacy-compute.js'));
+const dartWorker = await readFile(join(projectRoot, 'web', 'dart-compute.js'));
 const nativeRunner = pathToFileURL(join(projectRoot, 'tool', 'legacy_compute', 'native_assets', 'legacy-compute.html')).href;
 const testOutput = join(projectRoot, '.dart_tool', 'legacy_compute');
 await mkdir(testOutput, { recursive: true });
@@ -53,6 +54,8 @@ const server = createServer((request, response) => {
   if (request.url === '/preview/') {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       .end('<!doctype html><title>Worker test</title><script src="./bridge-test.js"></script>');
+  } else if (request.url === '/preview/dart-compute.js') {
+    response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(dartWorker);
   } else if (request.url === '/preview/legacy-compute.js') {
     response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(worker);
   } else if (request.url === '/preview/bridge-test.js') {
@@ -97,8 +100,10 @@ try {
   });
   const page = await context.newPage();
   await page.goto(origin + '/preview/');
+  // Exercise the Dart worker directly for every operation, in addition to
+  // checking the public Dart client bridge and the old native reference.
   const ask = (operation) => page.evaluate((request) => new Promise((complete, fail) => {
-    const worker = new Worker(new URL('./legacy-compute.js', document.baseURI));
+    const worker = new Worker(new URL('./dart-compute.js', document.baseURI));
     const stages = [];
     const timer = setTimeout(() => {
       worker.terminate();

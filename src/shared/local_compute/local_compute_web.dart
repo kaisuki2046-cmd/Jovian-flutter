@@ -18,7 +18,7 @@ Future<Map<String, Object?>> runLocalCompute(
   if (!isLocalComputeAvailable) {
     throw const LocalComputeException('unsupported', '此浏览器不支持本机排盘。');
   }
-  final uri = Uri.parse(web.document.baseURI).resolve('legacy-compute.js');
+  final uri = Uri.parse(web.document.baseURI).resolve('dart-compute.js');
   final web.Worker worker;
   try {
     worker = web.Worker(uri.toString().toJS);

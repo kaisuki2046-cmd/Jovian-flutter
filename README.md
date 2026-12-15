@@ -2,11 +2,11 @@
 
 > **注释是底线。** 文档、注释、代码必须对齐。没有文档依据的代码不得直接编写，须先补齐或更新文档。没有注释的代码不得提交。
 
-Flutter 版沿用项目的[目录分工](FRAMEWORK.md)、[协作协议](COLLABORATION.md)和 [Flutter 前端开工规范](AGENTS.md)。迁移分支从 `b47e061a` 开始，算事界面对照 `YA` 的 `d12e3f0c`。Flutter 前端通过现有 API 接入本仓库自带的 Node 服务。命理、合盘和运势使用本仓库的 TypeScript 计算源码。下文的 Dart 服务用于历史原型对照。
+Flutter 版沿用项目的[目录分工](FRAMEWORK.md)、[协作协议](COLLABORATION.md)和 [Flutter 前端开工规范](AGENTS.md)。迁移分支从 `b47e061a` 开始，算事界面对照 `YA` 的 `d12e3f0c`。Flutter 前端通过现有 API 接入本仓库自带的 Node 服务。命理、合盘和运势使用同一套 Dart 本机算法，原 TypeScript 规则保留作生成与测试参照。下文的 Dart 服务用于历史原型对照。
 
 ## 启动 Flutter Web 前端
 
-检出本仓库的 `flutter` 分支后，从根目录启动。Flutter 页面、TypeScript 计算和 Node 服务按业务组织在 `src/features/`。Flutter 依赖与 Node 依赖分别通过根目录的锁文件安装。
+检出本仓库的 `flutter` 分支后，从根目录启动。Flutter 页面、Dart 计算和 Node 服务按业务组织在 `src/features/`。Flutter 依赖与 Node 依赖分别通过根目录的锁文件安装。
 
 准备 Flutter SDK、Chrome 和带 npm 的 Node.js（22.13+ 的 22.x、24.3+ 的 24.x，或 26+）。Windows 下可双击 [Start-web.cmd](Start-web.cmd)。启动器在首次运行和 Node 锁文件更新后安装依赖。打开预览时，从当前源码重新生成计算资源，启动本仓库的五个服务，再打开 Flutter Web。Flutter SDK 可以在 PATH 中，也可以放在 `.local/flutter-toolchain/flutter/`。
 
@@ -14,8 +14,8 @@ Flutter 版沿用项目的[目录分工](FRAMEWORK.md)、[协作协议](COLLABOR
 
 ```sh
 npm ci
-node tool/legacy_compute/build.mjs
 flutter pub get
+dart tool/dart_compute/build_web.dart
 flutter run -d chrome --web-port 8081 --target src/app/main.dart --dart-define-from-file=config/local-web.example.json
 ```
 
@@ -37,7 +37,7 @@ Web 底栏同步当前页面路径，支持刷新和浏览器前进、后退。�
 
 界面内置简体中文字体，关闭 Web CDN 时也能正常显示中文。[Noto Sans SC v2.004](https://github.com/notofonts/noto-cjk/blob/Sans2.004/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf) · [字体许可证](src/ui/assets/NotoSansSC-OFL.txt)
 
-个人中心通过原账户服务恢复会话、显示 UID、关注与粉丝，并读取报告和命理档案。打开一份命理报告后，可以查看该次保存的盘面。命理页的「查看命盘记录」按原账号读取该份解读的档案，浏览器刷新或前进时仍打开同一份记录。算事通过原 `/reading` 接口发送问题、起盘和追问。同一浏览器标签页可按当前账号恢复尚有效的算事会话。浏览器 Worker 的构建及对照见[本机计算说明](tool/legacy_compute/README.md)。
+个人中心通过原账户服务恢复会话、显示 UID、关注与粉丝，并读取报告和命理档案。打开一份命理报告后，可以查看该次保存的盘面。命理页的「查看命盘记录」按原账号读取该份解读的档案，浏览器刷新或前进时仍打开同一份记录。算事通过原 `/reading` 接口发送问题、起盘和追问。同一浏览器标签页可按当前账号恢复尚有效的算事会话。浏览器 Worker 的构建及对照见[本机计算说明](tool/dart_compute/README.md)。
 
 配置账户服务后，冷启动先恢复会话。未登录用户在独立欢迎页登录、注册或确认以游客体验。游客会话按服务端返回的期限结束，应用在到期或恢复到前台时会隐藏旧游客档案并回到欢迎页。协议更新时核对当前版本后继续原页面，直接打开 `/fortune` 或 `/modules/fortune` 时也沿用这个流程。手机号注册需要验证时会进入现有短信登录流程，邮箱或免码注册会核对两次输入的密码。重新发送验证码失败时会保留上一次挑战，验证码失效后提示重新获取。
 
@@ -57,7 +57,7 @@ Web、Android 和 iOS 的投币反馈使用同一套声音节拍。减少动态�
 
 「发送追问」沿用当前盘面，「接着上一题问」带上上一题的背景重新启盘，「另问一件事」在当前会话里提一个无关的新题，顶栏「新对话」另开一条会话。
 
-合盘可手动填写双方资料并使用原 TypeScript 排盘与比较。会员也可读取本人最近的命理档案。在线解读使用已有 `/synastry/summary` 服务，访客或会员开启合盘用途的 AI 授权后可生成并保存报告。
+合盘可手动填写双方资料并使用本机 Dart 排盘与比较。会员也可读取本人最近的命理档案。在线解读使用已有 `/synastry/summary` 服务，访客或会员开启合盘用途的 AI 授权后可生成并保存报告。
 
 ```text
 app-flutter/
@@ -93,8 +93,8 @@ app-flutter/
 
 ```sh
 npm ci
-node tool/legacy_compute/build.mjs
 flutter pub get
+dart tool/dart_compute/build_web.dart
 flutter run -d chrome --target src/app/main.dart
 flutter analyze
 flutter test
@@ -112,17 +112,17 @@ flutter run -d chrome --web-port 8114 --target src/app/main.dart --dart-define=A
 
 Web 会话使用账户服务的 HttpOnly Cookie，浏览器同一标签页按已验证的账号恢复当前算事会话。Flutter 原生端通过系统安全存储保存会话令牌，算事读取同一会话令牌。验证码与免验证码注册根据账户服务公布的能力显示，微信与 QQ 目前接入现有本地服务商协议。原生平台尚待真机验收。
 
-命理、合盘和运势的原生计算通过系统 WebView 加载本机资源。Android、iOS 和 Web 都使用 `src/app/main.dart`，沿用当前目录结构。各端加载相同的业务页面和离线计算资源。[本机计算说明](tool/legacy_compute/README.md)
+命理、合盘和运势在移动端由 Dart Isolate 计算，Web 用 Dart 编译出的 Worker。Android、iOS 和 Web 都使用 `src/app/main.dart`，沿用当前目录结构。各端加载相同的业务页面并共用计算源码。[本机计算说明](tool/dart_compute/README.md)
 
 ## Android 和 iOS 前端源码
 
 `android/` 和 `ios/` 包含 Flutter 的平台启动工程。显示名沿用「木星环（测试）」，Android 包名和 iOS Bundle ID 暂用 `com.jovian.preview`。Android 的应用标识在 `android/app/build.gradle.kts`，iOS 的应用标识在 `ios/Runner.xcodeproj/project.pbxproj`。Flutter 版本号来自 `pubspec.yaml`，构建时可以覆盖。两端的启动图和应用图标沿用木星环素材。
 
-先生成本机计算资源。Flutter 命令加 `--target src/app/main.dart`，并继续用上面的五项 `--dart-define` 指定原服务地址。Android 模拟器访问宿主机时用 `10.0.2.2`，使用 `adb reverse` 的设备可用 `127.0.0.1`。Android 主清单声明网络访问，调试清单为本机地址提供 HTTP 例外。iOS 原生会话保存在应用自己的 Keychain 中。[Flutter 移动端网络配置](https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android)
+移动端执行 `flutter pub get` 后可直接编译 Dart 算法。Flutter 命令加 `--target src/app/main.dart`，并继续用上面的五项 `--dart-define` 指定原服务地址。Android 模拟器访问宿主机时用 `10.0.2.2`，使用 `adb reverse` 的设备可用 `127.0.0.1`。Android 主清单声明网络访问，调试清单为本机地址提供 HTTP 例外。iOS 原生会话保存在应用自己的 Keychain 中。[Flutter 移动端网络配置](https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android)
 
 Android 的「关于木星环」显示安装包版本。配置 `ANDROID_UPDATE_DOWNLOAD_ORIGIN` 为发布下载的 HTTPS 来源后，应用从 `APP_UPDATE_API_URL` 的 `/app-updates/android/latest` 读取现有发布清单。清单和账户共用网关时可沿用 `ACCOUNT_API_URL`。 自带的 Node 账户服务提供该路由，读取 `.env` 中的 `APP_ANDROID_RELEASE_FILE`。发布格式见[账户设置接口](src/features/account/settings/README.md#android-版本更新)。应用启动、回到前台或手动点「检查更新」可看到同包名的较新版本。点击「下载新版」会在系统浏览器打开受信链接。
 
-在 `app-flutter/` 中用 `flutter build bundle --debug --target src/app/main.dart` 检查 Flutter 入口和资源。Android、iOS 的系统启动、WebView 运行和后端连接仍需分别在对应设备验收。签名由发布流程配置。
+在 `app-flutter/` 中用 `flutter build bundle --debug --target src/app/main.dart` 检查 Flutter 入口和资源。Android、iOS 的系统启动、后台计算耗时与内存和后端连接仍需分别在对应设备验收。签名由发布流程配置。
 
 在 `src/features/divination/control/` 下运行 Dart 计算对照。六爻历法和组合起盘对照使用 本仓库的 npm 依赖。
 
@@ -152,7 +152,7 @@ dart run test/reading_http_contract.dart
 
 Flutter 命理页上的「周期运势」沿用 `/fortune` 路由。日、周、月、年按设备 IANA 时区划分。交节、换日规则和每日黄历继续按北京时间计算。`FORTUNE_TIME_URL` 指向现有 Node 运势服务，由它提供 UTC 校时、计算、解读、建议和历史查询。该服务的 `APP_WEB_ORIGIN` 应与 Flutter Web 来源一致。
 
-Flutter Web 使用原 TypeScript 计算四周期事实。登录或进入游客会话后，运势可根据命理档案生成解读，调用模型时沿用现有的运势 AI 授权。「按盘面获取建议」为每日运势的独立操作。打开页面或切换周期时，优先检查当前身份和命盘的本期解读。找到本期报告时直接展示。其他报告可通过「运势报告历史」浏览。
+Flutter Web 使用 Dart 计算四周期事实。登录或进入游客会话后，运势可根据命理档案生成解读，调用模型时沿用现有的运势 AI 授权。「按盘面获取建议」为每日运势的独立操作。打开页面或切换周期时，优先检查当前身份和命盘的本期解读。找到本期报告时直接展示。其他报告可通过「运势报告历史」浏览。
 
 从运势历史打开报告会显示保存时的周期、日期和时区。历史日运的提运建议沿用该归档的原计算结果。
 
@@ -178,7 +178,7 @@ dart run test/knowledge_contract.dart
 
 在 `src/features/destiny/control/calculation/` 下运行 `dart pub get`、`dart run test/birth_clock_parity.dart` 和 `dart run test/bazi_parity.dart`。出生时刻对照覆盖时分缺失采样、历史时区和夏令时边界。八字对照覆盖节气前后、23 点换日和大运。运行对照需 Node.js，八字对照还需要 本仓库的 npm 依赖。Dart 时钟使用内置 IANA 转换规则，新时钟版本标识为 `gregory-iana-tzdb-v1`。
 
-Flutter 的「命理」沿用原版出生资料核对流程，通过本机计算桥调用原 TypeScript 排八字、紫微和西方星盘。盘面可在同一弹窗切换，时分缺失时显示原计算给出的稳定结果和时辰情景。出生地沿用旧版 2,941 条目录。配置 `DESTINY_REPORT_URL` 后，报告沿用原 Node 解读和账户归档服务。重新进入可回看上次报告和已归档盘面，完整快照可直接用于周期运势。
+Flutter 的「命理」沿用原版出生资料核对流程，使用 Dart 排八字、紫微和西方星盘。盘面可在同一弹窗切换，时分缺失时显示原计算给出的稳定结果和时辰情景。出生地沿用旧版 2,941 条目录。配置 `DESTINY_REPORT_URL` 后，报告沿用原 Node 解读和账户归档服务。重新进入可回看上次报告和已归档盘面，完整快照可直接用于周期运势。
 
 命理和合盘共用出生资料表单，支持键盘录入、日历和时间选择，以及逐级浏览或搜索出生地目录。出生资料确认页逐项列出日期、时间、地点和性别。命理页可单独暂停和开启动效，并遵循系统的减少动态效果设置。旧档案的八字支持回看十神与神煞，窄屏和大字号下四柱可换行。选择紫微宫位后会滚动到对应的详情。
 
@@ -224,7 +224,7 @@ Flutter 的「命理」沿用原版出生资料核对流程，通过本机计算
 | 算事控制层 | 原 Node 盘面解码和展示、历史报告解析、按账号保存的会话快照、待完成事件重放和解读重试 | 原生本机存储验收 |
 | 算事服务接线 | 复用原 Node `/reading`、问题确认凭证、账户权限、报告和追问 | 真实模型回归 |
 | 运势 | 命理入口、UTC 校时、四周期和指定日期计算、黄历、在线解读与归档恢复、独立每日提运建议、原生会话接线 | 原生平台真机回归 |
-| 命理 | 账户出生资料回填和并发同步、原生本机出生资料、出生资料核对、原 TypeScript 三类排盘、紫微宫位交互、西方星图、现有报告自动归档及回看 | 原生平台真机回归 |
+| 命理 | 账户出生资料回填和并发同步、原生本机出生资料、出生资料核对、Dart 三类排盘、紫微宫位交互、西方星图、现有报告自动归档及回看 | 原生平台真机回归 |
 | 账户 | 密码登录、短信找回密码、密码修改与短信验证后设置密码、手机号绑定和换绑、会话、UID、报告与档案、设置、出生资料与可见性编辑、个人信息申请与审核、注销与回执、实名认证占位表单 | 实名验证服务、正式第三方登录 |
 | 合规 | 现行与历史协议、辅助草案、分用途 AI 授权、隐私权利入口 | 发布材料随附于 [合规中心](src/features/compliance/README.md) |
 | 合盘 | 双人排盘和比较、本人档案、在线四类解读与归档 | 原生平台真机回归 |

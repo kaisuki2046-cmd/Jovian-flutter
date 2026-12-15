@@ -116,4 +116,4 @@
 
 ## Flutter 与 Node
 
-`control/` 包含 Flutter 页面控制器及 TypeScript 命理算法。纯 Dart 排盘与时间计算在 `control/calculation/`，其数据契约在 `model/contracts/`。`view/` 通过控制器触发业务流程，`requests/` 和 `server/` 分别负责报告客户端和本仓库的 Node 接口。
+`control/` 包含 Flutter 页面控制器及 TypeScript 命理算法。客户端完整排盘使用 `control/dart_rules/` 生成的 Dart 源码，见[共享计算与对照](../../../tool/dart_compute/README.md)。早期独立的八字与时间计算在 `control/calculation/`，其数据契约在 `model/contracts/`。`view/` 通过控制器触发业务流程，`requests/` 和 `server/` 分别负责报告客户端和本仓库的 Node 接口。

@@ -37,6 +37,6 @@ app-flutter/
 | `server/` | 归属业务的 Node 服务与 HTTP 契约 |
 | `storage/` | 持久化适配、数据库与索引 |
 
-`src/app/` 组合页面，`src/bootstrap/` 从配置创建请求客户端。前端通过各模块的公开 API 访问 Node 服务。命理、合盘和运势的本机计算从同仓的 TypeScript 实现生成 Web Worker 与原生计算资源。共用的报告上限与 HTTP 传输放在 `src/shared/`。
+`src/app/` 组合页面，`src/bootstrap/` 从配置创建请求客户端。前端通过各模块的公开 API 访问 Node 服务。命理、合盘和运势的本机计算共用 Dart 源码，业务规则位于各模块的 `control/dart_rules/`，由 `src/shared/local_compute/` 装配。移动端使用 Dart Isolate，Web 使用 Dart 编译出的 Worker。原 TypeScript 实现保留作生成与测试参照，详见[计算说明](tool/dart_compute/README.md)。共用的报告上限与 HTTP 传输放在 `src/shared/`。
 
 默认启动位置、端口和配置见[模块装配](src/bootstrap/README.md)。业务边界、公共 UI 和提交范围见[协作协议](COLLABORATION.md)。

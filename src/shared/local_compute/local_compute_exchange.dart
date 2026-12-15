@@ -5,7 +5,7 @@ import 'local_compute_error.dart';
 
 const unavailableCompute = LocalComputeException(
   'unavailable',
-  '本机计算脚本加载失败，请重试。',
+  '本机计算启动失败，请重试。',
 );
 const invalidComputeReply = LocalComputeException(
   'invalid_response',
@@ -40,6 +40,12 @@ class LocalComputeExchange {
       fail(invalidComputeReply);
       return;
     }
+    accept(value);
+  }
+
+  /// Native isolates transfer the structured result directly, including large year reports.
+  void accept(Object? value) {
+    if (done) return;
     switch (value) {
       case {'stage': final String stage}:
         _onProgress?.call(stage);

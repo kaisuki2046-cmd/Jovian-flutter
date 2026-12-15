@@ -5,7 +5,7 @@ import 'local_compute_stub.dart'
 
 export 'local_compute_error.dart' show LocalComputeException;
 
-/// Runs the original calculation source using the local platform's Worker.
+/// Dart calculations run in a dedicated isolate or a Dart-compiled browser worker.
 class LocalCompute {
   const LocalCompute();
 

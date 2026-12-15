@@ -23,18 +23,17 @@ dependencies:
     path: src/features/divination/control
   jovian_fortune:
     path: src/features/fortune/control/calculation
+  lunar: 1.7.9
   material_ui: ^1.11.1
   path_provider: ^2.1.6
   qr_flutter: ^4.1.0
   record: ^7.2.0
   video_player: ^2.14.1
   web: ^1.1.2
-  webview_flutter: ^4.14.1
   zxing2: ^0.2.4
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  webview_flutter_platform_interface: ^2.15.1
 flutter:
   uses-material-design: true
   fonts:
@@ -48,6 +47,7 @@ flutter:
       fonts:
         - asset: src/features/social/assets/jovian-message-emoji.ttf
   assets:
+    - src/shared/local_compute/NOTICE.txt
     - src/ui/assets/NotoSansSC-OFL.txt
     - src/features/account/reading-profile/assets/
     - src/features/destiny/assets/birth_places.json
@@ -62,4 +62,3 @@ flutter:
     - src/features/social/assets/orbit.mp4
     - src/features/social/assets/message-emoji-OFL.txt
     - src/features/social/assets/avatars/
-    - tool/legacy_compute/native_assets/

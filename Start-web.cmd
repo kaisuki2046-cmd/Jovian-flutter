@@ -119,9 +119,13 @@ function Initialize-NodeDependencies {
     [IO.File]::WriteAllText($installedHash, $lockHash)
 }
 
-function Initialize-LocalCompute([string]$node) {
-    & $node 'tool/legacy_compute/build.mjs'
-    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the TypeScript chart assets.' }
+function Initialize-LocalCompute([string]$flutterPath) {
+    # Use the Dart SDK belonging to the selected Flutter installation.
+    & $flutterPath pub get
+    if ($LASTEXITCODE -ne 0) { throw 'Could not resolve Flutter packages.' }
+    $dartPath = Join-Path (Split-Path -Parent $flutterPath) 'dart.bat'
+    & $dartPath 'tool/dart_compute/build_web.dart'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not compile the Dart chart worker.' }
 }
 
 Push-Location -LiteralPath $project
@@ -142,7 +146,7 @@ try {
 
     $node = (Get-NodeRuntime).Path
     Initialize-NodeDependencies
-    if (!$CheckServices) { Initialize-LocalCompute $node }
+    if (!$CheckServices) { Initialize-LocalCompute $flutter }
 
     if ($ServiceConfig) {
         $config = (Resolve-Path -LiteralPath $ServiceConfig).Path

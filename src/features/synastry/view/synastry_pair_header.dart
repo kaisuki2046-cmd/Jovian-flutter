@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter, PathMetric;
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../model/synastry_relationship.dart';
 import 'synastry_connection_paint.dart';
@@ -123,7 +124,7 @@ class _PersonBadge extends StatelessWidget {
             : null,
       ),
       child: photo == null
-          ? Icon(
+          ? JovianIcon(
               Icons.add_rounded,
               size: diameter * .34,
               color: colors.onSurfaceVariant,
@@ -133,7 +134,7 @@ class _PersonBadge extends StatelessWidget {
     return SizedBox(
       width: diameter,
       child: Semantics(
-        label: name == null ? label : null,
+        label: label,
         child: Tooltip(
           message: label,
           excludeFromSemantics: true,
@@ -278,6 +279,7 @@ class _PairConnectionState extends State<_PairConnection>
 
     return RepaintBoundary(
       child: CustomPaint(
+        key: const ValueKey('synastry-pair-connection'),
         painter: _PairConnector(
           diameter: widget.diameter,
           gap: widget.gap,

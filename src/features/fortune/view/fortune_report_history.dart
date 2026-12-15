@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 import '../../../ui/theme.dart';
@@ -154,7 +155,7 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
         expanded: _expanded,
         child: TextButton.icon(
           onPressed: _hasScope ? _toggleHistory : null,
-          icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+          icon: JovianIcon(_expanded ? Icons.expand_less : Icons.expand_more),
           label: UiText(_expanded ? '收起已存解读' : '查看已存解读'),
         ),
       ),
@@ -201,7 +202,7 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
             for (final entry in page.entries)
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.article_outlined),
+                  leading: const JovianIcon(Icons.article_outlined),
                   title: Text(entry.title),
                   subtitle: Text(
                     format.formatCompactDate(entry.savedAt.toLocal()) +
@@ -211,7 +212,7 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
                           alwaysUse24HourFormat: true,
                         ),
                   ),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const JovianIcon(Icons.chevron_right),
                   onTap: () => _open(entry, history),
                 ),
               ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/reading_report.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
+import '../src/features/divination/view/ritual/tarot_deck.dart';
 import '../src/features/divination/view/tarot_cards.dart';
 import 'support/divination_service_fixture.dart';
 
@@ -120,10 +121,22 @@ void main() {
     );
 
     final cards = find.byType(TarotTurningCard);
-    expect(
-      find.descendant(of: cards, matching: find.byType(Image)),
-      findsNWidgets(3),
-    );
+    expect(cards, findsNWidgets(3));
+    for (final widget in tester.widgetList<TarotTurningCard>(cards)) {
+      final id = widget.card.face.card.id;
+      final art = find.descendant(
+        of: find.byWidget(widget),
+        matching: find.byType(TarotFaceArt),
+      );
+      expect(tester.widget<TarotFaceArt>(art).cardId, id);
+      final images = tester.widgetList<Image>(
+        find.descendant(of: art, matching: find.byType(Image)),
+      );
+      expect(images.map((image) => image.image), [
+        tarotFaceImage,
+        AssetImage('src/features/divination/assets/tarot/$id.jpg'),
+      ]);
+    }
     expect(find.text('轻触牌面翻开牌'), findsNothing);
     await tester.pump(const Duration(milliseconds: 430));
     for (final index in [0, 1, 2]) {

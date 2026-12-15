@@ -4,6 +4,8 @@ import 'package:jovian_destiny/jovian_destiny.dart'
     show RestoredBaZiRow, restoreArchivedBaZiRows;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/frosted_glass.dart';
+
 import '../../../../ui/interface_language.dart';
 
 import '../../../../shared/http/json_client.dart';
@@ -49,7 +51,7 @@ class ArchivedChartsPage extends StatelessWidget {
                           : account.notice != null
                           ? '暂时无法恢复归档身份。'
                           : '登录或恢复游客会话后，可以查看命理档案。',
-                      textAlign: TextAlign.center,
+                      textAlign: TextAlign.start,
                     ),
                     if (!account.busy && account.notice != null)
                       TextButton(
@@ -232,10 +234,12 @@ class _ChartPanel extends StatelessWidget {
           spacing: 8,
           children: [
             for (final item in ArchivedChartMethod.values)
-              ChoiceChip(
-                label: UiText(item.label),
-                selected: item == method,
-                onSelected: (_) => select(item),
+              FrostedChip(
+                child: ChoiceChip(
+                  label: UiText(item.label),
+                  selected: item == method,
+                  onSelected: (_) => select(item),
+                ),
               ),
           ],
         ),

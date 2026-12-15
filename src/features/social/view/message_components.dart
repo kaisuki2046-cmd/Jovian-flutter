@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart';
 import '../model/message_experience.dart';
 import '../model/social.dart';
 import 'message_design.dart';
@@ -60,10 +62,7 @@ class MessageConversationRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: layout.px(24),
-          vertical: (layout.listRowHeight - layout.listAvatar) / 2,
-        ),
+        padding: layout.inboxRowPadding,
         child: Row(
           children: [
             MessageAvatar(
@@ -74,7 +73,7 @@ class MessageConversationRow extends StatelessWidget {
                   ? Icons.groups_outlined
                   : null,
             ),
-            SizedBox(width: layout.px(20)),
+            const SizedBox(width: jovianCardGap),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,7 +81,7 @@ class MessageConversationRow extends StatelessWidget {
                   Row(
                     children: [
                       if (thread.pinned) ...[
-                        Icon(
+                        JovianIcon(
                           Icons.push_pin_outlined,
                           size: 16,
                           color: colors.onSurfaceVariant,
@@ -96,14 +95,12 @@ class MessageConversationRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: colors.onSurface,
-                            fontSize: layout.px(24),
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                       if (streak > 0) ...[
                         const SizedBox(width: 6),
-                        Icon(
+                        JovianIcon(
                           Icons.auto_awesome_rounded,
                           size: 12,
                           color: colors.primary,
@@ -120,7 +117,7 @@ class MessageConversationRow extends StatelessWidget {
                       ],
                     ],
                   ),
-                  SizedBox(height: layout.px(4)),
+                  const SizedBox(height: 4),
                   Text(
                     messageSnippet(
                       context,
@@ -131,15 +128,14 @@ class MessageConversationRow extends StatelessWidget {
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
-                      fontSize: layout.px(20),
                     ),
                   ),
                 ],
               ),
             ),
-            SizedBox(width: layout.px(18)),
+            const SizedBox(width: jovianCardGap),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisSize: MainAxisSize.min,
@@ -150,9 +146,8 @@ class MessageConversationRow extends StatelessWidget {
                     DateTime.now(),
                     context.uiLanguage,
                   ),
-                  style: theme.textTheme.labelSmall?.copyWith(
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
-                    fontSize: layout.px(16),
                   ),
                 ),
                 if (thread.unread > 0) ...[
@@ -193,12 +188,12 @@ class MessageStatus extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 27, color: colors.onSurfaceVariant),
+            JovianIcon(icon, size: 27, color: colors.onSurfaceVariant),
             const SizedBox(height: 9),
           ],
           UiText(
             message,
-            textAlign: TextAlign.center,
+            textAlign: TextAlign.start,
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),

@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/frosted_glass.dart';
+
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/liquid_thumb.dart';
 import '../../../../ui/tab_destinations.dart';
 import '../../../../ui/tab_dock.dart';
 import '../../../../ui/tab_dock_appearance.dart';
@@ -130,42 +133,48 @@ class _TabDockAppearancePanelState extends State<TabDockAppearancePanel> {
                         Text('${style.opacity}%'),
                       ],
                     ),
-                    Slider(
-                      value: style.opacity.toDouble(),
-                      max: 100,
-                      divisions: 100,
-                      label: '${style.opacity}%',
-                      semanticFormatterCallback: (value) =>
-                          '${context.uiLabel('选中底色不透明度')} ${value.round()}%',
-                      onChanged: (value) => controller.preview(
-                        TabDockAppearance(
-                          opacity: value.round(),
-                          color: controller.value.color,
+                    SlidingThumb(
+                      child: Slider(
+                        value: style.opacity.toDouble(),
+                        max: 100,
+                        divisions: 100,
+                        label: '${style.opacity}%',
+                        semanticFormatterCallback: (value) =>
+                            '${context.uiLabel('选中底色不透明度')} ${value.round()}%',
+                        onChanged: (value) => controller.preview(
+                          TabDockAppearance(
+                            opacity: value.round(),
+                            color: controller.value.color,
+                          ),
                         ),
+                        onChangeEnd: (_) => controller.save(),
                       ),
-                      onChangeEnd: (_) => controller.save(),
                     ),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       children: [
                         for (final (label, tint) in _presets)
-                          ChoiceChip(
-                            avatar: CircleAvatar(
-                              backgroundColor:
-                                  tint ??
-                                  const TabDockAppearance()
-                                      .fillFor(theme.brightness)
-                                      .withValues(alpha: 1),
+                          FrostedChip(
+                            child: ChoiceChip(
+                              avatar: CircleAvatar(
+                                backgroundColor:
+                                    tint ??
+                                    const TabDockAppearance()
+                                        .fillFor(theme.brightness)
+                                        .withValues(alpha: 1),
+                              ),
+                              label: UiText(label),
+                              selected: style.color == tint,
+                              showCheckmark: false,
+                              onSelected: (_) => _chooseColor(tint),
                             ),
-                            label: UiText(label),
-                            selected: style.color == tint,
-                            showCheckmark: false,
-                            onSelected: (_) => _chooseColor(tint),
                           ),
-                        ActionChip(
-                          label: const UiText('自定义颜色'),
-                          onPressed: () => _editColor(theme.brightness),
+                        FrostedChip(
+                          child: ActionChip(
+                            label: const UiText('自定义颜色'),
+                            onPressed: () => _editColor(theme.brightness),
+                          ),
                         ),
                       ],
                     ),

@@ -6,16 +6,16 @@ class _InsightPanel extends StatelessWidget {
     this.icon, {
     this.child,
     this.tone,
+    this.surfaceColor,
     this.onOpen,
-    this.centerTitle = false,
   });
 
   final String title;
   final IconData icon;
   final Widget? child;
   final Color? tone;
+  final Color? surfaceColor;
   final VoidCallback? onOpen;
-  final bool centerTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +24,7 @@ class _InsightPanel extends StatelessWidget {
       hint: onOpen == null ? null : context.uiLabel('查看详解'),
       child: _ReportGlass(
         onTap: onOpen,
+        surfaceColor: surfaceColor,
         padding: const EdgeInsets.fromLTRB(15, 14, 15, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -32,36 +33,27 @@ class _InsightPanel extends StatelessWidget {
             Semantics(
               header: true,
               child: Row(
+                spacing: 7,
                 children: [
-                  if (centerTitle && onOpen != null) const SizedBox(width: 18),
+                  JovianIcon(
+                    icon,
+                    size: 17,
+                    color: tone == null
+                        ? colors.onSurface
+                        : _readableTone(colors, tone!),
+                  ),
                   Expanded(
-                    child: Row(
-                      spacing: 7,
-                      mainAxisAlignment: centerTitle
-                          ? MainAxisAlignment.center
-                          : MainAxisAlignment.start,
-                      children: [
-                        Icon(
-                          icon,
-                          size: 17,
-                          color: tone == null
-                              ? colors.onSurface
-                              : _readableTone(colors, tone!),
-                        ),
-                        Flexible(
-                          child: UiText(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                    child: UiText(
+                      title,
+                      textAlign: TextAlign.start,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   if (onOpen != null)
-                    Icon(
+                    JovianIcon(
                       Icons.chevron_right_rounded,
                       size: 18,
                       color: colors.onSurfaceVariant,
@@ -69,7 +61,11 @@ class _InsightPanel extends StatelessWidget {
                 ],
               ),
             ),
-            if (child case final preview?) preview,
+            if (child case final preview?)
+              DefaultTextStyle.merge(
+                textAlign: TextAlign.start,
+                child: preview,
+              ),
           ],
         ),
       ),
@@ -85,14 +81,18 @@ class _InsightText extends StatelessWidget {
   final int? maxLines;
 
   @override
-  Widget build(BuildContext context) => Text(
-    _reportWords(context, words),
-    maxLines: maxLines,
-    overflow: maxLines == null ? null : TextOverflow.ellipsis,
-    style: TextStyle(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-      fontSize: small ? 11.5 : 13,
-      height: 1.64,
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Text(
+      _reportWords(context, words),
+      textAlign: TextAlign.start,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        fontSize: small ? 11.5 : 13,
+        height: 1.64,
+      ),
     ),
   );
 }
@@ -104,36 +104,27 @@ Color _readableTone(ColorScheme colors, Color tone) => Color.lerp(
 )!;
 
 class _InsightChip extends StatelessWidget {
-  const _InsightChip({
-    required this.text,
-    required this.tone,
-    this.featured = false,
-  });
+  const _InsightChip({required this.text, required this.tone});
 
   final String text;
   final Color tone;
-  final bool featured;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: tone.withValues(alpha: featured ? .19 : .09),
+        color: tone.withValues(alpha: .09),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: tone.withValues(alpha: featured ? .29 : .15)),
+        border: Border.all(color: tone.withValues(alpha: .15)),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: featured ? 11 : 9,
-          vertical: featured ? 6 : 4,
-        ),
+        padding: jovianTagPadding,
         child: Text(
           text,
-          style: TextStyle(
+          textAlign: TextAlign.center,
+          style: jovianTagTextStyle.copyWith(
             color: _readableTone(colors, tone),
-            fontSize: featured ? 14 : 11.5,
-            fontWeight: featured ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),
@@ -149,15 +140,12 @@ class _InsightCloud extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
     spacing: 7,
     runSpacing: 7,
     children: [
-      for (final (index, word) in words.indexed)
-        _InsightChip(
-          text: _reportWords(context, word),
-          tone: tone,
-          featured: index == 0,
-        ),
+      for (final word in words)
+        _InsightChip(text: _reportWords(context, word), tone: tone),
     ],
   );
 }
@@ -410,7 +398,7 @@ class _LifeStageRail extends StatelessWidget {
                             ),
                         ],
                       ),
-                      Icon(
+                      JovianIcon(
                         index == current
                             ? Icons.radio_button_checked_rounded
                             : Icons.circle,
@@ -508,11 +496,7 @@ class _WealthLeakFunnel extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              _InsightChip(
-                text: _reportWords(context, risk),
-                tone: leak,
-                featured: true,
-              ),
+              _InsightChip(text: _reportWords(context, risk), tone: tone),
             ],
           ),
         ],

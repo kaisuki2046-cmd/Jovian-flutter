@@ -70,6 +70,7 @@ class ReadingReportSection extends StatelessWidget {
     final current = report;
     return DefaultTextStyle.merge(
       style: bodyStyle,
+      textAlign: TextAlign.start,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -119,6 +120,7 @@ class ReadingReportDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DefaultTextStyle.merge(
     style: _readingBody(Theme.of(context).textTheme),
+    textAlign: TextAlign.start,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,

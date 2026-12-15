@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/frosted_glass.dart';
+
+import '../../../../ui/liquid_thumb.dart';
+
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../control/reading_profile_controller.dart';
@@ -84,7 +89,7 @@ class _ReadingProfilePanelState extends State<ReadingProfilePanel>
                 if (draft != null) ...[
                   if (widget.privacy)
                     for (final field in ReadingField.values)
-                      SwitchListTile(
+                      SlidingSwitchTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text('公开${field.label}'),
                         value: draft.isVisible(field),
@@ -109,15 +114,17 @@ class _ReadingProfilePanelState extends State<ReadingProfilePanel>
                           ('male', '男'),
                           ('other', '其他'),
                         ])
-                          ChoiceChip(
-                            label: Text(label),
-                            selected: draft.fields.gender == value,
-                            onSelected: busy
-                                ? null
-                                : (_) => _profile.setValue(
-                                    ReadingField.gender,
-                                    value,
-                                  ),
+                          FrostedChip(
+                            child: ChoiceChip(
+                              label: Text(label),
+                              selected: draft.fields.gender == value,
+                              onSelected: busy
+                                  ? null
+                                  : (_) => _profile.setValue(
+                                      ReadingField.gender,
+                                      value,
+                                    ),
+                            ),
                           ),
                       ],
                     ),
@@ -165,7 +172,7 @@ class _ReadingProfilePanelState extends State<ReadingProfilePanel>
     contentPadding: EdgeInsets.zero,
     title: Text(field.label),
     subtitle: Text(value.isEmpty ? '未填写' : field.display(value)),
-    trailing: const Icon(Icons.chevron_right),
+    trailing: const JovianIcon(Icons.chevron_right),
     onTap: disabled ? null : () => _select(field, value),
   );
 }

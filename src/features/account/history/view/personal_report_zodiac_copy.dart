@@ -14,6 +14,77 @@ const _zodiacMeanings = <String, _ReportWords>{
 
 typedef _ZodiacReading = ({_ReportWords focus, _ReportWords body});
 
+typedef _CardReading = ({
+  _ReportWords meaning,
+  _ReportWords focus,
+  _ReportWords body,
+});
+
+const _signGuides = <String, _CardReading>{
+  '天秤': (
+    meaning: ('相处中的分寸与选择', 'Fairness and choice'),
+    focus: ('也给自己留一票', 'Your vote counts too'),
+    body: (
+      '约朋友吃饭，天秤记得谁不吃辣、谁要赶末班车。轮到自己，常常只说「都行」。下次可以先报一家想去的店，再听听大家的意见。',
+      'Libra remembers who avoids spicy food and who needs the last train. When choosing a place to eat, name one you like before asking the others.',
+    ),
+  ),
+  '天蝎': (
+    meaning: ('信任与亲密关系', 'Trust and intimacy'),
+    focus: ('信任藏在小事里', 'Small signs of trust'),
+    body: (
+      '一句「这件事只跟你说」，天蝎会认真记在心里。对方也能守住这些小约定时，原本藏了很久的心事，才慢慢有了说出口的勇气。',
+      'Scorpio takes a confidence seriously. When someone else keeps those small promises too, it gets easier to share a feeling held back for a long time.',
+    ),
+  ),
+  '射手': (
+    meaning: ('好奇心与行动力', 'Curiosity and action'),
+    focus: ('先去走一小段', 'Start with a short trip'),
+    body: (
+      '射手可能因为一本游记，突然想去看一座山。要是长假还远，周末也可以挑条没走过的小路。拐过弯看到的风景，常会带来下一个计划。',
+      'A travel story can make Sagittarius want to see a mountain. If a holiday is still far off, try a new path this weekend. The next idea may be around the bend.',
+    ),
+  ),
+  '摩羯': (
+    meaning: ('目标与长期积累', 'Goals and steady effort'),
+    focus: ('把目标拆到今天', 'One page at a time'),
+    body: (
+      '想学一门手艺，摩羯会先在日历上圈出每周练习的时间。偶尔翻翻最早的作品，那些如今做起来很顺手的细节，就是一路走来的进步。',
+      'Capricorn sets aside a weekly slot to learn a craft. Look back at an early piece once in a while. The details that come easily now show how far you’ve come.',
+    ),
+  ),
+  '水瓶': (
+    meaning: ('独立思考与创意', 'Original thinking'),
+    focus: ('换个问法试试', 'Try a different question'),
+    body: (
+      '大家都在商量怎样把例会开得更短，水瓶可能会问「哪些事写下来就能说清？」先挑一件试一周，看看省下的时间能拿来做什么。',
+      'While everyone tries to shorten the weekly meeting, Aquarius asks what could be put in writing. Try it with one topic for a week and see what the extra time allows.',
+    ),
+  ),
+};
+
+_CardReading _cardReading(_Placement placement) {
+  final sign = placement.sign;
+  if (placement.prefix case final position?) {
+    final reading = _zodiacReading(position, sign)!;
+    return (
+      meaning: _zodiacMeanings[position]!,
+      focus: reading.focus,
+      body: reading.body,
+    );
+  }
+  if (_signGuides[sign] case final guide?) return guide;
+  final profile = _zodiacSignProfiles[sign]!;
+  return (
+    meaning: ('性格与成长', 'Character and growth'),
+    focus: profile.focus,
+    body: (
+      '${profile.character.$1}${profile.growth.$1}',
+      '${profile.character.$2} ${profile.growth.$2}',
+    ),
+  );
+}
+
 _ZodiacReading? _zodiacReading(String position, String sign) {
   final example = _placementReadings[(position, sign)];
   if (example != null) return example;

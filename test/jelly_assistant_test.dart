@@ -14,6 +14,7 @@ void main() {
     WidgetTester tester,
     List<JellyTouchZone> hits, {
     bool reduced = false,
+    bool ambientMotion = false,
   }) => tester.pumpWidget(
     MaterialApp(
       builder: (context, child) => MediaQuery(
@@ -26,7 +27,7 @@ void main() {
             width: 350,
             child: JellyAssistant(
               key: assistant,
-              ambientMotion: false,
+              ambientMotion: ambientMotion,
               onTouch: hits.add,
             ),
           ),
@@ -45,23 +46,32 @@ void main() {
         );
   }
 
-  testWidgets('the orbit stays visible while the forehead reacts', (
+  testWidgets('the same portrait and orbit stay in place across expressions', (
     tester,
   ) async {
     final hits = <JellyTouchZone>[];
     await mountAssistant(tester, hits);
-    final painted = find.descendant(
+    Finder expression(String name) =>
+        find.byKey(ValueKey(('jelly-expression', name)));
+    final art = find.descendant(
       of: find.byKey(assistant),
-      matching: find.byType(CustomPaint),
+      matching: find.byType(Image),
     );
-    expect(painted, paintsExactlyCountTimes(#drawArc, 4));
+    final bounds = tester.getRect(art);
+    expect(
+      (tester.widget<Image>(art).image as AssetImage).assetName,
+      endsWith('roundie-fixed.png'),
+    );
+    expect(expression('idle'), findsOneWidget);
     await tester.tapAt(portraitPoint(tester, .50, .33));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(hits, [JellyTouchZone.forehead]);
-    expect(painted, paintsExactlyCountTimes(#drawArc, 6));
-    await tester.pump(const Duration(milliseconds: 450));
-    expect(painted, paintsExactlyCountTimes(#drawArc, 4));
+    expect(expression('surprise'), findsOneWidget);
+    expect(tester.getRect(art), bounds);
+    await tester.pump(const Duration(seconds: 2));
+    expect(expression('idle'), findsOneWidget);
+    expect(tester.getRect(art), bounds);
   });
 
   testWidgets('all four points work and the air above the head has no effect', (
@@ -70,10 +80,19 @@ void main() {
     final hits = <JellyTouchZone>[];
     await mountAssistant(tester, hits);
     await tester.tapAt(portraitPoint(tester, .50, .11));
-    for (final point in [(.22, .66), (.5, .33), (.50, .85), (.76, .66)]) {
-      await tester.tapAt(portraitPoint(tester, point.$1, point.$2));
+    for (final (x, y, expression) in [
+      (.22, .66, 'squint'),
+      (.5, .33, 'surprise'),
+      (.50, .77, 'cry'),
+      (.76, .66, 'happy'),
+    ]) {
+      await tester.tapAt(portraitPoint(tester, x, y));
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump(const Duration(milliseconds: 970));
+      expect(
+        find.byKey(ValueKey(('jelly-expression', expression))),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 3));
     }
     expect(hits, [
       JellyTouchZone.leftCheek,
@@ -89,8 +108,13 @@ void main() {
     (tester) async {
       final hits = <JellyTouchZone>[];
       await mountAssistant(tester, hits, reduced: true);
-      await tester.tapAt(portraitPoint(tester, .50, .85));
+      await tester.tapAt(portraitPoint(tester, .50, .77));
       await tester.pump();
+      expect(
+        find.byKey(const ValueKey(('jelly-expression', 'cry'))),
+        findsOneWidget,
+      );
+      expect(tester.binding.transientCallbackCount, 0);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -99,6 +123,24 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('idle eyes blink in place when ambient motion is enabled', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await mountAssistant(tester, [], ambientMotion: true);
+    final face = find.byKey(const ValueKey(('jelly-expression', 'idle')));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(
+      face,
+      paints..something(
+        (method, arguments) =>
+            method == #scale && arguments.first == 1 && arguments.last == .08,
+      ),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('the host receives a trimmed question at 320 pixels', (
     tester,
@@ -128,17 +170,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'the tap target follows the feet while the portrait is airborne',
-    (tester) async {
-      final hits = <JellyTouchZone>[];
-      await mountAssistant(tester, hits);
-      await tester.tapAt(portraitPoint(tester, .50, .85));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 382));
-      await tester.tapAt(portraitPoint(tester, .50, .744));
-      expect(hits, [JellyTouchZone.feet, JellyTouchZone.feet]);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('rapid taps on the feet keep the same hit target', (
+    tester,
+  ) async {
+    final hits = <JellyTouchZone>[];
+    await mountAssistant(tester, hits);
+    await tester.tapAt(portraitPoint(tester, .50, .77));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 382));
+    await tester.tapAt(portraitPoint(tester, .50, .77));
+    expect(hits, [JellyTouchZone.feet, JellyTouchZone.feet]);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -208,7 +208,13 @@ Text _reportText(String text, TextStyle? style, Color? accent) {
     );
     end = match.end;
   }
-  if (spans.isEmpty) return Text(text, style: style);
+  if (spans.isEmpty) {
+    return Text(text, style: style, textAlign: TextAlign.start);
+  }
   if (end < text.length) spans.add(TextSpan(text: text.substring(end)));
-  return Text.rich(TextSpan(children: spans), style: style);
+  return Text.rich(
+    TextSpan(children: spans),
+    style: style,
+    textAlign: TextAlign.start,
+  );
 }

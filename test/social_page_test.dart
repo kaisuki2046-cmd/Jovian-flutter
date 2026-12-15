@@ -206,7 +206,7 @@ Future<void> _openMessageTool(WidgetTester tester, String label) async {
   final theme = Theme.of(tester.element(drawer));
   expect(
     tester.widget<Drawer>(drawer).backgroundColor,
-    theme.scaffoldBackgroundColor,
+    theme.colorScheme.surface,
   );
   expect(
     find.descendant(of: drawer, matching: find.byType(FrostedGlass)),
@@ -239,7 +239,13 @@ void main() {
   testWidgets('new story rings animate until the story opens', (tester) async {
     tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures();
-    await tester.pumpWidget(const MaterialApp(home: SocialPage()));
+    final workspace = MessageWorkspaceController('standalone-story-strip');
+    addTearDown(workspace.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MessageStoryStrip(workspace: workspace)),
+      ),
+    );
     await tester.pump();
     final strip = find.byType(MessageStoryStrip);
     final rings = find.descendant(
@@ -302,15 +308,24 @@ void main() {
     final header = tester.widget<AppBar>(find.byType(AppBar));
     const referenceScale = 390 / 576;
     expect(header.centerTitle, isTrue);
-    expect(header.toolbarHeight, closeTo(64 * referenceScale, .1));
-    expect(header.backgroundColor, light.scaffoldBackgroundColor);
-    final stories = find.byType(MessageStoryStrip);
-    expect(tester.getSize(stories).height, closeTo(144 * referenceScale, .5));
-    final firstAvatar = find
-        .descendant(of: stories, matching: find.byType(MessageAvatar))
-        .first;
+    expect(header.toolbarHeight, 48);
+    expect(
+      header.backgroundColor ??
+          AppBarTheme.of(tester.element(find.byType(AppBar))).backgroundColor,
+      light.scaffoldBackgroundColor,
+    );
+    expect(find.byType(MessageStoryStrip), findsNothing);
+    expect(find.text('我的动态'), findsNothing);
+    final firstAvatar = find.byWidgetPredicate(
+      (widget) => widget is MessageAvatar && widget.name == '互动消息',
+    );
     expect(tester.getSize(firstAvatar).width, closeTo(82 * referenceScale, .1));
-    expect(tester.widget<MessageAvatar>(firstAvatar).asset, messageSelfAvatar);
+    expect(tester.getTopLeft(firstAvatar).dx, closeTo(16, .01));
+    final inboxTop = tester.getBottomLeft(find.byType(AppBar)).dy;
+    expect(
+      tester.getTopLeft(firstAvatar).dy - inboxTop,
+      closeTo((105 - 82) * referenceScale / 2, .5),
+    );
     expect(find.text('会话'), findsNothing);
     expect(find.text('体验会话'), findsNothing);
     expect(find.text('互动消息'), findsOneWidget);
@@ -320,6 +335,16 @@ void main() {
     final rowPhoto = find
         .descendant(of: row, matching: find.byType(Image))
         .first;
+    expect(tester.getTopLeft(rowPhoto).dx, closeTo(16, .01));
+    expect(
+      tester.getTopLeft(find.text('互动消息')).dx,
+      closeTo(
+        tester
+            .getTopLeft(find.descendant(of: row, matching: find.text('岑宁')))
+            .dx,
+        .01,
+      ),
+    );
     expect(
       tester.widget<Image>(rowPhoto).image,
       AssetImage(messageDemoAvatar('demo-cen')!),
@@ -395,21 +420,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    Finder chatWithBackground(Color color) => find.byWidgetPredicate(
-      (widget) => widget is Scaffold && widget.backgroundColor == color,
+    final chat = find
+        .ancestor(of: bubble, matching: find.byType(Scaffold))
+        .first;
+    expect(tester.widget<Scaffold>(chat).backgroundColor, isNull);
+    expect(
+      Theme.of(tester.element(chat)).scaffoldBackgroundColor,
+      light.scaffoldBackgroundColor,
     );
-    expect(chatWithBackground(light.scaffoldBackgroundColor), findsOneWidget);
     expect(tester.widget<Material>(bubble).color, isNot(previousBubbleColor));
     mode.value = ThemeMode.dark;
     await tester.pumpAndSettle();
-    expect(chatWithBackground(dark.scaffoldBackgroundColor), findsOneWidget);
+    expect(tester.widget<Scaffold>(chat).backgroundColor, isNull);
+    expect(
+      Theme.of(tester.element(chat)).scaffoldBackgroundColor,
+      dark.scaffoldBackgroundColor,
+    );
     await tester.dragFrom(const Offset(65, 320), const Offset(150, 0));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('消息菜单'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<Drawer>(find.byType(Drawer)).backgroundColor,
-      dark.scaffoldBackgroundColor,
+      dark.colorScheme.surface,
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1153,17 +1186,18 @@ void main() {
       await tester.pumpAndSettle();
       final more = find.byTooltip('新建会话');
       final findUser = find.widgetWithText(PopupMenuItem<VoidCallback>, '添加好友');
-      expect(
-        find.descendant(of: more, matching: find.byType(FrostedGlass)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byTooltip('发布限时动态'),
-          matching: find.byType(FrostedGlass),
-        ),
-        findsOneWidget,
-      );
+      for (final action in ['消息菜单', '消息装扮', '搜索消息', '新建会话']) {
+        final button = find.byTooltip(action);
+        expect(button, findsOneWidget);
+        expect(
+          find.descendant(of: button, matching: find.byType(BackdropFilter)),
+          findsNothing,
+        );
+        expect(tester.getSize(button).width, greaterThanOrEqualTo(40));
+      }
+      expect(find.byType(MessageStoryStrip), findsNothing);
+      expect(find.byTooltip('发布限时动态'), findsNothing);
+      expect(find.text('互动消息'), findsOneWidget);
       await tester.tap(more);
       await tester.pumpAndSettle();
       expect(findUser, findsOneWidget);

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/jovian_icon.dart';
+
 const _shellAsset =
     'src/features/divination/assets/ritual/tortoise-shell-side.png';
 const _shakeX = [0.0, -5.0, 5.0, -5.0, 4.0, -4.0, 3.0, -3.0, 2.0, -1.0, 0.0];
@@ -128,7 +130,7 @@ class CoinTossButton extends StatelessWidget {
                         errorBuilder: (_, _, _) => SizedBox(
                           width: shellWidth,
                           height: shellHeight,
-                          child: Icon(
+                          child: JovianIcon(
                             Icons.toll_outlined,
                             size: shellHeight * .55,
                           ),

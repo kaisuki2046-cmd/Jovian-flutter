@@ -3,11 +3,45 @@
   <head>
     <base href="$FLUTTER_BASE_HREF">
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="icon" type="image/png" href="favicon.png">
     <title>木星环</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page-background: #ffffff;
+        --app-gradient: linear-gradient(
+          180deg, #e3dcf8 0%, #eae4fa 20%, rgb(241 237 251 / 70%) 52%,
+          rgb(241 237 251 / 0%) 80%
+        );
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-background: #000000;
+          --app-gradient: linear-gradient(
+            180deg, #201b36 0%, #231e3c 20%, rgb(30 26 46 / 50%) 52%,
+            rgb(28 24 42 / 0%) 80%
+          );
+        }
+      }
+      html, body {
+        margin: 0;
+        background-color: var(--page-background);
+      }
+      body {
+        isolation: isolate;
+      }
+      .app-bg {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: var(--app-gradient);
+      }
+    </style>
   </head>
   <body>
+    <div class="app-bg" aria-hidden="true"></div>
     <script src="flutter_bootstrap.js" async></script>
   </body>
 </html>

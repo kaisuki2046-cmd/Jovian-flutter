@@ -80,7 +80,7 @@ class _FortuneNoteHistoryPageState extends State<FortuneNoteHistoryPage> {
                       for (final note in notes)
                         (
                           note: note,
-                          tone: FortunePaperTone.peach,
+                          tone: FortuneNoteTopic.daily.tone,
                           key: ValueKey(('fortune-history-note', note.dateKey)),
                         ),
                     ]),
@@ -203,27 +203,22 @@ class _ArchivedSheet extends StatelessWidget {
   Widget build(BuildContext context) => FittedBox(
     child: SizedBox.fromSize(
       size: layout.previewSize,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          SizedBox(
-            width: layout.width,
-            height: layout.height,
-            child: FortuneNoteSheet(
-              date: note.date,
-              sample: note.sample,
-              luckyColors: note.luckyColors,
-              tone: tone,
-              sideOverhang: layout.sideOverhang,
-              assistantMaxHeight: layout.height * .5,
-              onOpen: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => _NoteDetail(note: note)),
-              ),
+      child: Center(
+        child: SizedBox(
+          width: layout.width,
+          height: layout.height,
+          child: FortuneNoteSheet(
+            date: note.date,
+            sample: note.sample,
+            luckyColors: note.luckyColors,
+            tone: tone,
+            sideOverhang: layout.sideOverhang,
+            assistantMaxHeight: layout.height * .5,
+            onOpen: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => _NoteDetail(note: note)),
             ),
           ),
-          const Positioned(top: 1, child: FortuneNotePin()),
-        ],
+        ),
       ),
     ),
   );
@@ -254,6 +249,7 @@ class _NoteDetail extends StatelessWidget {
               padding: jovianPagePadding,
               child: FortunePeriodOverview(
                 period: FortunePeriod.day,
+                date: note.date,
                 sample: note.sample,
                 luckyColors: note.luckyColors,
               ),
@@ -273,7 +269,7 @@ typedef _Sample = (
 
 _Sample _sample(
   FortunePaperTone tone,
-  FortuneLuckyColor color,
+  List<FortuneLuckyColor> colors,
   String summary,
   String favorable,
   String unfavorable,
@@ -295,13 +291,13 @@ _Sample _sample(
     romance: (summary: romance, detail: '$romance。'),
     finances: (summary: finances, detail: '$finances。'),
   ),
-  [color],
+  colors,
 );
 
 final _samples = [
   _sample(
     FortunePaperTone.blue,
-    (label: '雾霾蓝', color: const Color(0xff85a5c4)),
+    const [(label: '雾霾蓝', color: Color(0xff85a5c4)), fortuneCreamYellow],
     '先对齐计划，再开始忙。',
     '提前换乘',
     '挤末班车',
@@ -312,7 +308,11 @@ final _samples = [
   ),
   _sample(
     FortunePaperTone.lilac,
-    (label: '雾紫', color: const Color(0xffac8fca)),
+    const [
+      (label: '雾紫', color: Color(0xffac8fca)),
+      fortuneSkyBlue,
+      fortuneCreamYellow,
+    ],
     '把不急的决定留到明天。',
     '看展、慢行',
     '临时赶场',
@@ -323,7 +323,7 @@ final _samples = [
   ),
   _sample(
     FortunePaperTone.sage,
-    (label: '苔绿', color: const Color(0xff7f9a70)),
+    const [(label: '苔绿', color: Color(0xff7f9a70)), fortuneCreamYellow],
     '给日常换一条路线。',
     '走熟路、办杂事',
     '高峰赶车',
@@ -334,7 +334,7 @@ final _samples = [
   ),
   _sample(
     FortunePaperTone.peach,
-    (label: '燕麦黄', color: const Color(0xffd7bf79)),
+    const [(label: '燕麦黄', color: Color(0xffd7bf79)), fortuneSkyBlue],
     '把一天过得松快些。',
     '近处走走',
     '临时绕远',

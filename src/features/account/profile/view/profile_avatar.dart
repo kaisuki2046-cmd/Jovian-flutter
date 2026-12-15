@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/liquid_thumb.dart';
 
 import '../../auth/control/account_controller.dart';
 import '../control/profile_photo.dart';
@@ -296,20 +298,22 @@ class _PhotoEditorState extends State<_PhotoEditor> {
               const UiText('拖动照片调整裁剪位置'),
               Semantics(
                 label: context.uiLabel('缩放照片'),
-                child: Slider(
-                  min: 1,
-                  max: 3,
-                  value: _zoom,
-                  onChanged: _pending
-                      ? null
-                      : (zoom) => setState(() {
-                          _zoom = zoom;
-                          _center = profileAvatarCrop(
-                            source,
-                            _center,
-                            zoom,
-                          ).center;
-                        }),
+                child: SlidingThumb(
+                  child: Slider(
+                    min: 1,
+                    max: 3,
+                    value: _zoom,
+                    onChanged: _pending
+                        ? null
+                        : (zoom) => setState(() {
+                            _zoom = zoom;
+                            _center = profileAvatarCrop(
+                              source,
+                              _center,
+                              zoom,
+                            ).center;
+                          }),
+                  ),
                 ),
               ),
             ],
@@ -344,8 +348,8 @@ class _PhotoEditorState extends State<_PhotoEditor> {
           FilledButton(
             onPressed: _pending || !readyToSave ? null : _save,
             style: FilledButton.styleFrom(
-              backgroundColor: colors.primary,
-              foregroundColor: colors.onPrimary,
+              backgroundColor: Colors.transparent,
+              foregroundColor: colors.onSurface,
             ),
             child: const UiText('保存头像'),
           ),
@@ -367,7 +371,7 @@ class _AvatarCircle extends StatelessWidget {
     final fallback = Stack(
       clipBehavior: Clip.none,
       children: [
-        Icon(
+        JovianIcon(
           Icons.person_outline_rounded,
           size: diameter * .41,
           color: colors.primary,
@@ -375,7 +379,7 @@ class _AvatarCircle extends StatelessWidget {
         PositionedDirectional(
           end: -4,
           top: 1,
-          child: Icon(
+          child: JovianIcon(
             Icons.auto_awesome,
             size: diameter * .135,
             color: colors.primary,

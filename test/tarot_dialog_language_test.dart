@@ -63,34 +63,30 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    expect(find.text('Shuffle'), findsOneWidget);
+    await prepareTarot(tester);
+    expect(find.bySemanticsLabel(RegExp('Three-card spread')), findsOneWidget);
     expect(find.text('Choose the first card'), findsOneWidget);
-    expect(find.text('Present situation'), findsWidgets);
-    expect(
-      find.text('Pause to widen the fan, then pull a card outward'),
-      findsOneWidget,
-    );
     expect(find.byTooltip('Pause ritual').hitTestable(), findsOneWidget);
     expect(find.bySemanticsLabel('78-card deck'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Empty card position · Present situation'),
-      findsOneWidget,
-    );
-    expect(find.text('Selected 0 / 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Selected 0 / 3'), findsOneWidget);
 
     for (final (index, slot) in [40, 39, 38].indexed) {
-      final card = find.bySemanticsLabel('Choose card $slot');
+      await wheelPoint(tester, slot - 1);
+      final card = find.byKey(ValueKey('tarot-slot-${slot - 1}'));
+      expect(
+        tester.widget<Semantics>(card).properties.label,
+        startsWith('Choose card '),
+      );
       await tester.ensureVisible(card);
       tester.widget<Semantics>(card).properties.onTap!();
-      await tester.pumpAndSettle();
+      await confirmTarot(tester);
       if (index == 0) {
-        expect(
-          find.bySemanticsLabel('Card selected · Present situation'),
-          findsOneWidget,
-        );
-        expect(find.text('Selected 1 / 3'), findsOneWidget);
+        expect(find.text('Choose the second card'), findsOneWidget);
+        expect(find.bySemanticsLabel('Selected 1 / 3'), findsOneWidget);
       }
     }
-    expect(find.text('Step 2 · Tarot reveal'), findsOneWidget);
     expect(find.text('Reveal three Tarot cards'), findsOneWidget);
     final quickReading = find.text('Quick card reading');
     expect(quickReading, findsNothing);
@@ -110,10 +106,11 @@ void main() {
       {39, 38, 37},
     ]);
     expect(quickReading, findsNothing);
-    for (final card in online.reading!.snapshot.tarotDraw!.cards) {
-      expect(find.text(card.face.card.name), findsWidgets);
-    }
-    final reading = find.text('Swipe up to view the reading');
+    expect(
+      find.text(online.reading!.snapshot.tarotDraw!.cards.last.face.card.name),
+      findsWidgets,
+    );
+    final reading = find.text('View reading');
     await tester.ensureVisible(reading);
     await continueTarotWithKeyboard(tester);
     expect(paused, 1);

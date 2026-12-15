@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/jovian_icon.dart';
+import '../../../../ui/frosted_glass.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/theme.dart';
 import '../../../../ui/uid_copy_button.dart';
@@ -35,7 +37,7 @@ class ProfileDashboard extends StatelessWidget {
   final VoidCallback? onUpgrade;
 
   static AppBar toolbar(BuildContext context, VoidCallback openSettings) {
-    final actions = jovianTabToolbarActionMetrics(context);
+    const actions = jovianToolbarAction;
     return jovianTabToolbar(
       context,
       label: '个人中心',
@@ -46,8 +48,8 @@ class ProfileDashboard extends StatelessWidget {
           child: IconButton(
             tooltip: context.uiLabel('设置'),
             onPressed: openSettings,
-            icon: const Icon(Icons.settings_outlined),
-            iconSize: 17,
+            icon: const JovianIcon(Icons.settings_outlined),
+            iconSize: actions.iconSize,
           ),
         ),
         SizedBox(width: actions.edge),
@@ -70,7 +72,6 @@ class ProfileDashboard extends StatelessWidget {
           account.agreementState?.requiredAccepted == false;
       final guest = owner?.kind == AccountKind.guest;
       final member = account.socialMemberId == null ? null : owner;
-      final colors = Theme.of(context).colorScheme;
       void open(AccountSection section, Widget Function() page) =>
           AccountSectionLinks.openPage(context, section, page);
       final editProfile = member == null
@@ -83,10 +84,13 @@ class ProfileDashboard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: jovianPageGutter,
+              vertical: jovianCardGap,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 13,
+              spacing: jovianCardGap,
               children: [
                 ProfileLocalDetails(
                   key: ValueKey((account, scope)),
@@ -94,7 +98,7 @@ class ProfileDashboard extends StatelessWidget {
                   scope: scope,
                   builder: (context, details, edit) => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 13,
+                    spacing: jovianCardGap,
                     children: [
                       _Identity(
                         avatar: ProfileAvatar(account: account, scope: scope),
@@ -136,7 +140,7 @@ class ProfileDashboard extends StatelessWidget {
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 7,
+                      spacing: jovianItemGap,
                       children: [
                         Expanded(
                           child: _Shortcut(
@@ -169,7 +173,7 @@ class ProfileDashboard extends StatelessWidget {
           ),
           if (owner != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+              padding: jovianPagePadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -177,12 +181,10 @@ class ProfileDashboard extends StatelessWidget {
                     header: true,
                     child: UiText(
                       '账户与资料',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: jovianItemGap),
                   if (editProfile != null) ...[
                     AccountEntryCard(
                       compact: true,
@@ -190,7 +192,7 @@ class ProfileDashboard extends StatelessWidget {
                       title: '基础个人资料',
                       onTap: editProfile,
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: jovianCardGap),
                   ],
                   AccountEntryCard(
                     compact: true,
@@ -203,7 +205,7 @@ class ProfileDashboard extends StatelessWidget {
                     ),
                   ),
                   if (openSynastryHistory case final openHistory?) ...[
-                    const SizedBox(height: 9),
+                    const SizedBox(height: jovianCardGap),
                     AccountEntryCard(
                       compact: true,
                       icon: Icons.history_rounded,
@@ -213,7 +215,7 @@ class ProfileDashboard extends StatelessWidget {
                     ),
                   ],
                   if (openDivinationHistory case final openHistory?) ...[
-                    const SizedBox(height: 9),
+                    const SizedBox(height: jovianCardGap),
                     AccountEntryCard(
                       compact: true,
                       icon: Icons.chat_bubble_outline,
@@ -271,11 +273,7 @@ class _Identity extends StatelessWidget {
                   header: true,
                   child: Text(
                     name.isEmpty ? context.uiLabel('木星环用户') : name,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 22,
-                      height: 28 / 22,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: theme.textTheme.titleLarge,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -322,7 +320,6 @@ class _Identity extends StatelessWidget {
                 style: TextButton.styleFrom(
                   minimumSize: const Size(44, 38),
                   padding: const EdgeInsets.symmetric(horizontal: 11),
-                  backgroundColor: colors.primaryContainer,
                   foregroundColor: colors.onSurface,
                 ),
                 child: const UiText('登录'),
@@ -350,22 +347,21 @@ class _ProfileTags extends StatelessWidget {
       (tag) => details.tags[tag]?.isNotEmpty == true,
     );
     final style = TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+      padding: jovianTagPadding,
       minimumSize: const Size(44, 32),
-      backgroundColor: theme.colorScheme.primaryContainer,
       foregroundColor: ink,
-      textStyle: theme.textTheme.bodySmall,
+      textStyle: jovianTagTextStyle,
       shape: const StadiumBorder(),
     );
     return Wrap(
-      spacing: 7,
+      spacing: jovianItemGap,
       runSpacing: 5,
       children: [
         if (tags.isEmpty)
           TextButton.icon(
             onPressed: onEdit,
             style: style,
-            icon: const Icon(Icons.add, size: 14),
+            icon: const JovianIcon(Icons.add, size: 14),
             label: const UiText('添加标签'),
           ),
         for (final tag in tags)
@@ -388,34 +384,6 @@ class _ProfileTags extends StatelessWidget {
   }
 }
 
-class _ProfileSurface extends StatelessWidget {
-  const _ProfileSurface({required this.radius, required this.child});
-
-  final double radius;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: colors.outlineVariant),
-    );
-    return Material(
-      color: Color.alphaBlend(
-        colors.surface.withValues(alpha: .60),
-        colors.surfaceContainerLow,
-      ),
-      shape: shape,
-      elevation: 1,
-      surfaceTintColor: Colors.transparent,
-      shadowColor: colors.shadow.withValues(alpha: .20),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    );
-  }
-}
-
 class _Shortcut extends StatelessWidget {
   const _Shortcut({
     required this.icon,
@@ -428,25 +396,28 @@ class _Shortcut extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => _ProfileSurface(
-    radius: 14,
-    child: InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 3,
-            children: [
-              Icon(icon, size: 19),
-              UiText(
-                label,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-            ],
+  Widget build(BuildContext context) => FrostedGlass.control(
+    borderRadius: BorderRadius.circular(14),
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 3,
+              children: [
+                JovianIcon(icon, size: 19),
+                UiText(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ],
+            ),
           ),
         ),
       ),

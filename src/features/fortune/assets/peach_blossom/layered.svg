@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <g transform="translate(32 33.5)">
+    <g fill="#ed738f" transform="rotate(0)">
+      <path d="M0 0 C-6.1 -2.3 -12.4 -9.7 -12.4 -18.9 C-12.4 -25.7 -7.8 -28.5 0 -28.5 C7.8 -28.5 12.4 -25.7 12.4 -18.9 C12.4 -9.7 6.1 -2.3 0 0 Z" id="layered0"/>
+      <use href="#layered0" transform="rotate(72)"/>
+      <use href="#layered0" transform="rotate(144)"/>
+      <use href="#layered0" transform="rotate(216)"/>
+      <use href="#layered0" transform="rotate(288)"/>
+    </g>
+    <g fill="#ff92a8" transform="rotate(0)">
+      <path d="M0 0 C-5.84 -2.2 -11.88 -9.29 -11.88 -18.11 C-11.88 -24.62 -7.47 -27.3 0 -27.3 C7.47 -27.3 11.88 -24.62 11.88 -18.11 C11.88 -9.29 5.84 -2.2 0 0 Z" id="layered1"/>
+      <use href="#layered1" transform="rotate(72)"/>
+      <use href="#layered1" transform="rotate(144)"/>
+      <use href="#layered1" transform="rotate(216)"/>
+      <use href="#layered1" transform="rotate(288)"/>
+    </g>
+    <g fill="#f57e99" transform="rotate(36)">
+      <path d="M0 0 C-5 -1.89 -10.17 -7.95 -10.17 -15.5 C-10.17 -21.07 -6.4 -23.37 0 -23.37 C6.4 -23.37 10.17 -21.07 10.17 -15.5 C10.17 -7.95 5 -1.89 0 0 Z" id="layered2"/>
+      <use href="#layered2" transform="rotate(72)"/>
+      <use href="#layered2" transform="rotate(144)"/>
+      <use href="#layered2" transform="rotate(216)"/>
+      <use href="#layered2" transform="rotate(288)"/>
+    </g>
+    <g fill="#ffbdc9" transform="rotate(36)">
+      <path d="M0 0 C-4.73 -1.78 -9.62 -7.53 -9.62 -14.67 C-9.62 -19.94 -6.05 -22.12 0 -22.12 C6.05 -22.12 9.62 -19.94 9.62 -14.67 C9.62 -7.53 4.73 -1.78 0 0 Z" id="layered3"/>
+      <use href="#layered3" transform="rotate(72)"/>
+      <use href="#layered3" transform="rotate(144)"/>
+      <use href="#layered3" transform="rotate(216)"/>
+      <use href="#layered3" transform="rotate(288)"/>
+    </g>
+    <g fill="#ffe0df" transform="rotate(36)">
+      <path d="M-6.79 -15.29 C-6.47 -18.49 -4.13 -20.44 -1.09 -20.51 C-3.59 -19.81 -5.54 -17.86 -6.79 -15.29 Z" id="layered4"/>
+      <use href="#layered4" transform="rotate(72)"/>
+      <use href="#layered4" transform="rotate(144)"/>
+      <use href="#layered4" transform="rotate(216)"/>
+      <use href="#layered4" transform="rotate(288)"/>
+    </g>
+    <g fill="#ff9daf" transform="rotate(36)">
+      <path d="M0 -0.85 C-2.21 -4.17 -1.7 -8.5 0 -13.09 C1.7 -8.5 2.21 -4.17 0 -0.85 Z" id="layered5"/>
+      <use href="#layered5" transform="rotate(72)"/>
+      <use href="#layered5" transform="rotate(144)"/>
+      <use href="#layered5" transform="rotate(216)"/>
+      <use href="#layered5" transform="rotate(288)"/>
+    </g>
+    <g fill="#fff9ec" transform="rotate(0)">
+      <path d="M-0.7 0 C-0.7 -3 -0.55 -6 -0.55 -8.85 C-0.55 -8.85 0.55 -8.85 0.55 -8.85 C0.55 -6 0.7 -3 0.7 0 Z" id="layered6"/>
+      <use href="#layered6" transform="rotate(45)"/>
+      <use href="#layered6" transform="rotate(90)"/>
+      <use href="#layered6" transform="rotate(135)"/>
+      <use href="#layered6" transform="rotate(180)"/>
+      <use href="#layered6" transform="rotate(225)"/>
+      <use href="#layered6" transform="rotate(270)"/>
+      <use href="#layered6" transform="rotate(315)"/>
+    </g>
+    <g fill="#fff9ec" transform="rotate(0)">
+      <circle cx="0" cy="-8.85" r="1.8" id="layered7"/>
+      <use href="#layered7" transform="rotate(45)"/>
+      <use href="#layered7" transform="rotate(90)"/>
+      <use href="#layered7" transform="rotate(135)"/>
+      <use href="#layered7" transform="rotate(180)"/>
+      <use href="#layered7" transform="rotate(225)"/>
+      <use href="#layered7" transform="rotate(270)"/>
+      <use href="#layered7" transform="rotate(315)"/>
+    </g>
+    <g fill="#fff9ec" transform="rotate(0)">
+      <circle cx="0" cy="0" r="3.65" id="layered8"/>
+    </g>
+    <g fill="#ffcb85" transform="rotate(0)">
+      <circle cx="0" cy="0" r="1.25" id="layered9"/>
+    </g>
+  </g>
+</svg>

@@ -4,12 +4,17 @@ import 'dart:ui' as ui;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/liquid_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import 'hexagram_card.dart';
 import 'liuyao_form.dart';
 import 'meihua_page.dart';
 import 'reading_report.dart';
-import 'ritual/tarot_deck.dart' show TarotCardShape;
+import 'ritual/tarot_deck.dart' show TarotCardShape, tarotAspectRatio;
 import 'ritual/tarot_ritual.dart' show tarotPositionLabels;
 import 'tarot_cards.dart';
 
@@ -293,7 +298,7 @@ class ReadingReportEntry extends StatelessWidget {
         leading: CircleAvatar(
           backgroundColor: colors.primaryContainer,
           foregroundColor: colors.onPrimaryContainer,
-          child: const Icon(Icons.auto_stories_outlined, size: 20),
+          child: const JovianIcon(Icons.auto_stories_outlined, size: 20),
         ),
         title: UiText(label, style: theme.textTheme.titleMedium),
         subtitle: Text(
@@ -302,7 +307,7 @@ class ReadingReportEntry extends StatelessWidget {
               context.uiLabel(method.label),
           ].join(' · '),
         ),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: const JovianIcon(Icons.chevron_right_rounded),
       ),
     );
   }
@@ -374,10 +379,9 @@ class ReadingReportDialog extends StatelessWidget {
                     ),
                     IconButton.filledTonal(
                       tooltip: context.uiLabel('关闭报告'),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const JovianIcon(Icons.close_rounded),
                       style: IconButton.styleFrom(
-                        backgroundColor: colors.surfaceContainerHighest
-                            .withValues(alpha: .65),
+                        backgroundColor: Colors.transparent,
                         foregroundColor: colors.onSurface,
                       ),
                       onPressed: () => Navigator.of(context).pop(),
@@ -402,65 +406,80 @@ class ReadingReportDialog extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, bounds) {
                     final showIcons = bounds.maxWidth >= 330 && tabHeight <= 50;
-                    final trackRadius = BorderRadius.circular(19);
                     final tabRadius = BorderRadius.circular(16);
-                    return DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHighest.withValues(
-                          alpha: .58,
-                        ),
-                        borderRadius: trackRadius,
-                        border: Border.all(color: colors.outlineVariant),
-                      ),
+                    return FrostedGlass.control(
+                      borderRadius: BorderRadius.circular(19),
                       child: Padding(
                         padding: const EdgeInsets.all(3),
-                        child: TabBar(
-                          labelColor: colors.onSurface,
-                          unselectedLabelColor: colors.onSurfaceVariant,
-                          labelStyle: theme.textTheme.titleSmall,
-                          labelPadding: const EdgeInsets.symmetric(
-                            horizontal: 3,
-                          ),
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          splashBorderRadius: tabRadius,
-                          indicator: BoxDecoration(
-                            color: dark
-                                ? colors.surfaceContainerHigh
-                                : colors.surface,
-                            borderRadius: tabRadius,
-                            border: Border.all(color: colors.outlineVariant),
-                            boxShadow: [
-                              BoxShadow(
-                                color: colors.shadow.withValues(
-                                  alpha: dark ? .21 : .08,
+                        child: SlidingTabs(
+                          builder: (moving) => TabBar(
+                            labelColor: colors.onSurface,
+                            unselectedLabelColor: colors.onSurfaceVariant,
+                            labelStyle: theme.textTheme.titleSmall,
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 3,
+                            ),
+                            indicatorSize: TabBarIndicatorSize.tab,
+                            splashBorderRadius: tabRadius,
+                            indicator: moving
+                                ? LiquidIndicator(dark)
+                                : BoxDecoration(
+                                    color: dark
+                                        ? colors.surfaceContainerHigh
+                                        : colors.surface,
+                                    borderRadius: tabRadius,
+                                    border: Border.all(
+                                      color: colors.outlineVariant,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: colors.shadow.withValues(
+                                          alpha: dark ? .21 : .08,
+                                        ),
+                                        blurRadius: 7,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
+                                  ),
+                            dividerColor: Colors.transparent,
+                            tabs: [
+                              for (final method in ReadingReportMethod.values)
+                                Tab(
+                                  height: tabHeight,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      if (showIcons) ...[
+                                        Builder(
+                                          builder: (context) {
+                                            final tabs =
+                                                DefaultTabController.of(
+                                                  context,
+                                                );
+                                            return ListenableBuilder(
+                                              listenable: tabs,
+                                              builder: (_, _) => JovianIcon(
+                                                _methodIcon(method),
+                                                selected:
+                                                    tabs.index == method.index,
+                                                size: 16,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Flexible(
+                                        child: UiText(
+                                          method.label,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                blurRadius: 7,
-                                offset: const Offset(0, 2),
-                              ),
                             ],
                           ),
-                          dividerColor: Colors.transparent,
-                          tabs: [
-                            for (final method in ReadingReportMethod.values)
-                              Tab(
-                                height: tabHeight,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    if (showIcons) ...[
-                                      Icon(_methodIcon(method), size: 16),
-                                      const SizedBox(width: 6),
-                                    ],
-                                    Flexible(
-                                      child: UiText(
-                                        method.label,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
                         ),
                       ),
                     );
@@ -783,7 +802,7 @@ class _ReportPageState extends State<_ReportPage>
         : _hexagramFor(method, chart, basis);
     final art = card != null
         ? AspectRatio(
-            aspectRatio: .58,
+            aspectRatio: tarotAspectRatio,
             child: _ReportTarotCue(
               index: index,
               motion: _motionOff || revealed ? null : _tarotCue,
@@ -803,7 +822,10 @@ class _ReportPageState extends State<_ReportPage>
                 ? HexagramStyle.paper
                 : HexagramStyle.ripples,
           )
-        : SizedBox(height: 72, child: Icon(_methodIcon(method), size: 24));
+        : SizedBox(
+            height: 72,
+            child: JovianIcon(_methodIcon(method), size: 24),
+          );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
@@ -976,7 +998,7 @@ class _ReportDetailsDisclosureState extends State<_ReportDetailsDisclosure> {
             iconAlignment: IconAlignment.end,
             icon: RotationTransition(
               turns: Tween<double>(begin: 0, end: .5).animate(animation),
-              child: const Icon(Icons.expand_more_rounded),
+              child: const JovianIcon(Icons.expand_more_rounded),
             ),
             label: const UiText('查看详细解释'),
             style: TextButton.styleFrom(
@@ -1060,7 +1082,7 @@ class _ReportFigure extends StatelessWidget {
                 chart.meihuaInputSource == MeihuaInputSource.tarotClick
                     ? '梅花取数来自三次抽牌的点击时刻。'
                     : '梅花取数来自三枚自动生成的数。',
-                textAlign: TextAlign.center,
+                textAlign: TextAlign.start,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),

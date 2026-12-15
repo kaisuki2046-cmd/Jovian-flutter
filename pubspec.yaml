@@ -6,6 +6,7 @@ environment:
   sdk: ^3.10.0
 dependencies:
   audioplayers: ^6.8.1
+  cupertino_ui: ^1.1.7
   file_selector: ^1.1.0
   flutter:
     sdk: flutter
@@ -48,6 +49,9 @@ flutter:
       fonts:
         - asset: src/ui/assets/JovianSynastrySerif-Medium.ttf
           weight: 500
+    - family: JovianCalendar
+      fonts:
+        - asset: src/features/fortune/assets/Fredoka.ttf
     - family: JovianChartSymbols
       fonts:
         - asset: src/features/destiny/assets/NotoSansSymbols-Regular.ttf
@@ -71,6 +75,10 @@ flutter:
     - src/features/divination/assets/assistant/
     - src/features/divination/assets/assistant/motion/
     - src/features/fortune/assets/calendar-assistant-hand-drawn.png
+    - src/features/fortune/assets/note_stickers/
+    - src/features/fortune/assets/outing/
+    - src/features/fortune/assets/wealth-coin.png
+    - src/features/fortune/assets/Fredoka-OFL.txt
     - src/features/social/assets/orbit.mp4
     - src/features/social/assets/message-emoji-OFL.txt
     - src/features/social/assets/avatars/

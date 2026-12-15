@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/frosted_glass.dart';
+
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/report_body.dart';
@@ -53,7 +56,7 @@ class _ReportsPageState extends State<ReportsPage> {
                           : account.notice != null
                           ? '暂时无法恢复归档身份。'
                           : '登录或恢复游客会话后，可以查看报告。',
-                      textAlign: TextAlign.center,
+                      textAlign: TextAlign.start,
                     ),
                     if (!account.busy && account.notice != null)
                       TextButton(
@@ -150,12 +153,14 @@ class _ReportCategoriesState extends State<_ReportCategories> {
           spacing: 8,
           children: [
             for (final kind in ReportKind.values)
-              ChoiceChip(
-                label: UiText(kind.label),
-                selected: kind == widget.kind,
-                onSelected: (selected) {
-                  if (selected) widget.onSelected(kind);
-                },
+              FrostedChip(
+                child: ChoiceChip(
+                  label: UiText(kind.label),
+                  selected: kind == widget.kind,
+                  onSelected: (selected) {
+                    if (selected) widget.onSelected(kind);
+                  },
+                ),
               ),
           ],
         ),
@@ -249,10 +254,10 @@ class _Category extends StatelessWidget {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
-                    leading: const Icon(Icons.description_outlined),
+                    leading: const JovianIcon(Icons.description_outlined),
                     title: Text(entry.title),
                     subtitle: Text(_date(context, entry.savedAt)),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const JovianIcon(Icons.chevron_right),
                     onTap: () => _read(context, entry),
                   ),
                 ),

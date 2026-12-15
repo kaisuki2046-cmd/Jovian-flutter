@@ -136,7 +136,7 @@ Widget _app(
       return Scaffold(
         appBar: ProfileDashboard.toolbar(context, openSettings),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.zero,
           children: [
             ProfileDashboard(
               account: account,
@@ -197,7 +197,8 @@ void main() {
         (widget) => widget is IconButton && widget.tooltip == 'Settings',
       );
       final gear = tester.getRect(settings);
-      expect(tester.widget<IconButton>(settings).iconSize, 17);
+      expect(tester.widget<IconButton>(settings).iconSize, 22);
+      expect(avatar.left, 16);
       expect(avatar.width, closeTo(104, .01));
       expect(avatar.height, closeTo(104, .01));
       expect(gear.bottom, lessThan(avatar.top));
@@ -207,6 +208,8 @@ void main() {
             .ancestor(of: find.text(label), matching: find.byType(InkWell))
             .first,
       );
+      expect(shortcut('My reports').left, avatar.left);
+      expect(shortcut('Messages').right, 304);
       expect(shortcut('My reports').top, shortcut('Messages').top);
       expect(shortcut('My reports').height, shortcut('Messages').height);
       await tester.tap(find.text('Messages'));

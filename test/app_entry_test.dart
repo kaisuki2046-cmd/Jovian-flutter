@@ -19,95 +19,147 @@ import '../src/features/account/settings/model/agreements.dart';
 import '../src/features/destiny/view/destiny_page.dart';
 import '../src/features/social/view/message_inbox_page.dart';
 import '../src/shared/http/json_client.dart';
+import '../src/ui/macaron_palette.dart';
+import '../src/ui/report_glass_surface.dart';
 
 void main() {
-  for (final (mode, themeColor) in const [
-    (ThemeMode.light, 0xfdfcf8ff),
-    (ThemeMode.dark, 0x191919ff),
-  ]) {
-    testWidgets('${mode.name} tabs share the theme behind the matching orbs', (
-      tester,
-    ) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 720);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final dispatcher = tester.binding.platformDispatcher;
-      dispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
-      final account = _account(
-        (request) async => switch (request.url.path) {
-          '/account/session' => _json({}, 401),
-          '/account/auth/guest' => _json({
-            'id': 'background-guest',
-            'expiresAt': 4102444800000,
-          }),
-          '/account/agreements/catalog' => _json(_catalog),
-          '/account/agreements' => _agreementState(true),
-          _ => _json({}, 404),
-        },
-      );
-      final capture = GlobalKey();
-      await tester.pumpWidget(
-        RepaintBoundary(
-          key: capture,
-          child: JovianApp(
-            account: account,
-            initialTab: JovianTab.messages,
-            themeMode: mode,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+  testWidgets('only the selected synastry tab keeps the collaboration wash', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final dispatcher = tester.binding.platformDispatcher;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    final account = _account(
+      (request) async => switch (request.url.path) {
+        '/account/session' => _json({}, 401),
+        '/account/auth/guest' => _json({
+          'id': 'background-guest',
+          'expiresAt': 4102444800000,
+        }),
+        '/account/agreements/catalog' => _json(_catalog),
+        '/account/agreements' => _agreementState(true),
+        _ => _json({}, 404),
+      },
+    );
+    final capture = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: capture,
+        child: JovianApp(account: account, initialTab: JovianTab.messages),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      Future<List<int>?> pixels(List<(int, int)> points) =>
-          tester.runAsync(() async {
-            final boundary =
-                capture.currentContext!.findRenderObject()!
-                    as RenderRepaintBoundary;
-            final image = await boundary.toImage();
-            try {
-              final rgba = (await image.toByteData())!;
-              return [
-                for (final (x, y) in points)
-                  rgba.getUint32(4 * (y * image.width + x)),
-              ];
-            } finally {
-              image.dispose();
-            }
-          });
+    Future<List<int>?> pixels(List<(int, int)> points) =>
+        tester.runAsync(() async {
+          final boundary =
+              capture.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage();
+          try {
+            final rgba = (await image.toByteData())!;
+            return [
+              for (final (x, y) in points)
+                rgba.getUint32(4 * (y * image.width + x)),
+            ];
+          } finally {
+            image.dispose();
+          }
+        });
 
-      final margins = [
-        for (final y in [8, 290, 520, 595])
-          for (final x in [4, 385]) (x, y),
-      ];
-      final inbox = await pixels(margins);
-      expect(inbox, everyElement(themeColor));
-      for (final tab in [JovianTab.synastry, JovianTab.account]) {
-        await tester.tap(find.byKey(ValueKey(tab)));
-        await tester.pumpAndSettle();
-        final title = find.descendant(
-          of: find.byType(AppBar),
-          matching: find.text(tab.label),
-        );
-        expect(title.hitTestable(), findsOneWidget);
-        if (tab == JovianTab.synastry) {
-          expect(
-            await pixels([(100, 350), (289, 350)]),
-            everyElement(themeColor),
-          );
-          const edges = [(195, 8), (4, 360), (385, 360), (195, 628)];
-          expect(await pixels(edges), everyElement(isNot(themeColor)));
-        } else {
-          expect(await pixels(margins), inbox);
-        }
+    const edges = [
+      (4, 0),
+      (385, 0),
+      (4, 145),
+      (385, 145),
+      (4, 360),
+      (385, 360),
+      (4, 578),
+      (385, 578),
+      (4, 636),
+      (385, 636),
+      (4, 719),
+      (385, 719),
+    ];
+    Future<void> verifyTabs(int base, {required bool hasSelection}) async {
+      const samples = [(4, 360), (385, 360), (195, 0), (195, 719)];
+      Future<void> expectCollaboration() async {
+        final colors = (await pixels(samples))!;
+        expect(colors, [base, isNot(base), base, base]);
+        final right = colors[1];
+        final red = (right >> 24) & 255;
+        final blue = (right >> 8) & 255;
+        expect(blue, greaterThan(red));
       }
 
-      await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));
+      final expected = (await pixels(edges))!;
+      expect(expected, everyElement(base));
+      for (final tab in JovianTab.values) {
+        await tester.tap(find.byKey(ValueKey(tab)));
+        await tester.pumpAndSettle();
+        if (tab == JovianTab.synastry && hasSelection) {
+          await expectCollaboration();
+        } else {
+          expect(await pixels(edges), expected, reason: tab.name);
+        }
+      }
+      await tester.tap(find.byKey(const ValueKey(JovianTab.synastry)));
       await tester.pumpAndSettle();
-    });
-  }
+      expect(find.text('邀请好友合盘').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('合盘记录').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('合作'));
+      await tester.pumpAndSettle();
+      await expectCollaboration();
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      await expectCollaboration();
+      await tester.tap(find.byKey(const ValueKey(JovianTab.messages)));
+      await tester.pumpAndSettle();
+      expect(await pixels(edges), expected);
+      await tester.tap(find.byKey(const ValueKey(JovianTab.synastry)));
+      await tester.pumpAndSettle();
+      await expectCollaboration();
+      await tester.tap(find.byKey(const ValueKey(JovianTab.messages)));
+      await tester.pumpAndSettle();
+      final inboxScroll = find.descendant(
+        of: find.byType(MessageInboxPage),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      final position = tester
+          .state<ScrollableState>(inboxScroll.first)
+          .position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      const bottomSamples = [(4, 578), (4, 636), (4, 719)];
+      expect(await pixels(bottomSamples), everyElement(base));
+      final overscroll = await tester.startGesture(const Offset(180, 410));
+      await overscroll.moveBy(const Offset(0, -120));
+      await tester.pump();
+      expect(await pixels(bottomSamples), everyElement(base));
+      await overscroll.up();
+      await tester.pumpAndSettle();
+      position.jumpTo(position.minScrollExtent);
+      await tester.pumpAndSettle();
+    }
+
+    await verifyTabs(0xffffffff, hasSelection: false);
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    await verifyTabs(0x000000ff, hasSelection: true);
+  });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('${mode.name} tab dock floats above full-height content', (
@@ -231,7 +283,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey(JovianTab.messages)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    final pageBackground = tester.widget<AppBar>(toolbar).backgroundColor;
     expect(tester.getRect(toolbar), profileBar);
     expect(tester.getCenter(title('消息')), profileTitle);
     expect(
@@ -300,7 +351,7 @@ void main() {
     expect(
       tester.widget<Scaffold>(historyScaffold).backgroundColor ??
           Theme.of(tester.element(historyScaffold)).scaffoldBackgroundColor,
-      pageBackground,
+      Colors.transparent,
     );
     await tester.tap(find.byType(BackButton).hitTestable());
     await tester.pumpAndSettle();
@@ -390,7 +441,7 @@ void main() {
   });
 
   testWidgets(
-    'destiny embeds the personal report and profile keeps its sheet',
+    'destiny and the profile sheet share the zodiac and ten-god covers',
     (tester) async {
       final account = _account(
         (request) async => switch (request.url.path) {
@@ -421,6 +472,30 @@ void main() {
       final close = find.byTooltip('关闭报告').hitTestable();
       expect(tester.widget<PersonalReportPage>(sheet).account, same(account));
       expect(tester.widget<PersonalReportPage>(sheet).embedded, isTrue);
+      final aries = find.byKey(const ValueKey('destiny-aries-orbit'));
+      final bottle = find.byKey(const ValueKey('destiny-wish-bottle'));
+      void expectCover(Finder art, JovianMacaron tone) {
+        final glass = find.ancestor(
+          of: art,
+          matching: find.byType(ReportGlassSurface),
+        );
+        final brightness = Theme.of(tester.element(art)).brightness;
+        expect(
+          tester.widget<ReportGlassSurface>(glass).surfaceColor,
+          tone.surface(brightness),
+        );
+      }
+
+      expectCover(aries, JovianMacaron.sky);
+      expectCover(bottle, JovianMacaron.vanilla);
+      expect(tester.getSize(aries).width, lessThanOrEqualTo(134));
+      expect(tester.getSize(aries).aspectRatio, 1);
+      for (final sign in ['白羊座', '狮子座', '处女座']) {
+        expect(
+          tester.getTopRight(aries).dx,
+          lessThan(tester.getTopLeft(find.text(sign)).dx),
+        );
+      }
       expect(surface, findsNothing);
       expect(close, findsNothing);
       expect(
@@ -451,6 +526,9 @@ void main() {
       expect(tester.widget<PersonalReportPage>(sheet).account, same(account));
       expect(surface, findsOneWidget);
       expect(tester.widget<PersonalReportPage>(sheet).embedded, isFalse);
+      expect(find.descendant(of: surface, matching: aries), findsOneWidget);
+      expectCover(aries, JovianMacaron.sky);
+      expectCover(bottle, JovianMacaron.vanilla);
       expect(ModalRoute.of(tester.element(sheet))!.opaque, isFalse);
       await tester.tap(close);
       await tester.pumpAndSettle();
@@ -462,6 +540,85 @@ void main() {
       );
     },
   );
+
+  for (final (longitude, sign) in [(12, '白羊'), (200, '天秤')]) {
+    testWidgets('embedded zodiac follows the archived Sun in $sign', (
+      tester,
+    ) async {
+      final platform = tester.binding.platformDispatcher;
+      platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(platform.clearAccessibilityFeaturesTestValue);
+      final account = _account(
+        (request) async => switch (request.url.path) {
+          '/account/session' => _json({
+            'user': {'id': 'zodiac-owner', 'displayName': '命盘测试'},
+          }),
+          '/account/auth/capabilities' => _json({}),
+          '/account/agreements/catalog' => _json(_catalog),
+          '/account/agreements' => _agreementState(true),
+          '/account/destiny-history/latest' => _json({
+            'id': 'd' * 64,
+            'title': '命理解读',
+            'calculatedAt': '2026-11-27T00:00:00Z',
+            'savedAt': 1795737600000,
+            'report': {
+              'version': 1,
+              'overview': '已存档的解读。',
+              'chartSnapshot': {
+                'version': 1,
+                'timeKnown': true,
+                'bazi': {
+                  'rawResult': [
+                    {'day': '甲子'},
+                  ],
+                },
+                'western': {
+                  'rawResult': [
+                    {
+                      'positions': [
+                        {'planet': 'Sun', 'longitude': longitude},
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          _ => _json({}, 404),
+        },
+      );
+      addTearDown(account.dispose);
+      await account.initialize();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PersonalReportPage(account: account, embedded: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final aries = find.byKey(const ValueKey('destiny-aries-orbit'));
+      expect(aries, sign == '白羊' ? findsOneWidget : findsNothing);
+      expect(find.text('${sign}座'), findsOneWidget);
+      expect(find.text('基于最近一次保存的命盘'), findsOneWidget);
+      final target = sign == '白羊' ? aries : find.text('太阳星座');
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(target));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('personal-report-zodiac-orbit')),
+        findsOneWidget,
+      );
+      expect(find.text('太阳$sign'), findsOneWidget);
+      expect(aries, sign == '白羊' ? findsOneWidget : findsNothing);
+      await tester.tap(find.byType(BackButton).hitTestable());
+      await tester.pumpAndSettle();
+      expect(aries, sign == '白羊' ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('profile login opens the welcome page and can return as guest', (
     tester,
@@ -679,6 +836,12 @@ void main() {
     await tester.tap(find.text('星座'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    final aries = find.byKey(const ValueKey('destiny-aries-orbit'));
+    expect(aries, findsOneWidget);
+    expect(
+      tester.getBottomLeft(aries).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.text('太阳白羊')).dy),
+    );
     final previous = find.byTooltip('上一张星座卡');
     expect(previous.hitTestable(), findsOneWidget);
     expect(tester.getCenter(back).dx, lessThan(bounds.center.dx));
@@ -688,7 +851,8 @@ void main() {
     await tester.tap(previous);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 2200));
-    expect(find.text('天顶金牛'), findsOneWidget);
+    expect(find.text('换个问法试试'), findsOneWidget);
+    expect(aries, findsNothing);
     expect(tester.hasRunningAnimations, isTrue);
 
     platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
@@ -702,25 +866,50 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('太阳白羊'), findsOneWidget);
+    expect(aries, findsOneWidget);
     final next = find.byTooltip('下一张星座卡');
     final sampleCards = [
-      ('核心性格与自我认同', '从第一步找到自己'),
-      ('外在气质与第一印象', '用热情打开场面'),
-      ('情绪需求与安全感', '把心安放进日常'),
-      ('喜好与表达爱的方式', '温柔地读懂对方'),
-      ('动力与行动方式', '好奇心带动行动'),
-      ('思考与沟通方式', '先感到整体，再说清细节'),
-      ('未来发展方向', '先为自己作决定'),
-      ('承诺与长期伴侣关系', '共同养出归属感'),
-      ('事业方向与公众形象', '把成果做得经久耐用'),
+      ('白羊', '核心性格与自我认同', '从第一步找到自己'),
+      ('狮子', '外在气质与第一印象', '用热情打开场面'),
+      ('处女', '情绪需求与安全感', '把心安放进日常'),
+      ('双鱼', '喜好与表达爱的方式', '温柔地读懂对方'),
+      ('双子', '动力与行动方式', '好奇心带动行动'),
+      ('巨蟹', '承诺与长期伴侣关系', '共同养出归属感'),
+      ('金牛', '事业方向与公众形象', '把成果做得经久耐用'),
+      ('天秤', '相处中的分寸与选择', '也给自己留一票'),
+      ('天蝎', '信任与亲密关系', '信任藏在小事里'),
+      ('射手', '好奇心与行动力', '先去走一小段'),
+      ('摩羯', '目标与长期积累', '把目标拆到今天'),
+      ('水瓶', '独立思考与创意', '换个问法试试'),
     ];
-    for (final (index, (meaning, focus)) in sampleCards.indexed) {
+    final deck = find.byKey(const ValueKey('personal-report-zodiac-deck'));
+    for (final (index, (sign, meaning, focus)) in sampleCards.indexed) {
       if (index > 0) await tester.tap(next);
       await tester.pumpAndSettle();
+      expect(find.byTooltip('${sign}座'), findsOneWidget);
+      expect(
+        find.descendant(of: deck, matching: find.text('${sign}座')),
+        findsOneWidget,
+      );
       expect(find.text('（$meaning）').hitTestable(), findsOneWidget);
       expect(find.text(focus).hitTestable(), findsOneWidget);
+      if (sign == '白羊' || sign == '双鱼') {
+        final (position, title, description) = sign == '白羊'
+            ? ('北交', '先为自己作决定', '未来发展方向')
+            : ('水星', '先感到整体，再说清细节', '思考与沟通方式');
+        await tester.tap(find.text(position).hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text('$position$sign'), findsOneWidget);
+        expect(find.text(title).hitTestable(), findsOneWidget);
+        expect(find.text('（$description）').hitTestable(), findsOneWidget);
+      }
     }
-    expect(find.text('天顶金牛'), findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('太阳白羊'), findsOneWidget);
+    await tester.tap(find.byTooltip('天蝎座'));
+    await tester.pumpAndSettle();
+    expect(find.text('信任藏在小事里'), findsOneWidget);
     await tester.dragFrom(
       Offset(bounds.left + 6, bounds.center.dy),
       const Offset(135, 0),
@@ -772,6 +961,39 @@ void main() {
           find.descendant(of: strip, matching: find.text(name));
       Offset topicCenter(String name) => tester.getCenter(topicLabel(name));
 
+      void expectReportTag(String label, Color tone) {
+        final tag = find.descendant(
+          of: pages,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Padding &&
+                widget.child is Text &&
+                (widget.child as Text).data == label,
+          ),
+        );
+        expect(tag, findsWidgets, reason: label);
+        for (final element in tag.evaluate()) {
+          final box = element.findAncestorWidgetOfExactType<DecoratedBox>()!;
+          final decoration = box.decoration as BoxDecoration;
+          expect(decoration.color, tone.withValues(alpha: .09), reason: label);
+          expect(
+            decoration.border,
+            Border.all(color: tone.withValues(alpha: .15)),
+            reason: label,
+          );
+          final padding = element.widget as Padding;
+          final style = (padding.child as Text).style!;
+          expect(style.fontSize, 14, reason: label);
+          expect(style.fontWeight, FontWeight.w600, reason: label);
+          expect(style.height, 20 / 14, reason: label);
+          expect(
+            padding.padding,
+            const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            reason: label,
+          );
+        }
+      }
+
       final initialTop = tester.getTopLeft(strip).dy;
       await tester.dragFrom(const Offset(160, 580), const Offset(0, -880));
       await tester.pumpAndSettle();
@@ -780,6 +1002,9 @@ void main() {
       expect(pinnedTop, lessThan(initialTop));
       expect(pinnedTop, lessThan(tester.getTopLeft(sheet).dy + 68));
       final overviewTitle = find.text('我的命盘综述');
+      for (final label in ['比肩 40%', '自持', '看重平等', '与同伴并肩', '行动有主见']) {
+        expectReportTag(label, const Color(0xffa88a59));
+      }
       final overviewLeft = tester.getTopLeft(overviewTitle).dx;
       final bodyDrag = await tester.startGesture(const Offset(250, 225));
       await bodyDrag.moveBy(const Offset(-110, 0));
@@ -793,6 +1018,8 @@ void main() {
       await bodyDrag.up();
       await tester.pumpAndSettle();
       expect(find.text('我的恋爱画像').hitTestable(), findsOneWidget);
+      expectReportTag('并肩型恋人', const Color(0xffbb718e));
+      expectReportTag('愿意分担', const Color(0xffbb718e));
       expect(tester.getTopLeft(strip).dy, pinnedTop);
       expect(
         find.descendant(of: sheet, matching: find.byType(Scrollbar)),
@@ -839,6 +1066,8 @@ void main() {
         closeTo(loveLeft - tester.getSize(pages).width / 2, 1),
       );
       expect(find.text('我的事业画像'), findsOneWidget);
+      expectReportTag('协作型推动者', const Color(0xff6a91ad));
+      expectReportTag('与同伴并肩', const Color(0xff6a91ad));
       expect(tester.getTopLeft(strip).dy, pinnedTop);
       final release = Offset.lerp(topicCenter('财富'), topicCenter('学业'), .2)!;
       await drag.moveTo(release);
@@ -849,6 +1078,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getCenter(thumb).dx, closeTo(topicCenter('财富').dx, 1));
       expect(tester.getTopLeft(wealthTitle).dy, closeTo(previewTop, 1));
+      for (final label in ['靠技能和合作累积', '看重平等', '人情与共同开支']) {
+        expectReportTag(label, const Color(0xffa78551));
+      }
 
       final funnel = find.text('漏斗');
       expect(funnel.hitTestable(), findsOneWidget);
@@ -889,6 +1121,7 @@ void main() {
       await tester.tap(topicLabel('学业'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(find.text('适合尝试的学习方向'), findsOneWidget);
+      expectReportTag('同伴练习', const Color(0xff729888));
       await tester.sendKeyEvent(LogicalKeyboardKey.home);
       await tester.pumpAndSettle();
       expect(find.text('我的命盘综述'), findsOneWidget);
@@ -985,6 +1218,27 @@ void main() {
       expect(find.text('基于最近一次保存的命盘'), findsOneWidget);
       expect(find.text('太阳 天秤  ·  日主 甲木'), findsOneWidget);
       await _press(tester, '十神');
+      final bottle = find.byKey(
+        const ValueKey('personal-report-ten-god-bottle'),
+      );
+      final labels = find.descendant(of: bottle, matching: find.byType(Text));
+      expect(tester.widgetList<Text>(labels).map((text) => text.data), [
+        '正印 55%',
+        '正财 25%',
+        '比肩 20%',
+      ]);
+      final art = tester.getRect(
+        find.byKey(const ValueKey('destiny-wish-bottle')),
+      );
+      var top = 233.0;
+      for (final (index, percent) in [55, 25, 20].indexed) {
+        final height = 456 * percent / 100;
+        expect(
+          tester.getCenter(labels.at(index)).dy,
+          closeTo(art.top + (top + height / 2) * art.height / 800, .5),
+        );
+        top += height;
+      }
       expect(find.text('55%'), findsOneWidget);
       expect(find.text('40%'), findsNothing);
       await _backFromReport(tester);
@@ -1033,7 +1287,13 @@ void main() {
       expect(find.text('在双方之间找到尺度'), findsOneWidget);
       await tester.tap(find.byTooltip('下一张星座卡'));
       await tester.pumpAndSettle();
-      expect(find.text('这份命盘还缺少这个位置的星座资料。'), findsOneWidget);
+      // The archive only has a Sun. Other signs are general guides, not
+      // invented ascendant or planetary placements.
+      expect(find.text('火象星座').hitTestable(), findsOneWidget);
+      expect(find.text('用尝试确认方向'), findsOneWidget);
+      expect(find.text('太阳白羊'), findsNothing);
+      expect(find.text('上升白羊'), findsNothing);
+      expect(find.text('从第一步找到自己'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1117,15 +1377,17 @@ void main() {
         expect(find.text('旧游客专属的解读。'), findsOneWidget);
 
         if (resume) {
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.paused,
-          );
+          tester.binding
+            ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+            ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+            ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
         }
         now = expires;
         if (resume) {
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.resumed,
-          );
+          tester.binding
+            ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+            ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+            ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
         }
         await tester.pump(resume ? Duration.zero : const Duration(minutes: 2));
         await tester.pumpAndSettle();

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <g transform="translate(32 33.5)">
+    <g fill="#fa92aa" transform="rotate(0)">
+      <path d="M0 0 C-4 -2 -11.4 -8.5 -11.4 -17.6 C-11.4 -24.3 -6.6 -29 0 -29 C6.6 -29 11.4 -24.3 11.4 -17.6 C11.4 -8.5 4 -2 0 0 Z" id="rounded0"/>
+      <use href="#rounded0" transform="rotate(72)"/>
+      <use href="#rounded0" transform="rotate(144)"/>
+      <use href="#rounded0" transform="rotate(216)"/>
+      <use href="#rounded0" transform="rotate(288)"/>
+    </g>
+    <g fill="#ffb1c1" transform="rotate(0)">
+      <path d="M0 0 C-3.84 -1.92 -10.96 -8.17 -10.96 -16.91 C-10.96 -23.35 -6.34 -27.87 0 -27.87 C6.34 -27.87 10.96 -23.35 10.96 -16.91 C10.96 -8.17 3.84 -1.92 0 0 Z" id="rounded1"/>
+      <use href="#rounded1" transform="rotate(72)"/>
+      <use href="#rounded1" transform="rotate(144)"/>
+      <use href="#rounded1" transform="rotate(216)"/>
+      <use href="#rounded1" transform="rotate(288)"/>
+    </g>
+    <g fill="#ffdae0" transform="rotate(0)">
+      <path d="M-8.7 -19.6 C-8.3 -23.7 -5.3 -26.2 -1.4 -26.3 C-4.6 -25.4 -7.1 -22.9 -8.7 -19.6 Z" id="rounded2"/>
+      <use href="#rounded2" transform="rotate(72)"/>
+      <use href="#rounded2" transform="rotate(144)"/>
+      <use href="#rounded2" transform="rotate(216)"/>
+      <use href="#rounded2" transform="rotate(288)"/>
+    </g>
+    <g fill="#ff98af" transform="rotate(0)">
+      <path d="M0 -1 C-2.6 -4.9 -2 -10 0 -15.4 C2 -10 2.6 -4.9 0 -1 Z" id="rounded3"/>
+      <use href="#rounded3" transform="rotate(72)"/>
+      <use href="#rounded3" transform="rotate(144)"/>
+      <use href="#rounded3" transform="rotate(216)"/>
+      <use href="#rounded3" transform="rotate(288)"/>
+    </g>
+    <g fill="#fff9ec" transform="rotate(22.5)">
+      <path d="M-0.7 0 C-0.7 -3 -0.55 -6 -0.55 -9.5 C-0.55 -9.5 0.55 -9.5 0.55 -9.5 C0.55 -6 0.7 -3 0.7 0 Z" id="rounded4"/>
+      <use href="#rounded4" transform="rotate(45)"/>
+      <use href="#rounded4" transform="rotate(90)"/>
+      <use href="#rounded4" transform="rotate(135)"/>
+      <use href="#rounded4" transform="rotate(180)"/>
+      <use href="#rounded4" transform="rotate(225)"/>
+      <use href="#rounded4" transform="rotate(270)"/>
+      <use href="#rounded4" transform="rotate(315)"/>
+    </g>
+    <g fill="#fff9ec" transform="rotate(22.5)">
+      <circle cx="0" cy="-9.5" r="1.8" id="rounded5"/>
+      <use href="#rounded5" transform="rotate(45)"/>
+      <use href="#rounded5" transform="rotate(90)"/>
+      <use href="#rounded5" transform="rotate(135)"/>
+      <use href="#rounded5" transform="rotate(180)"/>
+      <use href="#rounded5" transform="rotate(225)"/>
+      <use href="#rounded5" transform="rotate(270)"/>
+      <use href="#rounded5" transform="rotate(315)"/>
+    </g>
+    <g fill="#fff9ec" transform="rotate(0)">
+      <circle cx="0" cy="0" r="3.8" id="rounded6"/>
+    </g>
+    <g fill="#ffcb85" transform="rotate(0)">
+      <circle cx="0" cy="0" r="1.25" id="rounded7"/>
+    </g>
+  </g>
+</svg>

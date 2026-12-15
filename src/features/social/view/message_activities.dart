@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../control/message_experience_media.dart';
 import '../control/message_workspace_controller.dart';
@@ -67,7 +68,7 @@ Future<String?> showMessageActivities(
                   horizontal: 17,
                   vertical: 10,
                 ),
-                leading: Icon(
+                leading: JovianIcon(
                   Icons.nights_stay_outlined,
                   size: layout.px(58),
                   color: const Color(0xfff4d6a6),
@@ -83,7 +84,7 @@ Future<String?> showMessageActivities(
                   '打开星轨短片',
                   style: TextStyle(color: Colors.white70),
                 ),
-                trailing: const Icon(
+                trailing: const JovianIcon(
                   Icons.arrow_forward_rounded,
                   color: Colors.white,
                 ),
@@ -126,7 +127,7 @@ Future<String?> showMessageActivities(
                 ),
                 title: const UiText('星伴关系'),
                 subtitle: const UiText('每天交流积累关系进度'),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                trailing: const JovianIcon(Icons.chevron_right_rounded),
                 onTap: () => openMessageCompanion(
                   context,
                   workspace,
@@ -203,10 +204,8 @@ class _MessageActivityPageState extends State<_MessageActivityPage> {
       (option) => option.$1 == widget.activity,
     );
     final workspace = widget.workspace;
-    final background = messagePageBackground(context);
     return Scaffold(
-      backgroundColor: background,
-      appBar: AppBar(title: UiText(title), backgroundColor: background),
+      appBar: AppBar(title: UiText(title)),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
@@ -219,7 +218,7 @@ class _MessageActivityPageState extends State<_MessageActivityPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, color: messageAccent, size: 32),
+                JovianIcon(icon, color: messageAccent, size: 32),
                 const SizedBox(height: 10),
                 UiText(
                   subtitle,
@@ -237,7 +236,7 @@ class _MessageActivityPageState extends State<_MessageActivityPage> {
             MessageActivity.watch => [
               FilledButton.icon(
                 onPressed: () => previewOrbit(context, workspace),
-                icon: const Icon(Icons.play_arrow_rounded),
+                icon: const JovianIcon(Icons.play_arrow_rounded),
                 label: const UiText('播放星轨短片'),
               ),
               ListenableBuilder(
@@ -271,18 +270,18 @@ class _MessageActivityPageState extends State<_MessageActivityPage> {
                 ),
               FilledButton.tonalIcon(
                 onPressed: _pick,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
+                icon: const JovianIcon(Icons.add_photo_alternate_outlined),
                 label: const UiText('选择合拍图片'),
               ),
               if (_error case final error?) UiText(error),
             ],
             MessageActivity.sing => const [
               ListTile(
-                leading: Icon(Icons.music_note_rounded),
+                leading: JovianIcon(Icons.music_note_rounded),
                 title: UiText('晚风合唱'),
               ),
               ListTile(
-                leading: Icon(Icons.mic_none_rounded),
+                leading: JovianIcon(Icons.mic_none_rounded),
                 title: UiText('发送邀请后可在聊天中录一段声音。'),
               ),
             ],
@@ -290,7 +289,7 @@ class _MessageActivityPageState extends State<_MessageActivityPage> {
               ListenableBuilder(
                 listenable: workspace,
                 builder: (context, _) => ListTile(
-                  leading: const Icon(Icons.stars_outlined),
+                  leading: const JovianIcon(Icons.stars_outlined),
                   title: UiText('${workspace.points} 星点'),
                   subtitle: const UiText('演示星点可用来发送红包或兑换券。'),
                   trailing: TextButton(
@@ -305,7 +304,7 @@ class _MessageActivityPageState extends State<_MessageActivityPage> {
           if (widget.canInvite)
             FilledButton.tonalIcon(
               onPressed: () => Navigator.pop(context, '✦ $title · $subtitle'),
-              icon: const Icon(Icons.send_outlined, size: 17),
+              icon: const JovianIcon(Icons.send_outlined, size: 17),
               label: const UiText('发送邀请'),
             ),
         ],

@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import 'frosted_glass.dart';
@@ -18,15 +19,36 @@ const _iconBounceDuration = Duration(milliseconds: 270);
 const _bodySwipeIconBounceDuration = Duration(milliseconds: 75);
 const _trayPadding = 5.0;
 const _verticalMargin = 12.0;
+const _bottomMargin = 4.0;
 const _rowHeight = 56.0;
 const _trayHeight = _rowHeight + 2 * _trayPadding;
 const _minSlotWidth = 48.0;
 const _lensAspectRatio = 1.36;
+// Dock-only Shu glass; do not change shared controls on the new pages.
+final _shuDockBlur = ui.ImageFilter.blur(sigmaX: 11, sigmaY: 11);
 const _travelRelaxDelay = Duration(milliseconds: 32);
 const _travelRelaxDuration = Duration(milliseconds: 128);
 
 double tabDockHeightWithSafeArea(double bottomInset) =>
-    _trayHeight + _verticalMargin + math.max(_verticalMargin, bottomInset);
+    _trayHeight + _verticalMargin + math.max(_bottomMargin, bottomInset);
+
+/// Keep the real system navigation zone clear on installed phones. The local
+/// simulator draws only a status bar, so its synthetic bottom inset must not
+/// lift the dock away from the visible screen edge.
+double tabDockBottomInsetOf(BuildContext context) {
+  final simulatedPhone =
+      kIsWeb &&
+      const {'localhost', '127.0.0.1', '::1'}.contains(Uri.base.host) &&
+      const {
+        'ios',
+        'android',
+      }.contains(Uri.base.queryParameters['previewPhone']);
+  final media = MediaQuery.of(context);
+  return math.max(
+    simulatedPhone ? 0.0 : media.viewPadding.bottom,
+    media.systemGestureInsets.bottom,
+  );
+}
 
 typedef _LensContact = ({double x, double travel, double? page, Duration time});
 
@@ -71,14 +93,24 @@ class _JovianTabDockState extends State<JovianTabDock>
   int? _frame;
   Duration? _motionStart;
   double? _heldCollapse;
-  double _downX = 0;
+  Offset _dragOrigin = Offset.zero;
+  double _dragSlop = 0;
+  ({
+    TextDirection direction,
+    TextStyle? style,
+    List<NavigationDestination> items,
+  })?
+  _labelMeasurement;
+  double _widestLabel = 1;
   bool _cancelled = false;
   bool _suppressTap = false;
 
   List<GlobalKey> _makeAnchors() =>
       List.generate(widget.destinations.length, (_) => GlobalKey());
 
-  bool get _reducedMotion => MediaQuery.disableAnimationsOf(context);
+  bool get _reducedMotion =>
+      MediaQuery.disableAnimationsOf(context) ||
+      MediaQuery.accessibleNavigationOf(context);
 
   Duration _selectionDuration(Duration normal) =>
       widget.selectionFromBodySwipe ? normal ~/ 2 : normal;
@@ -123,8 +155,12 @@ class _JovianTabDockState extends State<JovianTabDock>
     _suppressTap = false;
     Tooltip.dismissAllToolTips();
     _heldCollapse = widget.collapse;
-    _downX = event.localPosition.dx;
-    _latest = (x: _downX, travel: 0, page: null, time: event.timeStamp);
+    _dragOrigin = event.localPosition;
+    _dragSlop = math.max(
+      7,
+      computeHitSlop(event.kind, MediaQuery.gestureSettingsOf(context)),
+    );
+    _latest = (x: _dragOrigin.dx, travel: 0, page: null, time: event.timeStamp);
     _contact.value = _latest;
   }
 
@@ -172,7 +208,14 @@ class _JovianTabDockState extends State<JovianTabDock>
     if (_cancelled || previous == null || !_pointers.contains(event.pointer))
       return;
     final x = event.localPosition.dx;
-    if (previous.page == null && (x - _downX).abs() < 7) return;
+    if (previous.page == null) {
+      final delta = event.localPosition - _dragOrigin;
+      if (delta.dy.abs() > delta.dx.abs()) {
+        if (delta.dy.abs() > _dragSlop) _dragOrigin = event.localPosition;
+        return;
+      }
+      if (delta.dx.abs() <= _dragSlop) return;
+    }
     _suppressTap = true;
     final elapsed = ((event.timeStamp - previous.time).inMicroseconds / 1000)
         .clamp(8.0, double.infinity);
@@ -233,8 +276,15 @@ class _JovianTabDockState extends State<JovianTabDock>
   }
 
   void _confirmTab(int index) {
-    if (index != widget.selected && widget.destinations[index].enabled)
-      widget.select(index);
+    if (!widget.destinations[index].enabled) return;
+    widget.select(index);
+    final platform = Theme.of(context).platform;
+    if (index != widget.selected &&
+        !kIsWeb &&
+        (platform == TargetPlatform.iOS ||
+            platform == TargetPlatform.android)) {
+      HapticFeedback.selectionClick();
+    }
   }
 
   Widget _destination(int index, NavigationDestination item) {
@@ -281,10 +331,21 @@ class _JovianTabDockState extends State<JovianTabDock>
           context,
         ).labelTextStyle?.resolve({WidgetState.selected}) ??
         theme.textTheme.labelMedium;
-    final measure = TextPainter(
-      textDirection: Directionality.of(context),
-      maxLines: 1,
+    final direction = Directionality.of(context);
+    final measurement = (
+      direction: direction,
+      style: style,
+      items: widget.destinations,
     );
+    if (_labelMeasurement != measurement) {
+      _widestLabel = _measureWidestLabel(direction, style);
+      _labelMeasurement = measurement;
+    }
+    return ((slotWidth - 4) / _widestLabel).clamp(0.0, 1.3);
+  }
+
+  double _measureWidestLabel(TextDirection direction, TextStyle? style) {
+    final measure = TextPainter(textDirection: direction, maxLines: 1);
     var widest = 1.0;
     try {
       for (final item in widget.destinations) {
@@ -295,7 +356,7 @@ class _JovianTabDockState extends State<JovianTabDock>
     } finally {
       measure.dispose();
     }
-    return ((slotWidth - 4) / widest).clamp(0.0, 1.3);
+    return widest;
   }
 
   @override
@@ -313,8 +374,12 @@ class _JovianTabDockState extends State<JovianTabDock>
         : 0.0;
     final rowHeight = ui.lerpDouble(_rowHeight, 44, collapse)!;
     final trayHeight = rowHeight + 2 * _trayPadding;
+    final hitHeight = Theme.of(context).platform == TargetPlatform.android
+        ? math.max(48.0, rowHeight)
+        : rowHeight;
     final length = widget.destinations.length;
     final safePadding = MediaQuery.paddingOf(context);
+    final bottomInset = tabDockBottomInsetOf(context);
     final frameWidth =
         MediaQuery.sizeOf(context).width - safePadding.horizontal;
     final margin =
@@ -322,13 +387,14 @@ class _JovianTabDockState extends State<JovianTabDock>
           4.0,
           tabDockMargin,
         );
-    return SafeArea(
+    final dock = SafeArea(
       top: false,
+      bottom: false,
       minimum: EdgeInsets.fromLTRB(
         margin,
         _verticalMargin,
         margin,
-        _verticalMargin,
+        math.max(_bottomMargin, bottomInset),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -368,11 +434,14 @@ class _JovianTabDockState extends State<JovianTabDock>
                     animation: Listenable.merge([_contact, widget.bodyPage]),
                     child: Positioned.fill(
                       child: Padding(
-                        padding: const EdgeInsets.all(_trayPadding),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: _trayPadding,
+                          vertical: (trayHeight - hitHeight) / 2,
+                        ),
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: _maxLabelScale(context, slotWidth),
                           child: NavigationBar(
-                            height: rowHeight,
+                            height: hitHeight,
                             backgroundColor: Colors.transparent,
                             surfaceTintColor: Colors.transparent,
                             indicatorColor: Colors.transparent,
@@ -504,6 +573,13 @@ class _JovianTabDockState extends State<JovianTabDock>
           );
         },
       ),
+    );
+    // The dock owns the bottom inset. Prevent the underlying Material
+    // NavigationBar from adding the consumed system padding a second time.
+    return MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: dock,
     );
   }
 }
@@ -682,7 +758,7 @@ class _Tray extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: _capsule,
     child: BackdropFilter(
-      filter: frostedGlassBlur,
+      filter: _shuDockBlur,
       child: DecoratedBox(
         key: const ValueKey('tab-dock-glass-surface'),
         decoration: frostedGlassDecoration(

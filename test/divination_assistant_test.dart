@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -166,9 +165,28 @@ void main() {
       final panel = find.byKey(const ValueKey('guide-composer-glass'));
       final hint = find.text('输入你想测算的问题…');
       expect(tester.getCenter(hint).dx, closeTo(180, .01));
-      final decoration =
-          tester.widget<DecoratedBox>(panel).decoration as BoxDecoration;
-      expect(decoration.color, const Color(0xff574155).withValues(alpha: .46));
+      expect(tester.getRect(panel).left, 16);
+      expect(tester.getRect(panel).right, 344);
+      expect(tester.getCenter(history).dy, tester.getCenter(newQuestion).dy);
+      expect(
+        tester.getCenter(history).dx + tester.getCenter(newQuestion).dx,
+        360,
+      );
+      expect(tester.widget<FrostedGlass>(panel).control, isTrue);
+      expect(
+        tester
+            .widget<BackdropFilter>(
+              find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+            )
+            .filter,
+        frostedGlassBlur,
+      );
+      for (final icon in [history, newQuestion, add]) {
+        expect(
+          find.descendant(of: icon, matching: find.byType(BackdropFilter)),
+          findsNothing,
+        );
+      }
       expect(
         tester.getRect(panel).contains(tester.getCenter(editable)),
         isTrue,
@@ -227,7 +245,7 @@ void main() {
     },
   );
 
-  testWidgets('the header actions float over the same glow as the input', (
+  testWidgets('the composer glow stays within the page margins', (
     tester,
   ) async {
     _screen(tester, const Size(752, 1002));
@@ -248,7 +266,8 @@ void main() {
     expect(history.hitTestable(), findsOneWidget);
     expect(newQuestion.hitTestable(), findsOneWidget);
     expect(tester.getTopLeft(history).dy, greaterThanOrEqualTo(24));
-    expect(tester.getTopLeft(glow).dy, lessThan(tester.getTopLeft(history).dy));
+    expect(tester.getTopLeft(glow).dy, greaterThanOrEqualTo(24));
+    expect(tester.getTopLeft(glow).dx, greaterThan(12));
     final stack = tester.element(glow).findAncestorWidgetOfExactType<Stack>()!;
     expect(
       find.descendant(of: find.byWidget(stack), matching: history),
@@ -297,40 +316,38 @@ void main() {
       expect(assistant.center.dx, closeTo(160, .01));
       expect(assistant.top, greaterThan(tester.getRect(field).bottom));
       expect(assistant.bottom, lessThan(tester.getTopLeft(dock).dy));
-      final painted = find.descendant(
-        of: head,
-        matching: find.byType(CustomPaint),
-      );
-      expect(painted, paintsExactlyCountTimes(#drawArc, 4));
+      final fixedArt = find.descendant(of: head, matching: find.byType(Image));
+      final artBounds = tester.getRect(fixedArt);
+      Finder face(String expression) =>
+          find.byKey(ValueKey(('jelly-expression', expression)));
+      expect(face('idle'), findsOneWidget);
 
       tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      for (final zone in ['左脸颊', '右脸颊', '脑门', '小脚']) {
+      for (final (zone, expression) in [
+        ('左脸颊', 'squint'),
+        ('右脸颊', 'happy'),
+        ('脑门', 'surprise'),
+        ('小脚', 'cry'),
+      ]) {
         final target = find.bySemanticsLabel('点助手的$zone');
         await tester.tapAt(tester.getCenter(target));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
-        expect(
-          painted,
-          paintsExactlyCountTimes(#drawVertices, 1),
-          reason: zone,
-        );
-        expect(painted, paintsExactlyCountTimes(#saveLayer, 0), reason: zone);
-        if (zone == '脑门') {
-          expect(painted, paintsExactlyCountTimes(#drawArc, 6));
-        }
-        await tester.pump(const Duration(milliseconds: 600));
-        expect(
-          painted,
-          paintsExactlyCountTimes(#drawVertices, 0),
-          reason: zone,
-        );
+        expect(face(expression), findsOneWidget, reason: zone);
+        expect(face(expression), paintsExactlyCountTimes(#saveLayer, 0));
+        expect(tester.getRect(fixedArt), artBounds, reason: zone);
+        await tester.pump(const Duration(milliseconds: 2300));
+        expect(face('idle'), findsOneWidget, reason: zone);
       }
       final wash = tester.widget<CustomPaint>(glow).painter! as GuideGlow;
       final start = wash.drift!.value;
       await tester.pump(const Duration(seconds: 2));
-      expect(wash.drift!.value, greaterThan(start));
+      expect(
+        (wash.drift!.value - start) % 1,
+        closeTo(2000 / guideGlowPeriod.inMilliseconds, .01),
+      );
       expect(tester.getRect(head), assistant);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

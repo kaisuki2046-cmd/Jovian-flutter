@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 
 import '../../account/account.dart';
@@ -489,7 +490,7 @@ class _RefreshListAction<T> extends StatelessWidget {
     builder: (context, _) => IconButton(
       tooltip: context.uiLabel('刷新'),
       onPressed: busy || paginator.loading ? null : onRefresh,
-      icon: const Icon(Icons.refresh),
+      icon: const JovianIcon(Icons.refresh),
     ),
   );
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart';
 import '../control/message_experience_media.dart';
 import '../control/message_media.dart';
 import '../control/message_workspace_controller.dart';
@@ -75,18 +77,21 @@ class _MessageStoryStripState extends State<MessageStoryStrip>
       final workspace = widget.workspace;
       final own = workspace.ownStory;
       final layout = MessageLayout.of(context);
-      final labelHeight = MediaQuery.textScalerOf(context).scale(layout.px(19));
+      final labelHeight = MediaQuery.textScalerOf(context).scale(12) * 16 / 12;
+      // The story ring is wider than its avatar. Line up the portraits
+      // themselves with the first column of the inbox.
+      final inset = jovianPageGutter - (layout.px(120) - layout.listAvatar) / 2;
       return Semantics(
         container: true,
         label: context.uiLabel('限时动态'),
         child: SizedBox(
-          height: layout.px(121) + labelHeight * 1.22,
+          height: layout.px(121) + labelHeight,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.fromLTRB(
-              layout.px(9),
+              inset,
               layout.px(8),
-              layout.px(9),
+              inset,
               layout.px(8),
             ),
             children: [
@@ -212,8 +217,8 @@ class _StoryAvatar extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: layout.px(19),
-                          height: 1.2,
+                          fontSize: 12,
+                          height: 16 / 12,
                           color: colors.onSurface,
                         ),
                       ),
@@ -229,8 +234,7 @@ class _StoryAvatar extends StatelessWidget {
               end: layout.px(12),
               child: Tooltip(
                 message: context.uiLabel('发布限时动态'),
-                child: FrostedGlass(
-                  borderRadius: const BorderRadius.all(Radius.circular(999)),
+                child: FrostedGlass.control(
                   child: Material(
                     type: MaterialType.transparency,
                     child: InkWell(
@@ -238,7 +242,7 @@ class _StoryAvatar extends StatelessWidget {
                       onTap: onAdd ?? onTap,
                       child: SizedBox.square(
                         dimension: layout.px(30),
-                        child: Icon(
+                        child: JovianIcon(
                           Icons.add_rounded,
                           size: layout.px(21),
                           color: colors.onSurface,
@@ -440,13 +444,13 @@ class _PublishStoryDialogState extends State<_PublishStoryDialog> {
             children: [
               TextButton.icon(
                 onPressed: _picking ? null : () => _pick(),
-                icon: const Icon(Icons.photo_outlined),
+                icon: const JovianIcon(Icons.photo_outlined),
                 label: const UiText('相册'),
               ),
               if (canCaptureMessagePhoto)
                 TextButton.icon(
                   onPressed: _picking ? null : () => _pick(camera: true),
-                  icon: const Icon(Icons.camera_alt_outlined),
+                  icon: const JovianIcon(Icons.camera_alt_outlined),
                   label: const UiText('拍照'),
                 ),
             ],
@@ -583,8 +587,8 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
     final tone = messageTones[story.tone];
     final hours = DateTime.now().difference(story.createdAt).inHours;
     final layout = MessageLayout.of(context);
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: messageInk,
       body: SafeArea(
         child: Column(
           children: [
@@ -612,8 +616,10 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                                   ? 1
                                   : 0,
                               minHeight: 3,
-                              color: tone.fill,
-                              backgroundColor: Colors.white24,
+                              color: colors.brightness == Brightness.dark
+                                  ? tone.fill
+                                  : tone.ink,
+                              backgroundColor: colors.outlineVariant,
                             ),
                           ),
                         ),
@@ -649,7 +655,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Colors.white,
+                              color: colors.onSurface,
                               fontSize: layout.px(23),
                               fontWeight: FontWeight.w700,
                             ),
@@ -659,7 +665,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                                 ? context.uiLabel('刚刚')
                                 : '$hours ${context.uiLabel('小时前')}',
                             style: TextStyle(
-                              color: Colors.white70,
+                              color: colors.onSurfaceVariant,
                               fontSize: layout.px(17),
                             ),
                           ),
@@ -667,9 +673,8 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                       ),
                     ),
                     IconButton(
-                      color: Colors.white,
                       tooltip: context.uiLabel('发布'),
-                      icon: const Icon(Icons.camera_alt_outlined),
+                      icon: const JovianIcon(Icons.camera_alt_outlined),
                       onPressed: () async {
                         _progress.stop();
                         await publishMessageStory(context, widget.workspace);
@@ -677,15 +682,13 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                       },
                     ),
                     IconButton(
-                      color: Colors.white,
                       tooltip: context.uiLabel('分享动态'),
-                      icon: const Icon(Icons.ios_share_rounded),
+                      icon: const JovianIcon(Icons.ios_share_rounded),
                       onPressed: _share,
                     ),
                     IconButton(
-                      color: Colors.white,
                       tooltip: context.uiLabel('关闭'),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const JovianIcon(Icons.close_rounded),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
@@ -731,7 +734,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                           Positioned(
                             top: 62,
                             right: 26,
-                            child: Icon(
+                            child: JovianIcon(
                               Icons.nights_stay_outlined,
                               size: 154,
                               color: tone.fill.withValues(alpha: .20),
@@ -739,13 +742,16 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                           ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 36),
-                          child: Text(
-                            story.text,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 23,
-                              height: 1.55,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              story.text,
+                              textAlign: TextAlign.start,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 23,
+                                height: 1.55,
+                              ),
                             ),
                           ),
                         ),
@@ -755,7 +761,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             tooltip: context.uiLabel('上一条动态'),
                             color: Colors.white70,
                             onPressed: _index == 0 ? null : () => _move(-1),
-                            icon: const Icon(Icons.chevron_left_rounded),
+                            icon: const JovianIcon(Icons.chevron_left_rounded),
                           ),
                         ),
                         Positioned(
@@ -764,7 +770,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             tooltip: context.uiLabel('下一条动态'),
                             color: Colors.white70,
                             onPressed: () => _move(1),
-                            icon: const Icon(Icons.chevron_right_rounded),
+                            icon: const JovianIcon(Icons.chevron_right_rounded),
                           ),
                         ),
                         if (story.place case final place?)
@@ -774,7 +780,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             bottom: 16,
                             child: Row(
                               children: [
-                                const Icon(
+                                const JovianIcon(
                                   Icons.place_outlined,
                                   color: Colors.white70,
                                   size: 18,
@@ -801,7 +807,6 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                   widget.workspace.removeOwnStory();
                   Navigator.pop(context);
                 },
-                style: TextButton.styleFrom(foregroundColor: Colors.white),
                 child: const UiText('删除我的动态'),
               )
             else
@@ -814,9 +819,6 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                       Expanded(
                         child: OutlinedButton(
                           onPressed: _reply,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                          ),
                           child: const UiText('私信回复'),
                         ),
                       ),
@@ -835,8 +837,10 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             style: TextStyle(
                               color:
                                   widget.workspace.reaction(story.id) == symbol
-                                  ? tone.fill
-                                  : Colors.white,
+                                  ? (colors.brightness == Brightness.dark
+                                        ? tone.fill
+                                        : tone.ink)
+                                  : colors.onSurface,
                               fontSize: 22,
                               fontFamilyFallback: const [messageEmojiFamily],
                             ),

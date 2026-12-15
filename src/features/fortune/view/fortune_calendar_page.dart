@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:jovian_fortune/jovian_fortune.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/theme.dart';
 import '../control/fortune_local.dart';
@@ -153,7 +154,7 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
                   suffixIcon: IconButton(
                     tooltip: context.uiLabel('选择北京日期'),
                     onPressed: _pickDate,
-                    icon: const Icon(Icons.calendar_today_outlined),
+                    icon: const JovianIcon(Icons.calendar_today_outlined),
                   ),
                 ),
               ),
@@ -169,7 +170,7 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
                   suffixIcon: IconButton(
                     tooltip: context.uiLabel('选择北京时间'),
                     onPressed: _pickTime,
-                    icon: const Icon(Icons.schedule),
+                    icon: const JovianIcon(Icons.schedule),
                   ),
                 ),
               ),

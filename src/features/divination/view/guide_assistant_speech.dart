@@ -156,7 +156,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
     final textScaler = MediaQuery.textScalerOf(context);
     final textPainter = TextPainter(
       text: TextSpan(text: text, style: style),
-      textAlign: TextAlign.center,
+      textAlign: TextAlign.start,
       textDirection: Directionality.of(context),
       textScaler: textScaler,
       locale: locale,
@@ -229,7 +229,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
                           child: Text(
                             text,
                             style: style,
-                            textAlign: TextAlign.center,
+                            textAlign: TextAlign.start,
                             locale: locale,
                             textScaler: textScaler,
                           ),

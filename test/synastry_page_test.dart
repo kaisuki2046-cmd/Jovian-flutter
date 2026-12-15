@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/bootstrap/destiny.dart' show loadBirthPlaces;
 import '../src/bootstrap/synastry.dart';
+import '../src/ui/liquid_glass.dart';
 import '../src/features/account/account.dart';
 import '../src/features/account/settings/model/agreements.dart';
 import '../src/features/synastry/control/synastry_page_controller.dart';
@@ -23,16 +24,19 @@ import '../src/features/synastry/model/synastry_relationship.dart';
 import '../src/features/synastry/synastry.dart';
 import '../src/features/synastry/view/synastry_action_panel.dart';
 import '../src/features/synastry/view/synastry_connection_paint.dart';
+import '../src/features/synastry/view/synastry_dial_shape.dart';
+import '../src/features/synastry/view/synastry_ornament_frame.dart';
 import '../src/features/synastry/view/synastry_orb_field.dart';
 import '../src/features/synastry/view/synastry_pair_header.dart';
 import '../src/features/synastry/view/synastry_relationship_picker.dart';
-import '../src/features/synastry/view/synastry_relationship_rim.dart';
+import '../src/features/synastry/view/synastry_circuit.dart';
 import '../src/features/synastry/view/synastry_report_page.dart'
     show SynastryCurrentReading, SynastryReadingPaper;
 import '../src/features/synastry/view/synastry_report_transition.dart';
 import '../src/shared/http/json_client.dart';
 import '../src/ui/frosted_glass.dart';
 import '../src/ui/interface_language.dart';
+import '../src/ui/tab_dock.dart' show tabDockHeightWithSafeArea;
 import '../src/ui/theme.dart';
 import 'support/birth_picker_fixture.dart';
 
@@ -48,7 +52,7 @@ const _place = BirthPlace(
   timeZone: 'Asia/Shanghai',
 );
 
-final _fingerprint = find.byKey(const ValueKey('synastry-fingerprint-start'));
+final _compassStart = find.byKey(const ValueKey('synastry-compass-start'));
 final _thumb = find.byKey(const ValueKey('synastry-relationship-thumb'));
 final _thumbClip = find.byKey(
   const ValueKey('synastry-relationship-thumb-clip'),
@@ -129,16 +133,282 @@ void main() {
     },
   );
 
+  testWidgets('large text and two long names stay clear of the dial', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 620);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(MaterialApp(
+      theme: jovianTheme(Brightness.dark),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.8)),
+        child: child!,
+      ),
+      home: Scaffold(body: SingleChildScrollView(child: Column(children: [
+        const SizedBox(
+          width: 204,
+          child: SynastryPairHeader(
+            owner: '一位名字很长的合盘参与者',
+            partner: 'A partner with a long name',
+            onOwnerPressed: null, onPartnerPressed: null,
+            diameter: 72, gap: 60, relationships: {SynastryRelationship.romance},
+          ),
+        ),
+        const SynastryRelationshipLabel(),
+        SizedBox.square(dimension: 200, child: SynastryRelationshipPicker(
+          selected: SynastryRelationship.friendship,
+          onSelected: (_) {},
+        )),
+      ]))),
+    ));
+    await tester.pumpAndSettle();
+    final heart = tester.getRect(find.byKey(
+      const ValueKey(('synastry-relationship-mark', SynastryRelationship.romance)),
+    ));
+    final header = tester.getRect(find.byType(SynastryPairHeader));
+    expect(heart.center.dx, closeTo(header.center.dx, .01));
+    expect(heart.center.dy, closeTo(header.top + 9 + 72 / 2, .01));
+    expect(heart.width, 32.0);
+    for (final name in ['一位名字很长的合盘参与者', 'A partner with a long name']) {
+      expect(heart.bottom, lessThan(tester.getTopLeft(find.text(name)).dy));
+    }
+    expect(tester.getBottomLeft(find.byType(SynastryPairHeader)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.text('选择你想测试的关系')).dy));
+    for (final option in SynastryRelationship.values) {
+      expect(find.text(option.label).hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the dial retargets a moving rim without moving the controls', (tester) async {
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+    SynastryRelationship? selected;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Center(child: SizedBox.square(
+        dimension: 240,
+        child: StatefulBuilder(builder: (context, setState) =>
+            SynastryRelationshipPicker(
+              selected: selected,
+              onSelected: (value) => setState(() => selected = value),
+            )),
+      ))),
+    ));
+    final art = find.byKey(const ValueKey('synastry-circuit-artwork'));
+    SynastryDialShape shape() =>
+        (tester.widget<CustomPaint>(art).painter! as SynastryCircuit).shape;
+    final center = tester.getCenter(_compassStart);
+    final start = shape().radiusAt(15);
+    await tester.tap(find.text('友情'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    final middle = shape().radiusAt(15);
+    final flower = SynastryDialShape.forRelationship(SynastryRelationship.friendship);
+    expect(middle, inExclusiveRange(flower.radiusAt(15), start));
+    await tester.tap(find.text('爱情'));
+    await tester.pump();
+    expect(shape().radiusAt(15), closeTo(middle, .001));
+    await tester.pump(const Duration(milliseconds: 400));
+    final heart = shape();
+    expect(heart.radiusAt(0), lessThan(heart.radiusAt(60)));
+    expect(tester.getCenter(_compassStart), center);
+    expect(_compassStart.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compass turns its solid tip toward each relationship', (tester) async {
+    SynastryRelationship? selected;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: SizedBox.square(
+            dimension: 152,
+            child: StatefulBuilder(
+              builder: (context, setState) => SynastryRelationshipPicker(
+                selected: selected,
+                onSelected: (value) => setState(() => selected = value),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    final needle = find.byKey(const ValueKey('synastry-relationship-needle'));
+    final glass = find.byKey(const ValueKey('synastry-relationship-glass'));
+    final center = tester.getCenter(glass);
+    final face = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is SynastryCompass,
+    );
+    void expectTip(Offset direction) {
+      final rotation = tester.widget<Transform>(needle).transform;
+      // The solid point is at (0, -62) before rotation.
+      final tip = Offset(-rotation.entry(0, 1), -rotation.entry(1, 1));
+      expect((tip - direction).distance, lessThan(.001));
+      expect((tester.getCenter(face) - center).distance, lessThan(.01));
+      expect((tester.getCenter(needle) - center).distance, lessThan(.01));
+    }
+
+    expectTip(Offset.fromDirection(-math.pi / 4));
+    for (final (choice, direction) in const [
+      (SynastryRelationship.family, Offset(0, -1)),
+      (SynastryRelationship.friendship, Offset(1, 0)),
+      (SynastryRelationship.romance, Offset(0, 1)),
+      (SynastryRelationship.collaboration, Offset(-1, 0)),
+    ]) {
+      await tester.tap(find.text(choice.label));
+      await tester.pumpAndSettle();
+      expect(selected, choice);
+      expectTip(direction);
+      final painter = tester.widget<CustomPaint>(
+        find.byKey(const ValueKey('synastry-circuit-artwork')),
+      ).painter! as SynastryCircuit;
+      expect(painter.shape, same(SynastryDialShape.forRelationship(choice)));
+      final label = tester.getRect(find.text(choice.label));
+      expect(tester.getRect(face).overlaps(label), isFalse);
+    }
+  });
+
+  testWidgets('changing relationship retints the border without moving the button', (
+    tester,
+  ) async {
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+    final light = AnimationController(vsync: tester);
+    addTearDown(light.dispose);
+    SynastryRelationship? selected;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: StatefulBuilder(
+            builder: (context, setState) => SynastryRelationshipPicker(
+              light: light,
+              selected: selected,
+              onSelected: (value) => setState(() => selected = value),
+              onStart: () => fail('Changing selection cannot submit'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    final ring = find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.foregroundPainter is SynastryCompassBorder);
+    SynastryCompassBorder border() =>
+        tester.widget<CustomPaint>(ring).foregroundPainter! as SynastryCompassBorder;
+    final wave = find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.foregroundPainter is SynastryRimWave);
+    SynastryRimWave rim() =>
+        tester.widget<CustomPaint>(wave).foregroundPainter! as SynastryRimWave;
+    expect(wave, findsNothing);
+    final target = tester.getRect(_compassStart);
+    final face = find.byKey(const ValueKey('synastry-compass-frost'));
+    expect(tester.widget<FrostedGlass>(face).control, isFalse);
+    final filter = find.descendant(of: face, matching: find.byType(BackdropFilter));
+    expect(tester.widget<BackdropFilter>(filter).filter, frostedGlassBlur);
+    expect(border().selected, isFalse);
+    await tester.tap(find.text('友情'));
+    await tester.pumpAndSettle();
+    expect(border().glow, synastryFriendshipGlow);
+    await tester.tap(find.text('爱情'));
+    await tester.pumpAndSettle();
+    expect(border().selected, isTrue);
+    expect(border().glow, synastryRomanceGlow);
+    expect(border().light, same(light));
+    expect(rim().light, same(light));
+    final restingRim = rim().outerScale;
+    final option = tester.getRect(find.text('爱情'));
+    final selectedGlass = tester.widget<FrostedGlass>(face);
+    expect(selectedGlass.tintOpacity, lessThan(.12));
+    expect(selectedGlass.blur, isNotNull);
+    expect(tester.widget<BackdropFilter>(filter).filter, isNot(frostedGlassBlur));
+    final resting = tester.getRect(face);
+    light.value = .12 / 18;
+    await tester.pump();
+    final peak = tester.getRect(face);
+    expect(peak.center, within(distance: .01, from: target.center));
+    expect(peak.width, closeTo(tester.getSize(face).width * border().scale, .01));
+    expect(peak.width, greaterThan(resting.width * 1.2));
+    light.value = .405 / 18;
+    await tester.pump();
+    expect(rim().outerScale, greaterThan(restingRim + .05));
+    expect(tester.getRect(find.text('爱情')), option);
+    expect(tester.getRect(_compassStart), target);
+    expect(_compassStart.hitTestable(), findsOneWidget);
+
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    await tester.pump();
+    final frozen = border().light.value;
+    light.value = .54;
+    await tester.pump();
+    expect(border().light.value, frozen);
+    expect(rim().light, isNull);
+    expect(rim().outerScale, 1);
+    expect(rim().innerScale, .965);
+    expect(tester.getRect(_compassStart), target);
+    expect(selected, SynastryRelationship.romance);
+  });
+
+  testWidgets('tap cue waits for a ready pair and its palm starts the reading', (
+    tester,
+  ) async {
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+    final light = AnimationController(vsync: tester, value: .96);
+    addTearDown(light.dispose);
+    final cue = find.byKey(const ValueKey('synastry-compass-tap-cue'));
+    var starts = 0;
+    Widget scene(double width, {bool ready = true, bool active = true}) =>
+        MaterialApp(home: Scaffold(body: Center(child: SizedBox.square(
+          dimension: width,
+          child: SynastryRelationshipPicker(
+            light: light,
+            active: active,
+            selected: SynastryRelationship.family,
+            onSelected: (_) => fail('Tapping the cue must not select a neighbour'),
+            onStart: ready ? () => starts++ : null,
+          ),
+        ))));
+    await tester.pumpWidget(scene(152, ready: false));
+    expect(cue, findsNothing);
+    await tester.pumpWidget(scene(152, active: false));
+    expect(cue, findsNothing);
+    for (final width in [152.0, 276.0]) {
+      await tester.pumpWidget(scene(width));
+      expect(cue, findsOneWidget);
+      final painter = tester.widget<CustomPaint>(cue).painter! as SynastryTapCue;
+      int traces(double seconds) {
+        light.value = (painter.origin + seconds / 18) % 1;
+        final canvas = TestRecordingCanvas();
+        painter.paint(canvas, tester.getSize(cue));
+        return canvas.invocations.where((c) => c.invocation.memberName == #drawLine).length;
+      }
+      expect(traces(.15), 0);
+      expect(traces(1.5), 3);
+      expect(traces(4.5), 0);
+      expect(traces(7.5), 3);
+      light.value = (painter.origin + .9 / 18) % 1;
+      await tester.pump();
+      final center = tester.getCenter(_compassStart);
+      final d = width / 2 * SynastryCompass.diameterRatio;
+      final tip = center + Offset(d * .28, d * .28);
+      final palm = tip + const Offset(10, 8) * (d / 60).clamp(.86, 1.22);
+      final previous = starts;
+      await tester.tapAt(palm);
+      await tester.pumpAndSettle();
+      expect(starts, previous + 1);
+    }
+  });
+
   testWidgets('ring choices keep one keyboard selection at a time', (
     tester,
   ) async {
     SynastryRelationship? selected;
+    var comparisons = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: StatefulBuilder(
             builder: (context, setState) => SynastryRelationshipPicker(
               selected: selected,
+              onStart: selected == null ? null : () => comparisons++,
               onSelected: (relationship) =>
                   setState(() => selected = relationship),
             ),
@@ -159,10 +429,145 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
     expect(selected, SynastryRelationship.friendship);
+    expect(comparisons, 0);
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(comparisons, 1);
   });
 
+  for (final (choice, direction) in const [
+    (SynastryRelationship.romance, Offset(0, -1)),
+    (SynastryRelationship.friendship, Offset(-1, 0)),
+    (SynastryRelationship.collaboration, Offset(1, 0)),
+    (SynastryRelationship.family, Offset(0, 1)),
+  ]) {
+    testWidgets('${choice.name} stays still until the user drags it inward', (tester) async {
+      dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+      var starts = 0;
+      Widget scene({bool active = true}) => MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox.square(
+              dimension: 220,
+              child: SynastryRelationshipPicker(
+                active: active,
+                selected: choice,
+                onSelected: (_) {},
+                onStart: () => starts++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(scene());
+      final label = find.text(choice.label);
+      final resting = tester.getCenter(label);
+      Offset disc() => tester.getTopLeft(_thumbClip) +
+          tester.widget<ClipPath>(_thumbClip).clipper!
+              .getClip(tester.getSize(_thumbClip)).getBounds().center;
+      final origin = disc();
+      final button = tester.getRect(_compassStart);
+      for (final ms in [120, 690, 990, 3010, 15800]) {
+        await tester.pump(Duration(milliseconds: ms));
+        expect(disc(), origin);
+        expect(tester.getCenter(label), resting);
+        expect(tester.getRect(_compassStart), button);
+        expect(starts, 0);
+      }
+      await tester.tapAt(origin);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 810));
+      expect(disc(), origin);
+      await tester.pumpWidget(scene(active: false));
+      await tester.pumpWidget(scene());
+      await tester.pump(const Duration(milliseconds: 810));
+      expect(disc(), origin);
+      final pressed = disc();
+      final finger = await tester.startGesture(pressed);
+      await tester.pump(const Duration(seconds: 4));
+      expect(disc(), pressed);
+      await finger.moveBy(direction * 40);
+      await tester.pump();
+      expect(starts, 0);
+      await finger.moveBy(direction * 12);
+      await finger.up();
+      await tester.pump();
+      expect(starts, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('pulling ${choice.name} inward starts once before lift', (tester) async {
+      SynastryRelationship? selected;
+      final started = <SynastryRelationship>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox.square(
+              dimension: 220,
+              child: StatefulBuilder(
+                builder: (context, setState) => SynastryRelationshipPicker(
+                  selected: selected,
+                  onSelected: (value) => setState(() => selected = value),
+                  onStart: selected == null ? null : () => started.add(selected!),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      final label = find.text(choice.label);
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(selected, choice);
+      expect(started, isEmpty);
+      final center = tester.getCenter(_compassStart);
+      final origin = center - direction * 77;
+      final resting = tester.getCenter(label);
+
+      final short = await tester.startGesture(origin);
+      await short.moveBy(direction * 22);
+      await tester.pump();
+      expect((tester.getCenter(label) - resting - direction * 22).distance, lessThan(.01));
+      await short.up();
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(label), resting);
+      expect(started, isEmpty);
+
+      final cancelled = await tester.startGesture(origin);
+      await cancelled.moveBy(direction * 32);
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(label), resting);
+      expect(started, isEmpty);
+
+      final outward = await tester.startGesture(origin);
+      await outward.moveBy(direction * -29);
+      await outward.up();
+      await tester.pumpAndSettle();
+      expect(started, isEmpty);
+      expect(selected, choice);
+
+      final swipe = await tester.startGesture(origin);
+      await swipe.moveBy(direction * 26);
+      await tester.pump();
+      await swipe.moveBy(direction * 26);
+      await tester.pump();
+      expect(started, [choice]);
+      await swipe.moveTo(center + direction * 15);
+      await swipe.up();
+      await tester.pumpAndSettle();
+      expect(started, [choice]);
+      expect(selected, choice);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
-    'glass arc follows a drag and owns gestures over the whole disc',
+    'orbital selection follows a drag and owns gestures over the whole disc',
     (tester) async {
       dispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures();
@@ -198,6 +603,7 @@ void main() {
                             builder: (context, setState) =>
                                 SynastryRelationshipPicker(
                                   selected: selected,
+                                  onStart: () => fail('A rotation must not start a reading'),
                                   onSelected: (relationship) =>
                                       setState(() => selected = relationship),
                                   onPreview: (relationship) =>
@@ -220,7 +626,7 @@ void main() {
         find.byKey(const ValueKey('synastry-relationship-glass')),
       );
       final needle = find.byKey(const ValueKey('synastry-relationship-needle'));
-      expect(tester.getCenter(needle), ring.center);
+      expect((tester.getCenter(needle) - ring.center).distance, lessThan(.01));
       final friendshipIcon = find.descendant(
         of: find.byKey(
           const ValueKey((
@@ -228,7 +634,7 @@ void main() {
             SynastryRelationship.friendship,
           )),
         ),
-        matching: find.byType(Icon),
+        matching: find.bySubtype<Icon>(),
       );
       final firstIcon = find.descendant(
         of: find.byKey(
@@ -237,7 +643,7 @@ void main() {
             SynastryRelationship.family,
           )),
         ),
-        matching: find.byType(Icon),
+        matching: find.bySubtype<Icon>(),
       );
       final restingIcon = tester.getCenter(firstIcon);
 
@@ -268,8 +674,8 @@ void main() {
 
       expectThumb(0);
       final restingArc = arc().getBounds();
-      expect(restingArc.width, greaterThan(restingArc.height * 1.45));
-      expect(face(), synastryFamilyGlow.withValues(alpha: .30));
+      expect(restingArc.width, closeTo(restingArc.height, .01));
+      expect(face(), synastryFamilyGlow.withValues(alpha: .25));
       expect(tester.widget<Icon>(firstIcon).icon, Icons.people_rounded);
       final drag = await tester.startGesture(point(0));
       await drag.moveTo(point(4));
@@ -277,14 +683,18 @@ void main() {
       await drag.moveTo(point(12));
       await drag.moveTo(point(25));
       await tester.pump();
+      expect(face().a, closeTo(.17, .001));
+      expect(find.byType(LiquidRefraction), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 140));
       expectThumb(25);
-      expect(face().a, closeTo(0, .001));
-      expect(tester.getCenter(firstIcon).dx, greaterThan(restingIcon.dx + 1));
+      expect(face().a, closeTo(.25, .001));
+      expect(find.byType(LiquidRefraction), findsNothing);
+      expect(tester.getCenter(firstIcon), restingIcon);
       expect(selected, SynastryRelationship.family);
       await drag.moveTo(point(70));
       await tester.pump();
       expectThumb(70);
+      expect(find.byType(LiquidRefraction), findsOneWidget);
       expect(preview, SynastryRelationship.friendship);
       expect(selected, SynastryRelationship.family);
       final green = synastryConnectionColors(
@@ -298,7 +708,7 @@ void main() {
       expect(preview, isNull);
       expectThumb(90);
       expect(tester.widget<Icon>(friendshipIcon).color, green);
-      expect(face(), synastryFriendshipGlow.withValues(alpha: .30));
+      expect(face(), synastryFriendshipGlow.withValues(alpha: .25));
       expect(tester.widget<Icon>(firstIcon).icon, Icons.people_outline_rounded);
       expect(tester.getCenter(firstIcon), restingIcon);
       expect(pages.page, 0);
@@ -355,7 +765,10 @@ void main() {
         ring.topRight + const Offset(-2, 2),
         const Offset(-435, 0),
       );
-      await tester.pumpAndSettle();
+      // The PageView has its own ballistic animation after leaving the dial.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
       expect(pages.page, 1);
     },
   );
@@ -413,128 +826,48 @@ void main() {
     expect(find.text('只有亲情解读。', findRichText: true), findsNothing);
   });
 
-  testWidgets('fingerprint circuit breathes, then traces a joined route', (
-    tester,
-  ) async {
-    dispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SynastryPage(
-          loadPlaces: () async => [_place],
-          calculate: (_, _) async => _chart('1990-06-01T00:00:00.000Z'),
-          compare: (_, _, _) async => _comparison,
-        ),
+  testWidgets('orbit stays fixed while the selection follows each option', (tester) async {
+    // Only invite a tap once both charts and a relationship are available.
+    final places = (await tester.runAsync(loadBirthPlaces))!;
+    await tester.pumpWidget(MaterialApp(
+      theme: jovianTheme(Brightness.light),
+      home: SynastryPage(
+        useSampleProfiles: true,
+        loadPlaces: () async => places,
+        calculate: (_, _) async => _chart('1990-06-01T00:00:00.000Z'),
+        compare: (_, _, _) async => _comparison,
       ),
-    );
-    await tester.pump();
+    ));
+    await tester.pumpAndSettle();
     final art = find.byKey(const ValueKey('synastry-circuit-artwork'));
-    List<(Path, Color, double)> draw() {
-      final canvas = TestRecordingCanvas();
-      tester
-          .widget<CustomPaint>(art)
-          .painter!
-          .paint(canvas, tester.getSize(art));
-      return [
-        for (final call in canvas.invocations.map((call) => call.invocation))
-          if (call.memberName == #drawPath)
-            (
-              call.positionalArguments.first as Path,
-              (call.positionalArguments.last as Paint).color,
-              (call.positionalArguments.last as Paint).strokeWidth,
-            ),
-      ];
+    final orbit = tester.getRect(art);
+    expect(tester.widget<CustomPaint>(art).painter, isA<SynastryCircuit>());
+    expect(_thumb, findsNothing);
+    final initialHint = find.text('选择你想测试的关系');
+    expect(initialHint, findsOneWidget);
+    final startHint = find.byKey(const ValueKey('synastry-compass-tap-cue'));
+    expect(startHint, findsNothing);
+    for (final relationship in SynastryRelationship.values) {
+      final text = find.text(relationship.label);
+      await tester.tap(text);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Visibility>(find.ancestor(of: initialHint,
+          matching: find.byType(Visibility)).first).visible, isFalse);
+      expect(startHint, findsOneWidget);
+      expect(tester.getCenter(startHint), within(distance: .01, from: orbit.center));
+      expect(find.text('轻点中央星星开始合盘'), findsNothing);
+      expect(tester.widget<TextButton>(_compassStart).onPressed, isNotNull);
+      expect(tester.getRect(art), orbit);
+      final bounds = tester.widget<ClipPath>(_thumbClip).clipper!
+          .getClip(orbit.size).getBounds().shift(orbit.topLeft);
+      expect(bounds.contains(tester.getCenter(text)), isTrue);
+      expect((bounds.center - orbit.center).distance,
+          closeTo(orbit.width * synastryOrbit / 2, .1));
+      expect(tester.getCenter(_compassStart), within(distance: .01, from: orbit.center));
+      expect(tester.widget<Text>(text).style?.fontWeight, FontWeight.w500);
+      expect(find.text('开始合盘'), findsNothing);
+      expect(tester.takeException(), isNull);
     }
-
-    final dim = draw()[4].$2.a;
-    await tester.pump(const Duration(milliseconds: 1300));
-    final bright = draw();
-    expect(bright[4].$2.a, greaterThan(dim + .2));
-    expect(bright[4].$3, lessThan(2.4));
-    expect(
-      bright.take(3).map((stroke) => stroke.$3),
-      everyElement(closeTo(synastryConnectorWidth, .001)),
-    );
-    final canvasTop = tester.getTopLeft(art);
-    final pair = find.byType(SynastryPairHeader);
-    final radius = tester.widget<SynastryPairHeader>(pair).diameter / 2;
-    final pairBounds = tester.getRect(pair);
-    final wheel = tester.getRect(
-      find.byKey(const ValueKey('synastry-relationship-glass')),
-    );
-    final rim = Rect.fromCircle(center: wheel.center, radius: wheel.width / 2);
-    for (final side in [-1, 1]) {
-      final avatarCenter = Offset(
-        side < 0 ? pairBounds.left + radius : pairBounds.right - radius,
-        pairBounds.top + radius + 7,
-      );
-      final route = bright[side < 0 ? 0 : 1].$1.computeMetrics().single;
-      final exit = route.getTangentForOffset(0)!.position + canvasTop;
-      expect((exit - avatarCenter).distance, closeTo(radius, .01));
-      expect(side * (exit.dx - avatarCenter.dx), greaterThan(radius * .9));
-      final semicircle = Path()..arcTo(rim, -math.pi / 2, side * math.pi, true);
-      final rimLength = semicircle.computeMetrics().single.length;
-      final avatarRim = Rect.fromCircle(center: avatarCenter, radius: radius);
-      final angle = (exit - avatarCenter).direction;
-      final loop = Path()
-        ..arcTo(avatarRim, angle, side * math.pi, true)
-        ..arcTo(avatarRim, angle + side * math.pi, side * math.pi, false);
-      final loopLength = loop.computeMetrics().single.length;
-      final junctionDistance = route.length - rimLength;
-      final connectorLength = junctionDistance - loopLength;
-      var outermost = 0.0;
-      for (var step = 1; step < 10; step++) {
-        final sample = route.getTangentForOffset(
-          loopLength + connectorLength * step / 10,
-        )!;
-        final outward =
-            side * (sample.position.dx + canvasTop.dx - avatarCenter.dx);
-        outermost = math.max(outermost, outward);
-      }
-      expect(outermost, greaterThan(radius * 1.03));
-      final join =
-          route.getTangentForOffset(junctionDistance)!.position + canvasTop;
-      expect((join - wheel.topCenter).distance, lessThan(.25));
-    }
-    final feeder = bright[2].$1.computeMetrics().first;
-    final feederStart = feeder.getTangentForOffset(0)!.position + canvasTop;
-    expect((feederStart - wheel.bottomCenter).distance, lessThan(.01));
-    final ridge = bright[4].$1.computeMetrics().first;
-    final feedPoint = feeder.getTangentForOffset(feeder.length)!.position;
-    final ridgePoint = ridge.getTangentForOffset(0)!.position;
-    expect((feedPoint - ridgePoint).distance, lessThan(.01));
-    expect(bright[2].$1.getBounds().width, lessThan(.01));
-    expect(feeder.length, closeTo(15, 2.75));
-
-    await tester.tap(find.text('友情'));
-    await tester.pump();
-    final base = draw();
-    expect(base.length, 15);
-    expect(base[2].$1.computeMetrics().single.length, closeTo(15, 2.75));
-    final (green, glow) = synastryConnectionColors(
-      Theme.of(tester.element(art)),
-      SynastryRelationship.friendship,
-    );
-    expect(base.first.$2.withValues(alpha: 1).toARGB32(), green.toARGB32());
-    expect(base.first.$2.a, closeTo(.42, .001));
-    expect(base[3].$2.withValues(alpha: 1).toARGB32(), glow.toARGB32());
-    expect(base[3].$2.a, closeTo(.28, .001));
-    await tester.pump(const Duration(milliseconds: 650));
-    final traveling = draw();
-    expect(traveling.length, greaterThan(base.length));
-    final fingerOutline = traveling.singleWhere(
-      (stroke) => identical(stroke.$1, base[4].$1) && stroke.$3 == base[4].$3,
-    );
-    expect(fingerOutline.$2.a, lessThan(base[4].$2.a - .12));
-    await tester.pump(const Duration(milliseconds: 2660));
-    final sensorGlow = draw().where(
-      (stroke) => stroke.$1.getBounds().top >= ridgePoint.dy - .5,
-    );
-    final sensorInk = bright.skip(3).map((stroke) => stroke.$1.getBounds());
-    final sensorBounds = sensorInk.reduce((a, b) => a.expandToInclude(b));
-    expect(sensorBounds.width, greaterThan(61));
-    expect(sensorBounds.height, greaterThan(69));
-    expect(sensorGlow.length, greaterThan(6));
   });
 
   testWidgets(
@@ -564,38 +897,46 @@ void main() {
       final center = size.center(Offset.zero);
       expect(circles(), isEmpty);
       await tester.pumpWidget(
-        scene({SynastryRelationship.friendship, SynastryRelationship.family}),
+        scene({SynastryRelationship.romance, SynastryRelationship.family}),
       );
       expect(circles(), isEmpty);
       await tester.pump(const Duration(milliseconds: 400));
-      final [(top, topRadius), (left, leftRadius)] = circles();
+      final [(top, topRadius), (family, familyRadius)] = circles();
+      expect(familyRadius, topRadius);
       expect(top.dy + topRadius, inExclusiveRange(0, center.dy));
-      expect(left.dx + leftRadius, inExclusiveRange(0, center.dx));
+      expect(family.dx, closeTo(center.dx, .001));
+      expect(
+        family.dy - familyRadius,
+        inExclusiveRange(size.height * .60, size.height),
+      );
       await tester.pump(const Duration(milliseconds: 450));
-      expect(circles()[0].$1.dy + topRadius, closeTo(center.dy, .001));
-      expect(circles()[1].$1.dx + leftRadius, closeTo(center.dx, .001));
+      final [(upper, upperRadius), (lower, lowerRadius)] = circles();
+      expect(upperRadius, lowerRadius);
+      expect(upper.dy + upperRadius, closeTo(size.height * .56, .001));
+      expect(lower.dx, closeTo(center.dx, .001));
+      expect(lower.dy - lowerRadius, closeTo(size.height * .44, .001));
 
-      await tester.pumpWidget(scene({SynastryRelationship.friendship}));
+      await tester.pumpWidget(scene({SynastryRelationship.romance}));
       await tester.pump(const Duration(milliseconds: 550));
       expect(circles(), hasLength(1));
-      expect(circles().single.$1.dy + topRadius, closeTo(center.dy, .001));
+      expect(circles().single, (upper, upperRadius));
     },
   );
 
   testWidgets(
-    'the relationship orb stays for thirty seconds and restarts on selection',
+    'the selected orb survives idle time and switching tabs',
     (tester) async {
       dispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures();
-      await tester.pumpWidget(
-        MaterialApp(
+      Widget scene(bool active) => MaterialApp(
           home: SynastryPage(
+            active: active,
             loadPlaces: () async => [_place],
             calculate: (_, _) async => _chart('1990-06-01T00:00:00.000Z'),
             compare: (_, _, _) async => _comparison,
           ),
-        ),
-      );
+        );
+      await tester.pumpWidget(scene(true));
       final field = find.byType(SynastryOrbField);
       final art = find.descendant(
         of: field,
@@ -607,36 +948,32 @@ void main() {
       );
       expect(circles(), isEmpty);
 
-      final family = find.text('亲情');
-      await tester.tap(family);
+      await tester.tap(find.text('合作'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 860));
-      final restingCenter = circles().single.$1;
-      await tester.pump(const Duration(milliseconds: 29040));
-      expect(circles().single.$1, restingCenter);
+      final resting = circles().single;
+      expect(resting.$1.dx, greaterThan(tester.getSize(art).width / 2));
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump(const Duration(minutes: 3));
+      expect(circles().single, resting);
 
-      await tester.tap(family);
+      await tester.pumpWidget(scene(false));
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpWidget(scene(true));
+      await tester.pump(const Duration(seconds: 1));
+      expect(circles().single, resting);
+      await tester.tap(find.text('友情'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 29850));
-      expect(circles().single.$1, restingCenter);
-
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(circles().single.$1.dx, lessThan(restingCenter.dx));
-      await tester.pump(const Duration(milliseconds: 550));
-      expect(circles(), isEmpty);
-      expect(tester.widget<SynastryOrbField>(field).relationships, {
-        SynastryRelationship.family,
-      });
-
-      await tester.tap(family);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 860));
-      expect(circles(), hasLength(1));
+      await tester.pump(const Duration(seconds: 1));
+      final next = circles().single;
+      expect(next.$1.dx, lessThan(tester.getSize(art).width / 2));
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pump(const Duration(seconds: 1));
+      expect(circles().single, next);
     },
   );
 
-  testWidgets('equal-sized circular rims meet the center on different phones', (
+  testWidgets('opposite glows are wider for friendship and collaboration', (
     tester,
   ) async {
     addTearDown(tester.view.resetPhysicalSize);
@@ -654,35 +991,35 @@ void main() {
       of: find.byType(SynastryOrbField),
       matching: find.byType(CustomPaint),
     );
-    const directions = [
-      Offset(0, -1),
-      Offset(1, 0),
-      Offset(0, 1),
-      Offset(-1, 0),
-    ];
+    const directions = {
+      SynastryRelationship.romance: Offset(0, -1),
+      SynastryRelationship.friendship: Offset(-1, 0),
+      SynastryRelationship.collaboration: Offset(1, 0),
+      SynastryRelationship.family: Offset(0, 1),
+    };
     for (final (size, pixelRatio) in const [
       (Size(320, 568), 2.0),
       (Size(360, 800), 2.5),
       (Size(390, 844), 3.0),
       (Size(430, 932), 3.0),
       (Size(844, 390), 3.0),
+      (Size(1280, 720), 1.0),
     ]) {
       tester.view.devicePixelRatio = pixelRatio;
       tester.view.physicalSize = size * pixelRatio;
       await tester.pumpWidget(scene({}));
       expect(tester.getSize(paintFinder), size);
-      final primaryRadius = size.longestSide * .34;
-      await tester.pumpWidget(scene(SynastryRelationship.values.toSet()));
-      final painter = tester.widget<CustomPaint>(paintFinder).painter!;
-      final circles = _paintedOrbCircles(painter, size);
-      expect(circles, hasLength(4));
       final screenCenter = size.center(Offset.zero);
-      for (final (index, direction) in directions.indexed) {
-        final (end, radius) = circles[index];
-        expect(radius, primaryRadius);
+      for (final entry in directions.entries) {
+        await tester.pumpWidget(scene({entry.key}));
+        final painter = tester.widget<CustomPaint>(paintFinder).painter!;
+        final (end, radius) = _paintedOrbCircles(painter, size).single;
+        final side = entry.value.dx != 0;
+        expect(radius, closeTo(size.height * (side ? .60 : .50), .001));
         expect(
-          (end - direction * radius - screenCenter).distance,
+          (end - entry.value * (size.height * .44) - screenCenter).distance,
           lessThan(.001),
+          reason: '${entry.key} on $size',
         );
       }
     }
@@ -837,6 +1174,190 @@ void main() {
     expect(birthTimeMinute(time), inInclusiveRange(12 * 60, 14 * 60));
   });
 
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('${mode.name} keeps the compass centered and reachable', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: jovianTheme(Brightness.light),
+          darkTheme: jovianTheme(Brightness.dark),
+          themeMode: mode,
+          home: Scaffold(
+            extendBody: true,
+            bottomNavigationBar: const SizedBox(height: 90),
+            body: SynastryPage(
+              loadPlaces: () async => [_place],
+              calculate: (_, _) async => _chart('1990-06-01T00:00:00.000Z'),
+              compare: (_, _, _) async => _comparison,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scrollViewport = tester.getRect(find.byType(SingleChildScrollView));
+      for (final relationship in SynastryRelationship.values) {
+        final label = find.text(relationship.label);
+        expect(label.hitTestable(), findsOneWidget);
+        expect(tester.getRect(label).top, greaterThan(scrollViewport.top));
+        expect(tester.getRect(label).bottom, lessThan(scrollViewport.bottom));
+      }
+      await tester.tap(find.text('爱情'));
+      await tester.pumpAndSettle();
+      final field = tester.widget<SynastryOrbField>(
+        find.byType(SynastryOrbField),
+      );
+      expect(field.relationships, {SynastryRelationship.romance});
+
+      final invite = find.widgetWithText(TextButton, '邀请好友合盘');
+      final toolbarInvite = tester.getRect(invite);
+      await tester.dragFrom(
+        Offset(26, scrollViewport.bottom - 12),
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('开始合盘'), findsNothing);
+      expect(_compassStart.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(_compassStart).bottom,
+        lessThan(scrollViewport.bottom),
+      );
+      expect(tester.getRect(invite), toolbarInvite);
+      expect(tester.widget<TextButton>(_compassStart).onPressed, isNull);
+
+      tester.view.physicalSize = const Size(1190, 800);
+      await tester.pumpAndSettle();
+      Scrollable.of(tester.element(_compassStart)).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      final desktopViewport = tester.getRect(
+        find.byType(SingleChildScrollView),
+      );
+      expect(_compassStart.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(_compassStart).bottom,
+        lessThan(desktopViewport.bottom),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (platform, size, top, bottom, scale) in const [
+    (TargetPlatform.iOS, Size(375, 667), 20.0, 0.0, 1.0),
+    (TargetPlatform.iOS, Size(390, 844), 47.0, 34.0, 1.0),
+    (TargetPlatform.iOS, Size(430, 932), 59.0, 34.0, 1.3),
+    (TargetPlatform.android, Size(320, 680), 28.0, 24.0, 1.0),
+    (TargetPlatform.android, Size(360, 800), 28.0, 24.0, 1.0),
+    (TargetPlatform.android, Size(412, 915), 32.0, 48.0, 1.3),
+  ]) {
+    testWidgets('${platform.name} $size keeps controls inside system bars', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final insets = EdgeInsets.only(top: top, bottom: bottom);
+      final dock = tabDockHeightWithSafeArea(bottom);
+      final android = platform == TargetPlatform.android;
+      final places = (await tester.runAsync(loadBirthPlaces))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: jovianTheme(
+            scale > 1 ? Brightness.dark : Brightness.light,
+          ).copyWith(platform: platform),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: insets,
+              viewPadding: insets,
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            extendBody: true,
+            bottomNavigationBar: SizedBox(height: dock),
+            body: SynastryPage(
+              useSampleProfiles: true,
+              loadPlaces: () async => places,
+              calculate: (_, _) async => _chart('1990-06-01T00:00:00.000Z'),
+              compare: (_, _, _) async => _comparison,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final history = tester.getRect(find.byTooltip('合盘记录'));
+      final pair = tester.getRect(find.byType(SynastryPairHeader));
+      final wheel = tester.getRect(find.byType(SynastryRelationshipPicker));
+      final start = tester.getRect(_compassStart);
+      final invite = tester.getRect(find.byType(SynastryInviteButton));
+      final frame = tester.getRect(
+        find.byKey(const ValueKey('synastry-ornament-frame')),
+      );
+      final statusBar = find.byKey(const ValueKey('synastry-status-bar'));
+      expect(tester.getRect(statusBar), Rect.fromLTWH(0, 0, size.width, top));
+      expect(
+        tester.widget<ColoredBox>(statusBar).color,
+        scale > 1 ? Colors.black : Colors.white,
+      );
+      expect(frame.left, closeTo(6, .01));
+      expect(size.width - frame.right, closeTo(6, .01));
+      expect(
+        frame.height / frame.width,
+        inInclusiveRange(1.5, 862 / 425 + .001),
+      );
+      expect(frame.top, greaterThanOrEqualTo(top - .01));
+      expect(frame.bottom, lessThanOrEqualTo(size.height - dock + .01));
+      expect(pair.top, greaterThanOrEqualTo(frame.top + frame.height * .11));
+      expect(wheel.width, lessThanOrEqualTo(frame.width * .73));
+      expect(frame.center.dx, closeTo(pair.center.dx, .01));
+      expect(
+        frame.bottom - wheel.bottom,
+        greaterThan(frame.width * 117 / 425 + 4),
+      );
+      expect(find.text('xw211'), findsOneWidget);
+      expect(find.text('Ljoslundr'), findsOneWidget);
+      expect(history.top, greaterThanOrEqualTo(top));
+      expect(pair.top, greaterThanOrEqualTo(history.bottom));
+      expect(wheel.top - pair.bottom, inInclusiveRange(12, 115));
+      expect(wheel.center.dx, closeTo(size.width / 2, .01));
+      expect(start.center, within(distance: .01, from: wheel.center));
+      expect(invite.center.dy, closeTo(history.center.dy, .01));
+      expect(invite.left, closeTo(12, .01));
+      expect(invite.right, lessThan(frame.center.dx));
+      expect(invite.bottom, lessThan(pair.top));
+      expect(find.text('邀请好友合盘').hitTestable(), findsOneWidget);
+      expect(invite.height, greaterThanOrEqualTo(android ? 48 : 44));
+      expect(
+        find.byIcon(android ? Icons.share_rounded : Icons.ios_share_rounded),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('爱情'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(statusBar).bottom, top);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('synastry-ornament-frame'))),
+        frame,
+      );
+      await tester.tap(find.text('友情'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SynastryRelationshipPicker>(
+              find.byType(SynastryRelationshipPicker),
+            )
+            .selected,
+        SynastryRelationship.friendship,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('pair controls sit over the orb field on a narrow screen', (
     tester,
   ) async {
@@ -861,21 +1382,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SynastryOrbField), findsOneWidget);
+    expect(find.byKey(const ValueKey('synastry-status-bar')), findsNothing);
     final bar = find.byType(AppBar);
     final toolbar = tester.widget<AppBar>(bar);
-    final title = find.text('你们之间，有着怎样的羁绊？');
-    final flower = find.byKey(const ValueKey('synastry-heading-flower'));
-    final sprigs = find.byKey(const ValueKey('synastry-heading-sprigs'));
-    final context = tester.element(bar);
-    final scale = jovianPageScale(context);
-    final metrics = jovianTabToolbarActionMetrics(context);
+    expect(find.text('你们之间，有着怎样的羁绊？'), findsNothing);
+    expect(find.text('点击双方头像输入信息'), findsNothing);
+    expect(find.byKey(const ValueKey('synastry-heading-flower')), findsNothing);
+    expect(find.byKey(const ValueKey('synastry-heading-sprigs')), findsNothing);
+    const metrics = jovianToolbarAction;
     final history = find.byTooltip('合盘记录');
-    expect(toolbar.toolbarHeight, 64 * scale);
+    expect(toolbar.toolbarHeight, 48);
     expect(toolbar.title, isNull);
-    final titleText = tester.widget<Text>(title);
-    expect(titleText.textAlign, TextAlign.center);
-    expect(titleText.style?.fontFamily, 'JovianSynastrySerif');
-    expect(titleText.style?.fontWeight, FontWeight.w500);
     expect(tester.getRect(history).width, closeTo(metrics.width, .01));
     expect(tester.getRect(history).right, closeTo(320 - metrics.edge, .01));
     expect(
@@ -883,11 +1400,11 @@ void main() {
       metrics.iconSize,
     );
     final invite = tester.getRect(find.text('邀请好友合盘'));
-    final start = tester.getRect(_fingerprint);
+    final start = tester.getRect(_compassStart);
     final leftAvatar = tester.getRect(_avatar(SynastrySide.a));
     final rightAvatar = tester.getRect(_avatar(SynastrySide.b));
     expect(start.bottom, lessThan(590));
-    expect(invite.top, greaterThan(leftAvatar.bottom));
+    expect(invite.bottom, lessThan(leftAvatar.top));
     final pair = tester.getRect(find.byType(SynastryPairHeader));
     expect(pair.center.dx, closeTo(160, .01));
     final inviteButton = find.widgetWithText(TextButton, '邀请好友合盘');
@@ -895,7 +1412,7 @@ void main() {
     final inviteFill = inviteStyle.backgroundColor!.resolve({})!;
     expect(inviteStyle.shape!.resolve({}), isA<StadiumBorder>());
     expect(inviteFill.a, 0);
-    final startButton = _fingerprint;
+    final startButton = _compassStart;
     final actionPanel = find.byType(SynastryInviteButton);
     final actionGlass = find.descendant(
       of: actionPanel,
@@ -905,29 +1422,26 @@ void main() {
     final glassFilter = tester.widget<BackdropFilter>(
       find.descendant(of: actionGlass, matching: find.byType(BackdropFilter)),
     );
-    final glassColor =
-        ((glassFilter.child! as DecoratedBox).decoration as BoxDecoration)
-            .color!;
-    expect(glassColor.a, inExclusiveRange(0, 1));
-    expect(glassColor.r, glassColor.g);
-    expect(glassColor.g, glassColor.b);
-    final inviteIcon = tester.getRect(find.byIcon(Icons.ios_share_rounded));
+    final inviteDecoration = (glassFilter.child! as DecoratedBox).decoration as BoxDecoration;
+    expect(inviteDecoration.gradient, isA<LinearGradient>());
+    final inviteIcon = tester.getRect(find.byIcon(Icons.share_rounded));
     final inviteContent = invite.expandToInclude(inviteIcon);
     expect(
       tester.getSize(inviteButton).width - inviteContent.width,
       closeTo(20, .01),
     );
+    expect(find.ancestor(of: inviteButton, matching: bar), findsOneWidget);
     expect(
-      find.ancestor(of: inviteButton, matching: actionGlass),
-      findsOneWidget,
+      tester.getCenter(actionGlass).dy,
+      closeTo(tester.getCenter(history).dy, .01),
     );
-    expect(find.ancestor(of: startButton, matching: actionGlass), findsNothing);
-    for (final button in [inviteButton, startButton]) {
-      final bounds = tester.getRect(button);
-      expect(bounds.center.dx, closeTo(pair.center.dx, .01));
-      expect(bounds.left, greaterThan(leftAvatar.left));
-      expect(bounds.right, lessThan(rightAvatar.right));
-    }
+    expect(tester.getSize(actionGlass).height, closeTo(32, .01));
+    expect(tester.getCenter(startButton).dx, closeTo(pair.center.dx, .01));
+    final border = tester.getRect(
+      find.byKey(const ValueKey('synastry-ornament-frame')),
+    );
+    expect(start.left, greaterThan(border.left + border.width * .13));
+    expect(start.right, lessThan(border.right - border.width * .13));
     final glass = find.byKey(const ValueKey('synastry-relationship-glass'));
     Finder option(SynastryRelationship relationship) =>
         find.byKey(ValueKey(('synastry-relationship-option', relationship)));
@@ -936,9 +1450,7 @@ void main() {
       final label = find.text(relationship.label);
       final icon = find.descendant(
         of: button,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Icon && widget.icon != Icons.check_rounded,
-        ),
+        matching: find.bySubtype<Icon>(),
       );
       final labelRect = tester.getRect(label);
       final iconRect = tester.getRect(icon);
@@ -958,49 +1470,40 @@ void main() {
     }
 
     void expectControlLayout() {
-      final heading = tester.getRect(title);
       final avatars = tester.getRect(find.byType(SynastryPairHeader));
-      final topFlower = tester.getRect(flower);
-      final bottomSprigs = tester.getRect(sprigs);
-      final hint = tester.getRect(find.text('点击双方头像输入信息'));
-      expect(heading.center.dx, closeTo(avatars.center.dx, .01));
-      expect(hint.center.dx, closeTo(heading.center.dx, .01));
-      expect(topFlower.center.dx, closeTo(heading.center.dx, .01));
-      expect(bottomSprigs.center.dx, closeTo(heading.center.dx, .01));
-      expect(topFlower.bottom, lessThan(heading.top));
-      expect(hint.top - heading.bottom, inInclusiveRange(4, 6));
-      expect(hint.bottom, lessThan(bottomSprigs.top));
-      expect(avatars.top - bottomSprigs.bottom, greaterThanOrEqualTo(14));
-      expect(heading.overlaps(tester.getRect(history)), isFalse);
-      expect(heading.height, lessThan(40));
+      expect(avatars.top, greaterThanOrEqualTo(tester.getRect(history).bottom));
+      expect(_avatar(SynastrySide.a).hitTestable(), findsOneWidget);
+      expect(_avatar(SynastrySide.b).hitTestable(), findsOneWidget);
       expect(glass, findsOneWidget);
       expect(find.byType(ListWheelScrollView), findsNothing);
       for (final relationship in SynastryRelationship.values) {
         expectOptionAlignment(relationship);
       }
       final panel = tester.getRect(glass);
-      final fingerprint = tester.getRect(startButton);
-      final compact = tester
-          .widget<SynastryFingerprintButton>(
-            find.byType(SynastryFingerprintButton),
-          )
-          .compact;
-      final gapAbove = panel.top - avatars.bottom;
-      final gapBelow = fingerprint.top - panel.bottom;
+      final compass = tester.getRect(startButton);
+      final heading = tester.getRect(find.byType(SynastryRelationshipLabel));
+      expect(heading.top, greaterThan(avatars.bottom));
+      expect(panel.top - heading.bottom, greaterThanOrEqualTo(5.99));
       expect(panel.width, closeTo(panel.height, .01));
-      expect(panel.width, lessThanOrEqualTo(172));
-      expect(gapBelow, closeTo(compact ? 3 : 1.5, .01));
-      expect(gapAbove, greaterThanOrEqualTo((compact ? 30 : 34) - .01));
-      expect(panel.width, greaterThan(tester.getSize(startButton).width));
+      expect(panel.width, inInclusiveRange(152, SynastryRelationshipPicker.maxDiameter));
+      expect(compass.width, greaterThanOrEqualTo(48));
+      expect(compass.center, within(distance: .01, from: panel.center));
       for (final relationship in SynastryRelationship.values) {
         expect(
           tester.getSize(option(relationship)).height,
           greaterThanOrEqualTo(44),
         );
       }
+      final frame = tester.getRect(
+        find.byKey(const ValueKey('synastry-ornament-frame')),
+      );
+      expect(frame.center.dx, closeTo(avatars.center.dx, .01));
       expect(
-        tester.getRect(actionPanel).bottom,
-        closeTo(tester.view.physicalSize.height - 90 - 6, .01),
+        tester.getRect(find.byType(SingleChildScrollView)).bottom,
+        closeTo(
+          frame.bottom - SynastryOrnamentFrame.bottomInset(frame.size),
+          .01,
+        ),
       );
     }
 
@@ -1012,7 +1515,7 @@ void main() {
       findsNWidgets(2),
     );
     expect(find.byIcon(Icons.add_rounded), findsNWidgets(2));
-    expect(tester.getSize(startButton).height, greaterThanOrEqualTo(90));
+    expect(tester.getSize(startButton).height, greaterThanOrEqualTo(48));
     final actionBlur = tester.widget<BackdropFilter>(
       find.descendant(of: actionGlass, matching: find.byType(BackdropFilter)),
     );
@@ -1032,11 +1535,18 @@ void main() {
       findsOneWidget,
     );
     expect(
-      tester.getCenter(find.byIcon(Icons.ios_share_rounded)).dx,
+      tester.getCenter(find.byIcon(Icons.share_rounded)).dx,
       greaterThan(invite.center.dx),
     );
-    expect(leftAvatar.width, closeTo(296 * .34, .01));
-    expect(rightAvatar.left - leftAvatar.right, closeTo(296 * .048, .01));
+    final frame = tester.getRect(
+      find.byKey(const ValueKey('synastry-ornament-frame')),
+    );
+    expect(leftAvatar.width, closeTo(frame.height * 425 / 862 * .30, .01));
+    expect(rightAvatar.width, closeTo(leftAvatar.width, .01));
+    expect(
+      rightAvatar.left - leftAvatar.right,
+      closeTo(frame.height * 425 / 862 * .19, .01),
+    );
     expect(find.text('A 方'), findsNothing);
     expect(find.text('B 方'), findsNothing);
     expect(find.text('唱片盒'), findsNothing);
@@ -1048,55 +1558,24 @@ void main() {
       final text = find.text(label);
       expect(text.hitTestable(), findsOneWidget);
       expect(tester.widget<Text>(text).style?.fontSize, 14);
+      expect(tester.widget<Text>(text).style?.fontWeight, FontWeight.w500);
     }
-    final backdrop = find.byKey(const ValueKey('synastry-relationship-track'));
-    final blur = tester.widget<BackdropFilter>(backdrop);
-    final decoration =
-        (blur.child! as DecoratedBox).decoration as BoxDecoration;
-    expect(decoration.color!.a, lessThan(.65));
-    expect(decoration.boxShadow, isNull);
-    final contour = find.byKey(const ValueKey('synastry-relationship-contour'));
-    expect(find.ancestor(of: backdrop, matching: contour), findsOneWidget);
-    final clip = tester.widget<ClipPath>(contour);
-    final glassPath = clip.clipper!.getClip(picker.size);
-    expect(glassPath.contains(picker.size.center(Offset.zero)), isFalse);
-    expect(
-      glassPath.contains(Offset(picker.width * .5, picker.height * .15)),
-      isTrue,
-    );
-    expect(glassPath.contains(const Offset(1, 1)), isFalse);
-    expect(
-      find.descendant(
-        of: glass,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Material && widget.type != MaterialType.button,
-        ),
-      ),
-      findsNothing,
-    );
+    expect(find.byType(SynastryRelationshipLabel), findsOneWidget);
+    expect(_compassStart, findsOneWidget);
+    expect(find.byKey(const ValueKey('synastry-fingerprint-start')), findsNothing);
     Finder mark(SynastryRelationship relationship) =>
         find.byKey(ValueKey(('synastry-relationship-mark', relationship)));
+    final wire = find.byKey(const ValueKey('synastry-pair-connection'));
     final heart = mark(SynastryRelationship.romance);
     SynastryOrbField field() => tester.widget(find.byType(SynastryOrbField));
     Color thumbTint() => tester.widget<ColoredBox>(_thumbFace).color;
     void expectContour(SynastryRelationship relationship) {
-      final size = tester.getSize(contour);
-      final path = tester.widget<ClipPath>(contour).clipper!.getClip(size);
-      final rim = SynastryRelationshipRim(Offset.zero & size, relationship);
-      expect(path.contains(size.center(Offset.zero)), isFalse);
-      expect(
-        path.computeMetrics().first.length,
-        closeTo(rim.outline().computeMetrics().single.length, .01),
-      );
-      if (relationship == SynastryRelationship.romance) {
-        final topIcon = find.descendant(
-          of: option(SynastryRelationship.family),
-          matching: find.byType(Icon),
-        );
-        expect(
-          tester.getRect(topIcon).top - tester.getTopLeft(contour).dy,
-          greaterThan(rim.top.dy),
-        );
+      final bounds = tester.getRect(_thumbClip);
+      final path = tester.widget<ClipPath>(_thumbClip).clipper!.getClip(bounds.size);
+      expect(path.contains(bounds.size.center(Offset.zero)), isFalse);
+      for (final other in SynastryRelationship.values) {
+        final label = tester.getCenter(find.text(other.label));
+        expect(path.contains(label - bounds.topLeft), other == relationship);
       }
     }
 
@@ -1104,7 +1583,7 @@ void main() {
         tester.widget<Icon>(
           find.descendant(
             of: option(relationship),
-            matching: find.byType(Icon),
+            matching: find.bySubtype<Icon>(),
           ),
         );
 
@@ -1121,8 +1600,23 @@ void main() {
         relationship: tester.getRect(option(relationship)),
     };
     expect(field().relationships, isEmpty);
-    expect(_thumb, findsOneWidget);
+    expect(_thumb, findsNothing);
     expect(heart, findsNothing);
+    expect(tester.getRect(wire), pair);
+    void expectMaterial(SynastryRelationship? relation) {
+      final frame = tester.widget<SynastryOrnamentFrame>(
+        find.byType(SynastryOrnamentFrame),
+      );
+      expect(frame.relationship, relation);
+      final layer = find.descendant(
+        of: find.byKey(const ValueKey('synastry-relationship-needle')),
+        matching: find.byType(CustomPaint),
+      );
+      final needle = tester.widget<CustomPaint>(layer).painter! as SynastryCompassNeedle;
+      final colors = synastryConnectionColors(Theme.of(tester.element(layer)), relation);
+      expect((needle.ink, needle.glow), colors);
+    }
+    expectMaterial(null);
 
     const friendship = SynastryRelationship.friendship;
     const family = SynastryRelationship.family;
@@ -1134,9 +1628,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(field().relationships, {friendship});
-    final friendshipSize = tester.getSize(mark(friendship));
-    final orangeTint = synastryFamilyGlow.withValues(alpha: .30);
-    final greenTint = synastryFriendshipGlow.withValues(alpha: .30);
+    expectMaterial(friendship);
+    final markBounds = tester.getRect(mark(friendship));
+    final friendshipSize = markBounds.size;
+    expect(markBounds.center.dx, closeTo(pair.center.dx, .01));
+    expect(markBounds.left, greaterThan(leftAvatar.right));
+    expect(markBounds.right, lessThan(rightAvatar.left));
+    expect(markBounds.center.dy, closeTo(leftAvatar.top + 9 + leftAvatar.width / 2, .01));
+    final orangeTint = synastryFamilyGlow.withValues(alpha: .25);
+    final greenTint = synastryFriendshipGlow.withValues(alpha: .25);
     expect(thumbTint(), greenTint);
     expectContour(friendship);
     expect(relationshipIcon(friendship).icon, Icons.handshake_rounded);
@@ -1148,6 +1648,7 @@ void main() {
     expect(relationshipIcon(friendship).icon, Icons.handshake_outlined);
     expect(relationshipIcon(family).icon, Icons.people_rounded);
     expectThemeIcon(family);
+    expectMaterial(family);
     expect(mark(family), findsOneWidget);
     expect(tester.getSize(mark(family)), friendshipSize);
     for (final entry in positions.entries) {
@@ -1165,16 +1666,16 @@ void main() {
     await _tap(tester, '爱情');
     expect(field().relationships, {SynastryRelationship.romance});
     expectThemeIcon(SynastryRelationship.romance);
-    expect(thumbTint(), synastryRomanceGlow.withValues(alpha: .30));
+    expectMaterial(SynastryRelationship.romance);
+    expect(thumbTint(), synastryRomanceGlow.withValues(alpha: .25));
     expectContour(SynastryRelationship.romance);
-    final heartBounds = tester.getRect(heart);
-    expect(tester.getSize(heart), friendshipSize);
-    expect(heartBounds.center.dx, pair.center.dx);
-    final gap = rightAvatar.left - leftAvatar.right;
-    expect(heartBounds.width, closeTo((gap * .86).clamp(10.0, 16.0) * 2, .01));
+    expect(tester.getRect(heart), markBounds);
+    expect(markBounds.size, const Size.square(32));
     await _tap(tester, '合作');
     expectThemeIcon(SynastryRelationship.collaboration);
-    expect(thumbTint(), synastryCollaborationGlow.withValues(alpha: .30));
+    expectMaterial(SynastryRelationship.collaboration);
+    expect(tester.getRect(mark(SynastryRelationship.collaboration)), markBounds);
+    expect(thumbTint(), synastryCollaborationGlow.withValues(alpha: .25));
     expectContour(SynastryRelationship.collaboration);
     await _tap(tester, '友情');
     expect(field().relationships, {friendship});
@@ -1191,21 +1692,30 @@ void main() {
     for (final size in const [Size(360, 740), Size(390, 844), Size(430, 932)]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
+      // Tapping options can scroll the original short viewport. Measure each
+      // new layout at its initial position.
+      Scrollable.of(tester.element(startButton)).position.jumpTo(0);
+      await tester.pumpAndSettle();
       expectControlLayout();
-      final fingerprint = tester.getRect(startButton);
       expect(
-        tester.getRect(inviteButton).top - fingerprint.bottom,
-        closeTo(14, 1),
+        tester.getRect(glass).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(SingleChildScrollView)).bottom),
+        reason: '$size',
       );
     }
-    expect(tester.getSize(glass).height, closeTo(picker.height, .01));
+    expect(tester.getSize(glass).height, greaterThan(picker.height));
     tester.view.physicalSize = const Size(320, 500);
     await tester.pumpAndSettle();
-    final footer = tester.getRect(inviteButton);
+    final toolbarInvite = tester.getRect(inviteButton);
     await tester.ensureVisible(startButton);
     await tester.pumpAndSettle();
-    expect(tester.getRect(startButton).bottom, lessThan(footer.top));
-    expect(tester.getRect(inviteButton), footer);
+    expect(
+      tester.getRect(startButton).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byType(SingleChildScrollView)).bottom + .01,
+      ),
+    );
+    expect(tester.getRect(inviteButton), toolbarInvite);
     expect(tester.takeException(), isNull);
   });
 
@@ -1255,7 +1765,7 @@ void main() {
           .dy,
       greaterThan(tester.getBottomLeft(find.byType(SynastryPairHeader)).dy),
     );
-    final start = _fingerprint;
+    final start = _compassStart;
     expect(tester.widget<TextButton>(start).onPressed, isNull);
     await tester.ensureVisible(start);
     await tester.tap(start);
@@ -1268,7 +1778,10 @@ void main() {
     expect(tester.widget<TextButton>(start).onPressed, isNull);
     await _chooseRelationship(tester, '合作');
     expect(tester.widget<TextButton>(start).onPressed, isNotNull);
-    await _tapTarget(tester, _fingerprint);
+    expect(find.byKey(const ValueKey('synastry-compass-tap-cue')), findsOneWidget);
+    expect(find.text('开始合盘'), findsNothing);
+    expect(tester.widget<Text>(find.text('合作')).style?.fontWeight, FontWeight.w500);
+    await _tapTarget(tester, start);
     expect(comparisons, 1);
 
     expect(find.text('合盘报告'), findsOneWidget);
@@ -1310,7 +1823,7 @@ void main() {
     await _back(tester);
     await _back(tester);
 
-    await _tapTarget(tester, _fingerprint);
+    await _tapTarget(tester, _compassStart);
     expect(comparisons, 2);
     await _back(tester);
     await tester.tap(find.byTooltip('合盘记录'));
@@ -1601,13 +2114,31 @@ void main() {
     dispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures();
     await tester.pump();
-    await tester.tap(_fingerprint);
+    final frame = find.byKey(const ValueKey('synastry-ornament-frame'));
+    final originalBounds = tester.getRect(frame);
+    final iridescence = find.descendant(
+      of: find.byType(SynastryOrnamentFrame),
+      matching: find.byType(ShaderMask),
+    );
+    expect(iridescence, findsNothing);
+    await tester.tap(_compassStart);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1600));
     final field = tester.widget<SynastryOrbField>(
       find.byType(SynastryOrbField),
     );
     expect(field.merge.value, inExclusiveRange(0, 1));
+    expect(tester.getRect(frame), originalBounds);
+    expect(tester.widget<ShaderMask>(iridescence).blendMode, BlendMode.srcATop);
+    expect(
+      find.ancestor(
+        of: frame,
+        matching: find.byWidgetPredicate(
+          (w) => w is FadeTransition && w.opacity.value == 0,
+        ),
+      ),
+      findsNothing,
+    );
     final orbPaint = find.descendant(
       of: find.byType(SynastryOrbField),
       matching: find.byType(CustomPaint),
@@ -1689,7 +2220,13 @@ void main() {
     expect(orb, findsNothing);
     expect(light, findsNothing);
     expect(find.text('合盘报告'), findsNothing);
-    expect(_fingerprint.hitTestable(), findsOneWidget);
+    expect(_compassStart.hitTestable(), findsOneWidget);
+    expect(iridescence, findsNothing);
+    expect(tester.getRect(frame), originalBounds);
+    expect(_paintedOrbCircles(
+      tester.widget<CustomPaint>(orbPaint).painter!,
+      tester.getSize(orbPaint),
+    ), hasLength(1));
   });
 
   testWidgets('history opens immediately with motion enabled', (tester) async {
@@ -1839,7 +2376,7 @@ void main() {
       await _tap(tester, 'Confirm person B’s details');
       await _tap(tester, 'Family');
       await _tap(tester, 'Friendship');
-      final start = _fingerprint;
+      final start = _compassStart;
       await tester.ensureVisible(start);
       await tester.pump();
       await tester.tap(start);
@@ -1987,7 +2524,7 @@ void main() {
       await _back(tester);
 
       await _chooseRelationship(tester, '亲情');
-      await _tapTarget(tester, _fingerprint);
+      await _tapTarget(tester, _compassStart);
       expect(inputs.map((input) => input['mode']), [
         'manual_subject',
         'manual_subject',
@@ -2181,7 +2718,7 @@ void main() {
       await _fillProfile(tester, '1992-07-02');
       await _tap(tester, '确认B 方资料');
       await _chooseRelationship(tester, '亲情');
-      await _tapTarget(tester, _fingerprint);
+      await _tapTarget(tester, _compassStart);
       await _tap(tester, '前往 AI 授权');
       expect(destinations, [accountDestination(AccountSection.aiPermissions)]);
       await _tap(tester, '查看此组合已存解读');

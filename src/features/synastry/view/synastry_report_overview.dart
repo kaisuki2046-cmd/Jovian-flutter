@@ -2,7 +2,11 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart';
 import '../model/synastry_relationship.dart';
 
 part 'synastry_report_topics.dart';
@@ -166,7 +170,7 @@ class _SynastryReportOverviewState extends State<SynastryReportOverview> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _Tag(widget.edition.label, strong: true),
+              _Tag(widget.edition.label),
               _Tag(
                 widget.sample
                     ? '示例资料'
@@ -183,7 +187,7 @@ class _SynastryReportOverviewState extends State<SynastryReportOverview> {
               Expanded(child: _person(context, widget.first, _Tone.blue)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(
+                child: JovianIcon(
                   Icons.all_inclusive_rounded,
                   color: accent.ink(context),
                   size: 23,
@@ -226,7 +230,7 @@ class _SynastryReportOverviewState extends State<SynastryReportOverview> {
         foregroundImage: person.image,
         backgroundColor: color.chip(context),
         foregroundColor: color.ink(context),
-        child: const Icon(Icons.person_outline_rounded, size: 21),
+        child: const JovianIcon(Icons.person_outline_rounded, size: 21),
       ),
       Expanded(
         child: Text(
@@ -263,10 +267,11 @@ class _SynastryReportOverviewState extends State<SynastryReportOverview> {
                       selected,
                     ),
                     child: Center(
-                      child: Icon(
+                      child: JovianIcon(
                         selected == null
                             ? Icons.auto_awesome_rounded
                             : topics[selected].icon,
+                        selected: selected != null,
                         size: 21,
                       ),
                     ),
@@ -345,8 +350,8 @@ class _SynastryReportOverviewState extends State<SynastryReportOverview> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _IconStamp(topic.icon, tone),
-                    Icon(
+                    _IconStamp(topic.icon, tone, selected: selected),
+                    JovianIcon(
                       selected
                           ? Icons.expand_less_rounded
                           : Icons.north_east_rounded,
@@ -423,7 +428,7 @@ class _SynastryReportOverviewState extends State<SynastryReportOverview> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 4,
                         children: [
-                          Icon(
+                          JovianIcon(
                             icon,
                             size: 18,
                             color: _Tone.yellow.ink(context),
@@ -656,24 +661,20 @@ Widget _choices<T>(
     runSpacing: 3,
     children: [
       for (final item in values)
-        ChoiceChip(
-          label: UiText(text(item)),
-          selected: item == selected,
-          showCheckmark: false,
-          onSelected: (_) => onChange(item),
-          selectedColor: colors.onSurface,
-          backgroundColor: colors.surface,
-          shape: const StadiumBorder(),
-          side: BorderSide(
-            color: item == selected ? colors.onSurface : colors.outlineVariant,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 2 : 7,
-            vertical: 2,
-          ),
-          labelStyle: theme.textTheme.labelLarge?.copyWith(
-            color: item == selected ? colors.surface : colors.onSurface,
-            fontWeight: item == selected ? FontWeight.w700 : FontWeight.w500,
+        FrostedChip(
+          child: ChoiceChip(
+            label: UiText(text(item)),
+            selected: item == selected,
+            showCheckmark: false,
+            onSelected: (_) => onChange(item),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 2 : 7,
+              vertical: 2,
+            ),
+            labelStyle: theme.textTheme.labelLarge?.copyWith(
+              color: colors.onSurface,
+              fontWeight: item == selected ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
         ),
     ],
@@ -730,7 +731,11 @@ Widget _bulletGroup(
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 5),
-              child: Icon(Icons.circle, size: 8, color: tone.ink(context)),
+              child: JovianIcon(
+                Icons.circle,
+                size: 8,
+                color: tone.ink(context),
+              ),
             ),
             Expanded(
               child: UiText(
@@ -772,7 +777,7 @@ enum _Tone {
       Theme.of(context).brightness == Brightness.dark;
 
   Color panel(BuildContext context) {
-    final surface = Theme.of(context).scaffoldBackgroundColor;
+    final surface = Theme.of(context).colorScheme.surface;
     return Color.lerp(surface, Color(_dark(context) ? deep : pastel), .78)!;
   }
 
@@ -817,7 +822,9 @@ class _Panel extends StatelessWidget {
 }
 
 class _IconStamp extends StatelessWidget {
-  const _IconStamp(this.icon, this.tone);
+  const _IconStamp(this.icon, this.tone, {this.selected = false});
+
+  final bool selected;
 
   final IconData icon;
   final _Tone tone;
@@ -830,36 +837,34 @@ class _IconStamp extends StatelessWidget {
     ),
     child: SizedBox.square(
       dimension: 31,
-      child: Icon(icon, size: 18, color: tone.ink(context)),
+      child: JovianIcon(
+        icon,
+        selected: selected,
+        size: 18,
+        color: tone.ink(context),
+      ),
     ),
   );
 }
 
 class _Tag extends StatelessWidget {
-  const _Tag(this.text, {this.strong = false});
+  const _Tag(this.text);
 
   final String text;
-  final bool strong;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: strong
-            ? colors.onSurface
-            : colors.surface.withValues(alpha: .62),
+        color: colors.surface.withValues(alpha: .62),
         shape: const StadiumBorder(),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: jovianTagPadding,
         child: UiText(
           text,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: strong ? colors.surface : colors.onSurface,
-            fontWeight: FontWeight.w700,
-          ),
+          style: jovianTagTextStyle.copyWith(color: colors.onSurface),
         ),
       ),
     );

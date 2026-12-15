@@ -27,8 +27,12 @@ enum FortunePaperTone {
   final int _darkInk;
 
   Color paper(bool dark) => Color(dark ? _dark : _light);
-  Color ink(bool dark) => dark ? Color(_darkInk) : noteInk;
-  Color get noteInk => Color(_lightInk);
+  Color ink(bool dark) => Color(dark ? _darkInk : _lightInk);
+  Color get noteInk => Color(switch (this) {
+    sage => 0xff28624b,
+    peach => 0xff8b405b,
+    blue || lilac => _lightInk,
+  });
   Color get accent => Color(switch (this) {
     peach => 0xffa75370,
     sage => 0xff46785f,
@@ -36,8 +40,8 @@ enum FortunePaperTone {
     lilac => 0xff73598f,
   });
   Color get notePaper => Color(switch (this) {
-    peach => 0xfff9dce2,
-    sage => 0xffd6efe2,
+    peach => 0xffffd9e6,
+    sage => 0xffd1f2df,
     blue => 0xffd9eafa,
     lilac => 0xffecdef8,
   });
@@ -63,10 +67,10 @@ typedef FortunePeriodSample = ({
 typedef FortuneLuckyColor = ({String label, Color color});
 
 enum FortuneNoteTopic {
-  daily('出行建议', FortunePaperTone.peach),
-  outfit('幸运色', FortunePaperTone.sage),
+  daily('出行建议', FortunePaperTone.sage),
+  outfit('幸运色', FortunePaperTone.lilac),
   wealth('财运', FortunePaperTone.blue),
-  romance('桃花运', FortunePaperTone.lilac);
+  romance('桃花运', FortunePaperTone.peach);
 
   const FortuneNoteTopic(this.label, this.tone);
 
@@ -80,10 +84,30 @@ int fortuneDayOrdinal(DateTime date) => DateTime.utc(
   date.day,
 ).difference(DateTime.utc(1970)).inDays;
 
-const dailyFortuneColors = <FortuneLuckyColor>[
-  (label: '鼠尾草绿', color: Color(0xffa2b395)),
-  (label: '珍珠白', color: Color(0xfff4eee3)),
+const _sage = (label: '鼠尾草绿', color: Color(0xffa2b395));
+const _pearl = (label: '珍珠白', color: Color(0xfff4eee3));
+const _mistBlue = (label: '雾霾蓝', color: Color(0xff85a5c4));
+const _lilac = (label: '淡紫色', color: Color(0xffc2afd8));
+const _rouge = (label: '胭红粉', color: Color(0xffdfa9ba));
+const _oat = (label: '燕麦色', color: Color(0xffd7c5aa));
+const _warmYellow = (label: '暖黄色', color: Color(0xffdcc48c));
+const fortuneSkyBlue = (label: '天蓝', color: Color(0xff80b9e5));
+const fortuneCreamYellow = (label: '奶黄', color: Color(0xfffcd675));
+
+const _dailyLuckyColorPalettes = <List<FortuneLuckyColor>>[
+  [_lilac, fortuneSkyBlue, fortuneCreamYellow],
+  [_mistBlue, _oat],
+  [_rouge, fortuneSkyBlue, _pearl],
+  [_warmYellow, _lilac],
+  [_sage, fortuneCreamYellow],
+  [_rouge, _oat],
+  [_mistBlue, fortuneCreamYellow],
+  [_sage, _pearl],
 ];
+
+List<FortuneLuckyColor> fortuneLuckyColorsForDate(DateTime date) =>
+    _dailyLuckyColorPalettes[fortuneDayOrdinal(date) %
+        _dailyLuckyColorPalettes.length];
 
 const fortunePeriodSamples = <FortunePeriod, FortunePeriodSample>{
   FortunePeriod.day: (

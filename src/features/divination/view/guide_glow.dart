@@ -89,6 +89,7 @@ class GuideGlow extends CustomPainter {
     if (size.isEmpty) return;
     final time = drift?.value ?? 0;
     canvas.save();
+    canvas.clipRect(Offset.zero & size);
     canvas.scale(size.width, size.height);
     for (var index = 0; index < _clouds.length; index++) {
       final cloud = _clouds[index];

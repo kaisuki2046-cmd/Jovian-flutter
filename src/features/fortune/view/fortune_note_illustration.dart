@@ -1,35 +1,41 @@
 part of 'fortune_note_sheet.dart';
 
 class _CalendarBubble extends CustomPainter {
-  const _CalendarBubble({
-    required this.fill,
-    required this.outline,
-    required this.tailOnLeft,
-  });
+  const _CalendarBubble({required this.tailOnLeft, required this.fill});
 
-  final Color fill;
-  final Color outline;
+  static const tailHeight = 8.0;
   final bool tailOnLeft;
+  final Color fill;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final right = size.width - 8;
-    final bottom = size.height - 2;
-    final tailY = bottom * .69;
+    const inset = 1.0;
+    final width = size.width - 2 * inset;
+    final bodyHeight = size.height - 2 * inset - tailHeight;
+    if (width <= 0 || bodyHeight <= 0) return;
+
+    final right = inset + width;
+    final bottom = inset + bodyHeight;
+    final tailOffset = math.min(12.0, width / 3);
+    final tailOutside = inset + tailOffset;
+    final tailInside = tailOutside + math.min(9.0, width / 3);
+    final radius = math.min(7.0, math.min(tailOffset, bodyHeight / 2));
     final bubble = Path()
-      ..moveTo(3, 10)
-      ..quadraticBezierTo(3, 2, 12, 2)
-      ..quadraticBezierTo(right * .58, .3, right - 7, 2)
-      ..quadraticBezierTo(right + 2, 3, right, 12)
-      ..lineTo(right, tailY - 6)
-      ..quadraticBezierTo(right + 2, tailY, size.width - 1.5, tailY + 3)
-      ..quadraticBezierTo(right + 3, tailY + 7, right - 1, tailY + 5)
-      ..quadraticBezierTo(right, bottom, right - 8, bottom)
-      ..quadraticBezierTo(right * .62, bottom - 2, 11, bottom)
-      ..quadraticBezierTo(2, bottom, 2, bottom - 8)
+      ..moveTo(inset + radius, inset)
+      ..lineTo(right - radius, inset)
+      ..quadraticBezierTo(right, inset, right, inset + radius)
+      ..lineTo(right, bottom - radius)
+      ..quadraticBezierTo(right, bottom, right - radius, bottom)
+      ..lineTo(tailInside, bottom)
+      ..lineTo(tailOutside, bottom + tailHeight)
+      ..lineTo(tailOutside, bottom)
+      ..lineTo(inset + radius, bottom)
+      ..quadraticBezierTo(inset, bottom, inset, bottom - radius)
+      ..lineTo(inset, inset + radius)
+      ..quadraticBezierTo(inset, inset, inset + radius, inset)
       ..close();
     canvas.save();
-    if (tailOnLeft) {
+    if (!tailOnLeft) {
       canvas.translate(size.width, 0);
       canvas.scale(-1, 1);
     }
@@ -37,7 +43,7 @@ class _CalendarBubble extends CustomPainter {
     canvas.drawPath(
       bubble,
       Paint()
-        ..color = outline
+        ..color = const Color(0xff494d4d)
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = 1,
@@ -47,9 +53,7 @@ class _CalendarBubble extends CustomPainter {
 
   @override
   bool shouldRepaint(_CalendarBubble old) =>
-      old.fill != fill ||
-      old.outline != outline ||
-      old.tailOnLeft != tailOnLeft;
+      old.tailOnLeft != tailOnLeft || old.fill != fill;
 }
 
 enum _AssistantPose { waving, floating, swaying, listening }
@@ -87,36 +91,13 @@ class _CalendarAssistant extends CustomPainter {
     );
     if (scale <= 0) return;
 
-    const ink = Color(0xff464a56);
     final line = Paint()
-      ..color = ink.withValues(alpha: .87)
+      ..color = const Color(0xff394456)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.7
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final fill = Paint();
-    final grain = Paint()..strokeCap = StrokeCap.round;
-    final random = math.Random(27);
-
-    void drawPencilEdge(Path path) {
-      canvas.drawPath(path, line);
-      for (final contour in path.computeMetrics()) {
-        for (var distance = 1.0; distance < contour.length; distance += 1.45) {
-          final tangent = contour.getTangentForOffset(distance)!;
-          final normal = Offset(-tangent.vector.dy, tangent.vector.dx);
-          final pressure = random.nextDouble();
-          final point =
-              tangent.position + normal * ((random.nextDouble() - .5) * 3.6);
-          canvas.drawLine(
-            point,
-            point + tangent.vector * (.55 + pressure * 1.3),
-            grain
-              ..color = ink.withValues(alpha: .2 + pressure * .34)
-              ..strokeWidth = .45 + pressure * .53,
-          );
-        }
-      }
-    }
 
     void drawHeadset(Path path, List<Color> colors) {
       canvas.drawPath(
@@ -130,7 +111,7 @@ class _CalendarAssistant extends CustomPainter {
           ).createShader(path.getBounds()),
       );
       fill.shader = null;
-      drawPencilEdge(path);
+      canvas.drawPath(path, line);
     }
 
     final (tilt, lift, waveX, waveY) = switch (variant.pose) {
@@ -184,7 +165,7 @@ class _CalendarAssistant extends CustomPainter {
       ..cubicTo(20, 60, 25, 53, 34, 47)
       ..close();
     canvas.drawPath(body, fill..color = const Color(0xfffffaef));
-    drawPencilEdge(body);
+    canvas.drawPath(body, line);
 
     final arch = Path()
       ..moveTo(25, 55)
@@ -197,7 +178,7 @@ class _CalendarAssistant extends CustomPainter {
     const headset = [Color(0xffd4e5f0), Color(0xff9ab6cc), Color(0xff829bb9)];
     drawHeadset(arch, headset);
     final light = Paint()
-      ..color = const Color(0xffdff9ff)
+      ..color = const Color(0xffeffdff)
       ..strokeWidth = 1.9
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -228,7 +209,7 @@ class _CalendarAssistant extends CustomPainter {
         width: width - 7,
         height: 23,
       );
-      canvas.drawOval(ear, fill..color = const Color(0xff779eba));
+      canvas.drawOval(ear, fill..color = const Color(0xff688fac));
       canvas.drawOval(ear.deflate(.8), light..strokeWidth = 1.05);
       final star = Path()
         ..moveTo(0, -6)
@@ -237,12 +218,12 @@ class _CalendarAssistant extends CustomPainter {
         ..quadraticBezierTo(-1, 1, -5, 0)
         ..quadraticBezierTo(-1, -1, 0, -6)
         ..close();
-      canvas.drawPath(star, fill..color = const Color(0xffe7fbff));
+      canvas.drawPath(star, fill..color = const Color(0xfff2fdff));
       canvas.restore();
     }
 
     final face = variant.face;
-    final faceInk = const Color(0xff374452);
+    const faceInk = Color(0xff253447);
     for (final (index, x) in [58.0, 91.0].indexed) {
       final closed =
           face == _AssistantFace.laughing ||

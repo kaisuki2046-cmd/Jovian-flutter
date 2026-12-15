@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../account/history/model/report_history.dart';
 import '../control/synastry_book_photo.dart';
@@ -132,7 +133,7 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
         ),
         child: Padding(
           padding: const EdgeInsets.all(3),
-          child: Icon(Icons.more_horiz_rounded, color: actionInk, size: 19),
+          child: JovianIcon(Icons.more_horiz_rounded, color: actionInk, size: 19),
         ),
       );
 
@@ -373,7 +374,7 @@ class _BookPortrait extends StatelessWidget {
                               fontSize: diameter * .35,
                             ),
                           )
-                        : Icon(
+                        : JovianIcon(
                             Icons.person_rounded,
                             color: ink.withValues(alpha: .56),
                             size: diameter * .55,

@@ -1,6 +1,7 @@
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthPlace;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 
 Future<BirthPlace?> pickBirthPlace(
@@ -119,7 +120,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
             for (final name in browseOptions)
               ListTile(
                 title: Text(name),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const JovianIcon(Icons.chevron_right),
                 onTap: () => _browse(name),
               ),
           ]
@@ -133,7 +134,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                 }),
                 selected: _selected?.id == place.id,
                 trailing: _selected?.id == place.id
-                    ? const Icon(Icons.check)
+                    ? const JovianIcon(Icons.check)
                     : null,
                 onTap: () => setState(() => _selected = place),
               ),
@@ -196,7 +197,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                             TextField(
                               decoration: InputDecoration(
                                 labelText: context.uiLabel('搜索城市'),
-                                prefixIcon: const Icon(Icons.search),
+                                prefixIcon: const JovianIcon(Icons.search),
                               ),
                               onChanged: (value) =>
                                   setState(() => _query = value),
@@ -206,7 +207,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
                                 child: TextButton.icon(
-                                  icon: const Icon(Icons.arrow_back),
+                                  icon: const JovianIcon(Icons.arrow_back),
                                   label: Text(_path.join(' · ')),
                                   onPressed: () => _browse(null),
                                 ),

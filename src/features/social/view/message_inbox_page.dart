@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/theme.dart';
@@ -232,8 +233,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   @override
   Widget build(BuildContext context) {
     final inbox = _inbox;
-    final (width: actionWidth, :edge, :iconSize) =
-        jovianTabToolbarActionMetrics(context);
+    final (width: actionWidth, :edge, :iconSize) = jovianToolbarAction;
     return Scaffold(
       key: _scaffold,
       drawer: _drawer(),
@@ -248,18 +248,20 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               SizedBox(
                 width: actionWidth,
                 child: IconButton(
+                  style: bareIconStyle,
                   tooltip: context.uiLabel('消息菜单'),
                   onPressed: () => _scaffold.currentState?.openDrawer(),
-                  icon: Icon(Icons.segment_rounded, size: iconSize),
+                  icon: JovianIcon(Icons.segment_rounded, size: iconSize),
                 ),
               ),
               SizedBox(
                 width: actionWidth,
                 child: IconButton(
+                  style: bareIconStyle,
                   tooltip: context.uiLabel('消息装扮'),
                   onPressed: () =>
                       openMessageCustomization(context, _workspace),
-                  icon: Icon(Icons.palette_outlined, size: iconSize),
+                  icon: JovianIcon(Icons.palette_outlined, size: iconSize),
                 ),
               ),
             ],
@@ -269,22 +271,18 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
           SizedBox(
             width: actionWidth,
             child: IconButton(
+              style: bareIconStyle,
               tooltip: context.uiLabel('搜索消息'),
               onPressed: () => _discover(MessageDiscoveryMode.search),
-              icon: Icon(Icons.search_rounded, size: iconSize),
+              icon: JovianIcon(Icons.search_rounded, size: iconSize),
             ),
           ),
           SizedBox(
             width: actionWidth,
             child: PopupMenuButton<VoidCallback>(
               tooltip: context.uiLabel('新建会话'),
-              icon: FrostedGlass(
-                borderRadius: const BorderRadius.all(Radius.circular(999)),
-                child: SizedBox.square(
-                  dimension: iconSize + 9,
-                  child: Icon(Icons.add_box_outlined, size: iconSize),
-                ),
-              ),
+              style: bareIconStyle,
+              icon: JovianIcon(Icons.add_box_outlined, size: iconSize),
               padding: EdgeInsets.zero,
               position: PopupMenuPosition.under,
               offset: const Offset(0, 4),
@@ -337,66 +335,71 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
           final page = inbox?.page;
           return RefreshIndicator(
             onRefresh: _refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.only(
-                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: jovianPageWidth),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.only(
+                    bottom:
+                        jovianSectionGap + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: [
+                    if (widget.loadingNotifications ||
+                        (inbox?.loading == true && page == null))
+                      const LinearProgressIndicator(minHeight: 2),
+                    if (widget.notificationError case final failure?)
+                      MessageStatus(
+                        describeSocialError(failure, '暂时无法更新未读消息。'),
+                        action: TextButton(
+                          onPressed: widget.refreshNotifications,
+                          child: const UiText('重试'),
+                        ),
+                      ),
+                    if (!_unreadOnly ||
+                        _workspace.hasNotice(MessageNoticeChannel.activity) ||
+                        widget.followerUnread > 0)
+                      _noticeRow(
+                        MessageNoticeChannel.activity,
+                        count: widget.followerUnread,
+                      ),
+                    for (final thread in remote) _conversation(thread),
+                    if (inbox?.error case final failure?)
+                      MessageStatus(
+                        describeSocialError(failure, '暂时无法更新会话。'),
+                        action: TextButton(
+                          onPressed: () => inbox!.load(more: inbox.retryMore),
+                          child: const UiText('重试'),
+                        ),
+                      ),
+                    if (page?.next != null && inbox?.error == null)
+                      TextButton(
+                        onPressed: inbox!.loading
+                            ? null
+                            : () {
+                                _viewingMore = true;
+                                unawaited(inbox.load(more: true));
+                              },
+                        child: const UiText('加载更多'),
+                      ),
+                    for (final thread in demos) _conversation(thread),
+                    if (!_unreadOnly ||
+                        _workspace.hasNotice(MessageNoticeChannel.orders))
+                      _noticeRow(MessageNoticeChannel.orders),
+                    if (!_unreadOnly ||
+                        _workspace.hasNotice(MessageNoticeChannel.events))
+                      _noticeRow(MessageNoticeChannel.events),
+                    if (_unreadOnly &&
+                        remote.isEmpty &&
+                        demos.isEmpty &&
+                        MessageNoticeChannel.values.every(
+                          (c) => !_workspace.hasNotice(c),
+                        ) &&
+                        widget.followerUnread == 0)
+                      const MessageStatus('暂无未读会话。'),
+                  ],
+                ),
               ),
-              children: [
-                if (widget.loadingNotifications ||
-                    (inbox?.loading == true && page == null))
-                  const LinearProgressIndicator(minHeight: 2),
-                if (widget.notificationError case final failure?)
-                  MessageStatus(
-                    describeSocialError(failure, '暂时无法更新未读消息。'),
-                    action: TextButton(
-                      onPressed: widget.refreshNotifications,
-                      child: const UiText('重试'),
-                    ),
-                  ),
-                if (!_unreadOnly) MessageStoryStrip(workspace: _workspace),
-                if (!_unreadOnly ||
-                    _workspace.hasNotice(MessageNoticeChannel.activity) ||
-                    widget.followerUnread > 0)
-                  _noticeRow(
-                    MessageNoticeChannel.activity,
-                    count: widget.followerUnread,
-                  ),
-                for (final thread in remote) _conversation(thread),
-                if (inbox?.error case final failure?)
-                  MessageStatus(
-                    describeSocialError(failure, '暂时无法更新会话。'),
-                    action: TextButton(
-                      onPressed: () => inbox!.load(more: inbox.retryMore),
-                      child: const UiText('重试'),
-                    ),
-                  ),
-                if (page?.next != null && inbox?.error == null)
-                  TextButton(
-                    onPressed: inbox!.loading
-                        ? null
-                        : () {
-                            _viewingMore = true;
-                            unawaited(inbox.load(more: true));
-                          },
-                    child: const UiText('加载更多'),
-                  ),
-                for (final thread in demos) _conversation(thread),
-                if (!_unreadOnly ||
-                    _workspace.hasNotice(MessageNoticeChannel.orders))
-                  _noticeRow(MessageNoticeChannel.orders),
-                if (!_unreadOnly ||
-                    _workspace.hasNotice(MessageNoticeChannel.events))
-                  _noticeRow(MessageNoticeChannel.events),
-                if (_unreadOnly &&
-                    remote.isEmpty &&
-                    demos.isEmpty &&
-                    MessageNoticeChannel.values.every(
-                      (c) => !_workspace.hasNotice(c),
-                    ) &&
-                    widget.followerUnread == 0)
-                  const MessageStatus('暂无未读会话。'),
-              ],
             ),
           );
         },
@@ -414,7 +417,8 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     final first = _workspace.notices(channel).first;
     final title = messageNoticeTitle(channel);
     final unread = _workspace.hasNotice(channel);
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final layout = MessageLayout.of(context);
     final subtitle = count > 0
         ? context.uiLanguage == InterfaceLanguage.english
@@ -424,10 +428,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     return InkWell(
       onTap: () => _notice(channel),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: layout.px(24),
-          vertical: (layout.listRowHeight - layout.listAvatar) / 2,
-        ),
+        padding: layout.inboxRowPadding,
         child: Row(
           children: [
             MessageAvatar(
@@ -436,7 +437,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               tone: channel.index,
               size: layout.listAvatar,
             ),
-            SizedBox(width: layout.px(20)),
+            const SizedBox(width: jovianCardGap),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -445,34 +446,30 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: theme.textTheme.titleMedium?.copyWith(
                       color: colors.onSurface,
-                      fontSize: layout.px(24),
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: layout.px(4)),
+                  const SizedBox(height: 4),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
-                      fontSize: layout.px(20),
                     ),
                   ),
                 ],
               ),
             ),
-            SizedBox(width: layout.px(18)),
+            const SizedBox(width: jovianCardGap),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 UiText(
                   first.time,
-                  style: TextStyle(
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
-                    fontSize: layout.px(16),
                   ),
                 ),
                 if (count > 0 || unread) ...[
@@ -494,7 +491,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
 
   Widget _drawer() => Drawer(
     width: MessageLayout.of(context).px(459),
-    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     surfaceTintColor: Colors.transparent,
     child: Builder(
       builder: (drawer) {
@@ -531,15 +528,16 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 '消息菜单',
                 color: ink,
                 action: IconButton(
+                  style: const ButtonStyle(backgroundBuilder: useParentGlass),
                   tooltip: context.uiLabel('消息设置'),
                   onPressed: () =>
                       open(() => openMessageCustomization(context, _workspace)),
-                  icon: const Icon(Icons.settings_outlined),
+                  icon: const JovianIcon(Icons.settings_outlined),
                 ),
               ),
               if (widget.openAccount != null)
                 ListTile(
-                  leading: const Icon(Icons.person_outline),
+                  leading: const JovianIcon(Icons.person_outline),
                   title: const UiText('前往登录'),
                   onTap: () => open(widget.openAccount!),
                 ),
@@ -571,6 +569,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 '通知消息',
                 color: ink,
                 action: TextButton(
+                  style: const ButtonStyle(backgroundBuilder: useParentGlass),
                   onPressed: () =>
                       open(() => _notice(MessageNoticeChannel.activity)),
                   child: const UiText('查看互动'),
@@ -582,20 +581,21 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               ])
                 ListTile(
                   dense: true,
-                  leading: Icon(messageNoticeIcon(c)),
+                  leading: JovianIcon(messageNoticeIcon(c)),
                   title: UiText(messageNoticeTitle(c)),
                   subtitle: UiText(
                     _workspace.notices(c).first.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: const JovianIcon(Icons.chevron_right_rounded),
                   onTap: () => open(() => _notice(c)),
                 ),
               MessageSectionHeading(
                 '常用小应用',
                 color: ink,
                 action: TextButton(
+                  style: const ButtonStyle(backgroundBuilder: useParentGlass),
                   onPressed: () => open(_activity),
                   child: const UiText('全部'),
                 ),
@@ -667,23 +667,23 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 ],
               ),
               ListTile(
-                leading: const Icon(Icons.person_add_alt_1_outlined),
+                leading: const JovianIcon(Icons.person_add_alt_1_outlined),
                 title: const UiText('新增粉丝'),
                 onTap: () => open(widget.openFollowers),
               ),
               ListTile(
-                leading: const Icon(Icons.person_search_outlined),
+                leading: const JovianIcon(Icons.person_search_outlined),
                 title: const UiText('找用户'),
                 onTap: () => open(widget.openFindUser),
               ),
               ListTile(
-                leading: const Icon(Icons.flag_outlined),
+                leading: const JovianIcon(Icons.flag_outlined),
                 title: const UiText('我的举报'),
                 onTap: () => open(widget.openReports),
               ),
               if (widget.openModeration case final moderate?)
                 ListTile(
-                  leading: const Icon(Icons.fact_check_outlined),
+                  leading: const JovianIcon(Icons.fact_check_outlined),
                   title: const UiText('举报处理'),
                   onTap: () => open(moderate),
                 ),
@@ -702,7 +702,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     value: action,
     child: Row(
       children: [
-        Icon(icon, size: 20),
+        JovianIcon(icon, size: 20),
         const SizedBox(width: 10),
         Flexible(child: UiText(label)),
       ],

@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/requests/reading_history_codec.dart';
 import '../src/features/divination/view/guide_form.dart';
-import '../src/features/divination/view/ritual/tarot_ritual.dart';
+import '../src/features/divination/view/ritual/tarot_sequence.dart';
 import 'support/divination_service_fixture.dart';
 import 'support/tarot_gestures.dart';
 
@@ -161,14 +161,12 @@ void main() {
     expect(restored.reading!.snapshot.chart!.chartHash, draw.chartHash);
     expect(service.calls, ['GET /reading']);
     await _tap(tester, _resume);
-    final panel = tester.widget<TarotRitualPanel>(
-      find.byType(TarotRitualPanel),
-    );
+    final panel = tester.widget<TarotSequence>(find.byType(TarotSequence));
     expect(panel.revealed, {_selected.first});
-    expect(panel.selectedSlots, _selected);
+    expect(panel.selected, _selected);
     expect(find.bySemanticsLabel('翻开现状牌'), findsNothing);
     expect(find.bySemanticsLabel('翻开关键影响牌'), findsOneWidget);
-    expect(find.bySemanticsLabel('翻开趋势牌'), findsOneWidget);
+    expect(panel.draw!.cards[2].slot, _selected[2]);
 
     await revealRemainingTarot(tester);
     expect(

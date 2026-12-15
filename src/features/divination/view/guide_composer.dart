@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/choice_glass.dart';
 import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
@@ -50,7 +51,7 @@ class _GuideComposerMenuState extends State<GuideComposerMenu> {
     }) => MenuItemButton(
       style: itemStyle,
       closeOnActivate: close,
-      leadingIcon: icon == null ? null : Icon(icon, size: 16),
+      leadingIcon: icon == null ? null : JovianIcon(icon, size: 16),
       onPressed: action,
       child: UiText(label, style: labelStyle),
     );
@@ -139,13 +140,7 @@ class _GuideComposerMenuState extends State<GuideComposerMenu> {
         tooltip: context.uiLabel(
           widget.addAttachment == null ? '快捷提问' : '添加附件或快捷提问',
         ),
-        style: IconButton.styleFrom(
-          side: BorderSide(
-            color: (IconTheme.of(context).color ?? colors.onSurface).withValues(
-              alpha: .14,
-            ),
-          ),
-        ),
+        style: bareIconStyle,
         onPressed: widget.busy
             ? null
             : () {
@@ -156,7 +151,7 @@ class _GuideComposerMenuState extends State<GuideComposerMenu> {
                   menu.open();
                 }
               },
-        icon: const Icon(Icons.add_rounded, size: 21),
+        icon: const JovianIcon(Icons.add_rounded, size: 21),
       ),
     );
   }

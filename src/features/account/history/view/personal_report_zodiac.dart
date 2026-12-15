@@ -2,125 +2,143 @@ part of 'personal_report_page.dart';
 
 typedef _Placement = ({
   String label,
-  String prefix,
+  String? prefix,
   String sign,
-  String glyph,
   Color color,
   IconData icon,
 });
 
-const _samplePlacements = <_Placement>[
-  (
-    label: '太阳星座',
-    prefix: '太阳',
-    sign: '白羊',
-    glyph: '♈',
-    color: Color(0xffe5c052),
-    icon: Icons.wb_sunny_outlined,
-  ),
-  (
-    label: '上升星座',
-    prefix: '上升',
-    sign: '狮子',
-    glyph: '♌',
-    color: Color(0xff54cf85),
-    icon: Icons.wb_twilight_outlined,
-  ),
-  (
-    label: '月亮星座',
-    prefix: '月亮',
-    sign: '处女',
-    glyph: '♍',
-    color: Color(0xff7793ef),
-    icon: Icons.dark_mode_outlined,
-  ),
-  (
-    label: '金星',
-    prefix: '金星',
-    sign: '双鱼',
-    glyph: '♓',
-    color: Color(0xffcbd5e1),
-    icon: Icons.favorite_border_rounded,
-  ),
-  (
-    label: '火星',
-    prefix: '火星',
-    sign: '双子',
-    glyph: '♊',
-    color: Color(0xffe36b5b),
-    icon: Icons.local_fire_department_outlined,
-  ),
-  (
-    label: '水星',
-    prefix: '水星',
-    sign: '双鱼',
-    glyph: '♓',
-    color: Color(0xff4bc7d8),
-    icon: Icons.forum_outlined,
-  ),
-  (
-    label: '北交',
-    prefix: '北交',
-    sign: '白羊',
-    glyph: '♈',
-    color: Color(0xffa879e8),
-    icon: Icons.hub_outlined,
-  ),
-  (
-    label: '婚神',
-    prefix: '婚神',
-    sign: '巨蟹',
-    glyph: '♋',
-    color: Color(0xfff078a0),
-    icon: Icons.auto_awesome_outlined,
-  ),
-  (
-    label: '天顶',
-    prefix: '天顶',
-    sign: '金牛',
-    glyph: '♉',
-    color: Color(0xff7464e8),
-    icon: Icons.terrain_outlined,
-  ),
+extension on _Placement {
+  String get glyph => _signStyles[sign]?.glyph ?? '–';
+}
+
+const _signStyles =
+    <String, ({String glyph, String element, Color color, IconData icon})>{
+      '白羊': (
+        glyph: '♈',
+        element: '火象星座',
+        color: Color(0xffe5a352),
+        icon: Icons.wb_sunny_outlined,
+      ),
+      '金牛': (
+        glyph: '♉',
+        element: '土象星座',
+        color: Color(0xff78b993),
+        icon: Icons.spa_outlined,
+      ),
+      '双子': (
+        glyph: '♊',
+        element: '风象星座',
+        color: Color(0xff65b8d8),
+        icon: Icons.forum_outlined,
+      ),
+      '巨蟹': (
+        glyph: '♋',
+        element: '水象星座',
+        color: Color(0xffe584ae),
+        icon: Icons.dark_mode_outlined,
+      ),
+      '狮子': (
+        glyph: '♌',
+        element: '火象星座',
+        color: Color(0xffe5c052),
+        icon: Icons.flare_rounded,
+      ),
+      '处女': (
+        glyph: '♍',
+        element: '土象星座',
+        color: Color(0xff90bc75),
+        icon: Icons.eco_outlined,
+      ),
+      '天秤': (
+        glyph: '♎',
+        element: '风象星座',
+        color: Color(0xffe275a1),
+        icon: Icons.balance_rounded,
+      ),
+      '天蝎': (
+        glyph: '♏',
+        element: '水象星座',
+        color: Color(0xff945cb9),
+        icon: Icons.visibility_outlined,
+      ),
+      '射手': (
+        glyph: '♐',
+        element: '火象星座',
+        color: Color(0xffeb8c42),
+        icon: Icons.explore_outlined,
+      ),
+      '摩羯': (
+        glyph: '♑',
+        element: '土象星座',
+        color: Color(0xff57a788),
+        icon: Icons.landscape_outlined,
+      ),
+      '水瓶': (
+        glyph: '♒',
+        element: '风象星座',
+        color: Color(0xff459cd3),
+        icon: Icons.air_rounded,
+      ),
+      '双鱼': (
+        glyph: '♓',
+        element: '水象星座',
+        color: Color(0xff9897e4),
+        icon: Icons.waves_rounded,
+      ),
+    };
+
+const _positions = {
+  'Sun': ('太阳星座', '太阳', Color(0xffe5c052), Icons.wb_sunny_outlined),
+  'Ascendant': ('上升星座', '上升', Color(0xff54cf85), Icons.wb_twilight_outlined),
+  'Moon': ('月亮星座', '月亮', Color(0xff7793ef), Icons.dark_mode_outlined),
+  'Venus': ('金星', '金星', Color(0xffcbd5e1), Icons.favorite_border_rounded),
+  'Mars': ('火星', '火星', Color(0xffe36b5b), Icons.local_fire_department_outlined),
+  'Mercury': ('水星', '水星', Color(0xff4bc7d8), Icons.forum_outlined),
+  'NorthNode': ('北交', '北交', Color(0xffa879e8), Icons.hub_outlined),
+  'Juno': ('婚神', '婚神', Color(0xfff078a0), Icons.auto_awesome_outlined),
+  'Midheaven': ('天顶', '天顶', Color(0xff7464e8), Icons.terrain_outlined),
+};
+
+List<_Placement> _reportPlacements(PersonalReportData data) => [
+  for (final MapEntry(key: key, value: (label, prefix, color, icon))
+      in _positions.entries)
+    (
+      label: label,
+      prefix: prefix,
+      sign: data.zodiacSigns[key] ?? '',
+      color: color,
+      icon: icon,
+    ),
 ];
 
-List<_Placement> _reportPlacements(PersonalReportData data) {
-  if (data.example) return _samplePlacements;
-  const names = [
-    'Sun',
-    'Ascendant',
-    'Moon',
-    'Venus',
-    'Mars',
-    'Mercury',
-    'NorthNode',
-    'Juno',
-    'Midheaven',
-  ];
-  const glyphs = {
-    '白羊': '♈',
-    '金牛': '♉',
-    '双子': '♊',
-    '巨蟹': '♋',
-    '狮子': '♌',
-    '处女': '♍',
-    '天秤': '♎',
-    '天蝎': '♏',
-    '射手': '♐',
-    '摩羯': '♑',
-    '水瓶': '♒',
-    '双鱼': '♓',
-  };
+typedef _SignPage = ({String sign, List<_Placement> readings});
+
+// Keep the chart's order and group all placements in the same sign. The
+// other signs are guides only and must never imply a personal placement.
+List<_SignPage> _signPages(List<_Placement> placements) {
+  final bySign = <String, List<_Placement>>{};
+  for (final placement in placements) {
+    if (!_signStyles.containsKey(placement.sign)) continue;
+    (bySign[placement.sign] ??= []).add(placement);
+  }
+  for (final MapEntry(key: sign, value: style) in _signStyles.entries) {
+    bySign.putIfAbsent(
+      sign,
+      () => [
+        (
+          label: style.element,
+          prefix: null,
+          sign: sign,
+          color: style.color,
+          icon: style.icon,
+        ),
+      ],
+    );
+  }
   return [
-    for (final (index, item) in _samplePlacements.indexed)
-      (
-        label: item.label,
-        prefix: item.prefix,
-        sign: data.zodiacSigns[names[index]] ?? '',
-        glyph: glyphs[data.zodiacSigns[names[index]]] ?? '–',
-        color: item.color,
-        icon: item.icon,
-      ),
+    for (final entry in bySign.entries)
+      (sign: entry.key, readings: entry.value),
   ];
 }
 
@@ -131,7 +149,9 @@ class _ZodiacSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final signInk = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: .84);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -147,7 +167,7 @@ class _ZodiacSummary extends StatelessWidget {
                   constraints: const BoxConstraints(maxWidth: 134),
                   child: AspectRatio(
                     aspectRatio: 1,
-                    child: _ReportOrbit(placements: placements),
+                    child: _ReportOrbit(placement: placements.first),
                   ),
                 ),
               ),
@@ -174,17 +194,10 @@ class _ZodiacSummary extends StatelessWidget {
                             context.uiLabel(
                               item.sign.isEmpty ? '未提供' : '${item.sign}座',
                             ),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
+                            style: TextStyle(fontSize: 12, color: signInk),
                           ),
                           if (item.sign.isNotEmpty)
-                            _ZodiacSymbol(
-                              item.glyph,
-                              size: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
+                            _ZodiacSymbol(item.glyph, size: 12, color: signInk),
                         ],
                       ),
                     ),
@@ -233,7 +246,24 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
   double _dragStart = 0;
   bool _reduced = false;
 
-  List<_Placement> get _placements => widget.placements;
+  late List<_SignPage> _pages = _signPages(widget.placements);
+  _Placement? _activeReading;
+
+  _Placement _reading(int index) {
+    final choices = _pages[index].readings;
+    final active = _activeReading;
+    return index == _selected && active != null && choices.contains(active)
+        ? active
+        : choices.first;
+  }
+
+  @override
+  void didUpdateWidget(covariant _ZodiacExplorer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.placements != oldWidget.placements) {
+      _pages = _signPages(widget.placements);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -249,9 +279,12 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
   }
 
   void _select(int page) {
-    final index = page % _placements.length;
+    final index = page % _pages.length;
     if (index == _selected) return;
-    setState(() => _selected = index);
+    setState(() {
+      _selected = index;
+      _activeReading = null;
+    });
     widget.onChanged(index);
   }
 
@@ -274,7 +307,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
   }
 
   void _pick(int index) {
-    final count = _placements.length;
+    final count = _pages.length;
     final distance = (index - _destination) % count;
     _settle(
       _destination + (distance > count ~/ 2 ? distance - count : distance),
@@ -315,7 +348,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
     } else if (key == LogicalKeyboardKey.home) {
       _pick(0);
     } else if (key == LogicalKeyboardKey.end) {
-      _pick(_placements.length - 1);
+      _pick(_pages.length - 1);
     } else {
       return KeyEventResult.ignored;
     }
@@ -350,7 +383,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
                 key: const ValueKey('personal-report-zodiac-orbit'),
                 dimension: orbitSize,
                 child: _ReportOrbit(
-                  placements: _placements,
+                  placement: _reading(_selected),
                   selected: _selected,
                 ),
               ),
@@ -414,17 +447,17 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
                     ),
                     Flexible(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 174),
+                        constraints: const BoxConstraints(maxWidth: 222),
                         child: Row(
                           children: [
-                            for (final (index, item) in _placements.indexed)
+                            for (final (index, item) in _pages.indexed)
                               Expanded(
                                 child: Tooltip(
-                                  message: context.uiLabel(item.label),
+                                  message: context.uiLabel('${item.sign}座'),
                                   child: Semantics(
                                     button: true,
                                     selected: _selected == index,
-                                    label: context.uiLabel(item.label),
+                                    label: context.uiLabel('${item.sign}座'),
                                     child: InkResponse(
                                       onTap: () => _pick(index),
                                       radius: 18,
@@ -436,7 +469,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
                                                 : const Duration(
                                                     milliseconds: 220,
                                                   ),
-                                            width: _selected == index ? 15 : 4,
+                                            width: _selected == index ? 12 : 4,
                                             height: 4,
                                             decoration: BoxDecoration(
                                               color: _selected == index
@@ -489,7 +522,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
       ..translateByDouble(distance * step, 0, -depth * 42, 1)
       ..rotateY(-distance * 11 * math.pi / 180)
       ..scaleByDouble(scale, scale, 1, 1);
-    final index = page % _placements.length;
+    final index = page % _pages.length;
     return Positioned(
       key: ValueKey(page),
       top: 8,
@@ -502,7 +535,9 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
           alignment: Alignment.center,
           transform: transform,
           child: _ZodiacCard(
-            placement: _placements[index],
+            placement: _reading(index),
+            choices: _pages[index].readings,
+            onChoose: (item) => setState(() => _activeReading = item),
             selected: _selected == index,
             onTap: () => _settle(page),
           ),
@@ -534,7 +569,7 @@ class _DeckArrow extends StatelessWidget {
     tooltip: context.uiLabel(back ? '上一张星座卡' : '下一张星座卡'),
     onPressed: onPressed,
     iconSize: 17,
-    icon: Icon(back ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
+    icon: JovianIcon(back ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
   );
 }
 

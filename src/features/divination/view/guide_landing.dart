@@ -3,8 +3,13 @@ import 'dart:math' as math;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
-import '../../../ui/tab_dock.dart' show tabDockHeightWithSafeArea;
+import '../../../ui/theme.dart';
+import '../../../ui/tab_dock.dart'
+    show tabDockBottomInsetOf, tabDockHeightWithSafeArea;
 import 'guide_assistant_sprite.dart' show guideMotionEnabled;
 import 'guide_assistant_speech.dart';
 import 'guide_glow.dart';
@@ -69,19 +74,18 @@ class GuideLanding extends StatelessWidget {
     final safeSides = MediaQuery.viewPaddingOf(context);
     final dockSpace = math.max(
       bottomPadding,
-      tabDockHeightWithSafeArea(MediaQuery.viewPaddingOf(context).bottom),
+      tabDockHeightWithSafeArea(tabDockBottomInsetOf(context)),
     );
 
     final safeTop = MediaQuery.paddingOf(context).top;
-    const toolbarHeight = 49.0;
-    final contentTop = safeTop + toolbarHeight;
+    final contentTop = safeTop + jovianToolbarHeight;
 
     return SafeArea(
       top: false,
       bottom: false,
       child: LayoutBuilder(
         builder: (context, viewport) {
-          final width = math.min(viewport.maxWidth, 480.0);
+          final width = math.min(viewport.maxWidth, jovianPageWidth);
           final height = math.max(0.0, viewport.maxHeight - contentTop);
           final usable = math.max(1.0, height - keyboard);
           final normalTop = (height * .19).clamp(22.0, 134.0);
@@ -90,7 +94,8 @@ class GuideLanding extends StatelessWidget {
           final top = keyboard == 0
               ? normalTop
               : math.min(normalTop, math.max(8.0, usable - 133));
-          final glow = guideGlowSize(Size(viewport.maxWidth, height));
+          final glow = guideGlowSize(Size(width, height));
+          final glowHeight = math.min(glow.height, height * .62);
           final contentHeight = math.max(1.0, height - dockSpace);
           // Return the assistant to the flow beneath the composer. Short
           // screens use less space before the portrait to keep it in view.
@@ -111,11 +116,18 @@ class GuideLanding extends StatelessWidget {
           return Stack(
             alignment: Alignment.topCenter,
             children: [
-              // Paint behind the toolbar so its edge never clips the glow.
+              // Keep the composer glow within the content and clear of the
+              // shared background at the screen edges.
               Positioned(
-                top: contentTop + normalTop + 58 - glow.height / 2,
-                width: glow.width,
-                height: glow.height,
+                top: math.max(
+                  safeTop,
+                  contentTop + normalTop + 58 - glowHeight / 2,
+                ),
+                width: math.max(
+                  0,
+                  math.min(glow.width, width - 2 * jovianPageGutter),
+                ),
+                height: glowHeight,
                 child: _LandingGlow(dark: dark, ambientMotion: ambientMotion),
               ),
               Positioned(
@@ -136,7 +148,9 @@ class GuideLanding extends StatelessWidget {
                         children: [
                           SizedBox(height: top),
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 21),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: jovianPageGutter,
+                            ),
                             child: Column(
                               key: const ValueKey('guide-question-bubble'),
                               children: [
@@ -158,11 +172,13 @@ class GuideLanding extends StatelessWidget {
                                   ),
                                 ),
                                 if (showComposer) ...[
-                                  const SizedBox(height: 15),
+                                  const SizedBox(height: jovianPageGutter),
                                   ...draftDetails,
                                   ConstrainedBox(
                                     constraints: const BoxConstraints(
-                                      maxWidth: 340,
+                                      maxWidth:
+                                          jovianPageWidth -
+                                          2 * jovianPageGutter,
                                     ),
                                     child: Form(
                                       key: formKey,
@@ -225,11 +241,15 @@ class GuideLanding extends StatelessWidget {
                 right: 0,
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 540),
+                    constraints: const BoxConstraints(
+                      maxWidth: jovianPageWidth,
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: jovianToolbarAction.edge,
+                      ),
                       child: SizedBox(
-                        height: toolbarHeight,
+                        height: jovianToolbarHeight,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -237,17 +257,27 @@ class GuideLanding extends StatelessWidget {
                               children: [
                                 if (backButton case final button?) button,
                                 if (historyButton case final button?)
-                                  IconTheme.merge(
-                                    data: IconThemeData(color: ink),
-                                    child: button,
+                                  SizedBox(
+                                    width: jovianToolbarAction.width,
+                                    child: IconTheme.merge(
+                                      data: IconThemeData(color: ink),
+                                      child: button,
+                                    ),
                                   ),
                               ],
                             ),
-                            IconButton(
-                              tooltip: context.uiLabel('新对话'),
-                              onPressed: onNewQuestion,
-                              color: ink,
-                              icon: const Icon(Icons.add_comment_outlined),
+                            SizedBox(
+                              width: jovianToolbarAction.width,
+                              child: IconButton(
+                                style: bareIconStyle,
+                                tooltip: context.uiLabel('新对话'),
+                                onPressed: onNewQuestion,
+                                color: ink,
+                                iconSize: jovianToolbarAction.iconSize,
+                                icon: const JovianIcon(
+                                  Icons.add_comment_outlined,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -305,17 +335,8 @@ class _Composer extends StatelessWidget {
   static const _actionWidth = 48.0;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => FrostedGlass.control(
     key: const ValueKey('guide-composer-glass'),
-    decoration: BoxDecoration(
-      color: (dark ? const Color(0xff574155) : Colors.white).withValues(
-        alpha: dark ? .46 : .35,
-      ),
-      border: Border.all(
-        color: dark ? const Color(0xff9d788e) : const Color(0xffead6df),
-      ),
-      borderRadius: BorderRadius.circular(27),
-    ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
       child: Row(
@@ -387,9 +408,10 @@ class _Composer extends StatelessWidget {
   Widget _trailingAction(BuildContext context) {
     if (stop case final cancel?) {
       return IconButton(
+        style: bareIconStyle,
         tooltip: context.uiLabel('停止'),
         color: accent,
-        icon: const Icon(Icons.stop_rounded),
+        icon: const JovianIcon(Icons.stop_rounded),
         onPressed: cancel,
       );
     }
@@ -414,9 +436,10 @@ class _Composer extends StatelessWidget {
           value.text.trim().isEmpty && !hasAttachments
           ? const SizedBox.shrink()
           : IconButton(
+              style: bareIconStyle,
               tooltip: context.uiLabel('发送消息'),
               color: accent,
-              icon: const Icon(Icons.arrow_upward_rounded),
+              icon: const JovianIcon(Icons.arrow_upward_rounded),
               onPressed: value.text.trim().isEmpty || canSendText
                   ? () => send(value.text)
                   : null,

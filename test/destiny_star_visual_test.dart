@@ -31,7 +31,20 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(DestinyStarVisual), findsNothing);
-    expect(find.byType(Image), findsNothing);
+    // Only the two stationery stickers are bitmaps. Keep the portrait and
+    // speech bubbles painted so they can scale with the paper.
+    final images = find.descendant(of: note, matching: find.byType(Image));
+    expect(images, findsNWidgets(2));
+    for (final image in tester.widgetList<Image>(images)) {
+      expect(
+        image.image,
+        isA<AssetImage>().having(
+          (asset) => asset.assetName,
+          'sticker asset',
+          startsWith('src/features/fortune/assets/note_stickers/'),
+        ),
+      );
+    }
 
     Widget app({bool reduced = false, bool motion = true}) => MaterialApp(
       builder: (context, child) => MediaQuery(

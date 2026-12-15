@@ -5,7 +5,11 @@ import 'package:jovian_destiny/jovian_destiny.dart'
     show RestoredBaZiRow, restoreArchivedBaZiRows;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart';
 
 import '../frontend/control/destiny_chart_presentation.dart';
 import '../model/destiny_reading.dart';
@@ -110,7 +114,7 @@ class _ChartDialogState extends State<_ChartDialog> {
                   IconButton(
                     tooltip: context.uiLabel('关闭命盘'),
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
+                    icon: const JovianIcon(Icons.close),
                   ),
                 ],
               ),
@@ -124,16 +128,20 @@ class _ChartDialogState extends State<_ChartDialog> {
                   runSpacing: 2,
                   children: [
                     for (final method in DestinyChartMethod.values)
-                      ChoiceChip(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-                        label: UiText(
-                          method.label,
-                          textAlign: TextAlign.center,
+                      FrostedChip(
+                        child: ChoiceChip(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                          ),
+                          label: UiText(
+                            method.label,
+                            textAlign: TextAlign.center,
+                          ),
+                          selected: method == _active,
+                          showCheckmark: false,
+                          onSelected: (_) => setState(() => _active = method),
                         ),
-                        selected: method == _active,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _active = method),
                       ),
                   ],
                 ),
@@ -640,6 +648,7 @@ class _WesternPanel extends StatelessWidget {
                 Chip(
                   label: Text(
                     '${context.uiLabel('第{number}宫').replaceFirst('{number}', '${index + 1}')} · ${(house as Map)['label']}',
+                    style: jovianTagTextStyle,
                   ),
                 ),
             ],

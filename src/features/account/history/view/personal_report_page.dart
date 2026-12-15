@@ -9,7 +9,14 @@ import 'package:jovian_destiny/jovian_destiny.dart'
     show Pillar, baziAnnualPillar, detailsFromKnownBaZiPillars;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/frosted_glass.dart';
+
+import '../../../../ui/liquid_glass.dart';
+
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/macaron_palette.dart';
+import '../../../../ui/orbit_dial.dart';
 import '../../../../ui/report_glass_surface.dart';
 import '../../../../ui/theme.dart';
 import '../../../destiny/view/destiny_report_text.dart';
@@ -31,6 +38,7 @@ part 'personal_report_topics.dart';
 part 'personal_report_topic_graphics.dart';
 part 'personal_report_topic_copy.dart';
 part 'personal_report_timeline.dart';
+part 'personal_report_wish_bottle.dart';
 part 'personal_report_zodiac.dart';
 part 'personal_report_zodiac_card.dart';
 part 'personal_report_zodiac_copy.dart';
@@ -215,8 +223,22 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                 _openEmbeddedDetail(data, _ReportView.chapter, chapter: chapter)
           : _openChapter,
     );
-    if (widget.embedded) return overview;
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    if (widget.embedded) {
+      return Theme(
+        data: theme.copyWith(
+          colorScheme: colors.copyWith(
+            onSurfaceVariant: Color.lerp(
+              colors.onSurfaceVariant,
+              colors.onSurface,
+              .5,
+            ),
+          ),
+        ),
+        child: overview,
+      );
+    }
     final reduced = MediaQuery.disableAnimationsOf(context);
     final current = _detail;
     return PopScope<void>(
@@ -406,17 +428,10 @@ class _ReportSheetAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return IconButton(
       tooltip: context.uiLabel(label),
       onPressed: onPressed,
-      icon: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: colors.onSurface.withValues(alpha: .095),
-        ),
-        child: SizedBox(width: 24, height: 24, child: Icon(icon, size: 15)),
-      ),
+      icon: SizedBox.square(dimension: 24, child: JovianIcon(icon, size: 15)),
     );
   }
 }
@@ -548,8 +563,11 @@ class _ReportOverviewState extends State<_ReportOverview>
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 350;
-        final inset = narrow ? 12.0 : 18.0;
-        final gap = narrow ? 8.0 : 10.0;
+        final inset = widget.embedded
+            ? jovianPageGutter
+            : (narrow ? 12.0 : 18.0);
+        final gap = widget.embedded ? 12.0 : (narrow ? 8.0 : 10.0);
+        final brightness = colors.brightness;
         final stripHeight = _ReportTopicStrip.heightOf(context);
         final bottomInset = widget.embedded
             ? MediaQuery.paddingOf(context).bottom
@@ -584,44 +602,61 @@ class _ReportOverviewState extends State<_ReportOverview>
                             ),
                         ],
                       ),
-                    Column(
-                      children: [
-                        UiText(
-                          '我的报告：',
-                          style: TextStyle(fontSize: 12, color: muted),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          name?.trim().isNotEmpty == true
-                              ? name!
-                              : context.uiLabel('访客'),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 34,
-                            height: 1.2,
-                            letterSpacing: -1.4,
+                    Container(
+                      padding: widget.embedded
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 16,
+                            )
+                          : EdgeInsets.zero,
+                      decoration: widget.embedded
+                          ? BoxDecoration(
+                              color: JovianMacaron.lilac.surface(brightness),
+                              borderRadius: BorderRadius.circular(18),
+                            )
+                          : null,
+                      child: Column(
+                        children: [
+                          UiText(
+                            '我的报告：',
+                            style: TextStyle(fontSize: 12, color: muted),
                           ),
-                        ),
-                        const SizedBox(height: 5),
-                        if (headline.isNotEmpty)
+                          const SizedBox(height: 5),
                           Text(
-                            headline,
+                            name?.trim().isNotEmpty == true
+                                ? name!
+                                : context.uiLabel('访客'),
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 17, color: muted),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 34,
+                              height: 1.2,
+                              letterSpacing: -1.4,
+                            ),
                           ),
-                        const SizedBox(height: 10),
-                        UiText(
-                          source,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11, color: muted),
-                        ),
-                      ],
+                          const SizedBox(height: 5),
+                          if (headline.isNotEmpty)
+                            Text(
+                              headline,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 17, color: muted),
+                            ),
+                          const SizedBox(height: 10),
+                          UiText(
+                            source,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11, color: muted),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 24),
+                    SizedBox(height: widget.embedded ? gap : 24),
                     _ReportGlass(
                       radius: 18,
+                      surfaceColor: widget.embedded
+                          ? JovianMacaron.mint.surface(brightness)
+                          : null,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 12,
@@ -639,6 +674,7 @@ class _ReportOverviewState extends State<_ReportOverview>
                     ),
                     SizedBox(height: gap),
                     _ReportGlass(
+                      surfaceColor: JovianMacaron.sky.surface(brightness),
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                       onTap: () => widget.onOpen(_ReportView.zodiac),
                       child: _ZodiacSummary(placements: placements),
@@ -652,6 +688,9 @@ class _ReportOverviewState extends State<_ReportOverview>
                           Expanded(
                             child: _SymbolCover(
                               title: '十神',
+                              surfaceColor: JovianMacaron.vanilla.surface(
+                                brightness,
+                              ),
                               icon: Icons.science_outlined,
                               onTap: () => widget.onOpen(_ReportView.tenGods),
                               child: _TenGodBottle(gods: data.gods),
@@ -660,6 +699,9 @@ class _ReportOverviewState extends State<_ReportOverview>
                           Expanded(
                             child: _SymbolCover(
                               title: '神煞',
+                              surfaceColor: widget.embedded
+                                  ? JovianMacaron.rose.surface(brightness)
+                                  : null,
                               icon: Icons.style_outlined,
                               onTap: () => widget.onOpen(_ReportView.shenSha),
                               child: _ShenShaCoverDeck(hits: data.shenSha),
@@ -674,7 +716,7 @@ class _ReportOverviewState extends State<_ReportOverview>
             ),
             PinnedHeaderSliver(
               child: ColoredBox(
-                color: colors.surface,
+                color: widget.embedded ? Colors.transparent : colors.surface,
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(inset, 6, inset, 9),
                   child: _ReportTopicStrip(
@@ -701,6 +743,7 @@ class _ReportOverviewState extends State<_ReportOverview>
                   constraints.maxHeight - stripHeight - 46 - bottomInset,
                 ),
                 data: data,
+                pastel: widget.embedded,
                 onOpen: widget.onOpenChapter,
               ),
             ),
@@ -717,16 +760,19 @@ class _ReportGlass extends StatelessWidget {
     this.radius = 21,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     this.onTap,
+    this.surfaceColor,
   });
 
   final Widget child;
   final double radius;
   final EdgeInsets padding;
   final VoidCallback? onTap;
+  final Color? surfaceColor;
 
   @override
   Widget build(BuildContext context) => ReportGlassSurface(
     radius: radius,
+    surfaceColor: surfaceColor,
     child: InkWell(
       onTap: onTap,
       child: Padding(padding: padding, child: child),
@@ -747,7 +793,7 @@ class _ReportLabel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
       children: [
-        Icon(icon, size: 15, color: ink),
+        JovianIcon(icon, size: 15, color: ink),
         Flexible(
           child: UiText(
             label,

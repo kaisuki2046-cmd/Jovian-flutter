@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/liquid_thumb.dart';
+
 import '../../../../ui/interface_language.dart';
 
 import '../../auth/control/account_controller.dart';
@@ -59,7 +61,7 @@ class AccountPermissions extends StatelessWidget {
             child: const UiText('查看告知并授权全部'),
           ),
         for (final MapEntry(:key, :value) in aiPurposes.entries)
-          SwitchListTile(
+          SlidingSwitchTile(
             title: UiText(value),
             contentPadding: EdgeInsets.zero,
             value: state.permissions[key] == true,

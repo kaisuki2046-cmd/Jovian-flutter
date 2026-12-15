@@ -11,6 +11,7 @@ import { readMeihuaClicks } from '../control/meihua.mjs';
 import { createReadingTaskService } from './reading-tasks.mjs';
 import { parseProReport, parseSavedProReport, splitProInterpretation, splitProText } from '../model/pro-report.ts';
 import { generateProReport, rawChartInput } from './pro-report.mjs';
+import { generateGuideFollowUp } from './combined-report.mjs';
 import { tarotDeck } from '../model/tarot-deck.mjs';
 import assets from '../data/asset_manifest.json' with { type: 'json' };
 
@@ -24,6 +25,49 @@ const { parseSnapshot } = await import('../requests/snapshot.ts');
 const wire = (value) => JSON.parse(JSON.stringify(value));
 const times = ['1794528000002', '1794528001003', '1794528002008'];
 const coins = [[2, 2, 2], [3, 2, 2], [3, 3, 2], [3, 3, 3]];
+
+test('DeepSeek follow-up asks for the four reply fields without report sections', async () => {
+  const question = '周末的拍照计划会顺利吗？';
+  const followUp = '六爻怎么看？';
+  const evidenceId = 'liuyao:v1:shi-ying';
+  const task = {
+    question, chartHash: 'original-chart', followUps: [],
+    proReport: { liuyao: [{ text: '世爻逢空。先确认双方都方便的时间。' }] },
+    evidence: [{ id: evidenceId, label: '双方安排', plain: '分别核对双方可以配合的安排。' }],
+  };
+  const answer = '从六爻看，先确认双方能否就集合时间达成一致。';
+  const invalid = '从第六爻看，先确认集合时间。';
+  const responses = [invalid, answer, invalid, invalid];
+  const options = {
+    provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key',
+    async transport(_url, { body }) {
+      const [system, user] = JSON.parse(body).messages;
+      assert.match(system.content, /只输出一个包含下列四个字段/);
+      assert.doesNotMatch(system.content, /\bsections\b/);
+      const retry = responses.length % 2 === 1;
+      assert.equal(system.content.includes('把回答压缩成两句'), retry);
+      const input = JSON.parse(user.content);
+      assert.equal(input.chartHash, task.chartHash);
+      assert.equal(input.followup.question, followUp);
+      if (retry) {
+        assert.equal(input.results, undefined);
+        assert.deepEqual(input.observations.liuyao, ['先确认双方都方便的时间。']);
+        assert.deepEqual(input.evidence, [{ id: evidenceId }]);
+      }
+      const content = JSON.stringify({
+        schema_version: 'followup.v1', answer: responses.shift(),
+        actions: ['今晚确认集合时间。'], evidence_ids: [evidenceId],
+      });
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+    },
+  };
+  const report = await generateGuideFollowUp(task, followUp, options);
+  assert.equal(report.source, 'model');
+  assert.equal(report.answer, answer);
+  assert.deepEqual(report.evidenceIds, [evidenceId]);
+  await assert.rejects(generateGuideFollowUp(task, followUp, options), /Invalid follow-up/);
+  assert.equal(responses.length, 0);
+});
 
 test('a Tarot-first guide keeps the revealed draw for the final chart and report', async () => {
   const question = '这次面试后续会怎样？';
@@ -212,8 +256,14 @@ test('guide session resumes the same 78 slots and replays accepted events after 
         const request = JSON.parse(init.body);
         assert.equal(url, 'https://api.deepseek.com/chat/completions');
         assert.equal(request.model, 'deepseek-v4-pro');
-        assert.equal(request.messages[0].content,
-          readFileSync(new URL('../docs/DeepSeek-Pro-Prompt.md', import.meta.url), 'utf8').trim());
+        const prompt = readFileSync(new URL('../docs/DeepSeek-Pro-Prompt.md', import.meta.url), 'utf8').trim();
+        const instructions = request.messages[0].content;
+        if (comparisons === 3) {
+          assert.ok(instructions.startsWith(prompt + '\n'));
+          assert.match(instructions, /tarot 四项、meihua 三项、liuyao 三项/);
+        } else {
+          assert.equal(instructions, prompt);
+        }
         assert.equal(request.max_tokens, 8192);
         const input = JSON.parse(request.messages[1].content);
         assert.deepEqual([input.previousQuestion, input.question], [previousQuestion, question]);
@@ -223,6 +273,10 @@ test('guide session resumes the same 78 slots and replays accepted events after 
         assert.equal(input.evidence, undefined);
         assert.equal(input.liuyao.primary.theme, undefined);
         if (comparisons === 1) return Response.json({ choices: [{ finish_reason: 'length' }] });
+        if (comparisons === 2) {
+          const content = JSON.stringify({ tarot: [], meihua: [], liuyao: [] });
+          return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+        }
         const paragraph = (text, technique, interpretation) => ({ text, detail: technique + interpretation });
         const result = {
           tarot: [
@@ -295,7 +349,7 @@ test('guide session resumes the same 78 slots and replays accepted events after 
     assert.equal(left.chartHash, completed.chartHash);
     assert.equal(left.report, undefined);
     assert.deepEqual((await service.report(token)).proReport, left.proReport);
-    assert.equal(comparisons, 2);
+    assert.equal(comparisons, 3);
     assert.equal(count, calls);
   } finally {
     service.close();

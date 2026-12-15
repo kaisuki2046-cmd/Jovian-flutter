@@ -1,7 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/report_glass_surface.dart';
 import '../../../ui/theme.dart';
+
+const _cardInset = 12.0;
+const _headerIconSize = 26.0;
+const _headerGap = 7.0;
+const _chevronSize = 16.0;
+const _titleSize = 14.0;
 
 class FortuneDashboardCard extends StatelessWidget {
   const FortuneDashboardCard({
@@ -12,6 +19,7 @@ class FortuneDashboardCard extends StatelessWidget {
     this.iconColor,
     this.surfaceColor,
     this.featured = false,
+    this.dailyTopic = false,
     this.details,
     this.detailTitle,
   });
@@ -22,6 +30,7 @@ class FortuneDashboardCard extends StatelessWidget {
   final Color? surfaceColor;
   final Widget child;
   final bool featured;
+  final bool dailyTopic;
   final Widget? details;
   final Widget? detailTitle;
 
@@ -30,30 +39,22 @@ class FortuneDashboardCard extends StatelessWidget {
       MaterialPageRoute(
         builder: (context) {
           final theme = Theme.of(context);
-          final scale = jovianPageScale(context);
           return Scaffold(
-            appBar: AppBar(
-              title: detailTitle ?? title,
-              centerTitle: true,
-              toolbarHeight: 64 * scale,
-              titleTextStyle: theme.textTheme.titleLarge?.copyWith(
-                fontSize: 26 * scale,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            appBar: AppBar(title: detailTitle ?? title),
             body: SafeArea(
               top: false,
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: jovianPageWidth),
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+                    padding: jovianPagePadding,
                     children: [
                       ReportGlassSurface(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: DefaultTextStyle.merge(
                             style: _bodyStyle(theme),
+                            textAlign: TextAlign.start,
                             child: details,
                           ),
                         ),
@@ -85,9 +86,10 @@ class FortuneDashboardCard extends StatelessWidget {
     final fill =
         surfaceColor ?? (dark ? colors.surfaceContainerLow : Colors.white);
     final iconInk = iconColor ?? colors.onSurfaceVariant;
+    final topicInk = dark ? const Color(0xfff2eef3) : Colors.black;
     final detail = details;
     final header = Row(
-      spacing: 7,
+      spacing: _headerGap,
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
@@ -97,32 +99,36 @@ class FortuneDashboardCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(9),
           ),
           child: SizedBox.square(
-            dimension: 26,
-            child: Icon(icon, color: iconInk, size: 16),
+            dimension: _headerIconSize,
+            child: JovianIcon(icon, color: iconInk, size: 16),
           ),
         ),
         Expanded(
           child: Semantics(
             header: true,
             child: DefaultTextStyle.merge(
+              textAlign: TextAlign.start,
               style: theme.textTheme.titleSmall?.copyWith(
-                color: featured ? iconInk : colors.onSurface,
-                fontSize: featured ? 13 : 14,
+                color: dailyTopic
+                    ? topicInk
+                    : (featured ? iconInk : colors.onSurface),
+                fontSize: _titleSize,
                 fontWeight: FontWeight.w700,
+                height: 20 / _titleSize,
               ),
               child: title,
             ),
           ),
         ),
         if (detail != null)
-          Icon(
+          JovianIcon(
             Icons.chevron_right_rounded,
-            color: colors.onSurfaceVariant,
-            size: 16,
+            color: tinted ? iconInk : colors.onSurfaceVariant,
+            size: _chevronSize,
           ),
       ],
     );
-    final inset = featured ? 17.0 : 12.0;
+    final inset = featured ? 17.0 : _cardInset;
     final corners = BorderRadius.circular(featured ? 23 : 20);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -155,7 +161,18 @@ class FortuneDashboardCard extends StatelessWidget {
               spacing: featured ? 10 : 9,
               children: [
                 header,
-                DefaultTextStyle.merge(style: _bodyStyle(theme), child: child),
+                DefaultTextStyle.merge(
+                  textAlign: TextAlign.start,
+                  style: dailyTopic
+                      ? theme.textTheme.bodySmall?.copyWith(
+                          color: topicInk,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          height: 1.5,
+                        )
+                      : _bodyStyle(theme),
+                  child: child,
+                ),
               ],
             ),
           ),
@@ -170,32 +187,30 @@ class FortuneDashboardPair extends StatelessWidget {
     super.key,
     required this.left,
     required this.right,
-    this.staggered = false,
   });
 
   final Widget left;
   final Widget right;
-  final bool staggered;
+  static const _gap = jovianCardGap;
 
-  static const _gap = 10.0;
+  // Allow room for the leading icon, four characters and a trailing chevron.
+  static bool shouldStack(BuildContext context, double width) {
+    const minCardWidth =
+        2 * (_cardInset + _headerGap) +
+        _headerIconSize +
+        _chevronSize +
+        4 * _titleSize;
+    const minPairWidth = 2 * minCardWidth + _gap;
+    return width < MediaQuery.textScalerOf(context).scale(minPairWidth);
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, bounds) =>
-        bounds.maxWidth < MediaQuery.textScalerOf(context).scale(270)
+    builder: (context, bounds) => shouldStack(context, bounds.maxWidth)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: _gap,
             children: [left, right],
-          )
-        : staggered
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: _gap,
-            children: [
-              Expanded(flex: 6, child: left),
-              Expanded(flex: 5, child: right),
-            ],
           )
         : IntrinsicHeight(
             child: Row(

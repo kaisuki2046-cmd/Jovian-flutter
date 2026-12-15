@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/swipe_back.dart';
 import '../../account/account.dart';
@@ -96,11 +97,11 @@ class _MessageSignIn extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.lock_outline_rounded),
+            const JovianIcon(Icons.lock_outline_rounded),
             const SizedBox(height: 8),
             UiText(
               agreementNeeded ? '请阅读并确认当前的《用户服务协议》和《隐私政策》后继续。' : '登录后查看当前账户的消息',
-              textAlign: TextAlign.center,
+              textAlign: TextAlign.start,
             ),
             if (openAccount != null)
               TextButton(

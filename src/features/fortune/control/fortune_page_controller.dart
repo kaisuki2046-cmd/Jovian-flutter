@@ -69,6 +69,7 @@ class FortunePageController extends ChangeNotifier {
   bool _resumeLatest;
   var _work = Completer<void>();
   Completer<void>? _previewWork;
+  Timer? _dayRefresh;
   bool _closed = false;
   int _timeRevision = 0;
   int _archiveRevision = 0;
@@ -121,6 +122,7 @@ class FortunePageController extends ChangeNotifier {
       display = displayClock;
       referenceTime = instant;
       usingFallbackTime = fallback;
+      _scheduleDayRefresh(instant, displayClock);
       await _refreshPreview();
     } catch (_) {
       if (_closed || revision != _timeRevision) return;
@@ -131,6 +133,28 @@ class FortunePageController extends ChangeNotifier {
         _emit();
       }
     }
+  }
+
+  void _scheduleDayRefresh(DateTime instant, FortuneDisplay displayClock) {
+    if (archiveId != null) return;
+    final at = instant.millisecondsSinceEpoch;
+    final midnight = buildDisplayWindow(
+      at,
+      FortunePeriod.day,
+      displayClock.clock,
+    ).end;
+    _dayRefresh?.cancel();
+    _dayRefresh = Timer(Duration(milliseconds: midnight - at), () {
+      // Leave archived and in-progress readings on their original window.
+      if (!syncingTime &&
+          !busy &&
+          !needsSave &&
+          archivedWindow == null &&
+          published == null &&
+          savedReport == null) {
+        unawaited(refreshTime());
+      }
+    });
   }
 
   void selectPeriod(FortunePeriod next) {
@@ -694,6 +718,7 @@ class FortunePageController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    _dayRefresh?.cancel();
     _cancelPreview();
     _work.complete();
     online?.api.close();

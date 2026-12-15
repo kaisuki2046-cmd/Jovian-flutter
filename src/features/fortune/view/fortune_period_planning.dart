@@ -2,6 +2,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/macaron_palette.dart';
 import '../model/fortune_period_content.dart';
 import 'fortune_dashboard_card.dart';
 import 'fortune_period_palette.dart';
@@ -24,14 +25,16 @@ class FortunePeriodPlanning extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (period == FortunePeriod.day) return const SizedBox.shrink();
-    final palette = fortunePeriodColors(period, Theme.of(context).brightness);
-    final (cardKey, label, reference, icon, stages) = switch (period) {
+    final brightness = Theme.of(context).brightness;
+    final palette = fortunePeriodColors(period, brightness);
+    final (cardKey, label, reference, icon, stages, tone) = switch (period) {
       FortunePeriod.week => (
         'fortune-weekly-rhythm',
         ('一周节奏', 'Weekly rhythm'),
         ('本周规划参考', 'Weekly planning guide'),
         Icons.view_week_outlined,
         weeklyStages,
+        JovianMacaron.lilac,
       ),
       FortunePeriod.month => (
         'fortune-monthly-checkpoints',
@@ -39,6 +42,7 @@ class FortunePeriodPlanning extends StatelessWidget {
         ('本月规划参考', 'Monthly planning guide'),
         Icons.event_available_outlined,
         monthlyStages,
+        null,
       ),
       FortunePeriod.year => (
         'fortune-annual-roadmap',
@@ -46,6 +50,7 @@ class FortunePeriodPlanning extends StatelessWidget {
         ('年度规划参考', 'Annual planning guide'),
         Icons.explore_outlined,
         annualStages,
+        JovianMacaron.sky,
       ),
       FortunePeriod.day => throw StateError(
         'Daily fortune has no planning card.',
@@ -59,31 +64,37 @@ class FortunePeriodPlanning extends StatelessWidget {
           key: ValueKey(cardKey),
           title: Text((showExamples ? label : reference).localized(context)),
           icon: icon,
-          iconColor: palette.ink,
-          surfaceColor: period == FortunePeriod.year ? palette.secondary : null,
+          iconColor: tone?.ink(brightness) ?? palette.secondaryInk,
+          surfaceColor: tone?.surface(brightness) ?? palette.secondary,
           details: _StageDetails(stages: stages),
           child: _StagePreview(
             period: period,
             stages: stages,
             palette: palette,
+            tone: tone,
           ),
         ),
         if (showExamples)
-          for (final (index, topic) in _periodTopics[period]!.indexed)
+          for (final topic in _periodTopics[period]!)
             FortuneDashboardCard(
               icon: topic.icon,
-              iconColor: index.isEven ? palette.secondaryInk : palette.ink,
-              surfaceColor: index == 0 && period != FortunePeriod.year
-                  ? palette.secondary
-                  : null,
+              iconColor: topic.tone?.ink(brightness) ?? palette.secondaryInk,
+              surfaceColor:
+                  topic.tone?.surface(brightness) ?? palette.secondary,
               title: Text(topic.title.localized(context)),
               details: _StageDetails(stages: topic.items),
               child: Wrap(
+                alignment: WrapAlignment.center,
                 spacing: 8,
                 runSpacing: 7,
                 children: [
                   for (final (i, item) in topic.items.indexed)
-                    _StageTile(index: i + 1, stage: item, palette: palette),
+                    _StageTile(
+                      index: i + 1,
+                      stage: item,
+                      palette: palette,
+                      tone: topic.tone,
+                    ),
                 ],
               ),
             ),
@@ -95,6 +106,7 @@ class FortunePeriodPlanning extends StatelessWidget {
 typedef _PeriodTopic = ({
   FortuneCopy title,
   IconData icon,
+  JovianMacaron? tone,
   List<FortuneStage> items,
 });
 
@@ -103,6 +115,7 @@ const _periodTopics = <FortunePeriod, List<_PeriodTopic>>{
     (
       title: ('工作与安排', 'Work and schedule'),
       icon: Icons.work_outline_rounded,
+      tone: JovianMacaron.sky,
       items: [
         (
           when: ('先确认', 'Agree on'),
@@ -125,6 +138,7 @@ const _periodTopics = <FortunePeriod, List<_PeriodTopic>>{
     (
       title: ('关系与休息', 'Relationships and rest'),
       icon: Icons.weekend_outlined,
+      tone: JovianMacaron.peach,
       items: [
         (
           when: ('相处', 'Connect'),
@@ -149,6 +163,7 @@ const _periodTopics = <FortunePeriod, List<_PeriodTopic>>{
     (
       title: ('本月重点', 'Monthly priorities'),
       icon: Icons.flag_outlined,
+      tone: null,
       items: [
         (
           when: ('事业与目标', 'Work and goals'),
@@ -181,6 +196,7 @@ const _periodTopics = <FortunePeriod, List<_PeriodTopic>>{
     (
       title: ('年度机会与挑战', 'Annual opportunities and challenges'),
       icon: Icons.alt_route_rounded,
+      tone: JovianMacaron.lilac,
       items: [
         (
           when: ('机会', 'Opportunity'),
@@ -203,6 +219,7 @@ const _periodTopics = <FortunePeriod, List<_PeriodTopic>>{
     (
       title: ('年度主题', 'Themes for the year'),
       icon: Icons.interests_outlined,
+      tone: JovianMacaron.mint,
       items: [
         (
           when: ('长期成长', 'Growth'),
@@ -238,11 +255,20 @@ class _StagePreview extends StatelessWidget {
     required this.period,
     required this.stages,
     required this.palette,
+    required this.tone,
   });
 
   final FortunePeriod period;
   final List<FortuneStage> stages;
   final FortunePeriodColors palette;
+  final JovianMacaron? tone;
+
+  static const _seasonTones = [
+    JovianMacaron.mint,
+    JovianMacaron.peach,
+    JovianMacaron.vanilla,
+    JovianMacaron.lilac,
+  ];
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -256,6 +282,7 @@ class _StagePreview extends StatelessWidget {
       };
       final width = (bounds.maxWidth - gap * (columns - 1)) / columns;
       return Wrap(
+        alignment: WrapAlignment.center,
         spacing: gap,
         runSpacing: gap,
         children: [
@@ -266,6 +293,9 @@ class _StagePreview extends StatelessWidget {
                 index: index,
                 stage: stage,
                 palette: palette,
+                tone: period == FortunePeriod.year
+                    ? _seasonTones.elementAtOrNull(index) ?? tone
+                    : tone,
                 horizontal: period == FortunePeriod.month,
               ),
             ),
@@ -280,18 +310,22 @@ class _StageTile extends StatelessWidget {
     required this.index,
     required this.stage,
     required this.palette,
+    required this.tone,
     this.horizontal = false,
   });
 
   final int index;
   final FortuneStage stage;
   final FortunePeriodColors palette;
+  final JovianMacaron? tone;
   final bool horizontal;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ink = index.isEven ? palette.ink : palette.secondaryInk;
+    final ink =
+        tone?.ink(theme.brightness) ??
+        (index.isEven ? palette.ink : palette.secondaryInk);
     final dark = theme.brightness == Brightness.dark;
     final label = Text(
       stage.when.localized(context),
@@ -309,21 +343,24 @@ class _StageTile extends StatelessWidget {
     );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: ink.withValues(alpha: (dark ? .10 : .06) + .015 * index),
+        color: ink.withValues(
+          alpha: (dark ? .10 : .06) + (tone == null ? .015 * index : 0),
+        ),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
         child: horizontal
             ? Wrap(
+                alignment: WrapAlignment.start,
                 spacing: 12,
                 runSpacing: 3,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [label, focus],
               )
             : Column(
-                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 spacing: 3,
                 children: [label, focus],
               ),
@@ -344,14 +381,15 @@ class _StageDetails extends StatelessWidget {
     children: [
       for (final stage in stages)
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 4,
           children: [
             Text(
               '${stage.when.localized(context)} · ${stage.focus.localized(context)}',
+              textAlign: TextAlign.start,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            Text(stage.detail.localized(context)),
+            Text(stage.detail.localized(context), textAlign: TextAlign.start),
           ],
         ),
     ],

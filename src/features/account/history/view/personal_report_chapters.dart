@@ -5,14 +5,12 @@ class _ReportChapter {
     this.title,
     this.icon, {
     this.cover,
-    this.centerTitle = false,
     required this.reading,
   });
 
   final String title;
   final IconData icon;
   final Widget? cover;
-  final bool centerTitle;
   final Widget reading;
 }
 
@@ -65,7 +63,7 @@ class _ReportChapters {
         '我的命盘综述',
         Icons.auto_awesome_outlined,
         cover: _withReading(
-          _InsightChip(text: '$god $share', tone: _tone, featured: true),
+          _InsightChip(text: '$god $share', tone: _tone),
           _InsightText((
             [if (main.isNotEmpty) main, lens.tags.first.$1].join(' · '),
             [if (main.isNotEmpty) main, lens.tags.first.$2].join(' · '),
@@ -523,7 +521,6 @@ class _ReportChapters {
         '漏斗',
         Icons.filter_alt_outlined,
         cover: funnel,
-        centerTitle: true,
         reading: _withReading(
           funnel,
           _InsightEntries([
@@ -763,7 +760,6 @@ class _ReportChapters {
   );
 
   Widget _withReading(Widget first, Widget detail) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 12,
     children: [first, detail],
   );

@@ -4,7 +4,8 @@ import { createServer } from 'node:http';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
-const web = await realpath(resolve('build/web'));
+const web = await realpath(resolve(process.env.JOVIAN_PREVIEW_ROOT ?? 'build/web'));
+const port = Number(process.env.JOVIAN_PREVIEW_PORT ?? 8085);
 const types = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
@@ -32,7 +33,7 @@ createServer(async (request, response) => {
     return;
   }
   try {
-    const { pathname } = new URL(request.url, 'http://localhost:8085');
+    const { pathname } = new URL(request.url, `http://localhost:${port}`);
     const route = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
     const file = await realpath(resolve(web, `.${route}`));
     const parent = relative(web, file);
@@ -56,4 +57,4 @@ createServer(async (request, response) => {
   } catch {
     if (!response.headersSent && !response.destroyed) response.writeHead(404).end();
   }
-}).listen(8085, '127.0.0.1', () => console.log('木星环本地预览已启动。'));
+}).listen(port, '127.0.0.1', () => console.log(`木星环本地预览已启动，端口 ${port}。`));

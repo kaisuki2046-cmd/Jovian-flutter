@@ -1,6 +1,9 @@
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../model/birth_profile_draft.dart';
 import 'birth_display_labels.dart';
@@ -116,12 +119,14 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
                         (BirthGender.male, '男'),
                       ])
                         Expanded(
-                          child: ChoiceChip(
-                            label: UiText(label),
-                            selected: _gender == gender,
-                            onSelected: widget.busy
-                                ? null
-                                : (_) => _update(() => _gender = gender),
+                          child: FrostedChip(
+                            child: ChoiceChip(
+                              label: UiText(label),
+                              selected: _gender == gender,
+                              onSelected: widget.busy
+                                  ? null
+                                  : (_) => _update(() => _gender = gender),
+                            ),
                           ),
                         ),
                     ],
@@ -177,7 +182,7 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
           spacing: 4,
           children: [
             Expanded(child: Text(value ?? context.uiLabel(hint))),
-            const Icon(Icons.chevron_right, size: 18),
+            const JovianIcon(Icons.chevron_right, size: 18),
           ],
         ),
       ),

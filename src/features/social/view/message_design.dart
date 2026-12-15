@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/theme.dart';
 import '../model/message_experience.dart';
@@ -11,16 +12,9 @@ const messageAccent = Color(0xff674995);
 const messageDivider = Color(0xffebe3dc);
 const messageEmojiFamily = 'JovianMessageEmoji';
 
-Color messagePageBackground(BuildContext context) {
-  final theme = Theme.of(context);
-  return theme.brightness == Brightness.light
-      ? theme.scaffoldBackgroundColor
-      : const Color(0xfff9f6f0);
-}
-
 Color groupChatBackground(ThemeData theme) => Color.alphaBlend(
   theme.colorScheme.outlineVariant.withValues(alpha: .23),
-  theme.scaffoldBackgroundColor,
+  theme.colorScheme.surface,
 );
 
 class MessageLayout {
@@ -34,10 +28,15 @@ class MessageLayout {
   // The reference recording is 576 pixels wide. Flutter uses logical pixels.
   double px(double value) => value * _scale;
 
-  double get toolbarHeight => px(64);
+  double get toolbarHeight => jovianToolbarHeight;
   double get listAvatar => px(82);
   double get listRowHeight => px(105);
   double get chatAvatar => px(52);
+
+  EdgeInsets get inboxRowPadding => EdgeInsets.symmetric(
+    horizontal: jovianPageGutter,
+    vertical: (listRowHeight - listAvatar) / 2,
+  );
 }
 
 const messageTones = [
@@ -159,7 +158,7 @@ class MessageAvatar extends StatelessWidget {
                             fontSize: size * .39,
                           ),
                         )
-                      : Icon(icon, color: color.ink, size: size * .51),
+                      : JovianIcon(icon, color: color.ink, size: size * .51),
                 ),
         ),
       ),
@@ -172,14 +171,19 @@ class MessageSectionHeading extends StatelessWidget {
     this.title, {
     super.key,
     this.action,
-    this.padding = const EdgeInsets.fromLTRB(18, 16, 18, 9),
-    this.color = messageInk,
+    this.padding = const EdgeInsets.fromLTRB(
+      jovianPageGutter,
+      jovianSectionGap,
+      jovianPageGutter,
+      jovianItemGap,
+    ),
+    this.color,
   });
 
   final String title;
   final Widget? action;
   final EdgeInsets padding;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -189,11 +193,9 @@ class MessageSectionHeading extends StatelessWidget {
         Expanded(
           child: UiText(
             title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: color),
           ),
         ),
         if (action != null) action!,

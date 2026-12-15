@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../control/message_experience_media.dart';
 import '../control/message_workspace_controller.dart';
@@ -90,7 +91,7 @@ class _MessageStickerPanelState extends State<MessageStickerPanel> {
                     _searching = !_searching;
                     if (!_searching) _query = '';
                   }),
-                  icon: const Icon(Icons.search_rounded),
+                  icon: const JovianIcon(Icons.search_rounded),
                 ),
                 for (final (i, icon, name) in [
                   (0, Icons.emoji_emotions_outlined, '全部贴纸'),
@@ -102,13 +103,13 @@ class _MessageStickerPanelState extends State<MessageStickerPanel> {
                     isSelected: _section == i,
                     color: _section == i ? messageAccent : null,
                     onPressed: () => setState(() => _section = i),
-                    icon: Icon(icon),
+                    icon: JovianIcon(icon, selected: _section == i),
                   ),
                 const Spacer(),
                 IconButton(
                   tooltip: context.uiLabel('导入贴纸'),
                   onPressed: _importing ? null : _import,
-                  icon: const Icon(Icons.add_box_outlined),
+                  icon: const JovianIcon(Icons.add_box_outlined),
                 ),
               ],
             ),
@@ -198,7 +199,7 @@ class _MessageStickerPanelState extends State<MessageStickerPanel> {
                         const Positioned(
                           right: 2,
                           bottom: 2,
-                          child: Icon(
+                          child: JovianIcon(
                             Icons.favorite,
                             size: 11,
                             color: messageAccent,

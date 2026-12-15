@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="application-name" content="Jovian Phone Preview">
     <link rel="icon" href="/favicon.png">
-    <title>木星环手机模拟器</title>
+    <title>木星环手机预览</title>
     <style>
       :root {
         color-scheme: light dark;
-        --surface: light-dark(#f8f7f2, #272726);
-        --background: light-dark(#e9e8e0, #191919);
-        --ink: light-dark(#272720, #f0eee7);
-        --muted: light-dark(#66665b, #bbb9b0);
-        --line: light-dark(#d0cfc2, #4d4b45);
+        --surface: light-dark(#fbfaff, #272726);
+        --background: light-dark(#efeff5, #191919);
+        --ink: light-dark(#25232d, #f0eee7);
+        --muted: light-dark(#585565, #bbb9b0);
+        --line: light-dark(#d7d5df, #4d4b45);
         font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
       }
       * { box-sizing: border-box; }
@@ -44,7 +44,7 @@
         border: 1px solid var(--line);
         border-radius: 8px;
         padding: 0 10px;
-        min-height: 36px;
+        min-height: 44px;
         font: inherit;
         font-size: 13px;
       }
@@ -56,25 +56,99 @@
       .phone {
         position: absolute;
         inset: 0 auto auto 0;
-        border: 6px solid #32322e;
-        border-radius: 30px;
+        border: 6px solid #212128;
+        border-radius: 38px;
         overflow: hidden;
         box-shadow: 0 12px 34px #10100f3d;
         background: #fdfcf8;
         transform-origin: top left;
       }
-      iframe { display: block; border: 0; }
+      #app { display: block; border: 0; }
+      /* Simulator chrome only. Flutter already reserves the top safe area. */
+      .status-bar {
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 47px;
+        padding: 3px 27px 0 36px;
+        color: white;
+        mix-blend-mode: difference;
+        font: 600 16px/1 system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+        user-select: none;
+      }
+      .phone.large-ios .status-bar { height: 59px; padding-top: 0; }
+      .phone.landscape .status-bar { display: none; }
+      .indicators { display: flex; align-items: center; gap: 6px; }
+      .indicators svg { display: block; fill: currentColor; }
+      .battery {
+        --direction: to right;
+        position: relative;
+        width: 25px;
+        height: 13px;
+        margin-right: 3px;
+        border-radius: 4px;
+        background: linear-gradient(var(--direction), white var(--charge), #fff6 var(--charge));
+        font: 700 11px/13px Arial, sans-serif;
+        text-align: center;
+      }
+      .battery::after {
+        content: "";
+        position: absolute;
+        left: 26px;
+        top: 4px;
+        width: 2px;
+        height: 5px;
+        border-radius: 0 3px 3px 0;
+        background: #fffa;
+      }
+      .battery span { color: black; }
+      .android .status-bar {
+        height: 28px;
+        padding: 2px 21px 0;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .android .indicators { gap: 4px; }
+      .android .signal {
+        order: 1;
+        width: 13px;
+        background: currentColor;
+        clip-path: polygon(0 100%, 100% 0, 100% 100%);
+      }
+      .android .battery {
+        --direction: to top;
+        order: 2;
+        width: 9px;
+        margin: 1px 0 0 2px;
+        border-radius: 1.5px;
+      }
+      .android .battery::after {
+        left: 2px;
+        top: -2px;
+        width: 5px;
+        height: 2px;
+        border-radius: 1px 1px 0 0;
+      }
+      .android .battery span { display: none; }
+      .android .indicators::after { content: attr(data-battery) "%"; order: 3; font-size: 13px; }
     </style>
   </head>
   <body>
     <header>
-      <h1>木星环手机模拟器</h1>
+      <h1>木星环手机预览</h1>
       <div class="controls" aria-label="手机预览设置">
-        <label for="size">手机尺寸</label>
+        <label for="size">设备</label>
         <select id="size">
-          <option value="320x680">小屏</option>
-          <option value="390x844" selected>标准</option>
-          <option value="430x932">大屏</option>
+          <option value="390x844" data-os="ios" selected>iOS 标准屏</option>
+          <option value="430x932" data-os="ios">iOS 大屏</option>
+          <option value="360x800" data-os="android">Android 标准屏</option>
+          <option value="412x915" data-os="android">Android 大屏</option>
+          <option value="320x680" data-os="android">Android 小屏</option>
         </select>
         <button id="rotate" type="button" aria-pressed="false">横屏</button>
         <button id="reload" type="button">刷新应用</button>
@@ -84,7 +158,23 @@
     <main id="stage" aria-label="木星环手机预览">
       <div id="footprint" class="footprint">
         <div id="phone" class="phone">
-          <iframe id="app" title="木星环应用" allow="clipboard-write"></iframe>
+          <div class="status-bar" aria-hidden="true">
+            <time id="clock"></time>
+            <div class="indicators" data-battery="86">
+              <svg class="signal" width="18" height="12" viewBox="0 0 18 12">
+                <rect y="8" width="3.5" height="4" rx="1"/>
+                <rect x="4.8" y="5.5" width="3.5" height="6.5" rx="1"/>
+                <rect x="9.6" y="3" width="3.5" height="9" rx="1"/>
+                <rect x="14.4" width="3.5" height="12" rx="1"/>
+              </svg>
+              <svg width="17" height="13" viewBox="0 0 18 14">
+                <path d="M0 4Q9-3.6 18 4L16 6.2Q9 .4 2 6.2Z
+                         M3.1 7.4Q9 2.6 14.9 7.4L12.9 9.6Q9 6.5 5.1 9.6Z
+                         M6.2 10.9Q9 8.6 11.8 10.9L9 14Z"/>
+              </svg>
+              <div class="battery"><span></span></div>
+            </div>
+          </div>
         </div>
       </div>
     </main>
@@ -95,7 +185,35 @@
       const stage = document.querySelector('#stage');
       const footprint = document.querySelector('#footprint');
       const phone = document.querySelector('#phone');
-      const app = document.querySelector('#app');
+      // Only the clock is live. Signal and charge are simulated device data.
+      const indicators = phone.querySelector('.indicators');
+      indicators.style.setProperty('--charge', indicators.dataset.battery + '%');
+      indicators.querySelector('.battery span').textContent = indicators.dataset.battery;
+      const clock = document.querySelector('#clock');
+      const clockFormat = new Intl.DateTimeFormat('zh-CN', {
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      });
+      let clockTimer;
+      function updateClock() {
+        clearTimeout(clockTimer);
+        const now = Date.now();
+        clock.textContent = clockFormat.format(now);
+        if (!document.hidden) clockTimer = setTimeout(updateClock, 60000 - now % 60000);
+      }
+      document.addEventListener('visibilitychange', updateClock);
+      updateClock();
+      // The local archive server disallows framing. Give the Flutter engine
+      // the actual phone viewport there, keeping the standalone simulator.
+      const embedded = location.pathname === '/phone-preview.html' ||
+        ['8108', '8136'].includes(location.port);
+      const app = document.createElement(embedded ? 'div' : 'iframe');
+      app.id = 'app';
+      if (embedded) app.dataset.flutterHost = '';
+      else {
+        app.title = '木星环应用';
+        app.allow = 'clipboard-write';
+      }
+      phone.append(app);
       const settingsKey = 'jovian.phonePreview.v1';
       let landscape = false;
       try {
@@ -106,12 +224,27 @@
         }
       } catch { /* The preview also works without saved preferences. */ }
 
+      const params = new URLSearchParams(location.search);
+      const platform = params.get('previewPhone');
+      const preset = params.get('device') ??
+        (embedded && platform !== size.selectedOptions[0].dataset.os ? platform : null);
+      const match = Array.from(size.options).find(option => option.dataset.os === preset);
+      if (match) {
+        size.value = match.value;
+        landscape = false;
+      }
+
       function layout() {
         const [portraitWidth, portraitHeight] = size.value.split('x').map(Number);
         const width = landscape ? portraitHeight : portraitWidth;
         const height = landscape ? portraitWidth : portraitHeight;
-        app.width = width;
-        app.height = height;
+        // Mirror the portrait insets in src/app/main.dart without resizing the app.
+        const android = size.selectedOptions[0].dataset.os === 'android';
+        phone.classList.toggle('android', android);
+        phone.classList.toggle('large-ios', !android && portraitWidth >= 420);
+        phone.classList.toggle('landscape', landscape);
+        app.style.width = width + 'px';
+        app.style.height = height + 'px';
         const frameWidth = width + 12;
         const frameHeight = height + 12;
         const scale = Math.max(.01, Math.min(1,
@@ -132,13 +265,39 @@
       }
 
       function loadApp(defaultRoute = '#/synastry') {
+        const os = size.selectedOptions[0].dataset.os;
+        if (embedded) {
+          const url = new URL(location.href);
+          url.searchParams.set('previewPhone', os);
+          // Flutter clears the hash on the home tab. Preserve that route on device changes.
+          if (!url.hash && !platform) url.hash = defaultRoute;
+          history.replaceState(history.state, '', url);
+          const script = document.createElement('script');
+          script.src = '/flutter_bootstrap.js';
+          document.body.append(script);
+          return;
+        }
         const route = app.contentWindow?.location.hash || defaultRoute;
-        app.src = `/?preview=${Date.now()}${route}`;
+        app.src = `/?previewPhone=${os}&preview=${Date.now()}${route}`;
       }
 
-      size.addEventListener('change', saveLayout);
+      size.addEventListener('change', () => {
+        const url = new URL(embedded ? location.href : app.src);
+        const previous = url.searchParams.get('previewPhone');
+        saveLayout();
+        const os = size.selectedOptions[0].dataset.os;
+        if (embedded) {
+          url.searchParams.delete('device');
+          url.searchParams.set('previewPhone', os);
+          history.replaceState(history.state, '', url);
+          if (previous !== os) location.reload();
+        } else if (previous !== os) loadApp();
+      });
       rotate.addEventListener('click', () => { landscape = !landscape; saveLayout(); });
-      document.querySelector('#reload').addEventListener('click', () => loadApp(''));
+      document.querySelector('#reload').addEventListener('click', () => {
+        if (embedded) location.reload();
+        else loadApp('');
+      });
       new ResizeObserver(layout).observe(stage);
       layout();
       loadApp();

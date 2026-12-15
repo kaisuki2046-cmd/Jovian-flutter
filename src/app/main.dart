@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
@@ -18,6 +19,7 @@ import '../features/divination/divination.dart';
 import '../features/fortune/fortune.dart';
 import '../features/social/social.dart';
 import '../features/synastry/synastry.dart';
+import '../ui/app_background.dart';
 import '../ui/interface_language.dart';
 import '../ui/tab_dock_appearance.dart';
 import '../ui/tab_glyph.dart';
@@ -29,9 +31,11 @@ import 'synastry_link_launcher.dart'
 
 export 'app_shell.dart' show JovianTab;
 
+final _localWeb =
+    kIsWeb && const {'localhost', '127.0.0.1', '::1'}.contains(Uri.base.host);
 final _useSynastrySamples = const bool.hasEnvironment('JOVIAN_SYNASTRY_DEMO')
     ? const bool.fromEnvironment('JOVIAN_SYNASTRY_DEMO')
-    : kIsWeb && const {'localhost', '127.0.0.1', '::1'}.contains(Uri.base.host);
+    : _localWeb;
 
 void main() {
   if (kIsWeb &&
@@ -45,6 +49,8 @@ void main() {
         title: '木星环',
         theme: jovianTheme(Brightness.light),
         darkTheme: jovianTheme(Brightness.dark),
+        themeAnimationDuration: Duration.zero,
+        builder: (context, child) => JovianAppBackground(child: child!),
         home: SynastryInviteLanding(
           invite: Uri.base,
           openApp: openSynastryWebLink,
@@ -57,13 +63,55 @@ void main() {
     return;
   }
   final account = configureAccount();
+  // Only the local phone preview emulates insets. Installed apps and
+  // ordinary web sessions use the platform and padding reported by Flutter.
+  final phone = _localWeb ? Uri.base.queryParameters['previewPhone'] : null;
+  final platform = switch (phone) {
+    'ios' => TargetPlatform.iOS,
+    'android' => TargetPlatform.android,
+    _ => null,
+  };
+  final app = JovianApp(
+    onlineGuide: account == null ? configureOnlineGuide() : null,
+    account: account,
+    readFortuneTime: configureFortuneTime(),
+    updates: configureAppUpdates(),
+    persistTheme: true,
+    themeBuilder: platform == null
+        ? jovianTheme
+        : (brightness) => jovianTheme(brightness).copyWith(
+            platform: platform,
+            visualDensity: VisualDensity.standard,
+            materialTapTargetSize: MaterialTapTargetSize.padded,
+          ),
+  );
+  if (platform == null) {
+    runApp(app);
+    return;
+  }
   runApp(
-    JovianApp(
-      onlineGuide: account == null ? configureOnlineGuide() : null,
-      account: account,
-      readFortuneTime: configureFortuneTime(),
-      updates: configureAppUpdates(),
-      persistTheme: true,
+    Builder(
+      builder: (context) {
+        final media = MediaQuery.of(context);
+        final portrait = media.orientation == Orientation.portrait;
+        final padding = switch (platform) {
+          TargetPlatform.iOS =>
+            portrait
+                ? EdgeInsets.only(
+                    top: media.size.width >= 420 ? 59 : 47,
+                    bottom: 34,
+                  )
+                : const EdgeInsets.fromLTRB(47, 0, 47, 21),
+          _ =>
+            portrait
+                ? const EdgeInsets.only(top: 28, bottom: 24)
+                : const EdgeInsets.fromLTRB(28, 0, 28, 24),
+        };
+        return MediaQuery(
+          data: media.copyWith(padding: padding, viewPadding: padding),
+          child: app,
+        );
+      },
     ),
   );
 }
@@ -78,6 +126,9 @@ class JovianApp extends StatefulWidget {
     this.initialTab = JovianTab.destiny,
     this.themeMode = ThemeMode.system,
     this.persistTheme = false,
+    this.themeBuilder = jovianTheme,
+    this.previewThemeMode,
+    this.previewTextScaler,
   });
 
   final OnlineGuideController? onlineGuide;
@@ -87,6 +138,9 @@ class JovianApp extends StatefulWidget {
   final JovianTab initialTab;
   final ThemeMode themeMode;
   final bool persistTheme;
+  final ThemeData Function(Brightness) themeBuilder;
+  final ThemeMode? previewThemeMode;
+  final TextScaler? previewTextScaler;
 
   @override
   State<JovianApp> createState() => _JovianAppState();
@@ -134,7 +188,13 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _connectInvitations();
     if (widget.persistTheme) {
-      unawaited(_readAppearance());
+      final binding = WidgetsBinding.instance;
+      if (!binding.firstFrameRasterized) {
+        binding.deferFirstFrame();
+        unawaited(_readAppearance().whenComplete(binding.allowFirstFrame));
+      } else {
+        unawaited(_readAppearance());
+      }
       unawaited(_readLanguage());
       unawaited(_dockAppearance.restore());
     }
@@ -307,9 +367,10 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) => MaterialApp.router(
     onGenerateTitle: (context) => context.uiLabel('木星环'),
     debugShowCheckedModeBanner: false,
-    theme: jovianTheme(Brightness.light),
-    darkTheme: jovianTheme(Brightness.dark),
-    themeMode: _themeMode,
+    theme: widget.themeBuilder(Brightness.light),
+    darkTheme: widget.themeBuilder(Brightness.dark),
+    themeMode: widget.previewThemeMode ?? _themeMode,
+    themeAnimationDuration: Duration.zero,
     locale: _language.locale,
     supportedLocales: [
       for (final language in InterfaceLanguage.values) language.locale,
@@ -328,7 +389,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         controller: _dockAppearance,
         child: InterfaceLanguageScope(onChanged: _changeLanguage, child: nav),
       );
-      return switch (widget.updates) {
+      final app = switch (widget.updates) {
         final updates? => AppUpdateHost(
           key: ValueKey(updates),
           updates: updates,
@@ -338,6 +399,37 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         ),
         null => viewport,
       };
+      final previewTextScaler = widget.previewTextScaler;
+      final preview = previewTextScaler == null
+          ? app
+          : MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: previewTextScaler),
+              child: app,
+            );
+      final theme = Theme.of(context);
+      if (kIsWeb ||
+          (theme.platform != TargetPlatform.iOS &&
+              theme.platform != TargetPlatform.android)) {
+        return JovianAppBackground(child: preview);
+      }
+      final statusStyle = jovianStatusBarStyle(theme.brightness);
+      final background = theme.scaffoldBackgroundColor;
+      return JovianAppBackground(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: theme.platform == TargetPlatform.android
+              ? statusStyle.copyWith(
+                  systemNavigationBarColor: background,
+                  systemNavigationBarDividerColor: background,
+                  systemNavigationBarIconBrightness:
+                      statusStyle.statusBarIconBrightness,
+                  systemNavigationBarContrastEnforced: false,
+                )
+              : statusStyle,
+          child: preview,
+        ),
+      );
     },
   );
 
@@ -508,6 +600,9 @@ class _AppHome extends StatefulWidget {
 }
 
 class _AppHomeState extends State<_AppHome> {
+  // The portable preview serves a temporary guest store at the same origin.
+  // Keep the other tabs independent of sign-in and external services.
+  AccountController? _offlineProfile;
   String? _scope;
   OnlineGuideController? _guide;
   final _socialReads = ValueNotifier(0);
@@ -527,6 +622,12 @@ class _AppHomeState extends State<_AppHome> {
   @override
   void initState() {
     super.initState();
+    if (widget.account == null &&
+        _localWeb &&
+        const bool.fromEnvironment('JOVIAN_OFFLINE_PROFILE')) {
+      _offlineProfile = configureAccount(value: '/');
+      unawaited(_offlineProfile?.initialize());
+    }
     if (widget.account case final account?) {
       account.addListener(_updateGuideOwner);
       _updateGuideOwner();
@@ -566,6 +667,7 @@ class _AppHomeState extends State<_AppHome> {
   @override
   void dispose() {
     widget.account?.removeListener(_updateGuideOwner);
+    _offlineProfile?.dispose();
     _guide?.dispose();
     _socialReads.dispose();
     super.dispose();
@@ -657,7 +759,7 @@ class _AppHomeState extends State<_AppHome> {
           },
         ),
       ),
-      JovianTab.account => switch (widget.account) {
+      JovianTab.account => switch (widget.account ?? _offlineProfile) {
         final account? => _sectionNavigator(
           context,
           tab,
@@ -669,7 +771,7 @@ class _AppHomeState extends State<_AppHome> {
                 widget.openProfileHistory(ProfileHistory.synastry),
             openDivinationHistory: () =>
                 widget.openProfileHistory(ProfileHistory.divination),
-            openWelcome: widget.openWelcome,
+            openWelcome: widget.account == null ? null : widget.openWelcome,
             themeMode: widget.themeMode,
             onThemeModeChanged: widget.onThemeModeChanged,
           ),
@@ -691,7 +793,7 @@ class _AppHomeState extends State<_AppHome> {
     active: active,
     sections: widget.sectionsFor(tab),
     buildSection: (target) => AccountSectionPage(
-      account: widget.account,
+      account: widget.account ?? (tab == JovianTab.account ? _offlineProfile : null),
       target: target,
       themeMode: widget.themeMode,
       onThemeModeChanged: widget.onThemeModeChanged,

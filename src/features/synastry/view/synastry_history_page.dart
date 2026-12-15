@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show Drag, PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/swipe_back.dart';
 import '../../../ui/theme.dart';
@@ -297,7 +300,6 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
 
   Widget _layout(BuildContext context, ReportHistoryController? history) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final scope = widget.controller.archiveScope;
     final searching = scope != null && _searchScope == scope;
     if (searching) _loadSearchPage(history, scope);
@@ -310,19 +312,24 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 540),
+              constraints: const BoxConstraints(maxWidth: jovianPageWidth),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: jovianToolbarAction.edge,
+                    ),
                     child: Row(
                       children: [
-                        if (searching)
-                          BackButton(onPressed: () => _setSearchScope(null))
-                        else
-                          const BackButton(),
-                        const SizedBox(width: 2),
+                        SizedBox.square(
+                          dimension: jovianToolbarHeight,
+                          child: searching
+                              ? BackButton(
+                                  onPressed: () => _setSearchScope(null),
+                                )
+                              : const BackButton(),
+                        ),
                         Expanded(
                           child: searching
                               ? _searchField(context)
@@ -330,18 +337,26 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                                   header: true,
                                   child: UiText(
                                     '合盘记录',
-                                    style: theme.textTheme.headlineMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                    style: jovianToolbarTitle(theme),
+                                    textAlign: TextAlign.center,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                         ),
-                        if (!searching && scope != null)
-                          IconButton(
-                            tooltip: context.uiLabel('搜索合盘记录'),
-                            onPressed: () => _setSearchScope(scope),
-                            icon: const Icon(Icons.search_rounded),
+                        if (!searching)
+                          SizedBox(
+                            width: jovianToolbarAction.width,
+                            child: scope == null
+                                ? null
+                                : IconButton(
+                                    tooltip: context.uiLabel('搜索合盘记录'),
+                                    onPressed: () => _setSearchScope(scope),
+                                    icon: JovianIcon(
+                                      Icons.search_rounded,
+                                      size: jovianToolbarAction.iconSize,
+                                    ),
+                                  ),
                           ),
                       ],
                     ),
@@ -368,7 +383,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
     textInputAction: TextInputAction.search,
     onChanged: _changeSearch,
     decoration: InputDecoration(
-      prefixIcon: const Icon(Icons.search_rounded),
+      prefixIcon: const JovianIcon(Icons.search_rounded),
       hintText: context.uiLabel('搜索姓名、报告标题或关系'),
       suffixIcon: _searchInput.text.isEmpty
           ? null
@@ -378,7 +393,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                 _searchInput.clear();
                 _changeSearch('');
               },
-              icon: const Icon(Icons.clear_rounded),
+              icon: const JovianIcon(Icons.clear_rounded),
             ),
     ),
   );
@@ -400,30 +415,32 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
         spacing: 8,
         children: [
           for (final (index, filter) in _ShelfFilter.values.indexed)
-            ChoiceChip(
-              key: _filterKeys[index],
-              selected: _filterIndex == index,
-              showCheckmark: false,
-              selectedColor: theme.colorScheme.primary,
-              backgroundColor: theme.brightness == Brightness.dark
-                  ? theme.colorScheme.surfaceContainerHigh
-                  : theme.colorScheme.surface,
-              shape: const StadiumBorder(),
-              side: BorderSide.none,
-              iconTheme: IconThemeData(
-                size: 16,
-                color: _filterIndex == index
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onSurfaceVariant,
+            FrostedChip(
+              child: ChoiceChip(
+                key: _filterKeys[index],
+                selected: _filterIndex == index,
+                showCheckmark: false,
+                shape: const StadiumBorder(),
+                side: BorderSide.none,
+                iconTheme: IconThemeData(
+                  size: 16,
+                  color: _filterIndex == index
+                      ? theme.colorScheme.onSurface
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+                avatar: JovianIcon(
+                  filter.icon,
+                  selected: _filterIndex == index,
+                ),
+                label: UiText(filter.label),
+                labelStyle: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: _filterIndex == index
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                ),
+                onSelected: (_) => _selectFilter(index),
               ),
-              avatar: Icon(filter.icon),
-              label: UiText(filter.label),
-              labelStyle: theme.textTheme.labelLarge?.copyWith(
-                color: _filterIndex == index
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onSurface,
-              ),
-              onSelected: (_) => _selectFilter(index),
             ),
         ],
       ),
@@ -650,7 +667,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                     _ShelfFilter.all => '暂无合盘报告。',
                     _ when hasMore => '已加载的记录中暂无此类报告。',
                     _ => '暂无此类合盘报告。',
-                  }, textAlign: TextAlign.center),
+                  }, textAlign: TextAlign.start),
                 ),
               ),
             if (hasMore &&

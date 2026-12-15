@@ -83,15 +83,17 @@ class _ReportPeriodsState extends State<_ReportPeriods> {
             runSpacing: 4,
             children: [
               for (final (index, item) in readings.indexed)
-                ChoiceChip(
-                  label: Text(_ageRange(item.period)),
-                  selected: selected == index,
-                  onSelected: (_) => setState(() => _selected = index),
-                  showCheckmark: false,
-                  labelStyle: const TextStyle(fontSize: 11),
-                  visualDensity: VisualDensity.compact,
-                  selectedColor: topic.tone.withValues(alpha: .20),
-                  side: BorderSide(color: topic.tone.withValues(alpha: .22)),
+                FrostedChip(
+                  child: ChoiceChip(
+                    label: Text(_ageRange(item.period)),
+                    selected: selected == index,
+                    onSelected: (_) => setState(() => _selected = index),
+                    showCheckmark: false,
+                    labelStyle: const TextStyle(fontSize: 11),
+                    visualDensity: VisualDensity.compact,
+                    selectedColor: topic.tone.withValues(alpha: .20),
+                    side: BorderSide(color: topic.tone.withValues(alpha: .22)),
+                  ),
                 ),
             ],
           ),
@@ -391,15 +393,17 @@ class _AnnualTimelineState extends State<_AnnualTimeline> {
           runSpacing: 4,
           children: [
             for (final year in years)
-              ChoiceChip(
-                label: Text('${year.year}'),
-                labelStyle: const TextStyle(fontSize: 11),
-                selected: entry.year == year.year,
-                showCheckmark: false,
-                selectedColor: topic.tone.withValues(alpha: .20),
-                side: BorderSide(color: topic.tone.withValues(alpha: .22)),
-                onSelected: (_) => setState(() => _chosenYear = year.year),
-                visualDensity: VisualDensity.compact,
+              FrostedChip(
+                child: ChoiceChip(
+                  label: Text('${year.year}'),
+                  labelStyle: const TextStyle(fontSize: 11),
+                  selected: entry.year == year.year,
+                  showCheckmark: false,
+                  selectedColor: topic.tone.withValues(alpha: .20),
+                  side: BorderSide(color: topic.tone.withValues(alpha: .22)),
+                  onSelected: (_) => setState(() => _chosenYear = year.year),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
           ],
         ),

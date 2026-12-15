@@ -3,6 +3,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../control/message_media.dart';
 import '../control/message_workspace_controller.dart';
@@ -415,7 +418,7 @@ class _MessageComposerState extends State<MessageComposer>
           alignment: Alignment.center,
           child: TextButton.icon(
             onPressed: () => setState(() => _toolPage = 1 - _toolPage),
-            icon: Icon(
+            icon: JovianIcon(
               _toolPage == 0
                   ? Icons.chevron_right_rounded
                   : Icons.chevron_left_rounded,
@@ -443,14 +446,16 @@ class _MessageComposerState extends State<MessageComposer>
           child: IconButton(
             tooltip: context.uiLabel('添加星轨短片'),
             style: IconButton.styleFrom(
-              backgroundColor: colors.secondaryContainer,
               foregroundColor: colors.onSecondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(layout.px(14)),
               ),
             ),
             onPressed: _stageOrbit,
-            icon: Icon(Icons.slow_motion_video_rounded, size: layout.px(44)),
+            icon: JovianIcon(
+              Icons.slow_motion_video_rounded,
+              size: layout.px(44),
+            ),
           ),
         ),
       ),
@@ -521,9 +526,7 @@ class _MessageComposerState extends State<MessageComposer>
       MediaQuery.textScalerOf(context).scale(reactionFont) + layout.px(18),
     );
     return Material(
-      color: _isGroup
-          ? groupChatBackground(theme)
-          : theme.scaffoldBackgroundColor,
+      color: _isGroup ? groupChatBackground(theme) : theme.colorScheme.surface,
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
@@ -551,34 +554,25 @@ class _MessageComposerState extends State<MessageComposer>
                             padding: EdgeInsetsDirectional.only(
                               end: _isGroup ? 8 : layout.px(15),
                             ),
-                            child: ActionChip(
-                              visualDensity: VisualDensity.compact,
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                              shape: _isGroup
-                                  ? RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    )
-                                  : null,
-                              side: _isGroup
-                                  ? BorderSide(color: colors.outlineVariant)
-                                  : BorderSide.none,
-                              backgroundColor: _isGroup
-                                  ? colors.surface
-                                  : colors.secondaryContainer,
-                              onPressed: canCompose
-                                  ? () => _sendQuick(symbol)
-                                  : null,
-                              label: Text(
-                                '$symbol ${context.uiLabel(label)}',
-                                style: TextStyle(
-                                  color: _isGroup
-                                      ? colors.onSurfaceVariant
-                                      : colors.onSecondaryContainer,
-                                  fontSize: reactionFont,
-                                  fontFamilyFallback: const [
-                                    messageEmojiFamily,
-                                  ],
+                            child: FrostedChip(
+                              child: ActionChip(
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onPressed: canCompose
+                                    ? () => _sendQuick(symbol)
+                                    : null,
+                                label: Text(
+                                  '$symbol ${context.uiLabel(label)}',
+                                  style: TextStyle(
+                                    color: _isGroup
+                                        ? colors.onSurfaceVariant
+                                        : colors.onSecondaryContainer,
+                                    fontSize: reactionFont,
+                                    fontFamilyFallback: const [
+                                      messageEmojiFamily,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -668,7 +662,7 @@ class _MessageComposerState extends State<MessageComposer>
                 tooltip: context.uiLabel('一起互动'),
                 style: actionStyle,
                 onPressed: canCompose ? () => _openActivities() : null,
-                icon: const Icon(Icons.widgets_outlined),
+                icon: const JovianIcon(Icons.widgets_outlined),
               ),
               Expanded(
                 child: _recording
@@ -715,10 +709,11 @@ class _MessageComposerState extends State<MessageComposer>
                   tooltip: context.uiLabel(_recording ? '结束录音' : '录音'),
                   style: actionStyle,
                   onPressed: locked ? null : _toggleVoice,
-                  icon: Icon(
+                  icon: JovianIcon(
                     _recording
                         ? Icons.stop_circle_outlined
                         : Icons.mic_none_rounded,
+                    selected: _recording,
                   ),
                 ),
               ),
@@ -735,7 +730,10 @@ class _MessageComposerState extends State<MessageComposer>
                       ? () => _togglePanel(_ComposerPanel.stickers)
                       : null,
                   isSelected: _panel == _ComposerPanel.stickers,
-                  icon: const Icon(Icons.emoji_emotions_outlined),
+                  icon: JovianIcon(
+                    Icons.emoji_emotions_outlined,
+                    selected: _panel == _ComposerPanel.stickers,
+                  ),
                 ),
                 IconButton(
                   tooltip: context.uiLabel('添加附件'),
@@ -743,10 +741,11 @@ class _MessageComposerState extends State<MessageComposer>
                   onPressed: canCompose
                       ? () => _togglePanel(_ComposerPanel.tools)
                       : null,
-                  icon: Icon(
+                  icon: JovianIcon(
                     _panel == _ComposerPanel.tools
                         ? Icons.close_rounded
                         : Icons.add_circle_outline_rounded,
+                    selected: _panel == _ComposerPanel.tools,
                   ),
                 ),
                 if (hasDraft || _sending)
@@ -761,7 +760,7 @@ class _MessageComposerState extends State<MessageComposer>
                             dimension: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.send_rounded),
+                        : const JovianIcon(Icons.send_rounded),
                   ),
               ],
             ],
@@ -787,7 +786,7 @@ class _MessageComposerState extends State<MessageComposer>
           padding: const EdgeInsetsDirectional.only(start: 10),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: colors.onSurfaceVariant),
+              JovianIcon(icon, size: 18, color: colors.onSurfaceVariant),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -795,7 +794,7 @@ class _MessageComposerState extends State<MessageComposer>
               IconButton(
                 tooltip: context.uiLabel(action),
                 onPressed: onRemove,
-                icon: const Icon(Icons.close_rounded, size: 18),
+                icon: const JovianIcon(Icons.close_rounded, size: 18),
               ),
             ],
           ),

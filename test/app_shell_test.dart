@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/rendering.dart';
@@ -5,18 +7,50 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../src/app/app_shell.dart' show JovianShell, JovianViewport;
+import '../src/app/app_shell.dart' show JovianShell;
 import '../src/app/main.dart';
 import '../src/features/synastry/view/synastry_orb_field.dart';
+import '../src/ui/app_background.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/tab_dock.dart';
+import '../src/ui/glyph_style.dart';
+import '../src/ui/liquid_glass.dart' show GlassMotion;
 import '../src/ui/tab_lens.dart';
 import '../src/ui/theme.dart';
 import 'support/birth_picker_fixture.dart';
 
 Finder _tab(JovianTab value) => find.byKey(ValueKey(value));
+final _lens = find.byKey(const ValueKey('tab-glass-lens'));
 
 void main() {
+  for (final mode in Brightness.values) {
+    testWidgets('shared $mode page background uses the plain theme color', (
+      tester,
+    ) async {
+      final theme = jovianTheme(mode);
+      await tester.pumpWidget(Theme(
+        data: theme,
+        child: const JovianAppBackground(child: SizedBox.expand()),
+      ));
+      expect(tester.widget<ColoredBox>(find.byType(ColoredBox)).color,
+          theme.scaffoldBackgroundColor);
+      expect(find.byType(DecoratedBox), findsNothing);
+    });
+  }
+
+  testWidgets('dock sits 4px above the visible bottom with no system inset', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_dockTestApp());
+    await tester.pumpAndSettle();
+    final surface = find.byKey(const ValueKey('tab-dock-glass-surface'));
+    expect(tester.getRect(surface).bottom, 840);
+    expect(tester.getSize(find.byType(NavigationBar)).height, 56);
+  });
   testWidgets(
     'the main pages and dock move together and support both swipes and taps',
     (tester) async {
@@ -98,16 +132,17 @@ void main() {
       );
       final nav = find.byType(NavigationBar);
       final scroll = find.byKey(scrollKey);
-      final bottom = tester.getRect(nav).bottom;
+      final glass = find.byKey(const ValueKey('tab-dock-glass-surface'));
+      final bottom = tester.getRect(glass).bottom;
       expect(tester.getSize(nav).height, 56);
       await tester.drag(scroll, const Offset(0, -260));
       await tester.pumpAndSettle();
-      expect(tester.getSize(nav).height, 44);
-      expect(tester.getRect(nav).bottom, bottom);
+      expect(tester.getSize(nav).height, 48);
+      expect(tester.getRect(glass).bottom, bottom);
       await tester.drag(scroll, const Offset(0, 90));
       await tester.pumpAndSettle();
       expect(tester.getSize(nav).height, 56);
-      expect(tester.getRect(nav).bottom, bottom);
+      expect(tester.getRect(glass).bottom, bottom);
     },
   );
 
@@ -157,7 +192,7 @@ void main() {
     final navigation = find.byType(NavigationBar);
     final viewportBackground = find
         .descendant(
-          of: find.byType(JovianViewport),
+          of: find.byType(JovianAppBackground),
           matching: find.byType(ColoredBox),
         )
         .first;
@@ -201,6 +236,11 @@ void main() {
         expect(tester.getCenter(assistant).dx, closeTo(centerX, 1));
         continue;
       }
+      if (tab == JovianTab.synastry) {
+        expect(find.byTooltip('合盘记录'), findsOneWidget);
+        expect(find.text('邀请好友合盘'), findsOneWidget);
+        continue;
+      }
       expect(
         find.descendant(
           of: find.byType(AppBar),
@@ -215,7 +255,11 @@ void main() {
         );
         expect(
           tester.widget<ColoredBox>(viewportBackground).color,
-          tester.widget<AppBar>(inboxToolbar).backgroundColor,
+          NavigationBarTheme.of(tester.element(inboxToolbar)).backgroundColor,
+        );
+        expect(
+          AppBarTheme.of(tester.element(inboxToolbar)).backgroundColor,
+          Colors.transparent,
         );
       }
     }
@@ -270,6 +314,7 @@ void main() {
       final glass = find.byKey(const ValueKey('tab-dock-glass-surface'));
       final fill =
           tester.widget<DecoratedBox>(glass).decoration as BoxDecoration;
+      expect(fill.gradient, isNull);
       expect(fill.color!.a, lessThan(.4));
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pump();
@@ -310,6 +355,13 @@ void main() {
     await tester.pumpAndSettle();
     final bar = find.byType(NavigationBar);
     expect(tester.getSize(bar).height, 56);
+    // Shu's resting lens keeps its original 1.36 aspect ratio on narrow screens.
+    final slotWidth = tester.getSize(bar).width / 5;
+    final width = (slotWidth - 8).clamp(1.0, 56 * 1.36);
+    expect(
+      tester.getSize(_lens).height,
+      closeTo((width / 1.36).clamp(22.0, 56.0), .5),
+    );
     final captions = ['Chart', 'Match', 'Reading', 'Messages', 'Profile'];
     final fullNames = [
       'Birth chart',
@@ -397,6 +449,13 @@ void main() {
       return canvas.invocations.map((entry) => entry.invocation).toList();
     }
 
+    Set<int> paintedFills() => {
+      for (final call in artworkCommands())
+        for (final arg in call.positionalArguments)
+          if (arg is Paint && arg.style == PaintingStyle.fill)
+            arg.color.toARGB32(),
+    };
+
     List<Path> iconMasks() => [
       for (final call in artworkCommands())
         if (call.memberName == #clipPath)
@@ -437,6 +496,7 @@ void main() {
       );
     }
 
+    expect(find.byType(GlassMotion), findsNothing);
     expect(iconMasks(), isEmpty);
     expect(dockBlur, findsOneWidget);
     expect(find.ancestor(of: lens, matching: dockBlur), findsOneWidget);
@@ -482,10 +542,21 @@ void main() {
     final masksBetweenTabs = iconMasks();
     expect(tester.widget<ColoredBox>(fill).color.a, 0);
     expect(masksBetweenTabs, hasLength(6));
+    await gesture.moveTo(Offset.lerp(start, target, .5)!.translate(0, -50));
+    await tester.pump();
+    expect(paintedFills(), contains(JovianPastels.violet.toARGB32()));
+    expect(paintedFills(), isNot(contains(JovianPastels.mint.toARGB32())));
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      JovianTab.synastry.index,
+    );
     await gesture.moveTo(target.translate(0, -50));
     await tester.pump();
     expect(dockBlur, findsOneWidget);
     expect(tester.widget<ColoredBox>(fill).color.a, 0);
+    // Shu reveals the passing icon's fill without committing the destination.
+    expect(paintedFills(), contains(JovianPastels.mint.toARGB32()));
+    expect(paintedFills(), isNot(contains(JovianPastels.violet.toARGB32())));
     final artworkLeft = tester.getTopLeft(artwork).dx;
     final lensFace = iconMasks()[1].getBounds();
     expect(lensFace.center.dx + artworkLeft, closeTo(target.dx, 1));
@@ -513,19 +584,16 @@ void main() {
     await gesture.up();
     await tester.pump();
     final messageBody = find.byKey(const ValueKey('body-messages'));
-    expect(TickerMode.of(tester.element(messageBody)), isFalse);
+    expect(TickerMode.valuesOf(tester.element(messageBody)).enabled, isTrue);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.messages.index,
     );
-    for (var frame = 0; frame < 8; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(TickerMode.of(tester.element(messageBody)), isFalse);
     await tester.pumpAndSettle();
-    expect(TickerMode.of(tester.element(messageBody)), isTrue);
     expect(tester.widget<ColoredBox>(fill).color, restingTint);
     expect(iconMasks(), isEmpty);
+    expect(paintedFills(), contains(JovianPastels.mint.toARGB32()));
+    expect(paintedFills(), isNot(contains(JovianPastels.blush.toARGB32())));
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.messages.index,
@@ -588,12 +656,193 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('back-to-back taps keep the most recent route before a frame', (
+    tester,
+  ) async {
+    _disableContinuousGuideMotion(tester);
+    await tester.pumpWidget(const JovianApp(initialTab: JovianTab.divination));
+    await tester.pumpAndSettle();
+    await tester.tap(_tab(JovianTab.messages));
+    await tester.tap(_tab(JovianTab.divination));
+    await tester.pumpAndSettle();
+    final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(nav.selectedIndex, JovianTab.divination.index);
+    expect(find.byTooltip('会话历史'), findsOneWidget);
+    expect(
+      tester.getCenter(_lens).dx,
+      closeTo(tester.getCenter(_tab(JovianTab.divination)).dx, 1),
+    );
+  });
+
+  for (final (platform, bottom, gestures) in const [
+    (TargetPlatform.iOS, 34.0, 0.0),
+    (TargetPlatform.android, 0.0, 24.0),
+    (TargetPlatform.android, 48.0, 0.0),
+  ]) {
+    testWidgets(
+      '${platform.name} dock respects a ${bottom + gestures}px system inset',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.viewPadding = FakeViewPadding(bottom: bottom);
+        tester.view.padding = FakeViewPadding(bottom: bottom);
+        tester.view.systemGestureInsets = FakeViewPadding(bottom: gestures);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetViewPadding);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetSystemGestureInsets);
+        _disableContinuousGuideMotion(tester);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: jovianTheme(Brightness.light).copyWith(platform: platform),
+            home: JovianShell(
+              initialTab: JovianTab.destiny,
+              buildPage: (_, tab, _, _) => Center(child: Text(tab.label)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final surface = find.byKey(const ValueKey('tab-dock-glass-surface'));
+        expect(tester.getRect(surface).bottom, 640 - bottom - gestures);
+        for (final tab in JovianTab.values) {
+          expect(tester.getSize(_tab(tab)).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(_tab(tab)).height, greaterThanOrEqualTo(48));
+        }
+        await tester.tap(_tab(JovianTab.messages));
+        await tester.pump();
+        expect(
+          tester.getCenter(_lens).dx,
+          closeTo(tester.getCenter(_tab(JovianTab.messages)).dx, 1),
+        );
+        expect(
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .animationDuration,
+          Duration.zero,
+        );
+      },
+    );
+  }
+
+  for (final nativePlatform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('${nativePlatform.name} status bar follows effective theme', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = nativePlatform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+      tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
+      _disableContinuousGuideMotion(tester);
+      final dispatcher = tester.binding.platformDispatcher;
+      addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+
+      void expectStatusBar(Brightness background, {Color? color}) {
+        final style = SystemChrome.latestStyle!;
+        expect(style.statusBarBrightness, background);
+        expect(
+          style.statusBarIconBrightness,
+          background == Brightness.light ? Brightness.dark : Brightness.light,
+        );
+        expect(style.statusBarColor, color);
+        if (nativePlatform == TargetPlatform.android) {
+          expect(
+            style.systemNavigationBarColor,
+            background == Brightness.light ? Colors.white : Colors.black,
+          );
+          expect(
+            style.systemNavigationBarIconBrightness,
+            style.statusBarIconBrightness,
+          );
+          expect(style.systemNavigationBarContrastEnforced, isFalse);
+        } else {
+          expect(style.systemNavigationBarColor, isNull);
+          expect(style.systemNavigationBarIconBrightness, isNull);
+        }
+      }
+
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpWidget(
+        const JovianApp(initialTab: JovianTab.divination),
+      );
+      await tester.pumpAndSettle();
+      expectStatusBar(Brightness.dark);
+
+      dispatcher.platformBrightnessTestValue = Brightness.light;
+      await tester.pumpAndSettle();
+      expectStatusBar(Brightness.light);
+      await tester.tap(_tab(JovianTab.synastry));
+      await tester.pumpAndSettle();
+      expectStatusBar(Brightness.light, color: Colors.transparent);
+
+      await tester.pumpWidget(
+        const JovianApp(
+          initialTab: JovianTab.divination,
+          previewThemeMode: ThemeMode.dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expectStatusBar(Brightness.dark, color: Colors.transparent);
+    });
+  }
+
+  testWidgets('small touch movement still switches tabs on release', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_dockTestApp());
+    await tester.pumpAndSettle();
+    final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+    final destination = tester.getCenter(_tab(JovianTab.messages));
+
+    final vertical = await tester.startGesture(destination);
+    await vertical.moveBy(const Offset(20, -30));
+    await tester.pump();
+    expect(pages.page, JovianTab.synastry.index);
+    await vertical.up();
+    await tester.pumpAndSettle();
+    expect(pages.page, JovianTab.synastry.index);
+
+    final tap = await tester.startGesture(destination);
+    await tap.moveBy(const Offset(9, 3));
+    await tester.pump();
+    expect(pages.page, JovianTab.synastry.index);
+    await tap.up();
+    await tester.pump();
+    expect(pages.page, JovianTab.messages.index);
+  });
+
+  testWidgets('an unconfirmed dock drag restores the active page', (
+    tester,
+  ) async {
+    final selections = <JovianTab>[];
+    await tester.pumpWidget(_dockTestApp(onTabSelected: selections.add));
+    await tester.pumpAndSettle();
+    final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+    final drag = await tester.startGesture(
+      tester.getCenter(_tab(JovianTab.synastry)),
+    );
+    await drag.moveTo(tester.getCenter(_tab(JovianTab.messages)));
+    await tester.pump();
+    expect(pages.page, closeTo(JovianTab.messages.index, .02));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(selections, [JovianTab.messages]);
+    expect(pages.page, JovianTab.synastry.index);
+    expect(
+      find.byKey(const ValueKey('body-synastry')).hitTestable(),
+      findsOneWidget,
+    );
+  });
 }
 
-Widget _dockTestApp() => MaterialApp(
+Widget _dockTestApp({ValueChanged<JovianTab>? onTabSelected}) => MaterialApp(
   theme: jovianTheme(Brightness.light),
   home: JovianShell(
     initialTab: JovianTab.synastry,
+    onTabSelected: onTabSelected,
     buildPage: (_, tab, _, _) => SizedBox.expand(
       child: Center(key: ValueKey('body-${tab.name}'), child: Text(tab.label)),
     ),

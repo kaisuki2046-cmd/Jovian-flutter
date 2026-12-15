@@ -7,24 +7,128 @@ typedef _OrbitSector = ({double start, double sweep});
 
 _OrbitSector _placementSector(int? index) {
   if (index == null) return (start: 0, sweep: 0);
-  final firstThree = index < 3;
-  return (
-    start: (firstThree ? index * 2 / 15 : .4 + (index - 3) * .1) * _orbitTurn,
-    sweep: (firstThree ? 2 / 15 : .1) * _orbitTurn,
-  );
+  final sweep = _orbitTurn / _signStyles.length;
+  return (start: index * sweep, sweep: sweep);
 }
 
-class _ReportOrbit extends StatefulWidget {
-  const _ReportOrbit({required this.placements, this.selected});
+class _ReportOrbit extends StatelessWidget {
+  const _ReportOrbit({required this.placement, this.selected});
 
-  final List<_Placement> placements;
+  final _Placement placement;
   final int? selected;
 
+  // Use the sign from the chart, since the order of cards varies by person.
+  ZodiacOrbit? get _illustration => switch (placement.sign) {
+    '白羊' => ZodiacOrbit.aries,
+    '狮子' => ZodiacOrbit.leo,
+    '处女' => ZodiacOrbit.virgo,
+    '双鱼' when placement.prefix == '水星' => ZodiacOrbit.mercuryPisces,
+    '双鱼' => ZodiacOrbit.venusPisces,
+    '双子' => ZodiacOrbit.gemini,
+    '巨蟹' => ZodiacOrbit.cancer,
+    '金牛' => ZodiacOrbit.taurus,
+    '天蝎' => ZodiacOrbit.scorpio,
+    '天秤' => ZodiacOrbit.libra,
+    '射手' => ZodiacOrbit.sagittarius,
+    '摩羯' => ZodiacOrbit.capricorn,
+    '水瓶' => ZodiacOrbit.aquarius,
+    _ => null,
+  };
+
   @override
-  State<_ReportOrbit> createState() => _ReportOrbitState();
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final caption = switch (placement.prefix) {
+      null => context.uiLabel('${placement.sign}座'),
+      final prefix when placement.sign.isEmpty =>
+        '${context.uiLabel(prefix)} · ${context.uiLabel('未提供')}',
+      final prefix => [
+        context.uiLabel(prefix),
+        context.uiLabel(placement.sign),
+      ].join(context.uiLanguage == InterfaceLanguage.chinese ? '' : ' in '),
+    };
+    final dial = switch (_illustration) {
+      null => null,
+      final sign => OrbitDial.zodiac(
+        sign,
+        key: sign == ZodiacOrbit.aries
+            ? const ValueKey('destiny-aries-orbit')
+            : null,
+      ),
+    };
+    if (dial != null && selected == null) return dial;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final diameter = bounds.biggest.shortestSide;
+        final label = Semantics(
+          liveRegion: true,
+          child: SizedBox(
+            width: diameter * .47,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                caption,
+                style: TextStyle(
+                  fontSize: math.min(14, diameter * .075),
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        );
+        if (dial != null) {
+          // The illustrated center already contains the glyph. Keep the
+          // placement label below the moving tracks inside the same square.
+          return Column(
+            children: [
+              Expanded(
+                child: Center(child: AspectRatio(aspectRatio: 1, child: dial)),
+              ),
+              SizedBox(height: diameter * .12, child: label),
+            ],
+          );
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            _ParticleTrack(
+              selected: selected,
+              accent: selected == null ? null : placement.color,
+            ),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: math.min(8, diameter * .035),
+                children: [
+                  _ZodiacSymbol(
+                    placement.glyph,
+                    size: selected == null
+                        ? diameter * .35
+                        : math.min(48, diameter * .23),
+                    color: colors.onSurface,
+                  ),
+                  if (selected != null) label,
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
-class _ReportOrbitState extends State<_ReportOrbit>
+class _ParticleTrack extends StatefulWidget {
+  const _ParticleTrack({required this.selected, required this.accent});
+
+  final int? selected;
+  final Color? accent;
+
+  @override
+  State<_ParticleTrack> createState() => _ParticleTrackState();
+}
+
+class _ParticleTrackState extends State<_ParticleTrack>
     with TickerProviderStateMixin {
   late final _phase = AnimationController(vsync: this, duration: _orbitPeriod);
   late final _selection = AnimationController(
@@ -63,7 +167,7 @@ class _ReportOrbitState extends State<_ReportOrbit>
   }
 
   @override
-  void didUpdateWidget(covariant _ReportOrbit oldWidget) {
+  void didUpdateWidget(covariant _ParticleTrack oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selected == widget.selected) return;
     final current = _sector();
@@ -84,71 +188,18 @@ class _ReportOrbitState extends State<_ReportOrbit>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final selected = widget.selected;
-    final placement = widget.placements[selected ?? 0];
-    final caption = placement.sign.isEmpty
-        ? '${context.uiLabel(placement.prefix)} · ${context.uiLabel('未提供')}'
-        : [
-            context.uiLabel(placement.prefix),
-            context.uiLabel(placement.sign),
-          ].join(context.uiLanguage == InterfaceLanguage.chinese ? '' : ' in ');
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        final diameter = bounds.biggest.shortestSide;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            RepaintBoundary(
-              child: CustomPaint(
-                willChange: _motion,
-                painter: _OrbitPainter(
-                  clock: _phase,
-                  selection: _selection,
-                  sector: _sector,
-                  accent: selected == null ? null : placement.color,
-                  light: colors.brightness == Brightness.light,
-                ),
-              ),
-            ),
-            Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: math.min(8, diameter * .035),
-                children: [
-                  _ZodiacSymbol(
-                    placement.glyph,
-                    size: selected == null
-                        ? diameter * .35
-                        : math.min(48, diameter * .23),
-                    color: colors.onSurface,
-                  ),
-                  if (selected != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: SizedBox(
-                        width: diameter * .47,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            caption,
-                            style: TextStyle(
-                              fontSize: math.min(14, diameter * .075),
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      willChange: _motion,
+      painter: _OrbitPainter(
+        clock: _phase,
+        selection: _selection,
+        sector: _sector,
+        accent: widget.accent,
+        light: Theme.of(context).brightness == Brightness.light,
+      ),
+    ),
+  );
 }
 
 typedef _OrbitParticle = ({

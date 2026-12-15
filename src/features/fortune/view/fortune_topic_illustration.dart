@@ -2,8 +2,81 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../model/fortune_note_content.dart' show fortuneDayOrdinal;
+
+part 'peach_blossoms.g.dart';
+
+class FortunePeachBlossomArt extends StatelessWidget {
+  const FortunePeachBlossomArt({
+    super.key,
+    required this.date,
+    required this.height,
+  });
+
+  final DateTime date;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    const flowers = _Blossom.values;
+    final flower = flowers[fortuneDayOrdinal(date) % flowers.length];
+    return SizedBox.square(
+      dimension: height,
+      child: CustomPaint(
+        key: ValueKey('peach-blossom-${flower.name}'),
+        painter: _PeachBlossomPainter(flower),
+      ),
+    );
+  }
+}
+
+class _PeachBlossomPainter extends CustomPainter {
+  const _PeachBlossomPainter(this.flower);
+
+  final _Blossom flower;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.shortestSide / 64;
+    if (scale <= 0) return;
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2 + 1.5 * scale);
+    canvas.scale(scale);
+    _paintBlossom(canvas, flower);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PeachBlossomPainter oldDelegate) =>
+      oldDelegate.flower != flower;
+}
+
+void _paintRing(Canvas canvas, int color, int count, double degrees, Path path) {
+  final paint = Paint()..color = Color(color);
+  canvas.save();
+  canvas.rotate(degrees * math.pi / 180);
+  for (var index = 0; index < count; index++) {
+    canvas.drawPath(path, paint);
+    if (index + 1 < count) canvas.rotate(2 * math.pi / count);
+  }
+  canvas.restore();
+}
+
+class FortuneWealthCoinArt extends StatelessWidget {
+  const FortuneWealthCoinArt({super.key, required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'src/features/fortune/assets/wealth-coin.png',
+    height: height,
+    fit: BoxFit.contain,
+    excludeFromSemantics: true,
+  );
+}
+
 enum FortuneTopicIllustrationKind {
-  outing(0xff487994, 0xff9bc8e1),
   romance(0xffaa536f, 0xffe7a5bc),
   wealth(0xff8b682d, 0xffe0bd7a);
 
@@ -21,30 +94,19 @@ class FortuneTopicIllustration extends StatelessWidget {
     super.key,
     required this.kind,
     required this.height,
-    this.inset = false,
   });
 
   final FortuneTopicIllustrationKind kind;
   final double height;
-  final bool inset;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final ink = kind.inkFor(colors.brightness);
-    final artwork = SizedBox(
+    return SizedBox(
       height: height,
       child: CustomPaint(painter: _TopicPainter(kind, ink, colors.surface)),
     );
-    return inset
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              color: ink.withValues(alpha: .09),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: artwork,
-          )
-        : artwork;
   }
 }
 
@@ -182,28 +244,6 @@ class _TopicPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
 
     switch (kind) {
-      case FortuneTopicIllustrationKind.outing:
-        canvas.drawOval(const Rect.fromLTWH(16, 11, 114, 63), soft);
-        final route = Path()
-          ..moveTo(26, 64)
-          ..cubicTo(38, 38, 65, 71, 79, 48)
-          ..quadraticBezierTo(88, 32, 117, 44);
-        for (final metric in route.computeMetrics()) {
-          for (double distance = 0; distance < metric.length; distance += 7) {
-            canvas.drawPath(metric.extractPath(distance, distance + 4), stroke);
-          }
-        }
-        canvas.drawCircle(const Offset(26, 64), 4.5, fill);
-        canvas.drawCircle(const Offset(26, 64), 4.5, stroke);
-        final pin = Path()
-          ..moveTo(117, 45)
-          ..cubicTo(111, 36, 105, 30, 105, 24)
-          ..cubicTo(105, 8, 129, 8, 129, 24)
-          ..cubicTo(129, 31, 124, 36, 117, 45)
-          ..close();
-        canvas.drawPath(pin, fill);
-        canvas.drawPath(pin, stroke);
-        canvas.drawCircle(const Offset(117, 24), 3.5, stroke);
       case FortuneTopicIllustrationKind.romance:
         canvas.drawCircle(const Offset(74, 43), 39, soft);
         _heart(canvas, const Offset(56, 47), 20, fill, stroke);

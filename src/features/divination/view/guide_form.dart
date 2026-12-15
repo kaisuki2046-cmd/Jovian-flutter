@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
@@ -18,6 +21,7 @@ import 'guide_report_delivery.dart';
 import 'legacy_reading_archive_view.dart';
 import 'reading_report_dialog.dart';
 import 'ritual/guide_ritual_dialog.dart';
+import 'ritual/local_tarot.dart';
 
 class GuideForm extends StatefulWidget {
   const GuideForm({
@@ -29,6 +33,9 @@ class GuideForm extends StatefulWidget {
     this.returnFromHistory,
     this.onHistoryVisibilityChanged,
     this.attachmentPicker,
+    this.previewOfflineRitual =
+        const bool.fromEnvironment('JOVIAN_OFFLINE_PROFILE') &&
+        const bool.fromEnvironment('JOVIAN_TAROT_PREVIEW'),
   });
 
   final OnlineGuideController? online;
@@ -38,6 +45,7 @@ class GuideForm extends StatefulWidget {
   final VoidCallback? returnFromHistory;
   final ValueChanged<bool>? onHistoryVisibilityChanged;
   final ComposerAttachmentPicker? attachmentPicker;
+  final bool previewOfflineRitual;
 
   @override
   State<GuideForm> createState() => _GuideFormState();
@@ -58,6 +66,7 @@ class _GuideFormState extends State<GuideForm>
   DialogRoute<void>? _reportRoute;
   DialogRoute<void>? _historyPreviewRoute;
   GuideRitualPresentation? _presentation;
+  LocalRitualSession? _localRitual;
   LegacyGuideConversation? _openLegacyConversation;
   String? _legacyResumeError;
   final _messageFiles = <String, List<ComposerAttachment>>{};
@@ -72,7 +81,9 @@ class _GuideFormState extends State<GuideForm>
   @override
   bool get wantKeepAlive => true;
 
-  GuideRitualSnapshot? get _snapshot => widget.online?.reading?.snapshot;
+  bool get _canPreview => widget.online == null && widget.previewOfflineRitual;
+  GuideRitualSnapshot? get _snapshot =>
+      _localRitual?.ritual.snapshot ?? widget.online?.reading?.snapshot;
 
   @override
   void initState() {
@@ -85,7 +96,8 @@ class _GuideFormState extends State<GuideForm>
   void didUpdateWidget(GuideForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.returnFromHistory == null) _openProfileHistory();
-    if (oldWidget.online != widget.online) {
+    if (oldWidget.online != widget.online ||
+        oldWidget.previewOfflineRitual != widget.previewOfflineRitual) {
       unawaited(_onlineChanges?.cancel());
       _onlineChanges = null;
       _clearDraft();
@@ -147,14 +159,27 @@ class _GuideFormState extends State<GuideForm>
   }
 
   void _sendQuestion() {
-    if (_attachmentSelection != null || widget.online?.busy == true) return;
+    if (_attachmentSelection != null ||
+        widget.online?.busy == true ||
+        _ritualRoute != null)
+      return;
     final question = _question.text.trim();
     if (question.isEmpty && _draftAttachments.isNotEmpty) {
       unawaited(_sendAttachments());
       return;
     }
     final online = widget.online;
-    if (online == null || _form.currentState?.validate() != true) return;
+    if (_form.currentState?.validate() != true) return;
+    if (online == null) {
+      if (!_canPreview || !widget.active) return;
+      FocusScope.of(context).unfocus();
+      setState(() {
+        _localRitual = LocalRitualSession.forQuestion(question);
+        _question.clear();
+      });
+      _openRitual();
+      return;
+    }
     FocusScope.of(context).unfocus();
     _presentation = null;
     setState(() {
@@ -304,10 +329,36 @@ class _GuideFormState extends State<GuideForm>
     if (!widget.active ||
         _ritualRoute != null ||
         _reportRoute != null ||
-        _snapshot == null ||
-        online == null ||
-        !online.canContinue)
+        _snapshot == null)
       return;
+    if (_localRitual case final preview?) {
+      _presentRitual(
+        (route, navigator) => GuideRitualDialog(
+          previewOnly: true,
+          presentation: preview.presentation,
+          changes: _ritualChanges,
+          snapshot: () => preview.ritual.snapshot,
+          busy: () => false,
+          error: () => null,
+          retry: () => null,
+          choose: (slot) {
+            if (!mounted || !route.isCurrent) return;
+            preview.pick(slot);
+            _ritualChanges.value++;
+          },
+          toss: () {
+            if (!mounted || !route.isCurrent) return;
+            preview.toss();
+            _ritualChanges.value++;
+          },
+          pause: () {
+            if (route.isCurrent) navigator.pop();
+          },
+        ),
+      );
+      return;
+    }
+    if (online == null || !online.canContinue) return;
     final historyId = online.activeHistoryId;
     final presentation = _presentation ??= GuideRitualPresentation(
       readingId: historyId,
@@ -315,14 +366,8 @@ class _GuideFormState extends State<GuideForm>
     presentation.revealed
       ..clear()
       ..addAll(online.revealedTarotSlots ?? const <int>{});
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final motionOff = MediaQuery.disableAnimationsOf(context);
-    late final DialogRoute<void> route;
-    route = DialogRoute<void>(
-      context: context,
-      barrierDismissible: false,
-      animationStyle: motionOff ? AnimationStyle.noAnimation : null,
-      builder: (_) => GuideRitualDialog(
+    _presentRitual(
+      (route, navigator) => GuideRitualDialog(
         presentation: presentation,
         changes: _ritualChanges,
         snapshot: () => mounted ? _snapshot : null,
@@ -359,12 +404,34 @@ class _GuideFormState extends State<GuideForm>
         },
       ),
     );
+  }
+
+  void _presentRitual(
+    Widget Function(DialogRoute<void>, NavigatorState) buildDialog,
+  ) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final motionOff = MediaQuery.disableAnimationsOf(context);
+    late final DialogRoute<void> route;
+    route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      useSafeArea: false,
+      animationStyle: motionOff ? AnimationStyle.noAnimation : null,
+      builder: (_) => buildDialog(route, navigator),
+    );
     _ritualRoute = route;
     unawaited(
       navigator.push(route).then((_) async {
         await route.completed;
         if (!mounted || _ritualRoute != route) return;
-        setState(() => _ritualRoute = null);
+        setState(() {
+          _ritualRoute = null;
+          final preview = _localRitual?.ritual.snapshot;
+          if (preview != null && preview.stage == GuideStage.reading) {
+            _question.text = preview.question;
+            _localRitual = null;
+          }
+        });
         _openFinishedReport();
       }),
     );
@@ -704,6 +771,7 @@ class _GuideFormState extends State<GuideForm>
 
   void _clearDraft({bool preserveClosingReport = false}) {
     _removeRitualRoute();
+    _localRitual = null;
     if (!preserveClosingReport) _removeReportRoute();
     _presentation = null;
     _question.clear();
@@ -737,8 +805,7 @@ class _GuideFormState extends State<GuideForm>
     super.build(context);
     final online = widget.online;
     final returnFromHistory = widget.returnFromHistory;
-    final (width: actionWidth, :edge, :iconSize) =
-        jovianTabToolbarActionMetrics(context);
+    final (width: actionWidth, :edge, :iconSize) = jovianToolbarAction;
     final deliveringReport =
         widget.active &&
         _ritualRoute == null &&
@@ -774,7 +841,7 @@ class _GuideFormState extends State<GuideForm>
           : AppBar(
               automaticallyImplyLeading: false,
               forceMaterialTransparency: true,
-              toolbarHeight: 64 * jovianPageScale(context),
+              toolbarHeight: jovianToolbarHeight,
               leadingWidth: edge + actionWidth,
               leading: Padding(
                 padding: EdgeInsetsDirectional.only(start: edge),
@@ -785,8 +852,12 @@ class _GuideFormState extends State<GuideForm>
                 SizedBox(
                   width: actionWidth,
                   child: IconButton(
+                    style: bareIconStyle,
                     tooltip: context.uiLabel('新对话'),
-                    icon: Icon(Icons.add_comment_outlined, size: iconSize),
+                    icon: JovianIcon(
+                      Icons.add_comment_outlined,
+                      size: iconSize,
+                    ),
                     onPressed: online?.busy == true
                         ? null
                         : () => _restart(newConversation: true),
@@ -826,10 +897,11 @@ class _GuideFormState extends State<GuideForm>
 
   Widget _historyAction(BuildContext context, double iconSize) => IconButton(
     key: _historyButton,
+    style: bareIconStyle,
     tooltip: context.uiLabel('会话历史'),
     icon: ValueListenableBuilder<double>(
       valueListenable: _historyHighlight,
-      child: Icon(Icons.menu_rounded, size: iconSize),
+      child: JovianIcon(Icons.menu_rounded, size: iconSize),
       builder: (context, highlight, icon) {
         if (highlight == 0) return icon!;
         final theme = Theme.of(context);
@@ -837,7 +909,7 @@ class _GuideFormState extends State<GuideForm>
         final tint = theme.brightness == Brightness.dark
             ? const Color(0xffefe5ff)
             : const Color(0xffa395d6);
-        return Icon(
+        return JovianIcon(
           Icons.menu_rounded,
           size: iconSize,
           color: Color.lerp(ink, tint, highlight * .38),
@@ -871,7 +943,8 @@ class _GuideFormState extends State<GuideForm>
     }
     final ritual = _snapshot;
     if (ritual != null &&
-        (ritual.stage != GuideStage.reading ||
+        (_localRitual != null ||
+            ritual.stage != GuideStage.reading ||
             widget.online?.needsTarotReveal == true)) {
       return _buildRitualPrompt(ritual);
     }
@@ -891,7 +964,7 @@ class _GuideFormState extends State<GuideForm>
       formKey: _form,
       controller: _question,
       focusNode: _questionFocus,
-      historyButton: _historyAction(context, 24),
+      historyButton: _historyAction(context, jovianToolbarAction.iconSize),
       backButton: widget.returnFromHistory == null
           ? null
           : BackButton(onPressed: widget.returnFromHistory),
@@ -902,7 +975,7 @@ class _GuideFormState extends State<GuideForm>
           ? '输入你想测算的问题…'
           : '接着上一题问',
       isSending: composerBusy,
-      canSendText: online != null,
+      canSendText: online != null || _canPreview,
       hasAttachments: _draftAttachments.isNotEmpty,
       onSubmit: (_) => _sendQuestion(),
       onStop: online?.canStopUnderstanding == true
@@ -934,18 +1007,28 @@ class _GuideFormState extends State<GuideForm>
           ),
       ],
       details: [
-        if (online == null) const UiText('算事服务当前未连接，暂时无法发送问题。'),
+        if (const bool.fromEnvironment('JOVIAN_TAROT_PREVIEW') &&
+            !busy &&
+            previousQuestion == null &&
+            reading == null)
+          const LocalTarotEntry(),
+        if (_canPreview)
+          UiText(
+            '离线预览 · 仅体验抽牌和投币，不生成解读',
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else if (online == null)
+          const UiText('算事服务当前未连接，暂时无法发送问题。'),
         if (!busy && reading?.report == null) ...[
-          if (previousQuestion != null)
-            Text(previousQuestion, textAlign: TextAlign.center),
+          if (previousQuestion != null) _guideParagraph(previousQuestion),
           if (lastTurn?.reply != null &&
               lastTurn?.readingId == null &&
               online?.canRetry != true) ...[
             ChatTimeLabel(sentAt: lastTurn!.sentAt),
-            Text(lastTurn.question, textAlign: TextAlign.center),
+            _guideParagraph(lastTurn.question),
             Semantics(
               liveRegion: true,
-              child: Text(lastTurn.reply!, textAlign: TextAlign.center),
+              child: _guideParagraph(lastTurn.reply!),
             ),
           ],
           for (final files in _offlineAttachments)
@@ -965,6 +1048,11 @@ class _GuideFormState extends State<GuideForm>
     );
   }
 
+  Widget _guideParagraph(String text) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Text(text, textAlign: TextAlign.start),
+  );
+
   Widget _buildRitualPrompt(GuideRitualSnapshot ritual) {
     final online = widget.online;
     final activeId = online?.activeHistoryId;
@@ -979,7 +1067,7 @@ class _GuideFormState extends State<GuideForm>
     return GuideLanding(
       controller: _question,
       showComposer: false,
-      historyButton: _historyAction(context, 24),
+      historyButton: _historyAction(context, jovianToolbarAction.iconSize),
       backButton: widget.returnFromHistory == null
           ? null
           : BackButton(onPressed: widget.returnFromHistory),
@@ -997,12 +1085,8 @@ class _GuideFormState extends State<GuideForm>
             )
           : null,
       details: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(ritual.question, textAlign: TextAlign.center),
-        ),
-        if (clarification != null)
-          Text(clarification, textAlign: TextAlign.center),
+        _guideParagraph(ritual.question),
+        if (clarification != null) _guideParagraph(clarification),
         if (turn != null && turn.attachmentNames.isNotEmpty)
           GuideQuestionBubble(
             '',
@@ -1024,7 +1108,7 @@ class _GuideFormState extends State<GuideForm>
       if (ritual.focus.trim().isNotEmpty &&
           ritual.focus != ritual.question) ...[
         const UiText('确认的关注点'),
-        Text(ritual.focus, textAlign: TextAlign.center),
+        _guideParagraph(ritual.focus),
       ],
       if (online.canContinue && !online.canRetry)
         TextButton(
@@ -1113,7 +1197,7 @@ class _GuideFormState extends State<GuideForm>
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Semantics(
             liveRegion: true,
-            child: UiText(message, textAlign: TextAlign.center),
+            child: _guideParagraph(context.uiLabel(message)),
           ),
         ),
       if (online.canRetry && !online.busy) ...[

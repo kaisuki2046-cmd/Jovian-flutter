@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/liquid_thumb.dart';
+
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/theme.dart';
 import '../../auth/control/account_controller.dart';
@@ -246,7 +248,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           Card(
                             child: Column(
                               children: [
-                                SwitchListTile(
+                                SlidingSwitchTile(
                                   title: const UiText('公开昵称'),
                                   value: _namePublic,
                                   onChanged: _busy
@@ -259,7 +261,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                   indent: 16,
                                   endIndent: 16,
                                 ),
-                                SwitchListTile(
+                                SlidingSwitchTile(
                                   title: const UiText('公开个人简介'),
                                   value: _bioPublic,
                                   onChanged: _busy

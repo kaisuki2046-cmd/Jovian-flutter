@@ -42,14 +42,23 @@ export function rawChartInput({ question, previousQuestion, draw, results, castS
   };
 }
 
+const proFormatCorrection = '\n再次生成时，严格使用三组段落数组：tarot 四项、meihua 三项、liuyao 三项。把额外的依据合并进已有段落。每组最后一项只用 text 写综述与行动建议，其他每项仅有 text 和 detail。只返回 JSON。';
+
 export async function generateProReport(task, options) {
-  const output = await requestStructuredOutput(rawChartInput(task), {
+  const input = rawChartInput(task);
+  const request = (instructions) => requestStructuredOutput(input, {
     ...options, provider: 'deepseek', model: proModel, chat: true, temperature: 0.4, maxOutputTokens: 8192,
-    instructions: proPrompt,
+    instructions,
   });
+  const output = await request(proPrompt);
   try {
     return parseProReport(output, false);
-  } catch (error) {
-    throw new ModelOutputError(error.message);
+  } catch {
+    const corrected = await request(proPrompt + proFormatCorrection);
+    try {
+      return parseProReport(corrected, false);
+    } catch (error) {
+      throw new ModelOutputError(error.message);
+    }
   }
 }

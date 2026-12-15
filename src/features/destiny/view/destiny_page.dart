@@ -4,6 +4,7 @@ import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 
 import '../../../ui/theme.dart';
@@ -154,10 +155,10 @@ class _DestinyPageState extends State<DestinyPage> {
                   Card(
                     child: ListTile(
                       onTap: () => open(null),
-                      leading: const Icon(Icons.calendar_month_outlined),
+                      leading: const JovianIcon(Icons.calendar_month_outlined),
                       title: const UiText('周期运势'),
                       subtitle: const UiText('日、周、月、年'),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const JovianIcon(Icons.chevron_right),
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -520,9 +521,9 @@ class _DestinyPageState extends State<DestinyPage> {
       ))
         Card(
           child: ListTile(
-            leading: const Icon(Icons.calendar_month_outlined),
+            leading: const JovianIcon(Icons.calendar_month_outlined),
             title: const UiText('查看此盘的周期运势'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const JovianIcon(Icons.chevron_right),
             onTap: () => open(id),
           ),
         ),

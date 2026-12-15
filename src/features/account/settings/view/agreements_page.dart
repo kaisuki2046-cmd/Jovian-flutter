@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/theme.dart';
@@ -71,7 +72,7 @@ class AccountAgreementsPage extends StatelessWidget {
                           subtitle: Text(
                             _confirmationLabel(context, confirmation),
                           ),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: const JovianIcon(Icons.chevron_right),
                           onTap: () => Navigator.of(context).push<void>(
                             MaterialPageRoute(
                               builder: (_) => _ConfirmedAgreementReader(
@@ -170,7 +171,7 @@ class _DirectoryLink extends StatelessWidget {
           if (version != null) '版本 $version',
         ].join(' · '),
       ),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const JovianIcon(Icons.chevron_right),
       onTap: () => Navigator.of(
         context,
       ).push<void>(MaterialPageRoute(builder: (_) => reader)),

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/theme.dart';
 
 import '../../../social/social.dart';
 import '../../auth/control/account_controller.dart';
@@ -114,7 +116,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
             final session = account.session;
             final guest = session?.kind == AccountKind.guest;
             return ListView(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 28),
+              padding: jovianPagePadding,
               children: [
                 if (account.authorizedSession case final member?
                     when member.kind == AccountKind.member) ...[
@@ -126,7 +128,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                       () => ProfileEditorPage(account: account, member: member),
                     ),
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: jovianCardGap),
                 ],
                 AccountEntryCard(
                   title: '账户与安全',
@@ -137,7 +139,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                     () => AccountSecurityPage(account: account),
                   ),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: jovianCardGap),
                 AccountEntryCard(
                   title: '隐私设置',
                   subtitle: '管理 AI 数据共享授权',
@@ -147,7 +149,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                     () => AccountPrivacyPage(account: account),
                   ),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: jovianCardGap),
                 AccountEntryCard(
                   title: '协议与政策',
                   subtitle: '查看现行版本和确认记录',
@@ -158,14 +160,14 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                   ),
                 ),
                 if (widget.onThemeModeChanged != null) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: jovianSectionGap),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                    padding: const EdgeInsets.only(bottom: jovianItemGap),
                     child: Semantics(
                       header: true,
                       child: UiText(
                         '偏好设置',
-                        style: Theme.of(context).textTheme.titleSmall,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                   ),
@@ -175,7 +177,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                     icon: Icons.tonality_outlined,
                     onTap: _openAppearance,
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: jovianCardGap),
                   AccountEntryCard(
                     title: '语言',
                     subtitle: context.uiLanguage.displayName,
@@ -264,7 +266,7 @@ class AccountPrivacyPage extends StatelessWidget {
               () => PrivacyRightsPage(account: account, owner: member.id),
             ),
           ),
-          const SizedBox(height: 9),
+          const SizedBox(height: jovianCardGap),
           AccountEntryCard(
             title: '预览他人可见内容',
             icon: Icons.visibility_outlined,
@@ -368,7 +370,7 @@ class AccountAboutPage extends StatelessWidget {
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   children: [
-                    Icon(
+                    JovianIcon(
                       Icons.auto_awesome_outlined,
                       size: 42,
                       color: Theme.of(context).colorScheme.primary,
@@ -398,13 +400,19 @@ class AccountAboutPage extends StatelessWidget {
                         child: Semantics(
                           container: true,
                           liveRegion: true,
-                          child: Text(message, textAlign: TextAlign.center),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(message, textAlign: TextAlign.start),
+                          ),
                         ),
                       ),
                     const SizedBox(height: 8),
-                    const UiText(
-                      '测算与解读仅供自我探索和参考。',
-                      textAlign: TextAlign.center,
+                    const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: UiText(
+                        '测算与解读仅供自我探索和参考。',
+                        textAlign: TextAlign.start,
+                      ),
                     ),
                   ],
                 ),

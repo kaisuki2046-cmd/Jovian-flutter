@@ -1,8 +1,10 @@
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart';
 import 'guide_conversation.dart' show GuideConversationReply, GuideFollowUpList;
 import 'hexagram_card.dart';
 import 'meihua_page.dart';
@@ -44,23 +46,23 @@ class LegacyReadingArchiveView extends StatelessWidget {
         : -1;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: jovianPageWidth),
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.symmetric(horizontal: jovianPageGutter),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
                   onPressed: busy ? null : close,
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const JovianIcon(Icons.arrow_back),
                   label: UiText(backLabel),
                 ),
               ),
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                padding: jovianPagePadding,
                 children: [
                   if (conversation.title.isNotEmpty)
                     Semantics(

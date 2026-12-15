@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../control/message_files.dart'
     if (dart.library.js_interop) '../control/message_files_web.dart'
@@ -171,7 +172,7 @@ class _MessageAttachmentViewState extends State<MessageAttachmentView> {
                         final playing = _audio?.state == PlayerState.playing;
                         return FilledButton.tonalIcon(
                           onPressed: _busy ? null : () => _playAudio(bytes),
-                          icon: Icon(
+                          icon: JovianIcon(
                             playing
                                 ? Icons.stop_rounded
                                 : Icons.play_arrow_rounded,
@@ -203,7 +204,7 @@ class _MessageAttachmentViewState extends State<MessageAttachmentView> {
                             ),
                             TextButton.icon(
                               onPressed: _busy ? null : () => _playVideo(bytes),
-                              icon: Icon(
+                              icon: JovianIcon(
                                 value.isPlaying
                                     ? Icons.pause
                                     : Icons.play_arrow,
@@ -216,11 +217,11 @@ class _MessageAttachmentViewState extends State<MessageAttachmentView> {
                     else
                       FilledButton.tonalIcon(
                         onPressed: _busy ? null : () => _playVideo(bytes),
-                        icon: const Icon(Icons.play_arrow_rounded),
+                        icon: const JovianIcon(Icons.play_arrow_rounded),
                         label: const UiText('播放视频'),
                       )
                   else
-                    Icon(mediaIcon(metadata.kind), size: 30),
+                    JovianIcon(mediaIcon(metadata.kind), size: 30),
                   const SizedBox(height: 10),
                   Text(messageSize(metadata.size)),
                 ],

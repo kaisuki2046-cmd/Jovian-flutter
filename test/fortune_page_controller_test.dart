@@ -16,10 +16,100 @@ import '../src/features/fortune/model/online_fortune.dart';
 import '../src/features/fortune/requests/fortune_report_api.dart';
 import '../src/features/fortune/view/fortune_page.dart';
 import '../src/features/fortune/view/fortune_report_history.dart';
+import '../src/features/fortune/view/fortune_topic_illustration.dart';
 import '../src/shared/http/json_client.dart';
 import 'support/fortune_local_fixture.dart';
 
 void main() {
+  testWidgets('daily artwork rotates at midnight in the displayed time zone', (
+    tester,
+  ) async {
+    final beforeMidnight = DateTime.utc(2026, 12, 12, 15, 59, 55);
+    var serverTime = beforeMidnight;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FortunePage(
+          loadDisplay: () async => (
+            zone: 'Asia/Shanghai',
+            clock: (int time) => time + const Duration(hours: 8).inMilliseconds,
+          ),
+          readServerTime: () async => serverTime,
+          local: const FortuneLocalFixture(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    String artwork(String name) {
+      final image = find.descendant(
+        of: find.byKey(ValueKey('fortune-$name-card')),
+        matching: find.byType(Image),
+      );
+      return (tester.widget<Image>(image).image as AssetImage).assetName
+          .split('/')
+          .last;
+    }
+
+    ({String outing, String blossom}) dailyArtwork() {
+      final art = find.descendant(
+        of: find.byKey(const ValueKey('fortune-romance-card')),
+        matching: find.byType(FortunePeachBlossomArt),
+      );
+      expect(
+        find.descendant(of: art, matching: find.byType(Image)),
+        findsNothing,
+      );
+      final flower = find.descendant(
+        of: art,
+        matching: find.byType(CustomPaint),
+      );
+      expect(flower, findsOneWidget);
+      final drawing = tester.widget<CustomPaint>(flower);
+      expect(drawing.painter, isNotNull);
+      expect(tester.getSize(flower).height, 64);
+      return (
+        outing: artwork('outing'),
+        blossom: (drawing.key as ValueKey<String>).value,
+      );
+    }
+
+    final first = dailyArtwork();
+    await tester.tap(find.text('刷新日期'));
+    await tester.pumpAndSettle();
+    expect(dailyArtwork(), first);
+
+    final nextMidnight = beforeMidnight.add(const Duration(seconds: 5));
+    serverTime = nextMidnight;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(serverTime.day, beforeMidnight.day);
+    final second = dailyArtwork();
+    expect(second.outing, isNot(first.outing));
+    expect(second.blossom, isNot(first.blossom));
+
+    final visited = [first, second];
+    for (var day = 1; day <= 3; day++) {
+      serverTime = nextMidnight.add(Duration(days: day));
+      await tester.pump(const Duration(days: 1));
+      await tester.pumpAndSettle();
+      visited.add(dailyArtwork());
+    }
+    expect(visited.take(4).map((entry) => entry.outing).toSet(), {
+      'scooter.png',
+      'transit.png',
+      'bicycle.png',
+      'car.png',
+    });
+    expect(visited.last.outing, first.outing);
+    expect(visited.take(3).map((entry) => entry.blossom), [
+      'peach-blossom-rounded',
+      'peach-blossom-layered',
+      'peach-blossom-pointed',
+    ]);
+    expect(visited[3].blossom, first.blossom);
+    expect(visited[4].blossom, second.blossom);
+  });
+
   testWidgets('shows the saved window if fortune verification is unavailable', (
     tester,
   ) async {

@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/frosted_glass.dart';
+
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/theme.dart';
@@ -91,7 +94,7 @@ class _AccountPageState extends State<AccountPage> {
           session != null &&
           _account.agreementState?.requiredAccepted != true;
       final statusPadding = showDashboard
-          ? const EdgeInsets.symmetric(horizontal: 16)
+          ? const EdgeInsets.symmetric(horizontal: jovianPageGutter)
           : EdgeInsets.zero;
       final innerWelcome =
           widget.standalone && !renewAgreement && _pane != _WelcomePane.landing;
@@ -106,7 +109,6 @@ class _AccountPageState extends State<AccountPage> {
           if (!didPop && innerWelcome) _returnToLanding();
         },
         child: Scaffold(
-          backgroundColor: widget.standalone ? null : Colors.transparent,
           appBar: widget.standalone
               ? null
               : showDashboard
@@ -123,9 +125,7 @@ class _AccountPageState extends State<AccountPage> {
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: widget.standalone ? 480 : double.infinity,
-                ),
+                constraints: const BoxConstraints(maxWidth: jovianPageWidth),
                 child: AutofillGroup(
                   child: ListView(
                     key: ValueKey(widget.standalone ? _pane : null),
@@ -287,7 +287,7 @@ class _AccountPageState extends State<AccountPage> {
           children: [
             TextButton.icon(
               onPressed: disabled ? null : _returnToLanding,
-              icon: const Icon(Icons.arrow_back_rounded),
+              icon: const JovianIcon(Icons.arrow_back_rounded),
               label: const UiText('返回'),
             ),
             if (_pane == _WelcomePane.phone && _registrationAvailable)
@@ -321,7 +321,7 @@ class _AccountPageState extends State<AccountPage> {
               radius: 23,
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
               foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
-              child: const Icon(Icons.person_outline),
+              child: const JovianIcon(Icons.person_outline),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -346,10 +346,12 @@ class _AccountPageState extends State<AccountPage> {
               if (capabilities?.phoneCodesAvailable == true)
                 (AuthMethod.phoneCode, '短信验证码登录'),
             ])
-              ChoiceChip(
-                label: UiText(label),
-                selected: _method == method,
-                onSelected: disabled ? null : (_) => _selectMethod(method),
+              FrostedChip(
+                child: ChoiceChip(
+                  label: UiText(label),
+                  selected: _method == method,
+                  onSelected: disabled ? null : (_) => _selectMethod(method),
+                ),
               ),
           ],
         ),
@@ -431,7 +433,7 @@ class _AccountPageState extends State<AccountPage> {
               onPressed: disabled
                   ? null
                   : () => setState(() => _passwordVisible = !_passwordVisible),
-              icon: Icon(
+              icon: JovianIcon(
                 _passwordVisible
                     ? Icons.visibility_off_outlined
                     : Icons.visibility_outlined,
@@ -535,7 +537,7 @@ class _AccountPageState extends State<AccountPage> {
               ? '微信和 QQ 登录暂不可用。'
               : '第三方登录使用本机模拟身份。',
           style: small,
-          textAlign: TextAlign.center,
+          textAlign: TextAlign.start,
         ),
       Wrap(
         alignment: WrapAlignment.center,
@@ -673,7 +675,7 @@ class _AccountPageState extends State<AccountPage> {
               ? '微信和 QQ 登录暂不可用。'
               : '第三方登录使用本机模拟身份。',
           style: Theme.of(context).textTheme.bodySmall,
-          textAlign: TextAlign.center,
+          textAlign: TextAlign.start,
         ),
       if (_validation case final message?)
         Semantics(
@@ -721,7 +723,7 @@ class _AccountPageState extends State<AccountPage> {
                   IconButton(
                     tooltip: context.uiLabel('关闭'),
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const JovianIcon(Icons.close_rounded),
                   ),
                 ],
               ),
@@ -1051,7 +1053,7 @@ class _WelcomeBrand extends StatelessWidget {
                   radius: 25,
                   backgroundColor: theme.colorScheme.primaryContainer,
                   foregroundColor: theme.colorScheme.onPrimaryContainer,
-                  child: const Icon(Icons.public, size: 30),
+                  child: const JovianIcon(Icons.public, size: 30),
                 ),
                 Transform.rotate(
                   angle: -.38,

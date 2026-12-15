@@ -20,23 +20,27 @@ class _SymbolCover extends StatelessWidget {
     required this.icon,
     required this.child,
     required this.onTap,
+    this.surfaceColor,
   });
 
   final String title;
   final IconData icon;
   final Widget child;
   final VoidCallback onTap;
+  final Color? surfaceColor;
 
   @override
   Widget build(BuildContext context) => _ReportGlass(
+    surfaceColor: surfaceColor,
     padding: const EdgeInsets.fromLTRB(12, 11, 12, 8),
     onTap: onTap,
     child: Column(
       children: [
         Row(
+          spacing: 5,
           children: [
             Expanded(child: _ReportLabel(title, icon)),
-            Icon(
+            JovianIcon(
               Icons.chevron_right_rounded,
               size: 15,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -60,18 +64,20 @@ class _ReportDetailHeading extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(0, 8, 0, 14),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 6,
       children: [
         Semantics(
           header: true,
           child: UiText(
             title,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall,
           ),
         ),
         UiText(
           description,
+          textAlign: TextAlign.start,
           style: TextStyle(
             fontSize: 12,
             height: 1.5,
@@ -101,8 +107,8 @@ Color _godTone(ColorScheme colors, ReportGod god) {
   return colors.brightness == Brightness.dark ? dark : light;
 }
 
-List<ReportGodShare> _bottleGods(List<ReportGodShare> gods) =>
-    gods.take(3).toList();
+Iterable<ReportGodShare> _bottleGods(List<ReportGodShare> gods) =>
+    gods.where((entry) => entry.share.isFinite && entry.share > 0).take(3);
 
 class _TenGodBottle extends StatefulWidget {
   const _TenGodBottle({required this.gods, this.large = false});
@@ -118,15 +124,27 @@ class _TenGodBottleState extends State<_TenGodBottle>
     with SingleTickerProviderStateMixin {
   late final _wave = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 5300),
+    duration: const Duration(seconds: 8),
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncWave();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TenGodBottle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncWave();
+  }
+
+  void _syncWave() {
     final active =
         !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
+        ModalRoute.isCurrentOf(context) != false &&
+        TickerMode.valuesOf(context).enabled &&
+        _bottleGods(widget.gods).isNotEmpty;
     if (active && !_wave.isAnimating) {
       _wave.repeat();
     } else if (!active) {
@@ -142,8 +160,13 @@ class _TenGodBottleState extends State<_TenGodBottle>
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final list = _bottleGods(widget.gods);
+    final list = _bottleGods(widget.gods).toList();
+    final names = [for (final entry in list) _godName(context, entry.god)];
+    final namesWithShares = [
+      for (final (index, entry) in list.indexed)
+        '${names[index]} ${_percent(entry.share)}',
+    ];
+    final labels = widget.large ? namesWithShares : names;
     final remainder =
         (100.0 - list.fold(0.0, (total, entry) => total + entry.share)).clamp(
           0.0,
@@ -153,51 +176,23 @@ class _TenGodBottleState extends State<_TenGodBottle>
       label: list.isEmpty
           ? context.uiLabel('暂无十神占比')
           : [
-              for (final entry in list)
-                '${_godName(context, entry.god)} ${_percent(entry.share)}',
+              ...namesWithShares,
               if (remainder > .05)
                 '${context.uiLabel('其余十神')} ${_percent(remainder)}',
             ].join(' · '),
       child: RepaintBoundary(
-        child: CustomPaint(
-          key: const ValueKey('personal-report-ten-god-bottle'),
-          willChange: _wave.isAnimating,
-          painter: _BottlePainter(
-            wave: _wave,
-            large: widget.large,
-            colors: colors,
-            bands: [
-              for (final entry in list)
-                (
-                  name: _godName(context, entry.god),
-                  share: entry.share,
-                  color: _godTone(colors, entry.god),
-                ),
-            ],
-          ),
-          child: const SizedBox.expand(),
+        key: const ValueKey('personal-report-ten-god-bottle'),
+        child: _WishBottle(
+          wave: _wave,
+          layers: [
+            for (final (index, entry) in list.indexed)
+              (label: labels[index], share: entry.share),
+          ],
         ),
       ),
     );
   }
 }
-
-typedef _BottleBand = ({String name, double share, Color color});
-
-final _vialShape = Path()
-  ..moveTo(29, 23)
-  ..cubicTo(42, 9, 113, 9, 144, 19)
-  ..cubicTo(160, 26, 152, 34, 137, 34)
-  ..cubicTo(122, 36, 116, 44, 118, 55)
-  ..cubicTo(118, 69, 137, 72, 150, 85)
-  ..cubicTo(170, 107, 164, 158, 149, 173)
-  ..cubicTo(139, 186, 61, 187, 40, 177)
-  ..cubicTo(20, 172, 16, 152, 17, 124)
-  ..cubicTo(17, 102, 26, 83, 45, 75)
-  ..cubicTo(61, 66, 67, 55, 59, 45)
-  ..cubicTo(53, 36, 23, 40, 22, 31)
-  ..quadraticBezierTo(23, 27, 29, 23)
-  ..close();
 
 void _inkStroke(
   Canvas canvas,
@@ -225,164 +220,6 @@ void _inkStroke(
   }
 }
 
-class _BottlePainter extends CustomPainter {
-  _BottlePainter({
-    required this.wave,
-    required this.colors,
-    required this.bands,
-    required this.large,
-  }) : super(repaint: wave);
-
-  final Animation<double> wave;
-  final ColorScheme colors;
-  final List<_BottleBand> bands;
-  final bool large;
-
-  void _label(
-    Canvas canvas,
-    String text,
-    Color color,
-    double y,
-    double height,
-  ) {
-    final label = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontSize: math.min(large ? 12.5 : 15, height * .69),
-          fontWeight: FontWeight.w600,
-          color: color,
-          height: 1,
-          fontFamily: 'JovianSansSC',
-          letterSpacing: .4,
-        ),
-      ),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: 90);
-    label.paint(canvas, Offset(91 - label.width / 2, y - label.height / 2));
-    label.dispose();
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = math.min(size.width / 177, size.height / 193);
-    if (scale <= 0) return;
-    final ink = colors.onSurface.withValues(alpha: .90);
-    final phase = wave.value * math.pi * 2;
-    final sway = math.sin(phase);
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(scale);
-    canvas.rotate(sway * .031);
-    canvas.translate(-89, -94);
-
-    canvas.save();
-    canvas.clipPath(_vialShape);
-    const top = 30.0;
-    const bottom = 176.0;
-    var floor = bottom;
-    for (final (index, band) in bands.reversed.indexed) {
-      final thickness = band.share * (bottom - top) / 100;
-      final level = floor - thickness;
-      final tension = math.min(6, thickness / 3);
-      final slope = math.sin(phase - .9 + index * .72) * tension;
-      final ripple = math.cos(phase * 2 - index * .88) * tension;
-      final line = Path()
-        ..moveTo(10, level + slope)
-        ..cubicTo(
-          36,
-          level - ripple - 3,
-          59,
-          level - ripple * .55 - 2,
-          88,
-          level,
-        )
-        ..cubicTo(
-          107,
-          level + ripple * .55 + 1.5,
-          133,
-          level - slope * .58 + 2,
-          168,
-          level - slope,
-        );
-      _inkStroke(canvas, line, band.color, width: 2.7);
-      if (thickness >= 9) {
-        final share = large ? ' ${_percent(band.share)}' : '';
-        _label(
-          canvas,
-          '${band.name}$share',
-          ink,
-          level + thickness * .57,
-          thickness,
-        );
-      }
-      floor = level;
-    }
-    if (bands.isNotEmpty && floor - top >= 6) {
-      _label(
-        canvas,
-        '···',
-        ink.withValues(alpha: .63),
-        (floor + top) / 2,
-        floor - top,
-      );
-    }
-    canvas.restore();
-
-    _inkStroke(canvas, _vialShape, ink, width: 2.4);
-    _inkStroke(
-      canvas,
-      Path()
-        ..moveTo(34, 23)
-        ..cubicTo(69, 13, 111, 16, 143, 23),
-      ink.withValues(alpha: .37),
-      width: 1.2,
-      echo: false,
-    );
-    _inkStroke(
-      canvas,
-      Path()
-        ..moveTo(29, 118)
-        ..quadraticBezierTo(28, 96, 43, 88)
-        ..moveTo(126, 174)
-        ..quadraticBezierTo(143, 174, 149, 153),
-      ink.withValues(alpha: .29),
-      width: 1.05,
-      echo: false,
-    );
-    final fleck = Color.lerp(
-      ink,
-      bands.firstOrNull?.color ?? ink,
-      .7,
-    )!.withValues(alpha: .71);
-    _inkStroke(
-      canvas,
-      Path()
-        ..moveTo(158, 53)
-        ..lineTo(159, 68)
-        ..moveTo(152, 61)
-        ..lineTo(165, 59)
-        ..moveTo(9, 74)
-        ..lineTo(10, 83)
-        ..moveTo(5, 79)
-        ..lineTo(14, 78),
-      fleck,
-      width: 1.5,
-      echo: false,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_BottlePainter oldDelegate) =>
-      colors != oldDelegate.colors ||
-      bands != oldDelegate.bands ||
-      large != oldDelegate.large;
-}
-
 class _TenGodDetail extends StatelessWidget {
   const _TenGodDetail({required this.data});
 
@@ -392,10 +229,10 @@ class _TenGodDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final subtitles = data.example
-        ? '示例用瓶中波纹展示三种主要十神，省略号代表其余。'
+        ? '从上到下，依次是示例命盘中占比最高的三种十神。'
         : data.weighted
-        ? '波纹高度按命盘的月令加权占比绘制，省略号代表其余。'
-        : '波纹高度按可确认的透干与藏干十神次数绘制，省略号代表其余。';
+        ? '十神占比按月令加权计算，从高到低排列。'
+        : '十神占比按各自在透干和藏干中出现的次数计算。';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
@@ -527,7 +364,7 @@ class _TenGodMark extends StatelessWidget {
         ),
         child: god == ReportGod.peer
             ? CustomPaint(painter: _PeerMark(color))
-            : Icon(icon, size: 17, color: color),
+            : JovianIcon(icon, size: 17, color: color),
       ),
     );
   }

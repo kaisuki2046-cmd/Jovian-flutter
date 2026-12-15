@@ -3,7 +3,11 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/liquid_glass.dart';
+
+import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart' show jovianPageGutter, jovianSegmentLabel;
 import 'fortune_period_palette.dart';
 
 class FortunePeriodPager extends StatefulWidget {
@@ -86,14 +90,19 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
 
   Future<void> _snap(int index) async {
     final target = index.clamp(0, _periods.length - 1);
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final remaining = (target - _position.value).abs();
+    if (MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        remaining < .005) {
       _position.value = target.toDouble();
     } else {
       try {
         await _position
             .animateTo(
               target.toDouble(),
-              duration: const Duration(milliseconds: 230),
+              duration: Duration(
+                milliseconds: (96 + 72 * remaining).round().clamp(96, 215),
+              ),
               curve: Curves.easeOutCubic,
             )
             .orCancel;
@@ -193,18 +202,18 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
   Widget _strip(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        jovianPageGutter,
+        8,
+        jovianPageGutter,
+        4,
+      ),
       child: SizedBox(
         key: const ValueKey('fortune-period-switcher'),
-        width: 312,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            color: dark ? colors.surfaceContainerLow : Colors.white,
-            border: Border.all(color: colors.onSurface.withValues(alpha: .09)),
-          ),
+        child: FrostedGlass.control(
+          borderRadius: BorderRadius.circular(14),
           child: Padding(
             padding: const EdgeInsets.all(3),
             child: LayoutBuilder(
@@ -222,103 +231,84 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
                       _track(details, bounds.maxWidth, strip: true),
                   onHorizontalDragEnd: (_) => _snap(_position.value.round()),
                   onHorizontalDragCancel: () => _snap(widget.period.index),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: AnimatedBuilder(
-                          animation: _position,
-                          builder: (context, _) {
-                            final position = _position.value;
-                            final left = fortunePeriodColors(
-                              _periods[position.floor()],
-                              theme.brightness,
-                            );
-                            final right = fortunePeriodColors(
-                              _periods[position.ceil()],
-                              theme.brightness,
-                            );
-                            final fraction = position - position.floor();
-                            final accent = Color.lerp(
-                              left.ink,
-                              right.ink,
-                              fraction,
-                            )!;
-                            return Align(
-                              alignment: Alignment(
-                                2 * position / (_periods.length - 1) - 1,
-                                0,
-                              ),
-                              child: FractionallySizedBox(
-                                widthFactor: 1 / _periods.length,
-                                heightFactor: 1,
-                                child: DecoratedBox(
-                                  key: const ValueKey('fortune-period-thumb'),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(11),
-                                    color: Color.lerp(
-                                      left.lead,
-                                      right.lead,
-                                      fraction,
-                                    ),
-                                    border: Border.all(
-                                      color: accent.withValues(
-                                        alpha: dark ? .64 : .27,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                  child: AnimatedBuilder(
+                    animation: _position,
+                    builder: (context, labels) {
+                      final position = _position.value;
+                      final left = fortunePeriodColors(
+                        _periods[position.floor()],
+                        theme.brightness,
+                      );
+                      final right = fortunePeriodColors(
+                        _periods[position.ceil()],
+                        theme.brightness,
+                      );
+                      final fraction = position - position.floor();
+                      final accent = Color.lerp(left.ink, right.ink, fraction)!;
+                      return LiquidSegments(
+                        thumbKey: const ValueKey('fortune-period-thumb'),
+                        position: position,
+                        count: _periods.length,
+                        tint: accent,
+                        resting: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          color: Color.lerp(left.lead, right.lead, fraction),
+                          border: Border.all(
+                            color: accent.withValues(
+                              alpha: theme.brightness == Brightness.dark
+                                  ? .64
+                                  : .27,
+                            ),
+                          ),
                         ),
-                      ),
-                      Row(
-                        children: [
-                          for (final (index, period) in _periods.indexed)
-                            Expanded(
-                              child: Semantics(
-                                selected: period == widget.period,
-                                inMutuallyExclusiveGroup: true,
-                                child: TextButton(
-                                  key: ValueKey(('fortune-period-tab', period)),
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(0, 38),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 3,
-                                      vertical: 7,
-                                    ),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    shape: const RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.all(
-                                        Radius.circular(11),
-                                      ),
-                                    ),
-                                    foregroundColor: period == widget.period
-                                        ? fortunePeriodColors(
-                                            period,
-                                            theme.brightness,
-                                          ).ink
-                                        : colors.onSurfaceVariant,
+                        child: labels!,
+                      );
+                    },
+                    child: Row(
+                      children: [
+                        for (final (index, period) in _periods.indexed)
+                          Expanded(
+                            child: Semantics(
+                              selected: period == widget.period,
+                              inMutuallyExclusiveGroup: true,
+                              child: TextButton(
+                                key: ValueKey(('fortune-period-tab', period)),
+                                style: TextButton.styleFrom(
+                                  textStyle: jovianSegmentLabel(
+                                    theme,
+                                    selected: period == widget.period,
                                   ),
-                                  onPressed: () => _snap(index),
-                                  child: UiText(
-                                    const ['今日', '本周', '本月', '本年'][index],
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      height: 1.2,
-                                      fontWeight: period == widget.period
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                    vertical: 7,
                                   ),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  foregroundColor: period == widget.period
+                                      ? fortunePeriodColors(
+                                          period,
+                                          theme.brightness,
+                                        ).ink
+                                      : Color.lerp(
+                                          colors.onSurfaceVariant,
+                                          colors.onSurface,
+                                          .5,
+                                        ),
+                                ).copyWith(backgroundBuilder: useParentGlass),
+                                onPressed: () => _snap(index),
+                                child: UiText(
+                                  const ['今日', '本周', '本月', '本年'][index],
+                                  textAlign: TextAlign.center,
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                    ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

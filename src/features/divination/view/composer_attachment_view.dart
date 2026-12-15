@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 
 import 'composer_attachment.dart';
@@ -162,7 +163,7 @@ class _ComposerAttachmentTileState extends State<ComposerAttachmentTile> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          JovianIcon(
                             image
                                 ? Icons.image_outlined
                                 : Icons.insert_drive_file_outlined,
@@ -199,7 +200,7 @@ class _ComposerAttachmentTileState extends State<ComposerAttachmentTile> {
               IconButton(
                 tooltip: '移除附件 ${attachment.name}',
                 onPressed: dismiss,
-                icon: const Icon(Icons.close, size: 17),
+                icon: const JovianIcon(Icons.close, size: 17),
               ),
           ],
         ),

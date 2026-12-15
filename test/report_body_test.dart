@@ -33,6 +33,10 @@ void main() {
       final paragraph = tester.widget<Text>(
         find.text('第一段有 重点 和 C# 资料。\n继续解释。'),
       );
+      expect(paragraph.textAlign, TextAlign.start);
+      for (final text in ['开场正文。', '具体步骤一', '收束正文。']) {
+        expect(tester.widget<Text>(find.text(text)).textAlign, TextAlign.start);
+      }
       final spans = (paragraph.textSpan! as TextSpan).children!
           .cast<TextSpan>();
       expect(
@@ -80,7 +84,10 @@ Future<void> _show(WidgetTester tester, Widget report) async {
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: report,
+            child: DefaultTextStyle.merge(
+              textAlign: TextAlign.center,
+              child: report,
+            ),
           ),
         ),
       ),

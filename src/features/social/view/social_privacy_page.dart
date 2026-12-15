@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/liquid_thumb.dart';
+
 import '../../../ui/interface_language.dart';
 
 import '../../../ui/theme.dart';
@@ -76,7 +78,7 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
                 padding: jovianPagePadding,
                 children: [
                   Card(
-                    child: SwitchListTile(
+                    child: SlidingSwitchTile(
                       title: const UiText('允许其他用户找到我'),
                       subtitle: const UiText(
                         '开启后，其他登录用户可按 UID 找到你。昵称设为公开时，也可按昵称搜索。',

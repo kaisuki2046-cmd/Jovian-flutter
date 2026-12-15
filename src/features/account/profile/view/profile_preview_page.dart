@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/theme.dart';
@@ -97,7 +98,7 @@ class _IdentityPreview extends StatelessWidget {
         children: [
           const CircleAvatar(
             radius: 32,
-            child: Icon(Icons.person_outline, size: 30),
+            child: JovianIcon(Icons.person_outline, size: 30),
           ),
           const SizedBox(height: 10),
           Text(
@@ -108,7 +109,10 @@ class _IdentityPreview extends StatelessWidget {
           if (profile.bio case final bio?)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(bio, textAlign: TextAlign.center),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(bio, textAlign: TextAlign.start),
+              ),
             ),
           if (!profile.hasData)
             const Padding(

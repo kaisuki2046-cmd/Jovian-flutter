@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>木星环 · UI 调整</title>
+  <link rel="icon" href="/favicon.png">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fffefa;
+      --stage: #eaece7;
+      --ink: #232924;
+      --muted: #5a655d;
+      --rule: #d9dfd5;
+      --accent: #365b46;
+      font: 14px/1.5 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--stage);
+      accent-color: var(--accent);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button, select, input { font: inherit; }
+    button, select {
+      min-height: 36px;
+      padding: 5px 10px;
+      color: var(--ink);
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+    }
+    button { cursor: pointer; }
+    button:hover, select:hover { border-color: var(--muted); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    ::selection { background: #d4e3d6; }
+    header, .stage-tools, .setting, .actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header {
+      min-height: 60px;
+      padding: 9px 24px;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper);
+    }
+    h1, h2 { margin: 0; font-weight: 650; }
+    h1 { font-size: 17px; }
+    h2 { font-size: 13px; }
+    #connection, #saved, .hint, output { color: var(--muted); font-size: 12px; }
+    #connection::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      vertical-align: 2px;
+    }
+    #connection[data-ready] { color: var(--accent); }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(268px, 308px);
+      min-height: calc(100dvh - 60px);
+    }
+    .stage { min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    .stage-tools { flex-wrap: wrap; justify-content: center; padding: 12px 16px 0; }
+    .stage-tools label { display: flex; align-items: center; gap: 7px; }
+    .stage-tools output { min-width: 84px; text-align: center; }
+    .viewport { display: grid; place-items: center; height: calc(100dvh - 108px); padding: 15px; }
+    .footprint { position: relative; }
+    .phone {
+      position: absolute;
+      inset: 0 auto auto 0;
+      transform-origin: top left;
+      background: #fdfcf8;
+      border: 5px solid #282d29;
+      border-radius: 27px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px #19292025;
+    }
+    iframe { display: block; border: 0; }
+    aside { border-left: 1px solid var(--rule); background: var(--paper); padding: 22px; }
+    .group { border-bottom: 1px solid var(--rule); padding: 17px 0; }
+    .group h2 { margin-bottom: 9px; }
+    .setting { min-height: 37px; }
+    .setting + .setting { margin-top: 7px; }
+    .color-control { display: flex; align-items: center; gap: 7px; }
+    input[type="color"] {
+      width: 33px;
+      height: 28px;
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      padding: 2px;
+      background: var(--paper);
+      cursor: pointer;
+    }
+    .slider { display: flex; align-items: center; min-width: 0; gap: 6px; }
+    input[type="range"] { width: 88px; margin: 0; }
+    output { font-variant-numeric: tabular-nums; }
+    .slider output { min-width: 34px; text-align: right; }
+    .hint { margin: 8px 0 0; }
+    .actions { flex-wrap: wrap; justify-content: start; margin-top: 18px; }
+    #saved { display: block; min-height: 18px; margin: 8px 0 0; }
+    @media (max-width: 660px) {
+      header { padding-inline: 16px; }
+      main { grid-template-columns: minmax(0, 1fr); }
+      aside { grid-row: 1; border: 0; border-bottom: 1px solid var(--rule); padding: 14px 16px; }
+      .group { padding-block: 10px; }
+      .viewport { height: clamp(500px, 77dvh, 760px); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>木星环 · UI 调整</h1>
+    <span id="connection" role="status">正在加载预览</span>
+  </header>
+  <main>
+    <section class="stage" aria-label="应用预览">
+      <div class="stage-tools">
+        <label for="size">手机尺寸
+          <select id="size">
+            <option value="320x680">小屏</option>
+            <option value="390x844" selected>标准</option>
+            <option value="430x932">大屏</option>
+          </select>
+        </label>
+        <button id="rotate" type="button" aria-pressed="false">横屏</button>
+        <output id="dimensions" for="size rotate"></output>
+      </div>
+      <div class="viewport" id="viewport">
+        <div class="footprint" id="footprint">
+          <div class="phone" id="phone"><iframe id="app" title="木星环应用预览"></iframe></div>
+        </div>
+      </div>
+    </section>
+    <aside aria-labelledby="settings-title">
+      <h1 id="settings-title">样式</h1>
+      <form id="settings">
+        <section class="group" aria-labelledby="colors-title">
+          <h2 id="colors-title">外观与颜色</h2>
+          <div class="setting">
+            <label for="mode">外观</label>
+            <select id="mode">
+              <option value="system">跟随系统</option>
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </div>
+          <div class="setting">
+            <label for="background">页面背景</label>
+            <div class="color-control"><output id="background-value" for="background"></output><input id="background" type="color"></div>
+          </div>
+          <div class="setting">
+            <label for="accent">主题强调色</label>
+            <div class="color-control"><output id="accent-value" for="accent"></output><input id="accent" type="color"></div>
+          </div>
+        </section>
+        <section class="group" aria-labelledby="type-title">
+          <h2 id="type-title">文字与形状</h2>
+          <div class="setting">
+            <label for="textScale">文字缩放</label>
+            <div class="slider"><input id="textScale" type="range" min="85" max="140" step="1"><output id="textScale-value" for="textScale"></output></div>
+          </div>
+          <div class="setting">
+            <label for="radius">主题卡片圆角</label>
+            <div class="slider"><input id="radius" type="range" min="0" max="36" step="1"><output id="radius-value" for="radius"></output></div>
+          </div>
+          <p class="hint">直接预览全局主题效果。页面单独设定的样式以页面为准。</p>
+        </section>
+        <div class="actions">
+          <button type="reset">恢复默认</button>
+          <button id="copy" type="button">复制参数</button>
+        </div>
+        <p id="saved" role="status"></p>
+      </form>
+    </aside>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const app = byId('app');
+    const viewport = byId('viewport');
+    const size = byId('size');
+    const rotate = byId('rotate');
+    const scheme = matchMedia('(prefers-color-scheme: dark)');
+    const key = 'jovian.uiEditor.v1';
+    let preferences = {};
+    try { preferences = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+    let styles = preferences.styles ?? {};
+    let landscape = preferences.landscape === true;
+    if (Array.from(size.options).some(option => option.value === preferences.size)) {
+      size.value = preferences.size;
+    }
+
+    function save(message) {
+      try {
+        localStorage.setItem(key, JSON.stringify({styles, landscape, size: size.value}));
+        if (message) byId('saved').textContent = message;
+      } catch {
+        byId('saved').textContent = '浏览器存储不可用，此次预览仍可调整。';
+      }
+    }
+
+    function refresh() {
+      const mode = styles.mode ?? 'system';
+      const dark = mode === 'dark' || (mode === 'system' && scheme.matches);
+      byId('mode').value = mode;
+      for (const [id, fallback] of Object.entries({
+        background: dark ? '#191919' : '#fdfcf8',
+        accent: dark ? '#c4c4c4' : '#484640',
+      })) {
+        byId(id).value = styles[id] ?? fallback;
+        byId(`${id}-value`).value = byId(id).value.toUpperCase();
+      }
+      byId('textScale').value = (styles.textScale ?? 1) * 100;
+      byId('radius').value = styles.radius ?? 20;
+      byId('textScale-value').value = `${byId('textScale').value}%`;
+      byId('radius-value').value = `${byId('radius').value} px`;
+      app.contentWindow?.postMessage(JSON.stringify({type: 'jovian-editor-styles', styles}), location.origin);
+    }
+
+    function layout() {
+      const portrait = size.value.split('x').map(Number);
+      const [width, height] = landscape ? portrait.reverse() : portrait;
+      app.width = width;
+      app.height = height;
+      const scale = Math.max(.01, Math.min(1, (viewport.clientWidth - 30) / (width + 10),
+        (viewport.clientHeight - 30) / (height + 10)));
+      byId('footprint').style.width = `${(width + 10) * scale}px`;
+      byId('footprint').style.height = `${(height + 10) * scale}px`;
+      byId('phone').style.transform = `scale(${scale})`;
+      byId('dimensions').value = `${width} × ${height}`;
+      rotate.setAttribute('aria-pressed', String(landscape));
+      rotate.textContent = landscape ? '竖屏' : '横屏';
+    }
+
+    for (const id of ['mode', 'background', 'accent', 'textScale', 'radius']) {
+      byId(id).addEventListener('input', event => {
+        const value = event.target.value;
+        styles[id] = id === 'textScale' ? Number(value) / 100 : id === 'radius' ? Number(value) : value;
+        refresh();
+        save('已保存到当前浏览器');
+      });
+    }
+    byId('settings').addEventListener('reset', event => {
+      event.preventDefault();
+      styles = {};
+      refresh();
+      save('已恢复默认样式');
+    });
+    byId('copy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(styles, null, 2));
+        byId('saved').textContent = '已复制调整参数';
+      } catch {
+        byId('saved').textContent = '无法访问剪贴板';
+      }
+    });
+    size.addEventListener('change', () => { layout(); save(); });
+    rotate.addEventListener('click', () => { landscape = !landscape; layout(); save(); });
+    scheme.addEventListener('change', refresh);
+    new ResizeObserver(layout).observe(viewport);
+    window.addEventListener('message', event => {
+      if (event.origin === location.origin && event.source === app.contentWindow && event.data === 'jovian-editor-ready') {
+        byId('connection').setAttribute('data-ready', '');
+        byId('connection').textContent = '实时预览已连接';
+        refresh();
+      }
+    });
+    app.src = '/';
+    layout();
+    refresh();
+  </script>
+</body>
+</html>

@@ -1,14 +1,18 @@
 import 'dart:async';
-import 'dart:math' show pi;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/liquid_glass.dart';
+
 import '../../../bootstrap/fortune.dart' show loadFortuneDisplay;
+import '../../../ui/frosted_glass.dart';
 import '../../../ui/glyph_style.dart';
+import '../../../ui/jovian_artwork.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/macaron_palette.dart';
 import '../../../ui/theme.dart';
 import '../../account/account.dart' show AccountController;
 import '../../fortune/fortune.dart';
@@ -122,10 +126,11 @@ class _DestinyDashboardState extends State<DestinyDashboard>
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => [
-            const SliverToBoxAdapter(child: _DestinyTitle()),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: jovianPageGutter,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,7 +146,7 @@ class _DestinyDashboardState extends State<DestinyDashboard>
                       selected: _section,
                       onSelect: (section) => setState(() => _section = section),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 4),
                   ],
                 ),
               ),
@@ -156,31 +161,6 @@ class _DestinyDashboardState extends State<DestinyDashboard>
   );
 }
 
-class _DestinyTitle extends StatelessWidget {
-  const _DestinyTitle();
-
-  @override
-  Widget build(BuildContext context) {
-    final scale = jovianPageScale(context);
-    return Container(
-      constraints: BoxConstraints(minHeight: 64 * scale),
-      alignment: Alignment.center,
-      child: Semantics(
-        header: true,
-        child: UiText(
-          '今日运势',
-          key: const ValueKey('destiny-scrolling-title'),
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontSize: 26 * scale,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 enum _DestinySection {
   chart('命理'),
   fortune('运势');
@@ -190,69 +170,122 @@ enum _DestinySection {
   final String label;
 }
 
-class _DestinySections extends StatelessWidget {
+class _DestinySections extends StatefulWidget {
   const _DestinySections({required this.selected, required this.onSelect});
 
   final _DestinySection selected;
   final ValueChanged<_DestinySection> onSelect;
 
   @override
+  State<_DestinySections> createState() => _DestinySectionsState();
+}
+
+class _DestinySectionsState extends State<_DestinySections> {
+  double? _drag;
+  void _follow(double x, double width) {
+    setState(() => _drag = (x * 2 / width - .5).clamp(0.0, 1.0));
+  }
+
+  void _finish(bool commit) {
+    final value = _drag;
+    setState(() => _drag = null);
+    if (commit && value != null)
+      widget.onSelect(_DestinySection.values[value.round()]);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final brightness = theme.brightness;
+    final ink = JovianMacaron.lilac.ink(brightness);
+    final selected = widget.selected;
+    final reduced =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
     return Semantics(
       key: const ValueKey('destiny-shortcut-switcher'),
       container: true,
       label: context.uiLabel('命理入口'),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          borderRadius: BorderRadius.circular(24),
-        ),
+      child: FrostedGlass.control(
+        borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Row(
-            children: [
-              for (final group in _DestinySection.values)
-                Expanded(
-                  child: Semantics(
-                    selected: selected == group,
-                    inMutuallyExclusiveGroup: true,
-                    child: Tooltip(
-                      message: context.uiLabel(group.label),
-                      child: FilledButton(
-                        onPressed: () => onSelect(group),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: selected == group
-                              ? colors.primary
-                              : Colors.transparent,
-                          foregroundColor: selected == group
-                              ? colors.onPrimary
-                              : colors.onSecondaryContainer,
-                          elevation: 0,
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 6,
-                            horizontal: 3,
+          padding: const EdgeInsets.all(3),
+          child: LayoutBuilder(
+            builder: (context, bounds) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              dragStartBehavior: DragStartBehavior.down,
+              onHorizontalDragStart: (d) =>
+                  _follow(d.localPosition.dx, bounds.maxWidth),
+              onHorizontalDragUpdate: (d) =>
+                  _follow(d.localPosition.dx, bounds.maxWidth),
+              onHorizontalDragCancel: () => _finish(false),
+              onHorizontalDragEnd: (_) => _finish(true),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: _drag ?? selected.index.toDouble()),
+                duration: _drag != null || reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 245),
+                curve: Curves.easeOutCubic,
+                builder: (context, position, labels) => LiquidSegments(
+                  thumbKey: const ValueKey('destiny-section-thumb'),
+                  position: position,
+                  count: 2,
+                  tint: ink,
+                  resting: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    color: ink.withValues(alpha: .14),
+                  ),
+                  child: labels!,
+                ),
+                child: Row(
+                  children: [
+                    for (final group in _DestinySection.values)
+                      Expanded(
+                        child: Semantics(
+                          selected: selected == group,
+                          inMutuallyExclusiveGroup: true,
+                          child: Tooltip(
+                            message: context.uiLabel(group.label),
+                            child: FilledButton(
+                              onPressed: () => widget.onSelect(group),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.transparent,
+                                foregroundColor: selected == group
+                                    ? ink
+                                    : Color.lerp(
+                                        theme.colorScheme.onSurfaceVariant,
+                                        theme.colorScheme.onSurface,
+                                        .5,
+                                      ),
+                                elevation: 0,
+                                minimumSize: const Size(0, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                  horizontal: 3,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                textStyle: jovianSegmentLabel(
+                                  theme,
+                                  selected: selected == group,
+                                ),
+                              ).copyWith(backgroundBuilder: useParentGlass),
+                              child: UiText(
+                                group.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: const StadiumBorder(),
-                          textStyle: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: selected == group
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                          ),
-                        ),
-                        child: UiText(
-                          group.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),

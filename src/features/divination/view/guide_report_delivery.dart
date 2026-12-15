@@ -317,7 +317,7 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
                               child: UiText(
                                 _readingTips[index],
                                 key: ValueKey('guide-report-tip-$index'),
-                                textAlign: TextAlign.center,
+                                textAlign: TextAlign.start,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(

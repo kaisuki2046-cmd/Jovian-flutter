@@ -3,11 +3,15 @@ part of 'personal_report_page.dart';
 class _ZodiacCard extends StatefulWidget {
   const _ZodiacCard({
     required this.placement,
+    required this.choices,
+    required this.onChoose,
     required this.selected,
     required this.onTap,
   });
 
   final _Placement placement;
+  final List<_Placement> choices;
+  final ValueChanged<_Placement> onChoose;
   final bool selected;
   final VoidCallback onTap;
 
@@ -113,6 +117,7 @@ class _ZodiacCardState extends State<_ZodiacCard>
                       colors.surface,
                     ),
                     selected: selected,
+                    dark: colors.brightness == Brightness.dark,
                   ),
                 ),
               ),
@@ -121,8 +126,11 @@ class _ZodiacCardState extends State<_ZodiacCard>
                 child: InkWell(
                   onTap: widget.onTap,
                   child: _ZodiacCardFace(
+                    key: ValueKey(placement.prefix),
                     placement: placement,
                     selected: selected,
+                    choices: widget.choices,
+                    onChoose: widget.onChoose,
                   ),
                 ),
               ),
@@ -135,17 +143,65 @@ class _ZodiacCardState extends State<_ZodiacCard>
 }
 
 class _ZodiacCardFace extends StatelessWidget {
-  const _ZodiacCardFace({required this.placement, required this.selected});
+  const _ZodiacCardFace({
+    super.key,
+    required this.placement,
+    required this.selected,
+    required this.choices,
+    required this.onChoose,
+  });
 
+  final List<_Placement> choices;
+  final ValueChanged<_Placement> onChoose;
   final _Placement placement;
   final bool selected;
+
+  Widget _positionChoices(ColorScheme colors) => Wrap(
+    spacing: 4,
+    runSpacing: 2,
+    children: [
+      for (final choice in choices)
+        Semantics(
+          button: true,
+          selected: choice == placement,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => onChoose(choice),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36, minWidth: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              decoration: BoxDecoration(
+                color: choice == placement
+                    ? placement.color.withValues(alpha: .19)
+                    : null,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: UiText(
+                choice.label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: choice == placement
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                  color: choice == placement
+                      ? colors.onSurface
+                      : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final meaning = _reportWords(context, _zodiacMeanings[placement.prefix]!);
-    final reading = _zodiacReading(placement.prefix, placement.sign);
+    final reading = _cardReading(placement);
+    final meaning = _reportWords(context, reading.meaning);
+    final multiple = selected && choices.length > 1;
     return SingleChildScrollView(
       primary: false,
       padding: const EdgeInsets.fromLTRB(18, 17, 18, 20),
@@ -157,20 +213,24 @@ class _ZodiacCardFace extends StatelessWidget {
             spacing: 8,
             children: [
               Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Icon(placement.icon, size: 18, color: colors.onSurface),
+                padding: EdgeInsets.only(top: multiple ? 9 : 3),
+                child: JovianIcon(placement.icon, size: 18, color: colors.onSurface),
               ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    UiText(
-                      placement.label,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                    if (multiple)
+                      _positionChoices(colors)
+                    else
+                      UiText(
+                        placement.label,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
+                    if (multiple) const SizedBox(height: 4),
                     Text(
                       _reportWords(context, ('（$meaning）', '($meaning)')),
                       style: TextStyle(
@@ -188,50 +248,44 @@ class _ZodiacCardFace extends StatelessWidget {
             const SizedBox(height: 15),
             Divider(height: 1, color: colors.onSurface.withValues(alpha: .15)),
             const SizedBox(height: 12),
-            if (reading != null) ...[
-              Row(
-                spacing: 6,
-                children: [
-                  _ZodiacSymbol(
-                    placement.glyph,
-                    size: 15,
-                    color: colors.onSurfaceVariant,
-                  ),
-                  Flexible(
-                    child: UiText(
-                      '${placement.sign}座',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurfaceVariant,
-                      ),
+            Row(
+              spacing: 6,
+              children: [
+                _ZodiacSymbol(
+                  placement.glyph,
+                  size: 15,
+                  color: colors.onSurfaceVariant,
+                ),
+                Flexible(
+                  child: UiText(
+                    '${placement.sign}座',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _reportWords(context, reading.focus),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 19,
-                  height: 1.28,
-                  fontWeight: FontWeight.w600,
                 ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _reportWords(context, reading.focus),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontSize: 19,
+                height: 1.28,
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(height: 8),
-              Text(
-                _reportWords(context, reading.body),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.55,
-                  color: colors.onSurface,
-                ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _reportWords(context, reading.body),
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.55,
+                color: colors.onSurface,
               ),
-            ] else
-              const _InsightText((
-                '这份命盘还缺少这个位置的星座资料。',
-                'This chart is missing the sign for this placement.',
-              )),
+            ),
           ],
         ],
       ),
@@ -319,6 +373,7 @@ class _CardLightPainter extends CustomPainter {
     required this.tone,
     required this.surface,
     required this.selected,
+    required this.dark,
   }) : super(repaint: clock);
 
   final _CardLightFrame Function() frame;
@@ -326,6 +381,7 @@ class _CardLightPainter extends CustomPainter {
   final Color tone;
   final Color surface;
   final bool selected;
+  final bool dark;
 
   Color _expose(Color color, double gain, double alpha) => Color.from(
     alpha: alpha,
@@ -344,7 +400,8 @@ class _CardLightPainter extends CustomPainter {
     final angle = light.rotation * math.pi / 180;
     final pivot = Offset(
       size.width * (.5 + 1.6 * light.x),
-      size.height * (.9 + .9 * light.y),
+      // Keep the brightest part below the last lines of light text.
+      size.height * ((dark ? 1.04 : .9) + .9 * light.y),
     );
     final falloff = size.height * .45 * light.zoom;
     final opacity = selected ? light.opacity : .11;
@@ -399,6 +456,7 @@ class _CardLightPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CardLightPainter oldDelegate) =>
       selected != oldDelegate.selected ||
+      dark != oldDelegate.dark ||
       tone != oldDelegate.tone ||
       surface != oldDelegate.surface;
 }

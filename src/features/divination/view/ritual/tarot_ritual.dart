@@ -8,20 +8,27 @@ import 'package:flutter/services.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/interface_language.dart';
 import '../tarot_cards.dart';
 import 'tarot_deck.dart';
 import 'tarot_foil.dart';
 import 'tarot_fan_v2.dart';
 import 'tarot_fan_v2_layout.dart';
+import 'tarot_table.dart';
 
 const tarotPositionLabels = ['现状', '关键影响', '趋势'];
-const _approachMs = 400;
-const _hoverMs = 1000;
-const _dropMs = 165;
-const _transferMs = _approachMs + _hoverMs + _dropMs;
+const _transferMs = 430;
 const _flightCurve = Cubic(.28, .28, .22, 1);
-const _cardTextGap = 16.0;
+const _cardTextGap = 24.0;
+
+TextStyle? _positionStyle(ThemeData theme) =>
+    theme.textTheme.labelLarge?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      letterSpacing: .5,
+      fontWeight: FontWeight.w600,
+    );
+
 typedef _CardPose = ({Rect frame, double roll, double yaw, double opacity});
 
 class TarotRitualPanel extends StatefulWidget {
@@ -43,6 +50,7 @@ class TarotRitualPanel extends StatefulWidget {
     required this.trailSeed,
     this.pile,
     this.playEntrance = true,
+    this.spinning = true,
     this.hideFaces = false,
     this.finishLabel = '查看解读',
     this.preparation,
@@ -67,7 +75,7 @@ class TarotRitualPanel extends StatefulWidget {
   final List<GlobalKey> revealTargets;
   final ValueChanged<List<Rect>> captureDocks;
   final Rect? pile;
-  final bool playEntrance, hideFaces;
+  final bool playEntrance, hideFaces, spinning;
 
   @override
   State<TarotRitualPanel> createState() => _TarotRitualPanelState();
@@ -86,40 +94,29 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
   Timer? _finalHold;
   ({_CardPose pose, double start})? _returning;
   bool _landed = false;
-  (Size, int, EdgeInsets, int)? _fanGeometryKey;
+  (Size, int)? _fanGeometryKey;
   TarotFanV2Layout? _fanGeometry;
 
-  TarotFanV2Layout _fanLayout(BuildContext context, Size size) {
-    final viewPadding = MediaQuery.viewPaddingOf(context);
-    final padding = EdgeInsets.only(
-      right: viewPadding.right,
-      bottom: MediaQuery.paddingOf(context).bottom,
-    );
-    final key = (size, widget.slotCount, padding, widget.trailSeed);
+  TarotFanV2Layout _fanLayout(Size size) {
+    final key = (size, widget.slotCount);
     if (_fanGeometryKey != key) {
-      _fanGeometry = TarotFanV2Layout.fit(
-        size,
-        capacity: key.$2,
-        padding: padding,
-        seed: widget.trailSeed,
-      );
+      _fanGeometry = TarotFanV2Layout.fit(size, capacity: widget.slotCount);
       _fanGeometryKey = key;
     }
     return _fanGeometry!;
   }
 
   final _highlight = _RevealHighlight();
-  bool _preloadedReflection = false;
+  bool _preloaded = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_preloadedReflection) return;
-    _preloadedReflection = true;
-    unawaited(precacheImage(tarotFoilStillImage, context));
-    if (!widget.reducedMotion) {
-      unawaited(precacheImage(tarotFoilEngraving, context));
-    }
+    if (_preloaded) return;
+    _preloaded = true;
+    unawaited(precacheImage(tarotRingImage, context));
+    unawaited(precacheImage(tarotBackImage, context));
+    unawaited(precacheImage(tarotFaceImage, context));
   }
 
   @override
@@ -166,7 +163,7 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
         _finishFlight();
       } else {
         setState(() => _landed = true);
-        _finalHold = Timer(const Duration(milliseconds: 210), _finishFlight);
+        _finalHold = Timer(const Duration(milliseconds: 145), _finishFlight);
       }
     }
   }
@@ -207,6 +204,9 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
         widget.selectionBlocked ||
         _flight != null ||
         !widget.active ||
+        slot < 0 ||
+        slot >= widget.slotCount ||
+        widget.selectedSlots.contains(slot) ||
         index >= tarotPositionLabels.length) {
       return;
     }
@@ -217,7 +217,10 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
         targetContext != null &&
         root is RenderBox &&
         target is RenderBox) {
-      final from = origin.frame.shift(-root.localToGlobal(Offset.zero));
+      final from = Rect.fromPoints(
+        root.globalToLocal(origin.frame.topLeft),
+        root.globalToLocal(origin.frame.bottomRight),
+      );
       final to = Rect.fromPoints(
         target.localToGlobal(Offset.zero, ancestor: root),
         target.localToGlobal(
@@ -231,6 +234,12 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
           slot: slot,
           index: index,
           from: from,
+          home: Rect.fromPoints(
+            root.globalToLocal(origin.homeFrame.topLeft),
+            root.globalToLocal(origin.homeFrame.bottomRight),
+          ),
+          homeAngle: origin.homeAngle,
+          velocity: origin.velocity,
           to: to,
           angle: origin.angle,
           opacity: origin.opacity,
@@ -245,7 +254,7 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
 
   Widget _positions() => LayoutBuilder(
     builder: (context, bounds) {
-      const gap = 8.0;
+      const gap = 14.0;
       final cards = widget.draw!.cards;
       final height =
           math.max(1.0, bounds.maxHeight - gap * (cards.length - 1)) /
@@ -254,8 +263,10 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
         124.0,
         math.min(bounds.maxWidth * .47, height * tarotAspectRatio),
       );
-      final theme = Theme.of(context).textTheme;
+      final material = Theme.of(context);
+      final theme = material.textTheme;
       final painter = TextPainter(
+        locale: Localizations.maybeLocaleOf(context),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
       );
@@ -263,7 +274,7 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
       var textWidth = 0.0;
       for (final (label, style) in [
         for (final label in tarotPositionLabels)
-          (context.uiLabel(label), theme.labelLarge),
+          (context.uiLabel(label), _positionStyle(material)),
         for (final card in cards) (card.face.card.name, theme.titleMedium),
         (context.uiLabel('正位'), theme.bodySmall),
         (context.uiLabel('逆位'), theme.bodySmall),
@@ -273,7 +284,7 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
           style: DefaultTextStyle.of(context).style.merge(style),
         );
         painter.layout();
-        textWidth = math.max(textWidth, painter.width.ceilToDouble());
+        textWidth = math.max(textWidth, painter.width.ceilToDouble() + 2);
       }
       painter.dispose();
       return Center(
@@ -305,114 +316,9 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
     },
   );
 
-  Widget _docks(int occupied, double width, TarotFanV2Layout layout) =>
-      SizedBox(
-        key: const ValueKey('tarot-selection-docks'),
-        width: width,
-        child: LayoutBuilder(
-          builder: (context, rail) {
-            final slotHeight = math.min(
-              rail.maxHeight / tarotPositionLabels.length,
-              layout.height + 20,
-            );
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (index, label) in tarotPositionLabels.indexed)
-                    SizedBox(
-                      height: slotHeight,
-                      child: Center(
-                        child: _dock(
-                          index,
-                          label,
-                          occupied > index,
-                          layout.width,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      );
-
-  Widget _dock(int index, String label, bool occupied, double width) {
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: width,
-          child: AspectRatio(
-            key: _targets[index],
-            aspectRatio: TarotFanV2Layout.cardAspectRatio,
-            child: Semantics(
-              container: true,
-              excludeSemantics: true,
-              label: context
-                  .uiLabel(occupied ? '{position}已选牌' : '{position}空白卡位')
-                  .replaceFirst('{position}', context.uiLabel(label)),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                child: occupied
-                    ? const ClipRRect(
-                        borderRadius: BorderRadius.all(Radius.circular(3)),
-                        child: TarotBackArt(),
-                      )
-                    : null,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: UiText(
-              label,
-              style: Theme.of(context).textTheme.labelSmall,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _pickFooter(BuildContext context, int heldCount) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      UiText(
-        '停留展开牌缝，向外拖出一张',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.labelMedium,
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
-      ),
-      Semantics(
-        liveRegion: true,
-        child: Text(
-          context
-              .uiLabel('已选 {count} / 3 张')
-              .replaceFirst('{count}', '$heldCount'),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.labelSmall,
-        ),
-      ),
-    ],
-  );
-
   @override
   Widget build(BuildContext context) {
     final preparation = widget.preparation;
-    if (preparation != null) return preparation;
     final draw = widget.draw;
     if (draw != null) {
       final theme = Theme.of(context);
@@ -488,50 +394,25 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
       key: _area,
       fit: StackFit.expand,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, row) {
-                  final left = MediaQuery.viewPaddingOf(context).left + 6;
-                  final dockWidth = (row.maxWidth * .205).clamp(58.0, 108.0);
-                  final layout = _fanLayout(
-                    context,
-                    Size(
-                      math.max(0, row.maxWidth - left - dockWidth),
-                      row.maxHeight,
-                    ),
-                  );
-                  return Row(
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.only(left: left),
-                        child: _docks(heldCount, dockWidth, layout),
-                      ),
-                      Expanded(
-                        child: RepaintBoundary(
-                          child: TarotRitualFanV2(
-                            layout: layout,
-                            held: held,
-                            busy: disabled,
-                            reducedMotion: widget.reducedMotion,
-                            pile: widget.pile,
-                            playEntrance: widget.playEntrance,
-                            choose: _choose,
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+        TarotTable(
+          targets: _targets,
+          positions: tarotPositionLabels,
+          occupied: heldCount,
+          reducedMotion: widget.reducedMotion,
+          deck: (size) =>
+              preparation ??
+              TarotRitualFanV2(
+                layout: _fanLayout(size),
+                returning: _returning != null,
+                held: held,
+                busy: disabled,
+                active: widget.active,
+                spinning: widget.spinning,
+                reducedMotion: widget.reducedMotion,
+                pile: widget.pile,
+                playEntrance: widget.playEntrance,
+                choose: _choose,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 3, 12, 8),
-              child: _pickFooter(context, heldCount),
-            ),
-          ],
         ),
         if (flight != null && !_landed)
           Positioned.fill(
@@ -552,6 +433,18 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
+                        if (_returning == null &&
+                            _motion.value > 0 &&
+                            _motion.value < 1)
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _DrawWake(
+                                flight,
+                                _motion.value,
+                                Theme.of(context).brightness == Brightness.dark,
+                              ),
+                            ),
+                          ),
                         Positioned.fromRect(
                           key: const ValueKey('tarot-card-flight'),
                           rect: pose.frame,
@@ -565,7 +458,8 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
                               opacity: pose.opacity,
                               child: RepaintBoundary(
                                 child: Material(
-                                  elevation: 3,
+                                  elevation: 4,
+                                  shadowColor: const Color(0x60513820),
                                   shape: const TarotCardShape(),
                                   clipBehavior: Clip.antiAlias,
                                   child: Stack(
@@ -608,6 +502,9 @@ class _CardFlight {
     required this.slot,
     required this.index,
     required this.from,
+    required this.home,
+    required this.homeAngle,
+    required this.velocity,
     required this.to,
     required this.angle,
     required this.opacity,
@@ -617,51 +514,101 @@ class _CardFlight {
   final int slot;
   final int index;
   final Rect from;
+  final Rect home;
+  final double homeAngle;
+  final Offset velocity;
   final Rect to;
   final double angle;
   final double opacity;
   final double? pullFlash;
 
   _CardPose returnToFan(_CardPose start, double progress) => (
-    frame: Rect.lerp(start.frame, from, progress)!,
-    roll: lerpDouble(start.roll, angle, progress)!,
+    frame: Rect.lerp(start.frame, home, progress)!,
+    roll:
+        start.roll +
+        ((homeAngle - start.roll + math.pi) % (2 * math.pi) - math.pi) *
+            progress,
     yaw: start.yaw * (1 - progress),
     opacity: lerpDouble(start.opacity, opacity, progress)!,
   );
 
   _CardPose poseAt(double t) {
-    final elapsed = t * _transferMs;
-    final hover = to.shift(Offset(0, -(to.width * .12).clamp(8.0, 14.0)));
-    if (elapsed < _approachMs) {
-      final approach = _flightCurve.transform(elapsed / _approachMs);
-      final bend = approach * (1 - approach);
-      final delta = hover.center - from.center;
-      return (
-        frame: Rect.fromCenter(
-          center:
-              from.center +
-              Offset(
-                delta.dx * (approach - .66 * bend),
-                delta.dy * (approach + .44 * bend),
-              ),
-          width: lerpDouble(from.width, hover.width, approach)!,
-          height: lerpDouble(from.height, hover.height, approach)!,
-        ),
-        roll: angle * (1 - approach),
-        yaw: 0,
-        opacity: lerpDouble(opacity, 1, approach)!,
-      );
-    }
-    final hoverProgress = ((elapsed - _approachMs) / _hoverMs).clamp(0.0, 1.0);
-    final drop = ((elapsed - _approachMs - _hoverMs) / _dropMs).clamp(0.0, 1.0);
+    // Keep a short, velocity-continuous lead out of a drag. Attenuate it
+    // close to the landing slot so releasing on target never throws it past.
+    final u = const Cubic(.28, .0, .23, 1).transform(t);
+    final delta = to.center - from.center;
+    final amount = (delta.distance / 330).clamp(0.0, 1.0);
+    final speed = velocity.distance;
+    final carry =
+        velocity *
+        (1100 / math.max(1100, speed)) *
+        (delta.distance / 90).clamp(0.0, 1.0) *
+        (_transferMs / 1000 * t * math.pow(1 - t, 4));
+    final bow = math.sin(math.pi * u);
+    final lift = math.sin(math.pi * math.pow(t, .78)) * (.37 + .63 * amount);
+    final center =
+        Offset.lerp(from.center, to.center, u)! +
+        carry +
+        Offset(delta.dx * .065 * bow, -42 * amount * bow) +
+        Offset(0, 1.3 * math.sin(math.pi * ((t - .77) / .23).clamp(0.0, 1.0)));
+    final width = lerpDouble(from.width, to.width, u)!;
+    final height = lerpDouble(from.height, to.height, u)!;
+    final turn = (angle + math.pi) % (math.pi * 2) - math.pi;
+    final scale = 1 + .23 * lift;
     return (
-      frame: Rect.lerp(hover, to, Curves.easeInCubic.transform(drop))!,
-      roll: 0,
-      // As in the HTML, the yaw is the inverse of the -24° to +24° view angle.
-      yaw: math.sin(hoverProgress * 2 * math.pi) * (24 * math.pi / 180),
-      opacity: 1,
+      frame: Rect.fromCenter(
+        center: center,
+        width: width * scale,
+        height: height * scale,
+      ),
+      roll: turn * (1 - u) + (delta.dx / 120).clamp(-1.0, 1.0) * .085 * bow,
+      yaw: lift * .26,
+      opacity: lerpDouble(opacity, 1, u)!,
     );
   }
+}
+
+class _DrawWake extends CustomPainter {
+  const _DrawWake(this.flight, this.progress, this.dark);
+  final _CardFlight flight;
+  final double progress;
+  final bool dark;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint();
+    final gold = dark ? const Color(0xffffe7a7) : const Color(0xffab7330);
+    for (int i = 0; i < 15; i++) {
+      final t = progress - (i + 1) * .019;
+      if (t <= 0) continue;
+      final pose = flight.poseAt(t);
+      final age = i / 15.0;
+      final spread = (i.isEven ? 1 : -1) * (.47 + age * .39);
+      final pos =
+          pose.frame.center +
+          Offset(pose.frame.width * spread, math.sin(i * 2.2) * 9);
+      final weight = (1 - age) * math.sin(progress * math.pi);
+      final radius = (i % 4 == 0 ? 2.2 : 1.1) * weight;
+      ink.color = gold.withValues(alpha: weight * .88);
+      canvas.drawCircle(pos, radius, ink);
+      if (i % 4 == 0) {
+        ink.strokeWidth = .85;
+        canvas.drawLine(
+          pos - Offset(0, radius * 2.6),
+          pos + Offset(0, radius * 2.6),
+          ink,
+        );
+        canvas.drawLine(
+          pos - Offset(radius * 1.8, 0),
+          pos + Offset(radius * 1.8, 0),
+          ink,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DrawWake old) =>
+      progress != old.progress || dark != old.dark || flight != old.flight;
 }
 
 // The three slots share a single highlight. Once a press leaves its slot,
@@ -752,7 +699,7 @@ class _ContinueHintState extends State<_ContinueHint>
       children: [
         FadeTransition(
           opacity: _pulse,
-          child: const Icon(Icons.keyboard_arrow_up, size: 26),
+          child: const JovianIcon(Icons.keyboard_arrow_up, size: 26),
         ),
         const SizedBox(width: 4),
         Flexible(
@@ -844,47 +791,26 @@ class _TarotPosition extends StatelessWidget {
                           BoxShadow(
                             color: const Color(
                               0xffefc57c,
-                            ).withValues(alpha: .5 * g),
-                            blurRadius: bounds.maxWidth * .35 * g,
+                            ).withValues(alpha: .23 * g),
+                            blurRadius: bounds.maxWidth * .19 * g,
                           ),
                       ],
                     ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        child!,
-                        if (g > 0)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: ClipPath(
-                                clipper: const ShapeBorderClipper(
-                                  shape: TarotCardShape(),
-                                ),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    // Keep the moving foil visible beneath the star-trail reflection.
-                                    Opacity(
-                                      opacity: g * .4,
-                                      child: TarotBackArt(hoverProgress: g),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(5),
-                                        border: Border.all(
-                                          width: 1.5,
-                                          color: const Color(
-                                            0xffffdda2,
-                                          ).withValues(alpha: g),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.all(
+                          TarotCardShape.corner(bounds.maxWidth),
+                        ),
+                        border: g == 0
+                            ? null
+                            : Border.all(
+                                color: const Color(
+                                  0xffead4ac,
+                                ).withValues(alpha: .55 * g),
                               ),
-                            ),
-                          ),
-                      ],
+                      ),
+                      child: child,
                     ),
                   ),
                 );
@@ -975,7 +901,7 @@ class _TarotPosition extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(position, style: theme.textTheme.labelLarge),
+                    Text(position, style: _positionStyle(theme)),
                     if (revealed) ...[
                       const SizedBox(height: 3),
                       Text(

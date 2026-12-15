@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/uid_copy_button.dart';
 
@@ -107,16 +110,18 @@ class _SocialSearchPageState extends State<SocialSearchPage> {
               (SocialSearchMode.uid, '按 UID 搜索'),
               (SocialSearchMode.nickname, '按昵称搜索'),
             ])
-              ChoiceChip(
-                label: UiText(title),
-                selected: _mode == mode,
-                onSelected: _mode == mode
-                    ? null
-                    : (_) => setState(() {
-                        _mode = mode;
-                        _input.clear();
-                        _clearResults();
-                      }),
+              FrostedChip(
+                child: ChoiceChip(
+                  label: UiText(title),
+                  selected: _mode == mode,
+                  onSelected: _mode == mode
+                      ? null
+                      : (_) => setState(() {
+                          _mode = mode;
+                          _input.clear();
+                          _clearResults();
+                        }),
+                ),
               ),
           ],
         ),
@@ -191,10 +196,10 @@ class SocialProfileTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+          leading: const CircleAvatar(child: JovianIcon(Icons.person_outline)),
           title: _ProfileName(profile),
           subtitle: profile.uid == null ? null : Text('UID ${profile.uid}'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const JovianIcon(Icons.chevron_right),
           onTap: onTap,
         ),
         if (followAction case final action?)
@@ -392,7 +397,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                     children: [
                       const CircleAvatar(
                         radius: 24,
-                        child: Icon(Icons.person_outline),
+                        child: JovianIcon(Icons.person_outline),
                       ),
                       const SizedBox(width: 14),
                       Expanded(

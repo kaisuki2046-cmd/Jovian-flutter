@@ -759,7 +759,10 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                           left: 0,
                           child: IconButton(
                             tooltip: context.uiLabel('上一条动态'),
-                            color: Colors.white70,
+                            style: IconButton.styleFrom(
+                              overlayColor: Colors.transparent,
+                              foregroundColor: Colors.white70,
+                            ),
                             onPressed: _index == 0 ? null : () => _move(-1),
                             icon: const JovianIcon(Icons.chevron_left_rounded),
                           ),
@@ -768,7 +771,10 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                           right: 0,
                           child: IconButton(
                             tooltip: context.uiLabel('下一条动态'),
-                            color: Colors.white70,
+                            style: IconButton.styleFrom(
+                              overlayColor: Colors.transparent,
+                              foregroundColor: Colors.white70,
+                            ),
                             onPressed: () => _move(1),
                             icon: const JovianIcon(Icons.chevron_right_rounded),
                           ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +19,81 @@ void main() {
   final head = find.byKey(const ValueKey('guide-assistant-head'));
   final glow = find.byKey(const ValueKey('guide-question-glow'));
   final field = find.byType(TextFormField);
+
+  for (final (size, platform, inset, scale) in const [
+    (Size(390, 844), TargetPlatform.iOS, 47.0, 1.0),
+    (Size(430, 932), TargetPlatform.iOS, 59.0, 1.0),
+    (Size(360, 800), TargetPlatform.android, 28.0, 1.0),
+    (Size(320, 568), TargetPlatform.android, 24.0, 1.3),
+  ]) {
+    testWidgets('the resting question page stays fixed at $size', (
+      tester,
+    ) async {
+      _screen(tester, size);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: platform),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: EdgeInsets.only(top: inset),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: child!,
+          ),
+          home: JovianShell(
+            initialTab: JovianTab.divination,
+            buildPage: (context, tab, active, select) =>
+                tab == JovianTab.divination
+                ? const GuideForm(previewOfflineRitual: true)
+                : const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final title = find.text('想问什么？');
+      final report = find.byKey(const ValueKey('preview-reading-report'));
+      final dock = find.byType(NavigationBar);
+      final scroll = find
+          .descendant(of: landing, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scroll).position;
+      expect(position.maxScrollExtent, 0);
+      expect(report.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(head).top,
+        greaterThan(tester.getRect(report).bottom),
+      );
+      expect(tester.getRect(head).bottom, lessThan(tester.getRect(dock).top));
+      expect(tester.getSize(head).aspectRatio, closeTo(1.13, .001));
+      if (size.width == 390) {
+        expect(tester.getCenter(title).dy, closeTo(193, 4));
+        expect(tester.getCenter(field).dy, closeTo(254, 4));
+      }
+
+      final anchors = [title, field, report, head, dock];
+      final initial = anchors.map(tester.getRect).toList();
+      void expectFixed() {
+        expect(position.pixels, 0);
+        expect(anchors.map(tester.getRect), orderedEquals(initial));
+      }
+
+      for (final dy in [-120.0, 120.0]) {
+        final at = tester.getCenter(title);
+        final gesture = await tester.startGesture(at);
+        await gesture.moveBy(Offset(0, dy / 2));
+        await gesture.moveBy(Offset(0, dy / 2));
+        await tester.pump();
+        expectFixed();
+        await gesture.up();
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: at, scrollDelta: Offset(0, dy)),
+        );
+        await tester.pumpAndSettle();
+        expectFixed();
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'the loading module stays centered while the assistant follows the fill',
@@ -173,6 +249,18 @@ void main() {
         360,
       );
       expect(tester.widget<FrostedGlass>(panel).control, isTrue);
+      final composer = tester.widget<BackdropFilter>(
+        find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+      );
+      expect(
+        (composer.child! as DecoratedBox).decoration,
+        frostedGlassDecoration(
+          dark: true,
+          softBackdrop: true,
+          control: true,
+          borderRadius: BorderRadius.circular(999),
+        ),
+      );
       expect(
         tester
             .widget<BackdropFilter>(

@@ -152,6 +152,9 @@ ThemeData jovianTheme(Brightness brightness) {
   return base.copyWith(
     scaffoldBackgroundColor: background,
     dividerColor: line,
+    hoverColor: Colors.transparent,
+    tabBarTheme: base.tabBarTheme.copyWith(overlayColor: glassFocusOverlay),
+    switchTheme: base.switchTheme.copyWith(overlayColor: glassFocusOverlay),
     textTheme: text.copyWith(
       headlineMedium: text.headlineMedium?.copyWith(
         fontSize: 27,
@@ -222,14 +225,21 @@ ThemeData jovianTheme(Brightness brightness) {
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: ButtonStyle(backgroundBuilder: FrostedButton.icon.layer),
+      style: ButtonStyle(
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        backgroundBuilder: FrostedButton.icon.layer,
+      ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: ButtonStyle(backgroundBuilder: FrostedButton.text.layer),
+      style: ButtonStyle(
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        backgroundBuilder: FrostedButton.text.layer,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: Colors.transparent,
+        overlayColor: Colors.transparent,
         foregroundColor: ink,
         disabledBackgroundColor: Colors.transparent,
         elevation: 0,
@@ -243,6 +253,7 @@ ThemeData jovianTheme(Brightness brightness) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        overlayColor: Colors.transparent,
         minimumSize: const Size(48, 46),
         shape: shape,
         side: BorderSide.none,

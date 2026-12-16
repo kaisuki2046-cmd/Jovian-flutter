@@ -58,8 +58,7 @@ void main() {
         tester.widget<Semantics>(card).properties.onTap!();
         await confirmTarot(tester);
       }
-      await revealRemainingTarot(tester);
-      await continueTarotWithKeyboard(tester);
+      expect(find.text('翻开三张塔罗牌'), findsNothing);
       final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
       await tester.ensureVisible(toss);
       await tester.tap(toss);

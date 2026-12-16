@@ -528,7 +528,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 '消息菜单',
                 color: ink,
                 action: IconButton(
-                  style: const ButtonStyle(backgroundBuilder: useParentGlass),
+                  style: bareIconStyle,
                   tooltip: context.uiLabel('消息设置'),
                   onPressed: () =>
                       open(() => openMessageCustomization(context, _workspace)),
@@ -569,7 +569,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 '通知消息',
                 color: ink,
                 action: TextButton(
-                  style: const ButtonStyle(backgroundBuilder: useParentGlass),
+                  style: bareIconStyle,
                   onPressed: () =>
                       open(() => _notice(MessageNoticeChannel.activity)),
                   child: const UiText('查看互动'),
@@ -595,7 +595,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 '常用小应用',
                 color: ink,
                 action: TextButton(
-                  style: const ButtonStyle(backgroundBuilder: useParentGlass),
+                  style: bareIconStyle,
                   onPressed: () => open(_activity),
                   child: const UiText('全部'),
                 ),

@@ -19,7 +19,6 @@ class GuideRitualPresentation {
 
   final seed = math.Random().nextInt(1 << 30);
   final int? coinSeed;
-  final revealed = <int>{};
   final sequence = TarotSequenceState();
   bool tappedShell = false;
 }
@@ -37,10 +36,8 @@ class GuideRitualDialog extends StatefulWidget {
     required this.choose,
     required this.pause,
     this.preparedTarot,
-    this.onRevealChanged,
     this.openAiPermissions,
     this.onComplete,
-    this.previewOnly = false,
   });
 
   final GuideRitualPresentation presentation;
@@ -54,9 +51,7 @@ class GuideRitualDialog extends StatefulWidget {
   final VoidCallback toss;
   final ValueChanged<int> choose;
   final VoidCallback pause;
-  final ValueChanged<Set<int>>? onRevealChanged;
   final VoidCallback? onComplete;
-  final bool previewOnly;
 
   @override
   State<GuideRitualDialog> createState() => _GuideRitualDialogState();
@@ -67,6 +62,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
   late int _settled;
   bool _active = true;
   bool _cardInFlight = false;
+  bool _finishing = false;
   @override
   void initState() {
     super.initState();
@@ -90,14 +86,16 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
   void _settle(int count) {
     if (!mounted || _settled == count) return;
     setState(() => _settled = count);
-    final snapshot = widget.snapshot();
-    if (!widget.previewOnly &&
-        snapshot != null &&
-        snapshot.tarotFirst &&
-        snapshot.stage == GuideStage.reading &&
-        count == snapshot.tosses.length) {
+  }
+
+  // Allow the final card or coin to land before leaving the ritual.
+  void _finishAfterFrame() {
+    if (_finishing) return;
+    _finishing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
       (widget.onComplete ?? widget.pause)();
-    }
+    });
   }
 
   @override
@@ -134,11 +132,11 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
     final slotCount = pickingFirst
         ? tarotDeck.length
         : snapshot?.slotCount ?? 0;
-    final flipping =
-        !casting &&
-        !serverTarotFirst &&
+    final finished =
+        snapshot?.stage == GuideStage.reading &&
         !cardInFlight &&
-        snapshot?.stage == GuideStage.reading;
+        snapshot?.tosses.length == _settled;
+    if (finished) _finishAfterFrame();
     final fullPage = snapshot != null && !casting;
     final busy = widget.busy();
     final error = widget.error();
@@ -147,7 +145,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
     final viewportHeight = MediaQuery.sizeOf(context).height;
     final extraStageHeight = math.min(96.0, viewportHeight * 0.09);
     final notices = <Widget>[
-      if (error != null && !flipping && !cardInFlight)
+      if (error != null && !finished && !cardInFlight)
         Semantics(
           liveRegion: true,
           child: UiText(
@@ -155,18 +153,17 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
             style: TextStyle(color: theme.colorScheme.error),
           ),
         ),
-      if (!busy && permission != null && !flipping && !cardInFlight)
+      if (!busy && permission != null && !finished && !cardInFlight)
         OutlinedButton(onPressed: permission, child: const UiText('前往 AI 授权')),
-      if (!busy && retry != null && !flipping && !cardInFlight)
+      if (!busy && retry != null && !finished && !cardInFlight)
         TextButton(onPressed: retry, child: const UiText('重试仪式同步')),
     ];
-    final previewFinished =
-        widget.previewOnly &&
-        snapshot?.stage == GuideStage.reading &&
-        _settled == snapshot?.tosses.length;
     final pauseButton = IconButton(
-      tooltip: context.uiLabel(previewFinished ? '关闭' : '暂停仪式'),
-      color: fullPage ? theme.colorScheme.onSurface : null,
+      tooltip: context.uiLabel('暂停仪式'),
+      style: IconButton.styleFrom(
+        overlayColor: Colors.transparent,
+        foregroundColor: fullPage ? theme.colorScheme.onSurface : null,
+      ),
       icon: const JovianIcon(Icons.close),
       onPressed: widget.pause,
     );
@@ -180,22 +177,13 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
           count: slotCount,
           selected: selected,
           active: _active,
-          blocked: busy || (retry != null && !flipping),
+          blocked: busy || retry != null || finished,
           choose: widget.choose,
           pause: widget.pause,
           flight: (value) {
             if (mounted) setState(() => _cardInFlight = value);
           },
           notices: notices,
-          draw: flipping ? snapshot.tarotDraw : null,
-          revealed: presentation.revealed,
-          reveal: (slot) {
-            setState(() => presentation.revealed.add(slot));
-            widget.onRevealChanged?.call(
-              Set.unmodifiable(presentation.revealed),
-            );
-          },
-          finish: widget.onComplete ?? widget.pause,
         ),
       );
     }

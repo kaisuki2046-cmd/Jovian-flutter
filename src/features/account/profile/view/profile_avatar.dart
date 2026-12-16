@@ -349,6 +349,7 @@ class _PhotoEditorState extends State<_PhotoEditor> {
             onPressed: _pending || !readyToSave ? null : _save,
             style: FilledButton.styleFrom(
               backgroundColor: Colors.transparent,
+              overlayColor: Colors.transparent,
               foregroundColor: colors.onSurface,
             ),
             child: const UiText('保存头像'),

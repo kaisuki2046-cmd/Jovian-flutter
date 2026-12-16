@@ -137,6 +137,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(
+              overlayColor: Colors.transparent,
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
             child: const UiText('删除'),

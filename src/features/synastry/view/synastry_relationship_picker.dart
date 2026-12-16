@@ -5,8 +5,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../ui/glyph_style.dart';
-import '../../../ui/jovian_icon.dart';
+import '../../../ui/tab_glyph.dart';
+import '../../../ui/tab_dock.dart' show tabDockSnapDuration;
+import '../../../ui/liquid_glass.dart';
 import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../model/synastry_relationship.dart';
@@ -46,23 +47,16 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
   static final _compassBlur = ui.ImageFilter.blur(sigmaX: .55, sigmaY: .55);
 
   static const _icons = {
-    SynastryRelationship.family: (
-      Icons.people_outline_rounded,
-      Icons.people_rounded,
-    ),
-    SynastryRelationship.friendship: (
-      Icons.handshake_outlined,
-      Icons.handshake_rounded,
-    ),
-    SynastryRelationship.romance: (
-      Icons.favorite_border_rounded,
-      Icons.favorite_rounded,
-    ),
-    SynastryRelationship.collaboration: (
-      Icons.work_outline_rounded,
-      Icons.work_rounded,
-    ),
+    SynastryRelationship.family: TabGlyphShape.family,
+    SynastryRelationship.friendship: TabGlyphShape.friendship,
+    SynastryRelationship.romance: TabGlyphShape.romance,
+    SynastryRelationship.collaboration: TabGlyphShape.collaboration,
   };
+  final _artSpace = GlobalKey();
+  final _glyphAnchors = {
+    for (final relation in SynastryRelationship.values) relation: GlobalKey(),
+  };
+  double _travel = 0;
 
   late final _angle = AnimationController.unbounded(
     vsync: this,
@@ -111,7 +105,9 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
   void _follow(Offset position, double radius) {
     final radial = position - Offset(radius, radius);
     if (radial.distance < radius * .16) return;
-    _angle.value += _shortestTurn(radial.direction - _angle.value);
+    final delta = _shortestTurn(radial.direction - _angle.value);
+    if (delta.abs() > .0001) _travel = (delta / .19).clamp(-1.0, 1.0);
+    _angle.value += delta;
     final preview = _relationshipAt(_angle.value);
     if (preview != _preview) {
       setState(() => _preview = preview);
@@ -122,6 +118,7 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
   void _snapTo(SynastryRelationship? relationship) {
     final turn = _shortestTurn(_angleFor(relationship) - _angle.value);
     final target = _angle.value + turn;
+    _travel = (turn / .7).clamp(-1.0, 1.0);
     if (relationship == null ||
         MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.accessibleNavigationOf(context) ||
@@ -134,7 +131,7 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
       _snapTarget = target;
       _angle.animateTo(
         target,
-        duration: Duration(milliseconds: (95 + turn.abs() * 26).round()),
+        duration: tabDockSnapDuration,
         curve: Curves.easeOutCubic,
       );
     }
@@ -172,6 +169,7 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
         ..onStart = (details) {
           if (widget.onSelected == null) return;
           _angle.stop();
+          _travel = 0;
           _snapTarget = null;
           final selected = widget.selected;
           _pull = selected != null && widget.onStart != null
@@ -321,8 +319,19 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
                         },
                       ),
                     ),
-                    // Keep the drag and tap areas stable throughout the morph.
-                    ClipOval(
+                    // ClipOval keeps the circular hit area even with Clip.none.
+                    // Let the resting shadow extend past the dial's edge.
+                    AnimatedBuilder(
+                      animation: _angle,
+                      builder: (context, child) => ClipOval(
+                        clipBehavior:
+                            widget.selected != null &&
+                                !_dragging &&
+                                !_angle.isAnimating
+                            ? Clip.none
+                            : Clip.antiAlias,
+                        child: child,
+                      ),
                       child: RawGestureDetector(
                         behavior: HitTestBehavior.opaque,
                         excludeFromSemantics: true,
@@ -335,17 +344,44 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
                           onPointerCancel: (_) => _cancelDrag(),
                           child: AnimatedBuilder(
                             animation: _angle,
-                            builder: (context, _) {
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                for (final (index, edition)
+                                    in SynastryEdition.choices.indexed)
+                                  Positioned.fromRect(
+                                    rect: Rect.fromCircle(
+                                      center:
+                                          center +
+                                          Offset.fromDirection(
+                                            _quarterAngle(index),
+                                            radius * synastryOrbit,
+                                          ),
+                                      radius: radius * synastryRestingSatellite,
+                                    ),
+                                    child: IgnorePointer(
+                                      child: FrostedGlass(
+                                        key: ValueKey((
+                                          'synastry-option-frost',
+                                          edition.relationship,
+                                        )),
+                                        borderRadius: const BorderRadius.all(
+                                          Radius.circular(999),
+                                        ),
+                                        hasShadow: true,
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            builder: (context, plates) {
                               final angle = _angle.value;
                               final chosen =
                                   _dragging || widget.selected != null;
                               final preview = chosen
                                   ? _relationshipAt(angle)
                                   : null;
-                              final (ink, glow) = synastryConnectionColors(
-                                theme,
-                                preview,
-                              );
                               final progress =
                                   _dragging || widget.onStart == null
                                   ? _pull?.progress ?? 0.0
@@ -368,54 +404,100 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
                                   ),
                                 ),
                               );
-                              return Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (progress > 0) compass,
-                                  if (chosen)
-                                    IgnorePointer(
-                                      child: SynastrySelection(
-                                        key: const ValueKey(
-                                          'synastry-relationship-thumb',
+                              return GlassMotion(
+                                position: (angle, progress),
+                                duration: const Duration(milliseconds: 128),
+                                builder: (context, motion) {
+                                  final inTransit =
+                                      _dragging || _angle.isAnimating;
+                                  final press = reduceMotion
+                                      ? 0.0
+                                      : _dragging
+                                      ? 1.0
+                                      : motion;
+                                  final moving =
+                                      !reduceMotion &&
+                                      (inTransit || motion > .005);
+                                  final rim = SynastryRelationshipRim(
+                                    angle,
+                                    progress: progress,
+                                    press: press,
+                                    travel: moving
+                                        ? _travel * math.max(press, .36)
+                                        : 0,
+                                  );
+                                  return Stack(
+                                    key: _artSpace,
+                                    fit: StackFit.expand,
+                                    children: [
+                                      // Let the lens see the dial through the plate.
+                                      ClipPath(
+                                        clipper: SynastryPlateExclusion(
+                                          chosen ? rim : null,
                                         ),
-                                        angle: angle,
-                                        ink: ink,
-                                        glow: glow,
-                                        dark: dark,
-                                        dragging: _dragging && progress == 0,
-                                        progress: progress,
+                                        child: plates!,
                                       ),
-                                    ),
-                                  for (final (index, edition)
-                                      in SynastryEdition.choices.indexed)
-                                    Positioned.fromRect(
-                                      key: ValueKey(edition.relationship),
-                                      rect: preview == edition.relationship
-                                          ? quarters[index].shift(offset)
-                                          : quarters[index],
-                                      child: FocusTraversalOrder(
-                                        order: NumericFocusOrder(
-                                          index.toDouble(),
-                                        ),
-                                        child: ClipPath(
-                                          clipper: _Sector(
-                                            radius,
-                                            center - quarters[index].topLeft,
-                                            _quarterAngle(index),
-                                          ),
-                                          child: _option(
-                                            context,
-                                            edition.relationship,
-                                            radius,
-                                            index,
-                                            highlighted:
-                                                preview == edition.relationship,
+                                      if (progress > 0) compass,
+                                      if (chosen)
+                                        IgnorePointer(
+                                          child: SynastrySelection(
+                                            key: const ValueKey(
+                                              'synastry-relationship-thumb',
+                                            ),
+                                            rim: rim,
+                                            moving: inTransit,
+                                            dark: dark,
                                           ),
                                         ),
-                                      ),
-                                    ),
-                                  if (progress == 0) compass,
-                                ],
+                                      for (final (index, edition)
+                                          in SynastryEdition.choices.indexed)
+                                        Positioned.fromRect(
+                                          key: ValueKey(edition.relationship),
+                                          rect: preview == edition.relationship
+                                              ? quarters[index].shift(offset)
+                                              : quarters[index],
+                                          child: FocusTraversalOrder(
+                                            order: NumericFocusOrder(
+                                              index.toDouble(),
+                                            ),
+                                            child: ClipPath(
+                                              clipper: _Sector(
+                                                radius,
+                                                center -
+                                                    quarters[index].topLeft,
+                                                _quarterAngle(index),
+                                              ),
+                                              child: _option(
+                                                context,
+                                                edition.relationship,
+                                                radius,
+                                                index,
+                                                highlighted:
+                                                    preview ==
+                                                    edition.relationship,
+                                                moving: chosen && moving,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      if (chosen && moving)
+                                        IgnorePointer(
+                                          child: CustomPaint(
+                                            key: const ValueKey(
+                                              'synastry-moving-glyphs',
+                                            ),
+                                            painter: _MovingGlyphs(
+                                              paintSpace: _artSpace,
+                                              anchors: _glyphAnchors,
+                                              brightness: theme.brightness,
+                                              rim: rim,
+                                            ),
+                                          ),
+                                        ),
+                                      if (progress == 0) compass,
+                                    ],
+                                  );
+                                },
                               );
                             },
                           ),
@@ -509,13 +591,17 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
               child: TextButton(
                 key: const ValueKey('synastry-compass-start'),
                 onPressed: widget.onStart,
-                style: TextButton.styleFrom(
-                  minimumSize: Size.zero,
-                  padding: EdgeInsets.zero,
-                  shape: const CircleBorder(),
-                  foregroundColor: synastryIris(dark),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ).copyWith(backgroundBuilder: useParentGlass),
+                style:
+                    TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: EdgeInsets.zero,
+                      shape: const CircleBorder(),
+                      foregroundColor: synastryIris(dark),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ).copyWith(
+                      overlayColor: glassFocusOverlay,
+                      backgroundBuilder: useParentGlass,
+                    ),
                 child: CustomPaint(
                   painter: SynastryCompass(dark),
                   child: Transform.rotate(
@@ -563,6 +649,7 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
     double radius,
     int quarter, {
     required bool highlighted,
+    required bool moving,
   }) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
@@ -570,12 +657,9 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
     final ink = highlighted
         ? synastryConnectionColors(theme, relationship).$1
         : iris;
-    final foreground = highlighted
-        ? Color.lerp(ink, dark ? Colors.white : Colors.black, .24)!
-        : dark
+    final foreground = dark && !(highlighted && !moving)
         ? const Color(0xffebedef)
         : const Color(0xff343b40);
-    final (outline, filled) = _icons[relationship]!;
     final label = context.uiLabel(relationship.label);
     final longLabel = label.length > 4;
     final compact = radius < 101;
@@ -611,8 +695,8 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
             radius * (synastryOrbit - .5),
           ),
           child: Container(
-            width: radius * .55,
-            height: radius * .55,
+            width: radius * .49,
+            height: radius * .49,
             decoration: focus
                 ? BoxDecoration(
                     shape: BoxShape.circle,
@@ -623,22 +707,14 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
               mainAxisAlignment: MainAxisAlignment.center,
               spacing: 2,
               children: [
-                JovianIcon(
-                  highlighted ? filled : outline,
-                  selected: highlighted,
-                  color: ink,
-                  outlineColor: JovianPastels.outline(
-                    theme.brightness,
-                    switch (relationship) {
-                      SynastryRelationship.family => JovianPastels.lilac,
-                      SynastryRelationship.friendship => JovianPastels.teal,
-                      SynastryRelationship.romance => JovianPastels.blush,
-                      SynastryRelationship.collaboration => JovianPastels.blue,
-                    },
+                Opacity(
+                  opacity: moving ? 0 : 1,
+                  child: TabGlyph(
+                    _icons[relationship]!,
+                    key: _glyphAnchors[relationship],
+                    selected: highlighted && !moving,
+                    size: (radius * .185).clamp(14.0, 23.0),
                   ),
-                  size:
-                      (radius * .205).clamp(15.0, 25.0) *
-                      (highlighted ? 1.06 : 1),
                 ),
                 Flexible(
                   child: FittedBox(
@@ -653,8 +729,8 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
                         fontSize: longLabel || radius < 86
                             ? 12
                             : compact
-                            ? 14
-                            : 15,
+                            ? 13
+                            : 14,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -667,6 +743,76 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
       ),
     );
   }
+}
+
+// As in the bottom dock, only the portion of each resting glyph under
+// the moving lens turns to its coloured artwork. No second filter samples
+// the backdrop, and labels and hit targets stay in the original layout.
+class _MovingGlyphs extends CustomPainter {
+  const _MovingGlyphs({
+    required this.paintSpace,
+    required this.anchors,
+    required this.brightness,
+    required this.rim,
+  });
+  final GlobalKey paintSpace;
+  final Map<SynastryRelationship, GlobalKey> anchors;
+  final Brightness brightness;
+  final SynastryRelationshipRim rim;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final root = paintSpace.currentContext?.findRenderObject();
+    if (root is! RenderBox) return;
+    final lens = rim.getClip(size);
+    final outside = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addPath(lens, Offset.zero);
+    for (final entry in anchors.entries) {
+      final anchor = entry.value.currentContext?.findRenderObject();
+      if (anchor is! RenderBox || !anchor.hasSize) continue;
+      final center = anchor.localToGlobal(
+        anchor.size.center(Offset.zero),
+        ancestor: root,
+      );
+      final iconSize = anchor.size.shortestSide;
+      final glyph = TabGlyph(
+        _SynastryRelationshipPickerState._icons[entry.key]!,
+      );
+      final covered = lens.getBounds().overlaps(
+        Rect.fromCenter(
+          center: center,
+          width: iconSize + 4,
+          height: iconSize + 4,
+        ),
+      );
+      // Keep both halves aligned as the glass crosses an icon.
+      void draw(bool filled) {
+        canvas.save();
+        if (covered) canvas.clipPath(filled ? lens : outside);
+        canvas.translate(center.dx, center.dy);
+        if (covered) {
+          final stretch = .10 * rim.press * rim.travel.abs();
+          canvas.rotate(rim.angle + math.pi / 2);
+          canvas.scale(1 + stretch, 1);
+          canvas.rotate(-rim.angle - math.pi / 2);
+        }
+        canvas.translate(-iconSize / 2, -iconSize / 2);
+        glyph
+            .artwork(brightness, filled: filled)
+            .paint(canvas, Size.square(iconSize));
+        canvas.restore();
+      }
+
+      draw(false);
+      if (covered) draw(true);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MovingGlyphs old) =>
+      rim.shouldReclip(old.rim) || brightness != old.brightness;
 }
 
 /// Only a drag that starts on the already selected disc can launch a reading.
@@ -689,7 +835,8 @@ class _InwardDrag {
     final outward = Offset.fromDirection(_angleFor(selected));
     final radial = start - Offset(radius, radius);
     final disc = outward * (radius * synastryOrbit);
-    if ((radial - disc).distance > radius * synastrySatellite + 3) return null;
+    if ((radial - disc).distance > radius * synastrySatelliteHitRadius + 3)
+      return null;
 
     // A press on the inner edge should still trigger before the finger
     // passes the compass center.
@@ -776,7 +923,13 @@ class _Sector extends CustomClipper<Path> {
 }
 
 class SynastryRelationshipLabel extends StatelessWidget {
-  const SynastryRelationshipLabel({super.key, this.selected});
+  const SynastryRelationshipLabel({
+    super.key,
+    this.selected,
+    this.canStart = false,
+  });
+
+  final bool canStart;
 
   final SynastryRelationship? selected;
 
@@ -785,7 +938,7 @@ class SynastryRelationshipLabel extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final iris = synastryIris(dark);
-    final label = context.uiLabel('选择你想测试的关系');
+    final label = context.uiLabel(canStart ? '轻点中央星星开始合盘' : '选择你想测试的关系');
     Widget rule(bool right) => SizedBox(
       width: label.length > 10 ? 0 : 24,
       child: Container(
@@ -805,7 +958,7 @@ class SynastryRelationshipLabel extends StatelessWidget {
     );
     // Reserve the same space so choosing a relationship never moves the dial.
     return Visibility(
-      visible: selected == null,
+      visible: selected == null || canStart,
       maintainSize: true,
       maintainState: true,
       maintainAnimation: true,
@@ -822,7 +975,7 @@ class SynastryRelationshipLabel extends StatelessWidget {
                   label,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    fontSize: 14,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
                     height: 1.4,
                     letterSpacing: label.length <= 4 ? 2 : 0,

@@ -279,7 +279,10 @@ class _CalendarCover extends StatelessWidget {
     icon: JovianIcon(icon),
     iconSize: 22,
     padding: EdgeInsets.zero,
-    color: _calendarInk,
+    style: IconButton.styleFrom(
+      overlayColor: Colors.transparent,
+      foregroundColor: _calendarInk,
+    ),
     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     onPressed: onPressed,
   );

@@ -84,9 +84,6 @@ class CoinTossButton extends StatelessWidget {
                 states.contains(WidgetState.pressed)) {
               return colors.primary.withValues(alpha: 0.17);
             }
-            if (states.contains(WidgetState.hovered)) {
-              return colors.primary.withValues(alpha: 0.06);
-            }
             return Colors.transparent;
           }),
           child: Padding(

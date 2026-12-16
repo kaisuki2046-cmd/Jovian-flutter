@@ -250,17 +250,11 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
                         position: position,
                         count: _periods.length,
                         tint: accent,
-                        resting: BoxDecoration(
-                          borderRadius: BorderRadius.circular(11),
-                          color: Color.lerp(left.lead, right.lead, fraction),
-                          border: Border.all(
-                            color: accent.withValues(
-                              alpha: theme.brightness == Brightness.dark
-                                  ? .64
-                                  : .27,
-                            ),
-                          ),
-                        ),
+                        restingColor: Color.lerp(
+                          left.lead,
+                          right.lead,
+                          fraction,
+                        )!,
                         child: labels!,
                       );
                     },
@@ -273,32 +267,36 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
                               inMutuallyExclusiveGroup: true,
                               child: TextButton(
                                 key: ValueKey(('fortune-period-tab', period)),
-                                style: TextButton.styleFrom(
-                                  textStyle: jovianSegmentLabel(
-                                    theme,
-                                    selected: period == widget.period,
-                                  ),
-                                  minimumSize: const Size(0, 48),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 3,
-                                    vertical: 7,
-                                  ),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                  foregroundColor: period == widget.period
-                                      ? fortunePeriodColors(
-                                          period,
-                                          theme.brightness,
-                                        ).ink
-                                      : Color.lerp(
-                                          colors.onSurfaceVariant,
-                                          colors.onSurface,
-                                          .5,
-                                        ),
-                                ).copyWith(backgroundBuilder: useParentGlass),
+                                style:
+                                    TextButton.styleFrom(
+                                      textStyle: jovianSegmentLabel(
+                                        theme,
+                                        selected: period == widget.period,
+                                      ),
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3,
+                                        vertical: 7,
+                                      ),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                      foregroundColor: period == widget.period
+                                          ? fortunePeriodColors(
+                                              period,
+                                              theme.brightness,
+                                            ).ink
+                                          : Color.lerp(
+                                              colors.onSurfaceVariant,
+                                              colors.onSurface,
+                                              .5,
+                                            ),
+                                    ).copyWith(
+                                      overlayColor: glassFocusOverlay,
+                                      backgroundBuilder: useParentGlass,
+                                    ),
                                 onPressed: () => _snap(index),
                                 child: UiText(
                                   const ['今日', '本周', '本月', '本年'][index],

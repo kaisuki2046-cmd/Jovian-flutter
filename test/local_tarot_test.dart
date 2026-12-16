@@ -1,9 +1,10 @@
-import 'dart:ui' show PointerDeviceKind;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/ritual/local_tarot.dart';
+import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/tarot_cards.dart';
 import 'support/tarot_gestures.dart';
 
@@ -45,31 +46,36 @@ void main() {
           await press(find.text('继续抽牌'));
         }
       }
-      expect(find.text('翻开三张塔罗牌'), findsOneWidget);
-      await revealRemainingTarot(tester);
-      if (size.width == 320) {
-        await continueTarotWithKeyboard(tester);
-      } else {
-        await tester.drag(
-          find.byKey(const ValueKey('cards')),
-          const Offset(0, -170),
-          kind: PointerDeviceKind.mouse,
-        );
-        await tester.pumpAndSettle();
-      }
-      expect(find.byType(TarotReveal), findsOneWidget);
+      expect(find.text('翻开三张塔罗牌'), findsNothing);
+      expect(find.byType(ReadingReportDialog), findsOneWidget);
+      expect(find.text('本地牌义'), findsOneWidget);
+      final cards = find.byType(TarotTurningCard);
       expect(
-        tester
-            .widget<TarotReveal>(find.byType(TarotReveal))
-            .draw
-            .cards
-            .map((card) => card.slot),
+        tester.widgetList<TarotTurningCard>(cards).map((w) => w.card.slot),
         [37, 58, 6],
       );
-      await tester.drag(find.byType(ListView), const Offset(0, -600));
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        final card = cards.at(i);
+        final before = tester.widget<TarotTurningCard>(card);
+        expect(before.revealed, isFalse);
+        if (size.width == 320) {
+          await tester.ensureVisible(card);
+          Focus.of(tester.element(card)).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+        } else {
+          await press(card);
+        }
+        expect(tester.widget<TarotTurningCard>(card).revealed, isTrue);
+        expect(find.text(before.card.face.plainMeaning), findsWidgets);
+      }
+      expect(find.text('轻触牌面翻开牌'), findsNothing);
       await press(
-        find.descendant(of: find.byType(ListView), matching: find.text('重新洗牌')),
+        find.descendant(
+          of: find.byType(ReadingReportDialog),
+          matching: find.text('重新洗牌'),
+        ),
       );
       await press(find.byTooltip('暂停仪式'));
       await press(find.text('继续抽牌'));

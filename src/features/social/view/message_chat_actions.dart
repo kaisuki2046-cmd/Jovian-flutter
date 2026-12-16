@@ -105,7 +105,7 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
               padding: const EdgeInsets.all(12),
               child: JovianIcon(
                 _camera ? Icons.videocam_outlined : Icons.videocam_off_outlined,
-                      selected: _camera,
+                selected: _camera,
                 size: 34,
               ),
             ),
@@ -117,7 +117,10 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
                 IconButton.filledTonal(
                   tooltip: context.uiLabel(_microphone ? '静音' : '打开麦克风'),
                   onPressed: () => setState(() => _microphone = !_microphone),
-                  icon: JovianIcon(_microphone ? Icons.mic_none : Icons.mic_off, selected: _microphone),
+                  icon: JovianIcon(
+                    _microphone ? Icons.mic_none : Icons.mic_off,
+                    selected: _microphone,
+                  ),
                 ),
                 if (widget.video)
                   IconButton.filledTonal(
@@ -153,6 +156,7 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
             onPressed: () => Navigator.pop(context),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xffa63852),
+              overlayColor: Colors.transparent,
               foregroundColor: Colors.white,
             ),
             icon: const JovianIcon(Icons.call_end_rounded),

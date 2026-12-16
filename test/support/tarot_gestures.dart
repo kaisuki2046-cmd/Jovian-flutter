@@ -36,25 +36,6 @@ Future<void> dragTarotCard(WidgetTester tester, int slot) async {
   await tester.pump();
 }
 
-Future<void> revealRemainingTarot(
-  WidgetTester tester, {
-  bool english = false,
-}) async {
-  for (int i = 0; i < 6; i++) {
-    final label = find.text(english ? 'View reading' : '查看解读');
-    if (label.evaluate().isNotEmpty) break;
-    final button = find.byKey(const ValueKey('tarot-next'));
-    if (button.evaluate().isEmpty) break;
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-  }
-}
-
-Future<void> continueTarotWithKeyboard(WidgetTester tester) async {
-  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-  await tester.pumpAndSettle();
-}
-
 Future<void> prepareTarot(WidgetTester tester) async {
   final shuffle = find.byKey(const ValueKey('tarot-shuffle'));
   final next = find.byKey(const ValueKey('tarot-next'));

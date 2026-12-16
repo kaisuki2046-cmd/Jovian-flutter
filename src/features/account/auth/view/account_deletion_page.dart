@@ -214,6 +214,7 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
                   FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: colors.error,
+                      overlayColor: Colors.transparent,
                       foregroundColor: colors.onError,
                     ),
                     onPressed: !_busy && _confirmed && _proof != null

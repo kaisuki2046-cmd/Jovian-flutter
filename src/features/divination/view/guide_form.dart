@@ -19,6 +19,7 @@ import 'guide_conversation.dart';
 import 'guide_landing.dart';
 import 'guide_report_delivery.dart';
 import 'legacy_reading_archive_view.dart';
+import 'offline_report_sample.dart';
 import 'reading_report_dialog.dart';
 import 'ritual/guide_ritual_dialog.dart';
 import 'ritual/local_tarot.dart';
@@ -334,7 +335,6 @@ class _GuideFormState extends State<GuideForm>
     if (_localRitual case final preview?) {
       _presentRitual(
         (route, navigator) => GuideRitualDialog(
-          previewOnly: true,
           presentation: preview.presentation,
           changes: _ritualChanges,
           snapshot: () => preview.ritual.snapshot,
@@ -363,9 +363,6 @@ class _GuideFormState extends State<GuideForm>
     final presentation = _presentation ??= GuideRitualPresentation(
       readingId: historyId,
     );
-    presentation.revealed
-      ..clear()
-      ..addAll(online.revealedTarotSlots ?? const <int>{});
     _presentRitual(
       (route, navigator) => GuideRitualDialog(
         presentation: presentation,
@@ -391,14 +388,6 @@ class _GuideFormState extends State<GuideForm>
         },
         toss: () => unawaited(online.toss()),
         choose: (slot) => unawaited(online.pick(slot)),
-        onRevealChanged: (slots) {
-          if (mounted &&
-              identical(_ritualRoute, route) &&
-              identical(widget.online, online) &&
-              online.activeHistoryId == historyId) {
-            unawaited(online.revealTarotSlots(slots));
-          }
-        },
         pause: () {
           if (route.isCurrent) navigator.pop();
         },
@@ -424,15 +413,20 @@ class _GuideFormState extends State<GuideForm>
       navigator.push(route).then((_) async {
         await route.completed;
         if (!mounted || _ritualRoute != route) return;
+        final preview = _localRitual?.ritual.snapshot;
+        final finished = preview != null && preview.stage == GuideStage.reading;
         setState(() {
           _ritualRoute = null;
-          final preview = _localRitual?.ritual.snapshot;
-          if (preview != null && preview.stage == GuideStage.reading) {
+          if (finished) {
             _question.text = preview.question;
             _localRitual = null;
           }
         });
-        _openFinishedReport();
+        if (finished) {
+          _openReport(OnlineReading(preview), sample: true);
+        } else {
+          _openFinishedReport();
+        }
       }),
     );
   }
@@ -455,7 +449,6 @@ class _GuideFormState extends State<GuideForm>
         _scaffold.currentState?.isDrawerOpen == true ||
         online == null ||
         online.busy ||
-        online.needsTarotReveal ||
         reading == null ||
         reading.snapshot.stage != GuideStage.reading ||
         reading.report == null ||
@@ -465,7 +458,11 @@ class _GuideFormState extends State<GuideForm>
     _openReport(reading);
   }
 
-  void _openReport(OnlineReading reading, {GuideHistoryEntry? archived}) {
+  void _openReport(
+    OnlineReading reading, {
+    GuideHistoryEntry? archived,
+    bool sample = false,
+  }) {
     if (!widget.active || _reportRoute != null || _ritualRoute != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final navigator = Navigator.of(context, rootNavigator: true);
@@ -479,14 +476,22 @@ class _GuideFormState extends State<GuideForm>
       context,
       reading,
       revealTarotOnOpen: archived != null,
+      localDraw: sample && reading.report == null,
+      onCardRevealed: isCurrent && owner != null && !reading.snapshot.tarotFirst
+          ? (slot) {
+              if (_reportRoute == route && identical(owner.reading, reading)) {
+                unawaited(owner.revealTarotSlots({slot}));
+              }
+            }
+          : null,
       history:
           archived ??
           owner?.history
               .where((entry) => identical(entry.reading, reading))
               .firstOrNull ??
           (isCurrent ? owner?.activeHistoryEntry : null),
-      archiveTarget: archived == null ? _historyButtonCenter : null,
-      onArchiveHighlight: archived != null
+      archiveTarget: sample || archived != null ? null : _historyButtonCenter,
+      onArchiveHighlight: sample || archived != null
           ? null
           : (value) {
               if (mounted && _reportRoute == route) {
@@ -741,7 +746,7 @@ class _GuideFormState extends State<GuideForm>
       return;
     }
     setState(_clearDraft);
-    if (_snapshot?.stage != GuideStage.reading || online.needsTarotReveal) {
+    if (_snapshot?.stage != GuideStage.reading) {
       _openRitual();
     } else {
       _openFinishedReport();
@@ -811,7 +816,6 @@ class _GuideFormState extends State<GuideForm>
         _ritualRoute == null &&
         _snapshot?.stage == GuideStage.reading &&
         online?.busy == true &&
-        online?.needsTarotReveal != true &&
         online?.reading?.report == null;
     final page = Scaffold(
       key: _scaffold,
@@ -943,9 +947,7 @@ class _GuideFormState extends State<GuideForm>
     }
     final ritual = _snapshot;
     if (ritual != null &&
-        (_localRitual != null ||
-            ritual.stage != GuideStage.reading ||
-            widget.online?.needsTarotReveal == true)) {
+        (_localRitual != null || ritual.stage != GuideStage.reading)) {
       return _buildRitualPrompt(ritual);
     }
     return _buildQuestionPage();
@@ -1007,14 +1009,32 @@ class _GuideFormState extends State<GuideForm>
           ),
       ],
       details: [
-        if (const bool.fromEnvironment('JOVIAN_TAROT_PREVIEW') &&
-            !busy &&
-            previousQuestion == null &&
-            reading == null)
-          const LocalTarotEntry(),
+        if (_canPreview ||
+            (const bool.fromEnvironment('JOVIAN_TAROT_PREVIEW') &&
+                !busy &&
+                previousQuestion == null &&
+                reading == null))
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              if (const bool.fromEnvironment('JOVIAN_TAROT_PREVIEW'))
+                const LocalTarotEntry(),
+              if (_canPreview)
+                OutlinedButton.icon(
+                  key: const ValueKey('preview-reading-report'),
+                  icon: const JovianIcon(Icons.auto_stories_outlined, size: 18),
+                  label: const UiText('预览报告'),
+                  onPressed: () =>
+                      _openReport(offlineReportSample(), sample: true),
+                ),
+            ],
+          ),
         if (_canPreview)
           UiText(
-            '离线预览 · 仅体验抽牌和投币，不生成解读',
+            '离线预览 · 报告为示例，不保存记录',
             style: Theme.of(context).textTheme.bodySmall,
           )
         else if (online == null)
@@ -1066,7 +1086,7 @@ class _GuideFormState extends State<GuideForm>
     final canContinue = online?.canContinue != false;
     return GuideLanding(
       controller: _question,
-      showComposer: false,
+      pausedQuestion: ritual.question,
       historyButton: _historyAction(context, jovianToolbarAction.iconSize),
       backButton: widget.returnFromHistory == null
           ? null
@@ -1079,13 +1099,13 @@ class _GuideFormState extends State<GuideForm>
               onPressed: _openRitual,
               style: TextButton.styleFrom(
                 minimumSize: const Size(44, 44),
+                overlayColor: Colors.transparent,
                 foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               child: const UiText('继续本次仪式', style: TextStyle(fontSize: 13)),
             )
           : null,
       details: [
-        _guideParagraph(ritual.question),
         if (clarification != null) _guideParagraph(clarification),
         if (turn != null && turn.attachmentNames.isNotEmpty)
           GuideQuestionBubble(

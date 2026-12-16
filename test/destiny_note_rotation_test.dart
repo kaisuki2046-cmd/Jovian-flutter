@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,17 +48,43 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(LiquidRefraction), findsNothing);
+    final width = tester.getSize(lens).width;
+    void checkMoving() {
+      expect(tester.getSize(lens).width, greaterThan(width));
+      expect(
+        find.descendant(of: strip, matching: find.byType(BackdropFilter)),
+        findsOneWidget,
+      );
+    }
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('命理')));
+    await tester.pump();
+    for (final ink in tester.widgetList<InkWell>(
+      find.descendant(of: strip, matching: find.byType(InkWell)),
+    )) {
+      expect(
+        ink.overlayColor?.resolve({WidgetState.hovered}),
+        Colors.transparent,
+      );
+      expect(
+        ink.overlayColor?.resolve({WidgetState.pressed}),
+        Colors.transparent,
+      );
+    }
     final x = tester.getCenter(lens);
     final drag = await tester.startGesture(x);
     await drag.moveBy(const Offset(-58, 0));
     await tester.pump();
     expect(tester.getCenter(lens).dx, lessThan(x.dx));
-    expect(find.byType(LiquidRefraction), findsOneWidget);
+    checkMoving();
     await tester.pump(const Duration(milliseconds: 160));
     expect(find.byType(LiquidRefraction), findsNothing);
     await drag.moveBy(const Offset(-72, 0));
     await tester.pump();
-    expect(find.byType(LiquidRefraction), findsOneWidget);
+    checkMoving();
     await drag.up();
     await tester.pumpAndSettle();
     expect(
@@ -68,7 +95,7 @@ void main() {
     await tester.tap(find.text('运势'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    expect(find.byType(LiquidRefraction), findsOneWidget);
+    checkMoving();
     await tester.pumpAndSettle();
     expect(find.byType(LiquidRefraction), findsNothing);
     expect(tester.getCenter(lens), x);

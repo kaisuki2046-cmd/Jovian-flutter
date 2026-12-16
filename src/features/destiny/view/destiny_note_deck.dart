@@ -468,11 +468,15 @@ class _FortunePageDots extends StatelessWidget {
         excludeFromSemantics: true,
         child: TextButton(
           onPressed: () => onSelect(index),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(44, 50),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ).copyWith(backgroundBuilder: useParentGlass),
+          style:
+              TextButton.styleFrom(
+                minimumSize: const Size(44, 50),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ).copyWith(
+                overlayColor: glassFocusOverlay,
+                backgroundBuilder: useParentGlass,
+              ),
           child: ExcludeSemantics(
             child: Column(
               mainAxisSize: MainAxisSize.min,

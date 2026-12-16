@@ -608,6 +608,9 @@ class _AppHomeState extends State<_AppHome> {
   final _socialReads = ValueNotifier(0);
   bool _messageDetailsVisible = false;
   bool _guideHistoryVisible = false;
+  // A scene change only needs to retheme the dock, not rebuild every tab.
+  final _synastryDockTheme = ValueNotifier<ThemeData?>(null);
+  late final _nightDockTheme = jovianTheme(Brightness.dark);
 
   void _updateMessageDock(bool hasDetail) {
     if (!mounted || _messageDetailsVisible == hasDetail) return;
@@ -643,6 +646,7 @@ class _AppHomeState extends State<_AppHome> {
     _guide?.dispose();
     setState(() {
       _scope = scope;
+      _synastryDockTheme.value = null;
       _guideHistoryVisible = false;
       _guide = scope == null
           ? null
@@ -670,6 +674,7 @@ class _AppHomeState extends State<_AppHome> {
     _offlineProfile?.dispose();
     _guide?.dispose();
     _socialReads.dispose();
+    _synastryDockTheme.dispose();
     super.dispose();
   }
 
@@ -682,6 +687,7 @@ class _AppHomeState extends State<_AppHome> {
   @override
   Widget build(BuildContext context) => JovianShell(
     initialTab: widget.tab,
+    dockTheme: widget.tab == JovianTab.synastry ? _synastryDockTheme : null,
     showDock:
         widget.showDock &&
         (widget.tab != JovianTab.messages || !_messageDetailsVisible),
@@ -713,6 +719,8 @@ class _AppHomeState extends State<_AppHome> {
       JovianTab.synastry => SynastryPage(
         key: ValueKey(_scope),
         active: active,
+        onNightChanged: (night) =>
+            _synastryDockTheme.value = night ? _nightDockTheme : null,
         returnFromHistory: _historyReturn(ProfileHistory.synastry),
         useSampleProfiles: _useSynastrySamples,
         inviteBindings: widget.inviteBindings,
@@ -793,7 +801,8 @@ class _AppHomeState extends State<_AppHome> {
     active: active,
     sections: widget.sectionsFor(tab),
     buildSection: (target) => AccountSectionPage(
-      account: widget.account ?? (tab == JovianTab.account ? _offlineProfile : null),
+      account:
+          widget.account ?? (tab == JovianTab.account ? _offlineProfile : null),
       target: target,
       themeMode: widget.themeMode,
       onThemeModeChanged: widget.onThemeModeChanged,

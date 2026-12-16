@@ -1,46 +1,60 @@
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ColorFilter, ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
-final frostedGlassBlur = ImageFilter.blur(sigmaX: 11, sigmaY: 11);
-const subtleDarkGlassOpacity = .36;
+// Let real colours and soft silhouettes from the content remain visible.
+final frostedGlassBlur = ImageFilter.blur(sigmaX: 7, sigmaY: 7);
+
+// A tone adjustment on the real, blurred backdrop gives white pages a
+// visible glass silhouette without painting an opaque grey panel.
+// Brighter pixels lose more light; coloured or dark imagery stays visible.
+final _lightControlBackdrop = ImageFilter.compose(
+  outer: const ColorFilter.matrix([
+    .885,
+    0,
+    0,
+    0,
+    0,
+    0,
+    .90,
+    0,
+    0,
+    0,
+    0,
+    0,
+    .92,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ]),
+  inner: frostedGlassBlur,
+);
+
+ImageFilter frostedControlBlur(bool dark) =>
+    dark ? frostedGlassBlur : _lightControlBackdrop;
+
+const subtleDarkGlassOpacity = .30;
 const _pill = BorderRadius.all(Radius.circular(999));
 const _buttonCorners = BorderRadius.all(Radius.circular(14));
 
-// The dock and the control faces share the same diffuse base. A slight
-// falloff makes the rim legible when the content behind a button is white.
-const _milk = Color(0x38ffffff);
-const _smoke = Color(0x94272727);
+// Dock and button faces use one translucent tint, with no extra gradient.
+const _milk = Color(0x24ffffff);
+const _smoke = Color(0x70272727);
+// Keyboard focus stays visible even on controls without a painted face.
+const glassFocusOverlay = WidgetStateProperty<Color>.fromMap({
+  WidgetState.focused: Color(0x332988eb),
+  WidgetState.any: Colors.transparent,
+});
 const bareIconStyle = ButtonStyle(
   backgroundBuilder: useParentGlass,
+  overlayColor: glassFocusOverlay,
   backgroundColor: WidgetStatePropertyAll(Colors.transparent),
   side: WidgetStatePropertyAll(BorderSide.none),
 );
-
-BoxDecoration frostedControlDecoration({
-  required bool dark,
-  required BorderRadius borderRadius,
-  bool subtle = false,
-}) {
-  final base = dark ? _smoke : _milk;
-  return BoxDecoration(
-    borderRadius: borderRadius,
-    border: Border.all(
-      width: .75,
-      color: dark ? const Color(0x36ffffff) : const Color(0x304c5663),
-    ),
-    gradient: LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: const [0, .48, 1],
-      colors: [
-        dark ? const Color(0x88565a5d) : const Color(0x99ffffff),
-        subtle ? base.withValues(alpha: subtleDarkGlassOpacity) : base,
-        dark ? const Color(0x91313234) : const Color(0x1c909aa5),
-      ],
-    ),
-  );
-}
 
 BoxDecoration frostedControlShadow(bool dark, BorderRadius radius) =>
     BoxDecoration(
@@ -62,14 +76,16 @@ class FrostedGlass extends StatelessWidget {
     this.tintOpacity,
     this.blur,
     this.hasShadow = false,
-  }) : control = false;
+  }) : control = false,
+       softBackdrop = false;
 
   const FrostedGlass.control({
     super.key,
     this.borderRadius = _pill,
     required this.child,
-    this.hasShadow = true,
+    this.softBackdrop = false,
   }) : control = true,
+       hasShadow = false,
        blur = null,
        tintOpacity = null;
 
@@ -79,6 +95,7 @@ class FrostedGlass extends StatelessWidget {
   final ImageFilter? blur;
   final bool hasShadow;
   final bool control;
+  final bool softBackdrop;
 
   @override
   Widget build(BuildContext context) {
@@ -86,15 +103,15 @@ class FrostedGlass extends StatelessWidget {
     final glass = ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter(
-        filter: blur ?? frostedGlassBlur,
+        filter: blur ?? (control ? frostedControlBlur(dark) : frostedGlassBlur),
         child: DecoratedBox(
-          decoration: control
-              ? frostedControlDecoration(dark: dark, borderRadius: borderRadius)
-              : frostedGlassDecoration(
-                  dark: dark,
-                  borderRadius: borderRadius,
-                  tintOpacity: tintOpacity,
-                ),
+          decoration: frostedGlassDecoration(
+            dark: dark,
+            borderRadius: borderRadius,
+            tintOpacity: tintOpacity,
+            softBackdrop: softBackdrop,
+            control: control,
+          ),
           child: child,
         ),
       ),
@@ -113,15 +130,47 @@ enum FrostedButton {
   icon,
   text,
   filled,
-  outlined;
+  outlined,
+  toolbarPill;
 
-  Widget layer(BuildContext context, Set<WidgetState> states, Widget? child) {
+  Widget layer(BuildContext context, Set<WidgetState> states, Widget? child) =>
+      _layer(context, states, child, clear: false);
+
+  // Use the dock's transparent white frost over artwork, without dimming it.
+  Widget clearLayer(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) => _layer(context, states, child, clear: true);
+
+  Widget _layer(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child, {
+    required bool clear,
+  }) {
     final inset = this == text ? 2.0 : 0.0;
-    final face = FrostedGlass.control(
-      borderRadius: this == icon || this == text ? _pill : _buttonCorners,
-      hasShadow: !states.contains(WidgetState.disabled),
+    final vertical = this == toolbarPill ? 8.0 : inset;
+    final enabled = !states.contains(WidgetState.disabled);
+    // Paint feedback inside the same rounded clip as the glass. The larger
+    // invisible Material target still accepts touch and keyboard input.
+    final alpha = !enabled
+        ? 0.0
+        : states.contains(WidgetState.pressed)
+        ? .15
+        : states.contains(WidgetState.focused)
+        ? .12
+        : states.contains(WidgetState.hovered)
+        ? .08
+        : 0.0;
+    final radius = this == filled || this == outlined ? _buttonCorners : _pill;
+    final feedback = ColoredBox(
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: alpha),
       child: const SizedBox.expand(),
     );
+    final face = clear
+        ? FrostedGlass(borderRadius: radius, child: feedback)
+        : FrostedGlass.control(borderRadius: radius, child: feedback);
     return Stack(
       fit: StackFit.passthrough,
       alignment: Alignment.center,
@@ -130,8 +179,8 @@ enum FrostedButton {
         Positioned.fill(
           left: inset,
           right: inset,
-          top: inset,
-          bottom: inset,
+          top: vertical,
+          bottom: vertical,
           child: this == icon
               ? Center(child: SizedBox.square(dimension: 32, child: face))
               : face,
@@ -147,20 +196,40 @@ Widget useParentGlass(
   BuildContext context,
   Set<WidgetState> states,
   Widget? child,
-) => child ?? const SizedBox.shrink();
+) {
+  // Bare icons and shared segments have no individual plate to highlight.
+  final pressed = states.contains(WidgetState.pressed);
+  final hover = states.contains(WidgetState.hovered);
+  return Opacity(
+    opacity: pressed
+        ? .65
+        : hover
+        ? .83
+        : 1,
+    child: child ?? const SizedBox.shrink(),
+  );
+}
 
 BoxDecoration frostedGlassDecoration({
   required bool dark,
   required BorderRadius borderRadius,
   double? tintOpacity,
+  bool softBackdrop = false,
+  bool control = false,
 }) {
   final tint = dark ? _smoke : _milk;
+  final opacity =
+      tintOpacity ?? (dark && softBackdrop ? subtleDarkGlassOpacity : null);
   return BoxDecoration(
     borderRadius: borderRadius,
     border: Border.all(
-      color: dark ? const Color(0x29ffffff) : const Color(0x9effffff),
+      color: dark
+          ? const Color(0x29ffffff)
+          : control
+          ? const Color(0x37959eaa)
+          : const Color(0x9effffff),
     ),
-    color: tintOpacity == null ? tint : tint.withValues(alpha: tintOpacity),
+    color: opacity == null ? tint : tint.withValues(alpha: opacity),
   );
 }
 
@@ -180,10 +249,7 @@ class FrostedChip extends StatelessWidget {
           top: 4,
           bottom: 4,
           child: IgnorePointer(
-            child: FrostedGlass.control(
-              hasShadow: false,
-              child: SizedBox.expand(),
-            ),
+            child: FrostedGlass.control(child: SizedBox.expand()),
           ),
         ),
         ChipTheme(

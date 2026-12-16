@@ -28,12 +28,16 @@ void main() {
       tester,
     ) async {
       final theme = jovianTheme(mode);
-      await tester.pumpWidget(Theme(
-        data: theme,
-        child: const JovianAppBackground(child: SizedBox.expand()),
-      ));
-      expect(tester.widget<ColoredBox>(find.byType(ColoredBox)).color,
-          theme.scaffoldBackgroundColor);
+      await tester.pumpWidget(
+        Theme(
+          data: theme,
+          child: const JovianAppBackground(child: SizedBox.expand()),
+        ),
+      );
+      expect(
+        tester.widget<ColoredBox>(find.byType(ColoredBox)).color,
+        theme.scaffoldBackgroundColor,
+      );
       expect(find.byType(DecoratedBox), findsNothing);
     });
   }
@@ -113,7 +117,7 @@ void main() {
   );
 
   testWidgets(
-    'page scroll compacts the dock and reverses before reaching top',
+    'vertical scrolling leaves the tray, buttons and selection fixed',
     (tester) async {
       const scrollKey = ValueKey('dock-scroll-list');
       await tester.pumpWidget(
@@ -133,16 +137,26 @@ void main() {
       final nav = find.byType(NavigationBar);
       final scroll = find.byKey(scrollKey);
       final glass = find.byKey(const ValueKey('tab-dock-glass-surface'));
-      final bottom = tester.getRect(glass).bottom;
+      final lens = find.byKey(const ValueKey('tab-glass-lens'));
+      // Scrollable content must paint behind the tray, not stop above it.
+      expect(
+        tester.getRect(scroll).bottom,
+        greaterThan(tester.getRect(glass).bottom),
+      );
+      final initial = [
+        for (final item in [glass, nav, lens]) tester.getRect(item),
+      ];
+      void expectFixed() => expect([
+        for (final item in [glass, nav, lens]) tester.getRect(item),
+      ], initial);
       expect(tester.getSize(nav).height, 56);
       await tester.drag(scroll, const Offset(0, -260));
       await tester.pumpAndSettle();
-      expect(tester.getSize(nav).height, 48);
-      expect(tester.getRect(glass).bottom, bottom);
+      expectFixed();
       await tester.drag(scroll, const Offset(0, 90));
       await tester.pumpAndSettle();
       expect(tester.getSize(nav).height, 56);
-      expect(tester.getRect(glass).bottom, bottom);
+      expectFixed();
     },
   );
 
@@ -485,12 +499,20 @@ void main() {
                   .positionalArguments
                   .first
               as double;
+      expect(faceX, closeTo(normalX, .001));
+      final origin = tester.getTopLeft(artwork).dx;
+      final centers = JovianTab.values.map(
+        (tab) => tester.getCenter(_tab(tab)).dx - origin,
+      );
+      final slot = centers.reduce(
+        (a, b) => (a - faceX).abs() < (b - faceX).abs() ? a : b,
+      );
       final scale = commands
           .skip(face + 1)
           .firstWhere((call) => call.memberName == #scale)
           .positionalArguments;
       return (
-        pull: faceX - normalX,
+        pull: faceX - slot,
         width: scale[0] as double,
         height: scale[1] as double,
       );
@@ -541,7 +563,20 @@ void main() {
     expect(pages.page, closeTo(1.5, .02));
     final masksBetweenTabs = iconMasks();
     expect(tester.widget<ColoredBox>(fill).color.a, 0);
-    expect(masksBetweenTabs, hasLength(6));
+    // Each passing icon has one outline and one matching glass fill.
+    expect(masksBetweenTabs, hasLength(4));
+    // The leading edge splits the receiving icon into a coloured portion and
+    // an outline. The trailing edge clears the original icon the same way.
+    final origin = tester.getTopLeft(artwork);
+    final next = tester.getCenter(_tab(JovianTab.divination)) - origin;
+    final previous = start - origin;
+    for (final (exterior, point, direction) in [
+      (masksBetweenTabs[0], previous, 1.0),
+      (masksBetweenTabs[2], next, -1.0),
+    ]) {
+      expect(exterior.contains(point.translate(10 * direction, -6)), isFalse);
+      expect(exterior.contains(point.translate(-10 * direction, -6)), isTrue);
+    }
     await gesture.moveTo(Offset.lerp(start, target, .5)!.translate(0, -50));
     await tester.pump();
     expect(paintedFills(), contains(JovianPastels.violet.toARGB32()));
@@ -556,6 +591,8 @@ void main() {
     expect(tester.widget<ColoredBox>(fill).color.a, 0);
     // Shu reveals the passing icon's fill without committing the destination.
     expect(paintedFills(), contains(JovianPastels.mint.toARGB32()));
+    // The previously selected heart is already a grey outline before release.
+    expect(paintedFills(), isNot(contains(JovianPastels.blush.toARGB32())));
     expect(paintedFills(), isNot(contains(JovianPastels.violet.toARGB32())));
     final artworkLeft = tester.getTopLeft(artwork).dx;
     final lensFace = iconMasks()[1].getBounds();

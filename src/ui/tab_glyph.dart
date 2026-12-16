@@ -1,33 +1,546 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
-import 'jovian_artwork.dart';
+import 'glyph_style.dart';
 
-enum TabGlyphShape { chart, match, oracle, message, profile }
+enum TabGlyphShape {
+  chart,
+  match,
+  oracle,
+  message,
+  profile,
+  family,
+  friendship,
+  romance,
+  collaboration,
+}
 
 class TabGlyph extends StatelessWidget {
-  const TabGlyph(this.shape, {super.key, this.selected = false, this.color});
+  const TabGlyph(
+    this.shape, {
+    super.key,
+    this.selected = false,
+    this.color,
+    this.size = 24,
+  });
 
   final TabGlyphShape shape;
   final bool selected;
   final Color? color;
+  final double size;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    size: const Size.square(24),
+    size: Size.square(size),
     painter: artwork(Theme.of(context).brightness),
   );
 
-  CustomPainter artwork(Brightness brightness, {bool? filled}) {
-    final symbol = switch (shape) {
-      TabGlyphShape.chart => JovianSymbol.natal,
-      TabGlyphShape.match => JovianSymbol.match,
-      TabGlyphShape.oracle => JovianSymbol.cards,
-      TabGlyphShape.message => JovianSymbol.mail,
-      TabGlyphShape.profile => JovianSymbol.profile,
-    };
-    final idle = brightness == Brightness.dark
-        ? const Color(0xffc2c2c2)
-        : const Color(0xff737373);
-    return JovianArtwork(symbol, filled ?? selected, color ?? idle);
+  CustomPainter artwork(Brightness brightness, {bool? filled}) =>
+      _GlassTab(shape, filled ?? selected, brightness, color);
+}
+
+// Material and overlapping shapes adapted from “glass ico” by Javier Arduz
+// Lopez, https://www.figma.com/community/file/1098985620963867591/glass-ico
+// CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+// Redrawn for the 24 dp dock with original symbols, palettes and idle states.
+class _Layers {
+  _Layers(this.back, this.front, this.mark);
+  final Path back, front, mark;
+  late final exposed = Path.combine(PathOperation.difference, back, front);
+  late final behind = Path.combine(PathOperation.intersect, back, front);
+  late final rim = Path.combine(
+    PathOperation.difference,
+    front,
+    front.shift(const Offset(.57, .83)),
+  );
+  late final lowerEdge = Path.combine(
+    PathOperation.difference,
+    front,
+    front.shift(const Offset(-.46, -.6)),
+  );
+}
+
+Path _oval(double x, double y, double rx, double ry) => Path()
+  ..addOval(
+    Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
+  );
+
+Path _box(double x, double y, double w, double h, double r) => Path()
+  ..addRRect(
+    RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)),
+  );
+
+final _satellite = jovianGlyphSpark(18.9, 4.02, 2.89);
+final _orbit = Path()
+  ..moveTo(4.4, 11.9)
+  ..cubicTo(-2.7, 18.3, 1.1, 20.3, 13.7, 15.25)
+  ..cubicTo(22.8, 11.6, 26.9, 5.1, 19.15, 6.9)
+  ..lineTo(19.92, 8.46)
+  ..cubicTo(23.25, 7.94, 20.7, 10.5, 13, 13.56)
+  ..cubicTo(4.8, 16.75, 1.05, 17.1, 4.9, 13.75)
+  ..close();
+
+_Layers _planet() {
+  final planet = _oval(11.9, 11.8, 8.45, 8.45);
+  return _Layers(
+    planet,
+    _oval(12.45, 13.05, 8.18, 7.96),
+    jovianGlyphSpark(10.1, 9.55, 3.36),
+  );
+}
+
+_Layers _match() {
+  final moon = Path.combine(
+    PathOperation.difference,
+    _oval(11, 11.6, 9.65, 9.65),
+    _oval(16.12, 8.15, 7.88, 7.88),
+  );
+  final heart = Path()
+    ..moveTo(15.05, 8.3)
+    ..cubicTo(18.7, 3.94, 24.6, 7.48, 22.47, 12.94)
+    ..cubicTo(21.62, 15.23, 17.65, 18.37, 15.88, 19.55)
+    ..quadraticBezierTo(15.04, 20.12, 14.2, 19.55)
+    ..cubicTo(12.46, 18.37, 8.52, 15.23, 7.62, 12.94)
+    ..cubicTo(5.5, 7.48, 11.37, 3.94, 15.05, 8.3)
+    ..close();
+  return _Layers(moon, heart, jovianGlyphSpark(11.93, 11.93, 2.78));
+}
+
+_Layers _cards() {
+  final tilt = Matrix4.identity()
+    ..translateByDouble(11.8, 11.8, 0, 1)
+    ..rotateZ(-.19)
+    ..translateByDouble(-11.8, -11.8, 0, 1);
+  return _Layers(
+    _box(3.8, 2.1, 13.35, 17.95, 2.7).transform(tilt.storage),
+    _box(7.4, 4.14, 13.6, 18, 2.86),
+    jovianGlyphSpark(14.2, 13.12, 4.77)
+      ..addOval(
+        Rect.fromCircle(center: const Offset(10.25, 7.16), radius: 0.83),
+      )
+      ..addOval(
+        Rect.fromCircle(center: const Offset(18.1, 19.1), radius: 0.83),
+      ),
+  );
+}
+
+_Layers _chat() {
+  final back = Path()
+    ..moveTo(19, 15.6)
+    ..quadraticBezierTo(19.1, 17, 20.68, 19.32)
+    ..quadraticBezierTo(18.52, 18.9, 15.5, 16.79)
+    ..cubicTo(1.14, 18.63, 1.55, 2.8, 13.9, 2.8)
+    ..cubicTo(23.7, 2.8, 26.12, 11.57, 19, 15.6)
+    ..close();
+  final front = Path()
+    ..moveTo(4.57, 18.11)
+    ..cubicTo(-2.14, 13.97, 1.18, 5.73, 9.86, 5.73)
+    ..cubicTo(21.48, 5.73, 22.5, 20.38, 8.37, 19.06)
+    ..quadraticBezierTo(5.54, 20.95, 3, 21.53)
+    ..quadraticBezierTo(4.52, 19.39, 4.57, 18.11)
+    ..close();
+  final dots = Path();
+  for (final x in [6.12, 9.93, 13.74]) {
+    dots.addOval(Rect.fromCircle(center: Offset(x, 12.5), radius: 1.18));
   }
+  return _Layers(back, front, dots);
+}
+
+final _band = Path.combine(
+  PathOperation.difference,
+  _oval(12, 11.1, 10, 9.8),
+  _oval(12, 11.7, 8.3, 8.5),
+);
+final _arc = Path.combine(
+  PathOperation.intersect,
+  _band,
+  Path()..addRect(const Rect.fromLTWH(0, 0, 24, 12)),
+);
+
+_Layers _assistant() {
+  final head = Path()
+    ..moveTo(3.75, 14.2)
+    ..cubicTo(3.48, 2.15, 20.52, 2.15, 20.25, 14.2)
+    ..lineTo(20.25, 18.45)
+    ..cubicTo(20.25, 21.26, 17.48, 22.02, 16.12, 19.89)
+    ..quadraticBezierTo(14.16, 22.98, 12, 19.89)
+    ..quadraticBezierTo(9.84, 22.98, 7.88, 19.89)
+    ..cubicTo(6.52, 22.02, 3.75, 21.26, 3.75, 18.45)
+    ..close();
+  return _Layers(
+    _oval(12, 11.8, 7.31, 7.16),
+    head,
+    _box(5.54, 9.04, 12.92, 7.72, 3.86),
+  );
+}
+
+// The four relationship symbols use the same solid back, frosted front,
+// diffused overlap and small pearl mark as the navigation artwork.
+Path _person(double x, double y, double scale) {
+  final body = _oval(x, y, 3.5 * scale, 3.5 * scale);
+  body.addPath(
+    Path()
+      ..moveTo(x - 6.05 * scale, y + 11.2 * scale)
+      ..cubicTo(
+        x - 6.05 * scale,
+        y + 4.5 * scale,
+        x - 3.1 * scale,
+        y + 3.8 * scale,
+        x,
+        y + 3.8 * scale,
+      )
+      ..cubicTo(
+        x + 3.1 * scale,
+        y + 3.8 * scale,
+        x + 6.05 * scale,
+        y + 4.5 * scale,
+        x + 6.05 * scale,
+        y + 11.2 * scale,
+      )
+      ..quadraticBezierTo(
+        x + 6.05 * scale,
+        y + 12.3 * scale,
+        x + 4.7 * scale,
+        y + 12.3 * scale,
+      )
+      ..lineTo(x - 4.7 * scale, y + 12.3 * scale)
+      ..quadraticBezierTo(
+        x - 6.05 * scale,
+        y + 12.3 * scale,
+        x - 6.05 * scale,
+        y + 11.2 * scale,
+      )
+      ..close(),
+    Offset.zero,
+  );
+  return body;
+}
+
+_Layers _family() => _Layers(
+  _person(7.1, 6.9, .89),
+  _person(15.7, 6.8, 1.04),
+  jovianGlyphSpark(16.4, 15.2, 1.8),
+);
+
+Path _link(double x, double y) {
+  final loop = Path.combine(
+    PathOperation.difference,
+    _box(-4.6, -7.2, 9.2, 14.4, 4.6),
+    _box(-2.15, -4.75, 4.3, 9.5, 2.15),
+  );
+  return loop.transform(
+    (Matrix4.identity()
+          ..translateByDouble(x, y, 0, 1)
+          ..rotateZ(.72))
+        .storage,
+  );
+}
+
+_Layers _friendship() =>
+    _Layers(_link(8, 15.8), _link(16, 8.4), _oval(15.6, 3.9, 1.52, .84));
+
+Path _heart(double x, double y, double scale, double rotation) {
+  final silhouette = Path()
+    ..moveTo(0, -4.2)
+    ..cubicTo(5.1, -10.3, 12.1, -5.2, 8.8, 1.1)
+    ..cubicTo(7.3, 4.4, 3.1, 7.5, 0, 9.5)
+    ..cubicTo(-3.1, 7.5, -7.3, 4.4, -8.8, 1.1)
+    ..cubicTo(-12.1, -5.2, -5.1, -10.3, 0, -4.2)
+    ..close();
+  return silhouette.transform(
+    (Matrix4.identity()
+          ..translateByDouble(x, y, 0, 1)
+          ..rotateZ(rotation)
+          ..scaleByDouble(scale, scale, 1, 1))
+        .storage,
+  );
+}
+
+_Layers _romance() => _Layers(
+  _heart(8.1, 8.9, .68, -.26),
+  _heart(13.6, 12.5, .94, .12),
+  jovianGlyphSpark(15.6, 8.3, 2.2),
+);
+
+_Layers _collaboration() {
+  final handle = Path.combine(
+    PathOperation.difference,
+    _box(7.2, 2.3, 9.6, 7.4, 2.4),
+    _box(9.5, 4.5, 5, 4.8, .85),
+  );
+  final body = Path.combine(
+    PathOperation.union,
+    handle,
+    _box(2, 7.3, 20, 14.1, 3.4),
+  );
+  final lid = Path()
+    ..moveTo(2.6, 8.2)
+    ..quadraticBezierTo(2.6, 6.9, 5.3, 6.9)
+    ..lineTo(18.7, 6.9)
+    ..quadraticBezierTo(21.4, 6.9, 21.4, 9)
+    ..lineTo(21.4, 14.1)
+    ..quadraticBezierTo(12, 17.1, 2.6, 14.1)
+    ..close();
+  return _Layers(body, lid, _box(10.35, 12.6, 3.3, 2.7, .85));
+}
+
+// The lens repaints several times per frame. Reuse the same silhouettes for
+// both states so the fill meets the resting icon exactly during a drag.
+final _forms = <TabGlyphShape, _Layers>{
+  TabGlyphShape.chart: _planet(),
+  TabGlyphShape.match: _match(),
+  TabGlyphShape.oracle: _cards(),
+  TabGlyphShape.message: _chat(),
+  TabGlyphShape.profile: _assistant(),
+  TabGlyphShape.family: _family(),
+  TabGlyphShape.friendship: _friendship(),
+  TabGlyphShape.romance: _romance(),
+  TabGlyphShape.collaboration: _collaboration(),
+};
+
+// The dock reveals the glass through a moving clip. Trace the same contours
+// in the same 24 dp coordinates outside it, with no solid silhouette or glow.
+final _orbitLine = Path()
+  ..moveTo(3.6, 12.8)
+  ..cubicTo(-2.8, 19.6, 4.6, 18.15, 13.35, 14.38)
+  ..cubicTo(21.7, 10.9, 25.85, 6.15, 19.4, 7.66);
+
+final _headphones = Path()
+  ..moveTo(2.9, 10.6)
+  ..cubicTo(3.55, -.65, 20.45, -.65, 21.1, 10.6)
+  ..addPath(_box(1.23, 10.2, 3.32, 6.54, 1.66), Offset.zero)
+  ..addPath(_box(19.45, 10.2, 3.32, 6.54, 1.66), Offset.zero);
+
+final _dockLines = <TabGlyphShape, Path>{
+  TabGlyphShape.chart: _oval(11.9, 12.12, 8.38, 8.38)
+    ..addPath(_orbitLine, Offset.zero),
+  for (final shape in [
+    TabGlyphShape.match,
+    TabGlyphShape.oracle,
+    TabGlyphShape.message,
+  ])
+    shape: Path()
+      ..addPath(_forms[shape]!.exposed, Offset.zero)
+      ..addPath(_forms[shape]!.front, Offset.zero),
+  TabGlyphShape.profile: Path()
+    ..addPath(_forms[TabGlyphShape.profile]!.front, Offset.zero)
+    ..addPath(_headphones, Offset.zero),
+};
+
+void _paintOutline(Canvas canvas, TabGlyphShape shape, Path lines, Color ink) {
+  canvas.drawPath(lines, jovianGlyphOutline(ink, width: 1.55));
+  final detail = jovianGlyphOutline(ink, width: 1.28);
+  switch (shape) {
+    case TabGlyphShape.chart:
+      canvas.drawPath(_satellite, detail);
+      canvas.drawPath(_forms[shape]!.mark, detail);
+    case TabGlyphShape.match:
+      canvas.drawPath(_forms[shape]!.mark, detail);
+    case TabGlyphShape.oracle:
+      canvas.drawPath(jovianGlyphSpark(14.2, 13.12, 4.4), detail);
+    case TabGlyphShape.message:
+      for (final x in [6.12, 9.93, 13.74]) {
+        canvas.drawLine(
+          Offset(x, 12.4),
+          Offset(x, 12.6),
+          jovianGlyphOutline(ink, width: 1.85),
+        );
+      }
+    case TabGlyphShape.profile:
+      for (final x in [9.42, 14.58]) {
+        canvas.drawLine(
+          Offset(x, 12.1),
+          Offset(x, 13.45),
+          jovianGlyphOutline(ink, width: 1.7),
+        );
+      }
+    default:
+      break;
+  }
+}
+
+class _GlassTab extends CustomPainter {
+  const _GlassTab(this.shape, this.active, this.brightness, this.color);
+  final TabGlyphShape shape;
+  final bool active;
+  final Brightness brightness;
+  final Color? color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dark = brightness == Brightness.dark;
+    final idle =
+        color ?? (dark ? const Color(0xffc2c2c2) : const Color(0xff737373));
+    if (_dockLines[shape] case final lines? when !active) {
+      canvas.save();
+      canvas.scale(size.width / 24, size.height / 24);
+      _paintOutline(canvas, shape, lines, idle);
+      canvas.restore();
+      return;
+    }
+    final layers = _forms[shape]!;
+    final (base, light, deep, tint) = switch (shape) {
+      TabGlyphShape.chart => (
+        JovianPastels.sky,
+        const Color(0xff35e5ff),
+        const Color(0xff1943ff),
+        const Color(0xff007aff),
+      ),
+      TabGlyphShape.match => (
+        JovianPastels.blush,
+        const Color(0xffff7ab5),
+        const Color(0xffff135a),
+        const Color(0xffff267d),
+      ),
+      TabGlyphShape.oracle => (
+        JovianPastels.violet,
+        const Color(0xffc36dff),
+        const Color(0xff5311ff),
+        const Color(0xff872aff),
+      ),
+      TabGlyphShape.message => (
+        JovianPastels.mint,
+        const Color(0xff32ffd2),
+        const Color(0xff00a08c),
+        const Color(0xff00e4b0),
+      ),
+      TabGlyphShape.family => (
+        const Color(0xffffb56e),
+        const Color(0xffffbd55),
+        const Color(0xffef600e),
+        const Color(0xffff8826),
+      ),
+      TabGlyphShape.friendship => (
+        JovianPastels.teal,
+        const Color(0xff42ebc5),
+        const Color(0xff168b77),
+        const Color(0xff3fcaab),
+      ),
+      TabGlyphShape.romance => (
+        JovianPastels.petal,
+        const Color(0xffff93c4),
+        const Color(0xffcf246c),
+        const Color(0xffef65a1),
+      ),
+      TabGlyphShape.collaboration => (
+        JovianPastels.blue,
+        const Color(0xff6bc9fe),
+        const Color(0xff315cc2),
+        const Color(0xff5999ee),
+      ),
+      TabGlyphShape.profile => (
+        JovianPastels.blue,
+        const Color(0xff55f3ff),
+        const Color(0xff0063f6),
+        const Color(0xff00baff),
+      ),
+    };
+    final shade = active
+        ? deep
+        : Color.lerp(idle, Colors.black, dark ? 0.42 : 0.23)!;
+    final top = active
+        ? light
+        : Color.lerp(idle, Colors.white, dark ? 0.85 : 0.43)!;
+    final glass = active ? tint : idle;
+    final pearl = active || !dark
+        ? JovianPastels.pearl
+        : const Color(0xff292929);
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    void fill(Path path, Color paint, {double blur = 0}) {
+      final brush = Paint()..color = paint;
+      if (blur > 0) brush.maskFilter = MaskFilter.blur(BlurStyle.normal, blur);
+      canvas.drawPath(path, brush);
+    }
+
+    void wash(Path path, List<Color> colors, {double blur = 0}) {
+      final bounds = path.getBounds();
+      final brush = Paint()
+        ..shader = ui.Gradient.linear(
+          bounds.topLeft,
+          bounds.bottomRight,
+          colors,
+          switch (colors.length) {
+            3 => const [0, .52, 1],
+            _ => null,
+          },
+        );
+      if (blur > 0) brush.maskFilter = MaskFilter.blur(BlurStyle.normal, blur);
+      canvas.drawPath(path, brush);
+    }
+
+    // Keep the coloured shadow above the caption, even on the smaller dock.
+    if (active) {
+      fill(
+        _oval(12.6, 21.1, 7.3, 1.08),
+        tint.withValues(alpha: 0.43),
+        blur: 1.4,
+      );
+    }
+    fill(layers.exposed, active ? base : idle);
+    wash(layers.exposed, [top, shade.withValues(alpha: 0.93)]);
+    // Only the part of the solid layer under the front pane is diffused.
+    wash(layers.behind, [top, shade, shade], blur: 1.12);
+    // At dock scale a slightly denser pane keeps the edge visible on white.
+    final alpha = active ? (dark ? .62 : .47) : (dark ? .56 : .32);
+    fill(layers.front, glass.withValues(alpha: alpha));
+    wash(layers.front, [
+      Colors.white.withValues(alpha: 0.59),
+      Color.lerp(glass, Colors.white, .38)!.withValues(alpha: .17),
+      shade.withValues(alpha: 0.16),
+    ]);
+    fill(layers.rim, Colors.white.withValues(alpha: dark ? 0.68 : 0.84));
+    fill(layers.lowerEdge, shade.withValues(alpha: 0.35));
+    if (shape == TabGlyphShape.chart) {
+      final ends = dark && !active
+          ? top
+          : active
+          ? base
+          : idle;
+      canvas.drawPath(
+        _orbit,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            const Offset(1, 12),
+            const Offset(23, 12),
+            [ends, pearl, pearl, ends],
+            const [0, .27, .71, 1],
+          ),
+      );
+      fill(
+        _satellite,
+        dark
+            ? top
+            : active
+            ? tint
+            : idle,
+      );
+    }
+    fill(
+      layers.mark.shift(const Offset(0, .76)),
+      shade.withValues(alpha: 0.72),
+      blur: 0.65,
+    );
+    fill(layers.mark, pearl);
+    if (shape == TabGlyphShape.profile) {
+      wash(_arc, [top, shade]);
+      for (final x in [1.03, 19.37]) {
+        final pad = _box(x, 10, 3.6, 6.92, 1.8);
+        fill(pad, active ? const Color(0xffa0d9ed) : idle);
+        wash(pad, [top.withValues(alpha: 0.52), shade]);
+      }
+      final eyes = _oval(9.42, 12.75, .91, 1.35)
+        ..addPath(_oval(14.58, 12.75, .91, 1.35), Offset.zero);
+      fill(eyes, dark && !active ? Colors.white : const Color(0xff283750));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GlassTab old) =>
+      old.shape != shape ||
+      old.active != active ||
+      old.brightness != brightness ||
+      old.color != color;
 }

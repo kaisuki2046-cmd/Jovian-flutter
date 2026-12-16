@@ -320,6 +320,7 @@ class _Identity extends StatelessWidget {
                 style: TextButton.styleFrom(
                   minimumSize: const Size(44, 38),
                   padding: const EdgeInsets.symmetric(horizontal: 11),
+                  overlayColor: Colors.transparent,
                   foregroundColor: colors.onSurface,
                 ),
                 child: const UiText('登录'),
@@ -349,6 +350,7 @@ class _ProfileTags extends StatelessWidget {
     final style = TextButton.styleFrom(
       padding: jovianTagPadding,
       minimumSize: const Size(44, 32),
+      overlayColor: Colors.transparent,
       foregroundColor: ink,
       textStyle: jovianTagTextStyle,
       shape: const StadiumBorder(),

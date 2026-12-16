@@ -254,7 +254,7 @@ void main() {
     testWidgets(
       reject
           ? 'a rejected third draw releases the wheel before retry'
-          : 'holds the third card at center before opening the reveal',
+          : 'holds the third card at center before finishing the draw',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(320, 660);
@@ -270,6 +270,7 @@ void main() {
         await online.pick(37);
         await online.pick(38);
 
+        var finished = 0;
         final reply = Completer<void>();
         if (reject) {
           service.pickReply = reply.future;
@@ -295,6 +296,7 @@ void main() {
                   toss: () {},
                   choose: (slot) => unawaited(online.pick(slot)),
                   pause: () {},
+                  onComplete: () => finished++,
                 ),
               ),
             ),
@@ -346,8 +348,9 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(flight, findsNothing);
-        expect(reveal, findsOneWidget);
-        expect(find.bySemanticsLabel('翻开现状牌'), findsOneWidget);
+        expect(reveal, findsNothing);
+        expect(find.bySemanticsLabel('翻开现状牌'), findsNothing);
+        expect(finished, 1);
         expect(tester.takeException(), isNull);
       },
     );

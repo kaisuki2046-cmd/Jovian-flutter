@@ -418,7 +418,7 @@ void main() {
           );
           expect(hero.color, colors.lead);
           expect(glass.tint, colors.ink);
-          expect(glass.resting.color, colors.lead);
+          expect(glass.restingColor, colors.lead);
           expect(find.byType(LiquidRefraction), findsNothing);
           expect(glass.position, period.index.toDouble());
           expect(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,12 +21,14 @@ class JovianShell extends StatefulWidget {
     this.onTabSelected,
     this.showDock = true,
     this.allowPageSwipe = true,
+    this.dockTheme,
   });
 
   final JovianTab initialTab;
   final ValueChanged<JovianTab>? onTabSelected;
   final bool showDock;
   final bool allowPageSwipe;
+  final ValueListenable<ThemeData?>? dockTheme;
   final Widget Function(
     BuildContext context,
     JovianTab tab,
@@ -45,12 +48,8 @@ class _JovianShellState extends State<JovianShell> {
     keepPage: false,
   );
   late final _pagePhysics = _DockPagePhysics(() => _dockPreview != null);
-  final _dockCollapse = ValueNotifier(0.0);
   final _bodyPage = ValueNotifier<double?>(null);
   final _dockTarget = ValueNotifier<JovianTab?>(null);
-  double _nextCollapse = 0;
-  double _scrollDelta = 0;
-  int? _dockFrame;
   bool _pageDragged = false;
   JovianTab? _bodySwipeSelection;
   double? _dockPreview;
@@ -121,8 +120,6 @@ class _JovianShellState extends State<JovianShell> {
 
   void _activate(JovianTab next) {
     FocusManager.instance.primaryFocus?.unfocus();
-    _scrollDelta = 0;
-    _queueDockCollapse(0);
     _active = next;
     _pageDragged = false;
     _bodyPage.value = null;
@@ -203,43 +200,9 @@ class _JovianShellState extends State<JovianShell> {
     _dockTarget.value = null;
   }
 
-  bool _trackDockScroll(ScrollUpdateNotification notification) {
-    final metrics = notification.metrics;
-    final source = notification.context;
-    if (notification.depth != 0 ||
-        metrics.axis != Axis.vertical ||
-        (source != null && Scaffold.maybeOf(source)?.isDrawerOpen == true) ||
-        metrics.viewportDimension < MediaQuery.sizeOf(context).height * .35 ||
-        metrics.maxScrollExtent - metrics.minScrollExtent < 2)
-      return false;
-    if (metrics.pixels <= metrics.minScrollExtent + 2) {
-      _scrollDelta = 0;
-      _queueDockCollapse(0);
-    } else if (!metrics.outOfRange) {
-      _scrollDelta += notification.scrollDelta ?? 0;
-      if (_scrollDelta.abs() >= 2) {
-        _queueDockCollapse((_nextCollapse + _scrollDelta / 66).clamp(0.0, 1.0));
-        _scrollDelta = 0;
-      }
-    }
-    return false;
-  }
-
-  void _queueDockCollapse(double value) {
-    if (_nextCollapse == value) return;
-    _nextCollapse = value;
-    _dockFrame ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
-      _dockFrame = null;
-      _dockCollapse.value = _nextCollapse;
-    });
-  }
-
   @override
   void dispose() {
-    if (_dockFrame case final frame?)
-      SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
     _pages.dispose();
-    _dockCollapse.dispose();
     _bodyPage.dispose();
     _dockTarget.dispose();
     super.dispose();
@@ -278,13 +241,7 @@ class _JovianShellState extends State<JovianShell> {
                     excluding: !active,
                     child: IgnorePointer(
                       ignoring: !active,
-                      child: NotificationListener<ScrollUpdateNotification>(
-                        onNotification: (event) =>
-                            widget.showDock &&
-                            active &&
-                            _trackDockScroll(event),
-                        child: widget.buildPage(context, tab, active, _select),
-                      ),
+                      child: widget.buildPage(context, tab, active, _select),
                     ),
                   ),
                 ),
@@ -296,17 +253,20 @@ class _JovianShellState extends State<JovianShell> {
       bottomNavigationBar: keyboardVisible || !widget.showDock
           ? null
           : AnimatedBuilder(
-              animation: Listenable.merge([_dockCollapse, _dockTarget]),
-              builder: (context, _) => JovianTabDock(
-                softBackdrop: _active == JovianTab.divination,
-                collapse: _dockCollapse.value,
-                selected: (_dockTarget.value ?? _active).index,
-                selectionFromBodySwipe:
-                    _dockTarget.value == null && _bodySwipeSelection == _active,
-                bodyPage: _bodyPage,
-                previewPage: _previewDockPage,
-                select: (index) => _select(JovianTab.values[index]),
-                destinations: destinations,
+              animation: Listenable.merge([_dockTarget, widget.dockTheme]),
+              builder: (context, _) => Theme(
+                data: widget.dockTheme?.value ?? Theme.of(context),
+                child: JovianTabDock(
+                  softBackdrop: _active == JovianTab.divination,
+                  selected: (_dockTarget.value ?? _active).index,
+                  selectionFromBodySwipe:
+                      _dockTarget.value == null &&
+                      _bodySwipeSelection == _active,
+                  bodyPage: _bodyPage,
+                  previewPage: _previewDockPage,
+                  select: (index) => _select(JovianTab.values[index]),
+                  destinations: destinations,
+                ),
               ),
             ),
     );

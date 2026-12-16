@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../src/ui/jovian_artwork.dart';
 import '../src/ui/jovian_icon.dart';
 import '../src/ui/tab_glyph.dart';
+import '../src/ui/tab_destinations.dart';
+import '../src/ui/glyph_style.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,16 +27,59 @@ void main() {
         final icon = TabGlyph(shape);
         final idle = palette(icon.artwork(mode), 24);
         final fill = palette(icon.artwork(mode, filled: true), 24);
-        expect(idle, hasLength(1), reason: shape.name);
         expect(
-          idle.single.toARGB32(),
-          mode == Brightness.light ? 0xff737373 : 0xffc2c2c2,
+          idle.map((c) => c.toARGB32()),
+          contains(mode == Brightness.light ? 0xff737373 : 0xffc2c2c2),
           reason: shape.name,
         );
+        final dockIcon = JovianTab.values.any((tab) => tab.glyph == shape);
+        if (dockIcon) {
+          expect(idle, hasLength(1), reason: shape.name);
+        } else {
+          expect(
+            idle.any((c) => c.a > .1 && c.a < .7),
+            isTrue,
+            reason: shape.name,
+          );
+        }
+        expect(
+          idle.every((c) => (c.r - c.b).abs() < .17),
+          isTrue,
+          reason: shape.name,
+        );
+        for (final selected in [true, false]) {
+          final canvas = TestRecordingCanvas();
+          icon
+              .artwork(mode, filled: selected)
+              .paint(canvas, const Size.square(24));
+          final paints = canvas.invocations.expand(
+            (call) => call.invocation.positionalArguments.whereType<Paint>(),
+          );
+          if (dockIcon && !selected) {
+            expect(paints, isNotEmpty);
+            for (final paint in paints) {
+              expect(paint.style, PaintingStyle.stroke, reason: shape.name);
+              expect(paint.shader, isNull);
+              expect(paint.maskFilter, isNull);
+            }
+          } else {
+            expect(
+              paints.where((p) => p.shader != null).length,
+              greaterThanOrEqualTo(3),
+            );
+            expect(paints.any((p) => p.maskFilter != null), isTrue);
+          }
+          expect(
+            canvas.invocations.where(
+              (call) => call.invocation.memberName == #saveLayer,
+            ),
+            isEmpty,
+          );
+        }
         expect(fill.length, greaterThanOrEqualTo(3), reason: shape.name);
         signatures.add(fill.map((color) => color.toARGB32()).join(','));
       }
-      expect(signatures, hasLength(5));
+      expect(signatures, hasLength(TabGlyphShape.values.length));
     });
   }
 
@@ -43,8 +88,11 @@ void main() {
     () {
       final chart = const TabGlyph(
         TabGlyphShape.chart,
-      ).artwork(Brightness.light);
-      expect((chart as JovianArtwork).symbol, JovianSymbol.natal);
+      ).artwork(Brightness.light, filled: true);
+      expect(
+        palette(chart, 24).map((c) => c.toARGB32()),
+        contains(JovianPastels.sky.toARGB32()),
+      );
       final avatar = const TabGlyph(
         TabGlyphShape.profile,
         selected: true,

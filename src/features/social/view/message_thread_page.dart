@@ -470,6 +470,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
                 onPressed: _companion,
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
+                  overlayColor: Colors.transparent,
                   foregroundColor: chat.accent,
                 ),
                 child: Row(
@@ -506,6 +507,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
                 _showGroupNavigation ? '收起群聊导航' : '展开群聊导航',
               ),
               style: IconButton.styleFrom(
+                overlayColor: Colors.transparent,
                 foregroundColor: colors.onSurface,
                 visualDensity: VisualDensity.compact,
               ),

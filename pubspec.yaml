@@ -38,6 +38,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   fonts:
+    - family: PlayfulPen
+      fonts:
+        - asset: src/features/synastry/assets/PlayfulPen.ttf
     - family: JovianSansSC
       fonts:
         - asset: src/ui/assets/NotoSansSC-Regular.otf

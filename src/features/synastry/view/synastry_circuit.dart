@@ -9,8 +9,9 @@ import 'synastry_light.dart';
 
 /// The dial and its markers share the same orbit as the four hit targets.
 const synastryOrbit = .70;
-const synastrySatellite = .296;
-const _restingSatellite = .28;
+const synastrySatellite = .264;
+const synastrySatelliteHitRadius = .296;
+const synastryRestingSatellite = .25;
 
 class SynastryCircuit extends CustomPainter {
   const SynastryCircuit(this.dark, this.shape, this.selection, this.accent);
@@ -59,8 +60,7 @@ class SynastryCircuit extends CustomPainter {
       shape.outline(c, radius * ratio),
       synastryConnectionStroke(color, weight),
     );
-    canvas.save();
-    canvas.clipPath(_dialSockets(size));
+    // Continue painting beneath the translucent relationship plates.
     if (accent == null) {
       canvas.drawPath(
         rim,
@@ -92,53 +92,6 @@ class SynastryCircuit extends CustomPainter {
         );
       }
     }
-
-    canvas.restore();
-
-    // A pearl bezel gives each option a visible tap target, even before
-    // the first selection.
-    for (var i = 0; i < 4; i++) {
-      // The selected disc owns its bezel while resting and during a drag.
-      if (selection?.index == (i + 1) % 4) continue;
-      final point =
-          c + Offset.fromDirection(i * math.pi / 2, radius * synastryOrbit);
-      final r = radius * _restingSatellite;
-      final bounds = Rect.fromCircle(center: point, radius: r);
-      canvas.drawCircle(
-        point.translate(0, 3),
-        r * .98,
-        Paint()
-          ..color = (dark ? Colors.black : iris).withValues(alpha: .16)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      );
-      // Keep the rays below the glass labels.
-      if (accent != null) {
-        final base = dark ? const Color(0xff262c32) : const Color(0xfff7fafc);
-        canvas.drawCircle(
-          point,
-          r,
-          paint..color = Color.lerp(base, tint, .09)!,
-        );
-      }
-      canvas.drawCircle(
-        point,
-        r,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: dark
-                ? const [Color(0xca3d4347), Color(0xb3272c31)]
-                : const [Color(0xefffffff), Color(0xaee8edf0)],
-          ).createShader(bounds),
-      );
-      canvas.drawCircle(point, r - .6, synastryConnectionStroke(line, 1));
-      canvas.drawCircle(
-        point,
-        r - 3,
-        synastryConnectionStroke(iris.withValues(alpha: .13), .8),
-      );
-    }
   }
 
   @override
@@ -169,25 +122,6 @@ double _sparkAmplitude(double clock) {
   return (swell + 2 * _pulse(clock)) / 3;
 }
 
-Path _dialSockets(Size size) {
-  final c = size.center(Offset.zero);
-  final radius = size.shortestSide / 2;
-  // Do not let the changing rim show through the four glass labels.
-  final sockets = Path()
-    ..fillType = PathFillType.evenOdd
-    ..addRect(Offset.zero & size);
-  for (var i = 0; i < 4; i++) {
-    sockets.addOval(
-      Rect.fromCircle(
-        center:
-            c + Offset.fromDirection(i * math.pi / 2, radius * synastryOrbit),
-        radius: radius * _restingSatellite,
-      ),
-    );
-  }
-  return sockets;
-}
-
 // One centre impulse reaches the inner and outer edges in succession. The
 // slower return lets the two original contours separate without crossing.
 class SynastryRimWave extends CustomPainter {
@@ -212,8 +146,7 @@ class SynastryRimWave extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2;
-    canvas.save();
-    canvas.clipPath(_dialSockets(size));
+    // Continue painting beneath the translucent relationship plates.
     canvas.drawPath(
       shape.outline(center, radius * outerScale),
       synastryConnectionStroke(tint.withValues(alpha: .47), 1.05),
@@ -222,7 +155,6 @@ class SynastryRimWave extends CustomPainter {
       shape.outline(center, radius * innerScale),
       synastryConnectionStroke(tint.withValues(alpha: .32), .88),
     );
-    canvas.restore();
   }
 
   @override
@@ -437,7 +369,7 @@ class SynastryTapCue extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // Share the 18 s light clock. Rest between taps and skip the dial morph.
-    final t = still ? 1.5 : ((light.value - origin) * 18) % 6;
+    final t = still ? 1.5 : ((light.value - origin) * 18) % 3;
     if (t <= .38 || t >= 2.8) return;
     final opacity =
         ((t - .38) / .34).clamp(0.0, 1.0) *

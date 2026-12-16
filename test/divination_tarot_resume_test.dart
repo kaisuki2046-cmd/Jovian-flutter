@@ -8,7 +8,7 @@ import '../src/features/divination/requests/reading_history_codec.dart';
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/ritual/tarot_sequence.dart';
 import 'support/divination_service_fixture.dart';
-import 'support/tarot_gestures.dart';
+import '../src/features/divination/view/tarot_cards.dart';
 
 const _selected = [4, 17, 31];
 const _resume = '继续本次仪式';
@@ -145,10 +145,16 @@ void main() {
     expect((await store.readHistory()).single.revealedTarotSlots, isEmpty);
 
     await _open(tester, first);
-    await _tap(tester, _resume);
-    final firstCard = find.bySemanticsLabel('翻开现状牌');
-    tester.widget<Semantics>(firstCard).properties.onTap!();
-    await tester.pumpAndSettle();
+    expect(find.text(_resume), findsNothing);
+    expect(find.byType(TarotSequence), findsNothing);
+    final cards = find.byType(TarotTurningCard);
+    Future<void> tapCard(int index) async {
+      await tester.ensureVisible(cards.at(index));
+      await tester.tap(cards.at(index));
+      await tester.pumpAndSettle();
+    }
+
+    await tapCard(0);
     expect((await store.readHistory()).single.revealedTarotSlots, {
       _selected.first,
     });
@@ -157,18 +163,20 @@ void main() {
     service.calls.clear();
     final restored = service.connect(store);
     await _open(tester, restored);
-    expect(find.text('塔罗对照报告。'), findsNothing);
+    expect(find.text('塔罗对照报告。'), findsOneWidget);
     expect(restored.reading!.snapshot.chart!.chartHash, draw.chartHash);
     expect(service.calls, ['GET /reading']);
-    await _tap(tester, _resume);
-    final panel = tester.widget<TarotSequence>(find.byType(TarotSequence));
-    expect(panel.revealed, {_selected.first});
-    expect(panel.selected, _selected);
-    expect(find.bySemanticsLabel('翻开现状牌'), findsNothing);
-    expect(find.bySemanticsLabel('翻开关键影响牌'), findsOneWidget);
-    expect(panel.draw!.cards[2].slot, _selected[2]);
-
-    await revealRemainingTarot(tester);
+    expect(find.byType(TarotSequence), findsNothing);
+    expect(
+      tester.widgetList<TarotTurningCard>(cards).map((card) => card.card.slot),
+      _selected,
+    );
+    expect(
+      tester.widgetList<TarotTurningCard>(cards).map((card) => card.revealed),
+      [true, false, false],
+    );
+    await tapCard(1);
+    await tapCard(2);
     expect(
       (await store.readHistory()).single.revealedTarotSlots,
       _selected.toSet(),
@@ -279,11 +287,4 @@ Future<void> _close(WidgetTester tester, OnlineGuideController online) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpAndSettle();
   online.dispose();
-}
-
-Future<void> _tap(WidgetTester tester, String label) async {
-  final action = find.text(label);
-  await tester.ensureVisible(action);
-  await tester.tap(action);
-  await tester.pumpAndSettle();
 }

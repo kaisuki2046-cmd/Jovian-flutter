@@ -497,6 +497,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
             if (period == FortunePeriod.day)
               TextButton.icon(
                 style: TextButton.styleFrom(
+                  overlayColor: Colors.transparent,
                   foregroundColor: historyColor,
                   padding: const EdgeInsets.symmetric(
                     horizontal: jovianCardGap,

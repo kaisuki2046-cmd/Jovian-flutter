@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'liquid_glass.dart';
 
-/// Preserve the native track, layout, labels and resting thumb.
+/// Preserve the native track, layout, labels and hit testing.
 class SlidingThumb extends StatelessWidget {
   const SlidingThumb({super.key, required this.child});
   final Slider child;
@@ -14,24 +14,19 @@ class SlidingThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final defaults = SliderTheme.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return GlassMotion(
-      position: child.value,
-      builder: (context, lift) => SliderTheme(
-        data: lift == 0
-            ? defaults
-            : defaults.copyWith(
-                thumbShape: LiquidSliderThumb(dark, lift),
-                overlayColor: Colors.transparent,
-              ),
-        child: child,
+    return SliderTheme(
+      data: defaults.copyWith(
+        thumbShape: LiquidSliderThumb(dark, 1),
+        overlayColor: Colors.transparent,
       ),
+      child: child,
     );
   }
 }
 
 /// Keep native switch hit testing, semantics and keyboard input. A value
 /// change also covers the switch's built-in tap animation.
-class SlidingSwitchTile extends StatefulWidget {
+class SlidingSwitchTile extends StatelessWidget {
   const SlidingSwitchTile({
     super.key,
     required this.value,
@@ -48,50 +43,16 @@ class SlidingSwitchTile extends StatefulWidget {
   final EdgeInsetsGeometry? contentPadding;
 
   @override
-  State<SlidingSwitchTile> createState() => _SlidingSwitchTileState();
-}
-
-class _SlidingSwitchTileState extends State<SlidingSwitchTile> {
-  double? _origin;
-  double _dragPosition = 0;
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: (event) {
-      final width = context.size!.width;
-      final dx = event.localPosition.dx;
-      final trailing = Directionality.of(context) == TextDirection.ltr
-          ? width - dx
-          : dx;
-      _origin = trailing < 86 && widget.onChanged != null ? dx : null;
-    },
-    onPointerMove: (event) {
-      final origin = _origin;
-      if (origin == null || event.delta.dx.abs() <= event.delta.dy.abs())
-        return;
-      if ((event.localPosition.dx - origin).abs() > 3) {
-        setState(() => _dragPosition = event.localPosition.dx);
-      }
-    },
-    onPointerUp: (_) => _origin = null,
-    onPointerCancel: (_) => _origin = null,
-    child: GlassMotion(
-      position: (widget.value, _dragPosition),
-      duration: const Duration(milliseconds: 160),
-      builder: (context, lift) => SwitchListTile(
-        title: widget.title,
-        subtitle: widget.subtitle,
-        secondary: widget.secondary,
-        contentPadding: widget.contentPadding,
-        value: widget.value,
-        onChanged: widget.onChanged,
-        activeThumbImage: lift > 0 ? const LiquidSwitchThumb(true) : null,
-        inactiveThumbImage: lift > 0 ? const LiquidSwitchThumb(false) : null,
-        thumbColor: lift > 0
-            ? const WidgetStatePropertyAll(Color(0x24ffffff))
-            : null,
-      ),
-    ),
+  Widget build(BuildContext context) => SwitchListTile(
+    title: title,
+    subtitle: subtitle,
+    secondary: secondary,
+    contentPadding: contentPadding,
+    value: value,
+    onChanged: onChanged,
+    activeThumbImage: const LiquidSwitchThumb(true),
+    inactiveThumbImage: const LiquidSwitchThumb(false),
+    thumbColor: const WidgetStatePropertyAll(Color(0x24ffffff)),
   );
 }
 
@@ -188,7 +149,6 @@ class LiquidSwitchThumb extends ImageProvider<LiquidSwitchThumb> {
       box,
       outline,
       dark: false,
-      shadow: false,
       tint: on ? const Color(0xff56ad93) : null,
       tilt: on ? .65 : -.65,
     );

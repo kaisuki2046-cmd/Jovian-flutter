@@ -232,10 +232,7 @@ class _DestinySectionsState extends State<_DestinySections> {
                   position: position,
                   count: 2,
                   tint: ink,
-                  resting: BoxDecoration(
-                    borderRadius: BorderRadius.circular(11),
-                    color: ink.withValues(alpha: .14),
-                  ),
+                  restingColor: ink.withValues(alpha: .14),
                   child: labels!,
                 ),
                 child: Row(
@@ -249,30 +246,35 @@ class _DestinySectionsState extends State<_DestinySections> {
                             message: context.uiLabel(group.label),
                             child: FilledButton(
                               onPressed: () => widget.onSelect(group),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                foregroundColor: selected == group
-                                    ? ink
-                                    : Color.lerp(
-                                        theme.colorScheme.onSurfaceVariant,
-                                        theme.colorScheme.onSurface,
-                                        .5,
-                                      ),
-                                elevation: 0,
-                                minimumSize: const Size(0, 48),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                  horizontal: 3,
-                                ),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                textStyle: jovianSegmentLabel(
-                                  theme,
-                                  selected: selected == group,
-                                ),
-                              ).copyWith(backgroundBuilder: useParentGlass),
+                              style:
+                                  FilledButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                    foregroundColor: selected == group
+                                        ? ink
+                                        : Color.lerp(
+                                            theme.colorScheme.onSurfaceVariant,
+                                            theme.colorScheme.onSurface,
+                                            .5,
+                                          ),
+                                    elevation: 0,
+                                    minimumSize: const Size(0, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                      horizontal: 3,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(11),
+                                    ),
+                                    textStyle: jovianSegmentLabel(
+                                      theme,
+                                      selected: selected == group,
+                                    ),
+                                  ).copyWith(
+                                    overlayColor: glassFocusOverlay,
+                                    backgroundBuilder: useParentGlass,
+                                  ),
                               child: UiText(
                                 group.label,
                                 maxLines: 1,

@@ -446,6 +446,7 @@ class _MessageComposerState extends State<MessageComposer>
           child: IconButton(
             tooltip: context.uiLabel('添加星轨短片'),
             style: IconButton.styleFrom(
+              overlayColor: Colors.transparent,
               foregroundColor: colors.onSecondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(layout.px(14)),

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/frosted_glass.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/theme.dart';
@@ -15,6 +16,9 @@ import '../model/synastry_relationship.dart';
 import '../model/synastry_sample_archive.dart';
 import 'synastry_action_panel.dart';
 import 'synastry_birth_time_picker.dart';
+import 'synastry_modes.dart';
+import 'synastry_night_scene.dart';
+import 'synastry_object_page.dart';
 import 'synastry_ornament_frame.dart';
 import 'synastry_history_page.dart';
 import 'synastry_invite_dialog.dart';
@@ -50,6 +54,7 @@ class SynastryPage extends StatefulWidget {
     this.active = true,
     this.returnFromHistory,
     this.useSampleProfiles = false,
+    this.onNightChanged,
   });
 
   final Future<List<BirthPlace>> Function() loadPlaces;
@@ -63,6 +68,7 @@ class SynastryPage extends StatefulWidget {
   final bool active;
   final VoidCallback? returnFromHistory;
   final bool useSampleProfiles;
+  final ValueChanged<bool>? onNightChanged;
 
   @override
   State<SynastryPage> createState() => _SynastryPageState();
@@ -70,6 +76,32 @@ class SynastryPage extends StatefulWidget {
 
 class _SynastryPageState extends State<SynastryPage>
     with TickerProviderStateMixin {
+  final _night = ValueNotifier(false);
+  bool _targetNight = false;
+  late final AnimationController _mode =
+      AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 380),
+        )
+        ..addStatusListener((_) => _syncLight())
+        ..addListener(() {
+          final night = _mode.value >= .5;
+          if (_night.value == night) return;
+          _night.value = night;
+          widget.onNightChanged?.call(night);
+        });
+
+  void _toggleMode() {
+    // Reverse from the current position, even before the toolbar changes.
+    _targetNight = !_targetNight;
+    final target = _targetNight ? 1.0 : 0.0;
+    if (synastryReduceMotion(context)) {
+      _mode.value = target;
+    } else {
+      _mode.animateTo(target, curve: Curves.easeInOutSine);
+    }
+  }
+
   late final _light = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 18),
@@ -77,6 +109,8 @@ class _SynastryPageState extends State<SynastryPage>
 
   void _syncLight() {
     final animate =
+        !_mode.isAnimating &&
+        _mode.value == 0 &&
         _displayRelationship != null &&
         widget.active &&
         !_merging &&
@@ -113,6 +147,13 @@ class _SynastryPageState extends State<SynastryPage>
   Route<dynamic>? _entryRoute;
   (String, int)? _ownerAvatarVersion;
   Future<Uint8List?>? _ownerAvatar;
+  // The playful comparison starts on the owner. Choosing someone else here
+  // must not replace either member of the two-person chart.
+  late final _objectProfile = SynastryPageController(
+    account: widget.account,
+    calculate: widget.calculate,
+    compare: widget.compare,
+  );
   late final _synastry = SynastryPageController(
     account: widget.account,
     calculate: widget.calculate,
@@ -167,8 +208,11 @@ class _SynastryPageState extends State<SynastryPage>
         if (route.isActive) route.navigator?.removeRoute(route);
       });
     }
+    _mode.dispose();
+    _night.dispose();
     _light.dispose();
     _merge.dispose();
+    _objectProfile.dispose();
     _synastry.dispose();
     super.dispose();
   }
@@ -349,6 +393,9 @@ class _SynastryPageState extends State<SynastryPage>
         ),
         actions: [
           TextButton(
+            style: ButtonStyle(
+              backgroundBuilder: FrostedButton.text.clearLayer,
+            ),
             onPressed: () => Navigator.pop(context),
             child: const UiText('取消'),
           ),
@@ -423,8 +470,12 @@ class _SynastryPageState extends State<SynastryPage>
     );
   }
 
-  Future<void> _selectPerson(SynastrySide side) async {
-    if (_entryRoute != null || _synastry.busy) return;
+  Future<void> _selectPerson(
+    SynastrySide side, {
+    SynastryPageController? source,
+  }) async {
+    final profiles = source ?? _synastry;
+    if (_entryRoute != null || profiles.busy) return;
     final selectingA = side == SynastrySide.a;
     final navigator = Navigator.of(context);
     final route = ModalBottomSheetRoute<_PersonAction>(
@@ -438,15 +489,15 @@ class _SynastryPageState extends State<SynastryPage>
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: jovianPageWidth),
       builder: (sheetContext) => ListenableBuilder(
-        listenable: _synastry,
+        listenable: profiles,
         builder: (context, _) {
-          final current = _synastry.manualProfile(side);
-          final isOwner = selectingA && _synastry.aIsOwner;
-          final chart = selectingA ? _synastry.a : _synastry.b;
+          final current = profiles.manualProfile(side);
+          final isOwner = selectingA && profiles.aIsOwner;
+          final chart = selectingA ? profiles.a : profiles.b;
           final canEdit =
-              (selectingA || _synastry.allowed) &&
-              _synastry.canCalculate &&
-              !_synastry.busy;
+              (selectingA || profiles.allowed) &&
+              profiles.canCalculate &&
+              !profiles.busy;
           return SafeArea(
             top: false,
             child: ConstrainedBox(
@@ -477,29 +528,31 @@ class _SynastryPageState extends State<SynastryPage>
                         context,
                         selected: isOwner,
                         title: Text(
-                          _synastry.ownerName.isEmpty
+                          profiles.ownerName.isEmpty
                               ? context.uiLabel('本人')
-                              : _synastry.ownerName,
+                              : profiles.ownerName,
                         ),
-                        onTap: isOwner || _synastry.busy
+                        onTap: isOwner || profiles.busy
                             ? null
                             : () {
-                                _synastry.selectOwner();
-                                if (_synastry.a != null) navigator.pop();
+                                profiles.selectOwner();
+                                if (profiles.a != null) navigator.pop();
                               },
                       ),
-                    for (final person in _synastry.people(side))
+                    for (final person in profiles.people(side))
                       _personOption(
                         context,
                         selected: identical(person, current),
-                        title: Text(_personName(context, side, person)),
+                        title: Text(
+                          _personName(context, side, person, profiles),
+                        ),
                         subtitle: _ManualProfileSummary(person),
                         onTap:
                             canEdit ||
-                                (!_synastry.busy &&
-                                    _synastry.isSampleProfile(person))
+                                (!profiles.busy &&
+                                    profiles.isSampleProfile(person))
                             ? () {
-                                _synastry.selectPerson(side, person);
+                                profiles.selectPerson(side, person);
                                 navigator.pop();
                               }
                             : null,
@@ -507,28 +560,28 @@ class _SynastryPageState extends State<SynastryPage>
                     if (!selectingA) ...[
                       const UiText('盘面在本机计算。生成在线解读时，会发送双方的盘面对照结果。'),
                       CheckboxListTile(
-                        value: _synastry.allowed,
+                        value: profiles.allowed,
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
                         title: const UiText('我已获准使用 B 方资料进行本次合盘'),
                         onChanged: (value) =>
-                            _synastry.confirmConsent(value == true),
+                            profiles.confirmConsent(value == true),
                       ),
                     ],
                     if (isOwner) ...[
-                      if (_synastry.member) _ownChartStatus(context),
+                      if (profiles.member) _ownChartStatus(context, profiles),
                       if (current != null) _ManualProfileSummary(current),
-                      if (_synastry.member)
+                      if (profiles.member)
                         OutlinedButton(
-                          onPressed: _synastry.busy
+                          onPressed: profiles.busy
                               ? null
-                              : _synastry.readOwnChart,
+                              : profiles.readOwnChart,
                           child: UiText(
-                            _synastry.aFromArchive ? '重新读取本人盘面' : '读取本人盘面',
+                            profiles.aFromArchive ? '重新读取本人盘面' : '读取本人盘面',
                           ),
                         ),
-                      if (_synastry.member &&
-                          _offersDestiny &&
+                      if (profiles.member &&
+                          _offersDestiny(profiles) &&
                           widget.openDestiny != null)
                         TextButton(
                           onPressed: () => navigator.pop(_PersonAction.destiny),
@@ -586,7 +639,7 @@ class _SynastryPageState extends State<SynastryPage>
       case _PersonAction.add:
       case _PersonAction.edit:
       case _PersonAction.own:
-        await _edit(side, action);
+        await _edit(side, action, profiles);
     }
   }
 
@@ -610,10 +663,11 @@ class _SynastryPageState extends State<SynastryPage>
     onTap: onTap,
   );
 
-  String _ownerName(BuildContext context) {
-    final name = _synastry.ownerName;
+  String _ownerName(BuildContext context, [SynastryPageController? source]) {
+    final profiles = source ?? _synastry;
+    final name = profiles.ownerName;
     if (name.isNotEmpty) return name;
-    final number = _synastry.ownerUnnamedNumber;
+    final number = profiles.ownerUnnamedNumber;
     return number == null
         ? context.uiLabel('本人')
         : _unnamedUser(context, number);
@@ -622,21 +676,24 @@ class _SynastryPageState extends State<SynastryPage>
   String _personName(
     BuildContext context,
     SynastrySide side,
-    BirthProfile profile,
-  ) {
-    final name = _synastry.personName(side, profile);
-    if (_synastry.isSampleProfile(profile)) return context.uiLabel(name);
+    BirthProfile profile, [
+    SynastryPageController? source,
+  ]) {
+    final profiles = source ?? _synastry;
+    final name = profiles.personName(side, profile);
+    if (profiles.isSampleProfile(profile)) return context.uiLabel(name);
     return name.isNotEmpty
         ? name
-        : _unnamedUser(context, _synastry.unnamedPersonNumber(side, profile)!);
+        : _unnamedUser(context, profiles.unnamedPersonNumber(side, profile)!);
   }
 
   String _unnamedUser(BuildContext context, int number) =>
       context.uiLabel('未命名用户{number}').replaceFirst('{number}', '$number');
 
-  Future<Uint8List?>? _ownerAvatarPhoto() {
+  Future<Uint8List?>? _ownerAvatarPhoto([SynastryPageController? source]) {
+    if (!(source ?? _synastry).aIsOwner) return null;
     final account = widget.account;
-    final scope = _synastry.aIsOwner && account?.sessionChanging == false
+    final scope = account?.sessionChanging == false
         ? account?.authorizedSession?.scope
         : null;
     final version = scope == null
@@ -651,20 +708,24 @@ class _SynastryPageState extends State<SynastryPage>
     return _ownerAvatar;
   }
 
-  Future<void> _edit(SynastrySide side, _PersonAction action) async {
+  Future<void> _edit(
+    SynastrySide side,
+    _PersonAction action,
+    SynastryPageController profiles,
+  ) async {
     final isA = side == SynastrySide.a;
     final owner = action == _PersonAction.own;
     final addPerson = action == _PersonAction.add;
-    final current = addPerson ? null : _synastry.manualProfile(side);
+    final current = addPerson ? null : profiles.manualProfile(side);
     final initial = current == null
         ? const BirthProfileDraft()
         : BirthProfileDraft.fromProfile(current);
-    var name = current == null ? '' : _synastry.personName(side, current);
+    var name = current == null ? '' : profiles.personName(side, current);
     var submitted = false;
     late final MaterialPageRoute<void> route;
     route = MaterialPageRoute<void>(
       builder: (context) => ListenableBuilder(
-        listenable: _synastry,
+        listenable: profiles,
         builder: (context, _) => Scaffold(
           appBar: AppBar(title: UiText(isA ? 'A 方出生资料' : 'B 方出生资料')),
           body: SafeArea(
@@ -679,7 +740,7 @@ class _SynastryPageState extends State<SynastryPage>
                 TextFormField(
                   initialValue: name,
                   maxLength: 24,
-                  enabled: !_synastry.busy,
+                  enabled: !profiles.busy,
                   decoration: InputDecoration(
                     labelText: context.uiLabel('称呼（选填）'),
                     counterText: '',
@@ -694,11 +755,11 @@ class _SynastryPageState extends State<SynastryPage>
                   countryCode: 'CN',
                   timeLabel: synastryBirthTimeLabel,
                   timePicker: pickSynastryBirthTime,
-                  busy: _synastry.busy,
+                  busy: profiles.busy,
                   submitLabel: isA ? '确认A 方资料' : '确认B 方资料',
                   onSubmit: (profile) async {
                     submitted = true;
-                    final saved = await _synastry.setManual(
+                    final saved = await profiles.setManual(
                       side,
                       profile,
                       addPerson: addPerson,
@@ -708,11 +769,11 @@ class _SynastryPageState extends State<SynastryPage>
                     if (saved && route.isCurrent) route.navigator?.pop();
                   },
                 ),
-                if (_synastry.busy)
+                if (profiles.busy)
                   LinearProgressIndicator(
                     semanticsLabel: context.uiLabel('正在计算盘面'),
                   ),
-                if (_synastry.message case final String error when submitted)
+                if (profiles.message case final String error when submitted)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Semantics(liveRegion: true, child: UiText(error)),
@@ -727,75 +788,51 @@ class _SynastryPageState extends State<SynastryPage>
     await Navigator.of(context).push(route);
     if (!mounted) return;
     _entryRoute = null;
-    if (submitted) _synastry.cancelManualCalculation();
+    if (submitted) profiles.cancelManualCalculation();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       _synastry,
+      _objectProfile,
       widget.account,
       ProfileAvatarStore.revision,
     ]),
     builder: (context, _) {
-      const actions = jovianToolbarAction;
-      final theme = Theme.of(context);
+      final base = Theme.of(context);
       // Read the system inset before Scaffold adds the toolbar height.
       final statusBarHeight = MediaQuery.paddingOf(context).top;
       return Scaffold(
+        backgroundColor: base.scaffoldBackgroundColor,
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          toolbarHeight: jovianToolbarHeight,
-          backgroundColor: Colors.transparent,
-          systemOverlayStyle:
-              AppBarTheme.of(context).systemOverlayStyle ??
-              jovianStatusBarStyle(theme.brightness).copyWith(
-                statusBarColor: theme.useMaterial3 ? Colors.transparent : null,
-              ),
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          leadingWidth: (MediaQuery.sizeOf(context).width * .43).clamp(
-            0.0,
-            200.0,
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(jovianToolbarHeight),
+          child: ValueListenableBuilder(
+            valueListenable: _night,
+            builder: (context, night, _) {
+              final theme = night ? synastryNightTheme : base;
+              return Theme(data: theme, child: _toolbar(context, theme, night));
+            },
           ),
-          leading: Padding(
-            padding: EdgeInsets.only(
-              left: actions.edge + (actions.width - actions.iconSize - 10) / 2,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FadeTransition(
-                opacity: _controlsOpacity,
-                child: SynastryInviteButton(
-                  onPressed: _merging ? null : _showInviteOptions,
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            SizedBox(
-              width: actions.width,
-              child: IconButton(
-                key: _historyButton,
-                onPressed: _merging ? null : _openHistory,
-                tooltip: context.uiLabel('合盘记录'),
-                icon: JovianIcon(Icons.history_rounded, size: actions.iconSize),
-              ),
-            ),
-            SizedBox(width: actions.edge),
-          ],
         ),
         body: Stack(
           fit: StackFit.expand,
           children: [
-            SynastryOrbField(
-              key: const ValueKey('synastry-orb-field'),
-              merge: _merge,
-              merging: _merging,
-              active: widget.active,
-              relationships: _relationships,
+            FadeTransition(
+              opacity: ReverseAnimation(_mode),
+              child: AnimatedBuilder(
+                animation: _mode,
+                builder: (context, child) =>
+                    TickerMode(enabled: _mode.value == 0, child: child!),
+                child: SynastryOrbField(
+                  key: const ValueKey('synastry-orb-field'),
+                  merge: _merge,
+                  merging: _merging,
+                  active: widget.active,
+                  relationships: _relationships,
+                ),
+              ),
             ),
             if (statusBarHeight > 0)
               Positioned(
@@ -805,11 +842,22 @@ class _SynastryPageState extends State<SynastryPage>
                 height: statusBarHeight,
                 child: ColoredBox(
                   key: const ValueKey('synastry-status-bar'),
-                  color: theme.brightness == Brightness.dark
+                  color: base.brightness == Brightness.dark
                       ? Colors.black
                       : Colors.white,
                 ),
               ),
+            IgnorePointer(
+              child: FadeTransition(
+                opacity: _mode,
+                child: const RepaintBoundary(
+                  child: CustomPaint(
+                    key: ValueKey('synastry-night-sky'),
+                    painter: SynastryNightSky(),
+                  ),
+                ),
+              ),
+            ),
             if (_merging)
               Semantics(label: context.uiLabel('正在处理合盘'), liveRegion: true),
             IgnorePointer(
@@ -827,6 +875,54 @@ class _SynastryPageState extends State<SynastryPage>
       );
     },
   );
+
+  Widget _toolbar(BuildContext context, ThemeData theme, bool night) {
+    const actions = jovianToolbarAction;
+    return AppBar(
+      automaticallyImplyLeading: false,
+      toolbarHeight: jovianToolbarHeight,
+      backgroundColor: Colors.transparent,
+      systemOverlayStyle:
+          theme.appBarTheme.systemOverlayStyle ??
+          jovianStatusBarStyle(theme.brightness).copyWith(
+            statusBarColor: theme.useMaterial3 ? Colors.transparent : null,
+          ),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      leadingWidth: (MediaQuery.sizeOf(context).width * .56).clamp(0.0, 200.0),
+      leading: Padding(
+        padding: EdgeInsets.only(
+          left: actions.edge + (actions.width - actions.iconSize - 10) / 2,
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FadeTransition(
+            opacity: _controlsOpacity,
+            child: SynastryModeButton(
+              playful: night,
+              onPressed: _merging ? null : _toggleMode,
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        SizedBox(
+          width: actions.width,
+          child: IconButton(
+            key: _historyButton,
+            style: ButtonStyle(
+              backgroundBuilder: FrostedButton.icon.clearLayer,
+            ),
+            onPressed: _merging ? null : _openHistory,
+            tooltip: context.uiLabel('合盘记录'),
+            icon: JovianIcon(Icons.history_rounded, size: actions.iconSize),
+          ),
+        ),
+        SizedBox(width: actions.edge),
+      ],
+    );
+  }
 
   Widget _controlsViewport(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
@@ -846,7 +942,7 @@ class _SynastryPageState extends State<SynastryPage>
             if (bounds.maxHeight < 435) {
               return Padding(
                 padding: const EdgeInsets.only(top: jovianToolbarHeight),
-                child: _scrollableControls(width),
+                child: _modeControls(width, width, 0),
               );
             }
             // Keep the controls in their original safe column while the
@@ -873,23 +969,25 @@ class _SynastryPageState extends State<SynastryPage>
               children: [
                 Positioned.fromRect(
                   rect: frame,
-                  child: RepaintBoundary(
-                    child: SynastryOrnamentFrame(
-                      light: _light,
-                      merge: _merge,
-                      relationship: _displayRelationship,
+                  child: FadeTransition(
+                    opacity: ReverseAnimation(_mode),
+                    child: RepaintBoundary(
+                      child: SynastryOrnamentFrame(
+                        light: _light,
+                        merge: _merge,
+                        relationship: _displayRelationship,
+                      ),
                     ),
                   ),
                 ),
                 Padding(
                   padding: EdgeInsets.only(
                     top: frame.top + SynastryOrnamentFrame.topInset(frame.size),
-                    bottom:
-                        frame.top +
-                        SynastryOrnamentFrame.bottomInset(frame.size),
                   ),
-                  child: _scrollableControls(
+                  child: _modeControls(
+                    width,
                     frame.height * art.size.aspectRatio,
+                    frame.top + SynastryOrnamentFrame.bottomInset(frame.size),
                   ),
                 ),
               ],
@@ -900,31 +998,58 @@ class _SynastryPageState extends State<SynastryPage>
     );
   }
 
-  Widget _scrollableControls(double width) => FadeTransition(
-    opacity: _controlsOpacity,
-    child: LayoutBuilder(
-      builder: (context, bounds) {
-        final height = (bounds.maxHeight - jovianItemGap).clamp(
-          0.0,
-          double.infinity,
-        );
-        return SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: jovianItemGap),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: height),
-              child: _controls(context, width, height),
-            ),
+  // Give each scene its final constraints, including its own scroll extent.
+  // Only the outer layers move when switching between the two modes.
+  Widget _modeControls(double width, double pairWidth, double pairInset) =>
+      FadeTransition(
+        opacity: _controlsOpacity,
+        child: SynastryModes(
+          progress: _mode,
+          people: Padding(
+            padding: EdgeInsets.only(bottom: pairInset),
+            child: _scrollableControls(pairWidth, _peopleControls),
           ),
-        );
-      },
-    ),
+          objects: Theme(
+            data: synastryNightTheme,
+            child: _scrollableControls(width, _objectControls),
+          ),
+        ),
+      );
+
+  Widget _scrollableControls(
+    double width,
+    Widget Function(BuildContext, double, double) content,
+  ) => LayoutBuilder(
+    builder: (context, bounds) {
+      final height = (bounds.maxHeight - jovianItemGap).clamp(
+        0.0,
+        double.infinity,
+      );
+      return SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.only(bottom: jovianItemGap),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints.tightFor(
+              width: width,
+            ).copyWith(minHeight: height),
+            child: content(context, width, height),
+          ),
+        ),
+      );
+    },
   );
 
-  Widget _controls(BuildContext context, double width, double height) {
+  Widget _peopleControls(BuildContext context, double width, double height) {
     final first = _synastry.manualProfile(SynastrySide.a);
     final second = _synastry.manualProfile(SynastrySide.b);
     final sampleOwner = first != null && _synastry.isSampleProfile(first);
+    final person = first != null && !_synastry.aIsOwner
+        ? _personName(context, SynastrySide.a, first)
+        : _ownerName(context);
+    final selectPerson = _synastry.busy
+        ? null
+        : () => _selectPerson(SynastrySide.a);
     // The frame gets narrower on short phones. Let long names and enlarged
     // text increase the scroll extent instead of clipping the controls.
     final compact = height < 440;
@@ -933,134 +1058,169 @@ class _SynastryPageState extends State<SynastryPage>
     final gap = (width * .19).clamp(46.0, 82.0);
     final dial = (width * .72).clamp(
       152.0,
-      (height * .48).clamp(152.0, SynastryRelationshipPicker.maxDiameter),
+      (height * .48 - ((460 - height) * .16).clamp(0.0, 12.0)).clamp(
+        152.0,
+        SynastryRelationshipPicker.maxDiameter,
+      ),
     );
     final statusWidth = (width * .67).clamp(172.0, 264.0);
-    return SizedBox(
-      width: width,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const SizedBox.shrink(),
-          FutureBuilder<Uint8List?>(
-            future: _ownerAvatarPhoto(),
-            builder: (context, snapshot) {
-              final ownerPhoto =
-                  snapshot.connectionState == ConnectionState.done
-                  ? snapshot.data
-                  : null;
-              return SizedBox(
-                width: diameter * 2 + gap,
-                child: SynastryPairHeader(
-                  diameter: diameter,
-                  gap: gap,
-                  relationships: _relationships,
-                  active: widget.active && !_merging,
-                  owner: first != null && !_synastry.aIsOwner
-                      ? _personName(context, SynastrySide.a, first)
-                      : _ownerName(context),
-                  ownerAvatar: sampleOwner
-                      ? const AssetImage(synastrySamplePortraitA)
-                      : ownerPhoto == null
-                      ? null
-                      : MemoryImage(ownerPhoto),
-                  partner: second == null
-                      ? null
-                      : _personName(context, SynastrySide.b, second),
-                  partnerAvatar:
-                      second != null && _synastry.isSampleProfile(second)
-                      ? const AssetImage(synastrySamplePortraitB)
-                      : null,
-                  onOwnerPressed: _synastry.busy
-                      ? null
-                      : () => _selectPerson(SynastrySide.a),
-                  onPartnerPressed: _synastry.busy
-                      ? null
-                      : () => _selectPerson(SynastrySide.b),
-                ),
-              );
-            },
+    // Give the former top control's space to the invitation below.
+    final headerSpace = (height * .14 - ((460 - height) * .25).clamp(0.0, 16.0))
+        .clamp(46.0, 86.0);
+    final pairTopSpace = (headerSpace - 54.0).clamp(0.0, 32.0);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(height: pairTopSpace),
+        FutureBuilder<Uint8List?>(
+          future: _ownerAvatarPhoto(),
+          builder: (context, snapshot) {
+            final ownerPhoto = snapshot.connectionState == ConnectionState.done
+                ? snapshot.data
+                : null;
+            return SizedBox(
+              width: diameter * 2 + gap,
+              child: SynastryPairHeader(
+                diameter: diameter,
+                gap: gap,
+                relationships: _relationships,
+                active: widget.active && !_merging,
+                owner: person,
+                ownerAvatar: sampleOwner
+                    ? const AssetImage(synastrySamplePortraitA)
+                    : ownerPhoto == null
+                    ? null
+                    : MemoryImage(ownerPhoto),
+                partner: second == null
+                    ? null
+                    : _personName(context, SynastrySide.b, second),
+                partnerAvatar:
+                    second != null && _synastry.isSampleProfile(second)
+                    ? const AssetImage(synastrySamplePortraitB)
+                    : null,
+                onOwnerPressed: selectPerson,
+                onPartnerPressed: _synastry.busy
+                    ? null
+                    : () => _selectPerson(SynastrySide.b),
+              ),
+            );
+          },
+        ),
+        SizedBox(height: short ? 10 : 12),
+        SizedBox.square(
+          dimension: dial,
+          child: SynastryRelationshipPicker(
+            active: widget.active && !_merging,
+            light: _light,
+            selected: _relationship,
+            onSelected: _synastry.busy ? null : _selectRelationship,
+            onPreview: _previewSelection,
+            onStart: _canStartComparison ? _startComparison : null,
           ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
+        ),
+        SizedBox(height: compact ? 6 : 10),
+        SizedBox(
+          width: width * .88,
+          child: SynastryRelationshipLabel(
+            selected: _relationship,
+            canStart: _canStartComparison,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SynastryInviteButton(onPressed: _merging ? null : _showInviteOptions),
+        SizedBox(
+          width: statusWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: compact ? 4 : 10),
-              SizedBox(
-                width: width * .88,
-                child: SynastryRelationshipLabel(
-                  selected: _relationship,
+              if (_synastry.latestRestoreFailed)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Semantics(
+                      liveRegion: true,
+                      child: const UiText('暂时无法读取已存合盘。'),
+                    ),
+                    TextButton(
+                      onPressed: _synastry.busy
+                          ? null
+                          : _synastry.restoreLatest,
+                      child: const UiText('重试读取'),
+                    ),
+                  ],
                 ),
-              ),
-              SizedBox(
-                height: short
-                    ? 6
-                    : compact
-                    ? 10
-                    : 16,
-              ),
-              SizedBox.square(
-                dimension: dial,
-                child: SynastryRelationshipPicker(
-                  active: widget.active && !_merging,
-                  light: _light,
-                  selected: _relationship,
-                  onSelected: _synastry.busy ? null : _selectRelationship,
-                  onPreview: _previewSelection,
-                  onStart: _canStartComparison ? _startComparison : null,
+              if (!_synastry.canCalculate)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: UiText('当前运行环境暂不支持本机合盘。可使用浏览器完成排盘。'),
                 ),
-              ),
+              if (widget.useSampleProfiles && first == null && second == null)
+                if (_synastry.message case final message?)
+                  UiText(message, textAlign: TextAlign.start),
             ],
           ),
-          SizedBox(
-            width: statusWidth,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_synastry.latestRestoreFailed)
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Semantics(
-                        liveRegion: true,
-                        child: const UiText('暂时无法读取已存合盘。'),
-                      ),
-                      TextButton(
-                        onPressed: _synastry.busy
-                            ? null
-                            : _synastry.restoreLatest,
-                        child: const UiText('重试读取'),
-                      ),
-                    ],
-                  ),
-                if (!_synastry.canCalculate)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: UiText('当前运行环境暂不支持本机合盘。可使用浏览器完成排盘。'),
-                  ),
-                if (widget.useSampleProfiles && first == null && second == null)
-                  if (_synastry.message case final message?)
-                    UiText(message, textAlign: TextAlign.start),
-              ],
-            ),
-          ),
-        ],
+        ),
+      ],
+    );
+  }
+
+  Widget _objectControls(BuildContext context, double width, double height) {
+    final profile = _objectProfile.manualProfile(SynastrySide.a);
+    final subject = profile != null && !_objectProfile.aIsOwner
+        ? _personName(context, SynastrySide.a, profile, _objectProfile)
+        : _ownerName(context, _objectProfile);
+    final subjectKey = profile == null
+        ? (_objectProfile.a?['calculatedAt']?.toString())
+        : [
+            profile.date.utcMidnight.toIso8601String(),
+            profile.time.hour,
+            profile.time.minute,
+            profile.place.id,
+            profile.gender.name,
+          ].join('|');
+    return FutureBuilder<Uint8List?>(
+      future: _ownerAvatarPhoto(_objectProfile),
+      builder: (context, snapshot) => SynastryObjectPage(
+        showSampleReports: widget.useSampleProfiles,
+        personAvatar:
+            snapshot.connectionState == ConnectionState.done &&
+                snapshot.data != null
+            ? MemoryImage(snapshot.data!)
+            : widget.useSampleProfiles &&
+                  _objectProfile.aIsOwner &&
+                  widget.account?.authorizedSession == null
+            ? const AssetImage(synastrySamplePortraitA)
+            : null,
+        progress: _mode,
+        active: widget.active,
+        person: subject,
+        profileKey: subjectKey,
+        onPersonPressed: _objectProfile.busy
+            ? null
+            : () => _selectPerson(SynastrySide.a, source: _objectProfile),
+        width: width,
+        available: height,
       ),
     );
   }
 
-  bool get _offersDestiny => switch (_synastry.ownChartStatus) {
-    OwnSynastryChartStatus.noArchive ||
-    OwnSynastryChartStatus.missingSnapshot ||
-    OwnSynastryChartStatus.unknownTime => true,
-    _ => false,
-  };
+  bool _offersDestiny(SynastryPageController profiles) =>
+      switch (profiles.ownChartStatus) {
+        OwnSynastryChartStatus.noArchive ||
+        OwnSynastryChartStatus.missingSnapshot ||
+        OwnSynastryChartStatus.unknownTime => true,
+        _ => false,
+      };
 
-  Widget _ownChartStatus(BuildContext context) {
-    final dateText = _formattedDate(context, _synastry.a?['calculatedAt']);
-    final message = switch (_synastry.ownChartStatus) {
+  Widget _ownChartStatus(
+    BuildContext context,
+    SynastryPageController profiles,
+  ) {
+    final dateText = _formattedDate(context, profiles.a?['calculatedAt']);
+    final message = switch (profiles.ownChartStatus) {
       OwnSynastryChartStatus.idle =>
-        _synastry.a == null ? '可读取本人最近一次命理盘面，或手动填写。' : null,
+        profiles.a == null ? '可读取本人最近一次命理盘面，或手动填写。' : null,
       OwnSynastryChartStatus.loading => '正在读取本人盘面…',
       OwnSynastryChartStatus.available =>
         dateText == null ? '已读取最近的命理档案。' : '已读取 {date} 的命理档案。',

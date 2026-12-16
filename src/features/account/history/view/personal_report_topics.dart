@@ -271,15 +271,7 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
                             count: _topics.length,
                             tint: tone,
                             focused: focusOutline,
-                            resting: BoxDecoration(
-                              borderRadius: BorderRadius.circular(20),
-                              color: tone.withValues(alpha: .20),
-                              border: Border.all(
-                                color: tone.withValues(
-                                  alpha: focusOutline ? .63 : .29,
-                                ),
-                              ),
-                            ),
+                            restingColor: tone.withValues(alpha: .20),
                             child: Row(
                               children: [
                                 for (final topic in _topics)
@@ -288,6 +280,10 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
                                       selected: widget.selected == topic,
                                       button: true,
                                       child: InkWell(
+                                        overlayColor:
+                                            const WidgetStatePropertyAll(
+                                              Colors.transparent,
+                                            ),
                                         borderRadius: BorderRadius.circular(18),
                                         onTap: () {
                                           if (!_focus.hasFocus) {

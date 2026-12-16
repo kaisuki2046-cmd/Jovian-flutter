@@ -2,12 +2,9 @@ import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/jovian_icon.dart';
-import '../../../../ui/app_background.dart';
 import '../../../../ui/interface_language.dart';
-import '../../../../ui/theme.dart';
-import '../tarot_cards.dart';
+import '../reading_report_dialog.dart';
 import 'guide_ritual_dialog.dart';
-import 'tarot_ritual.dart';
 
 // Only the preview builds expose this practice draw. Its state never enters
 // the signed-in controller, report history or AI request pipeline.
@@ -25,7 +22,7 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
     var draw = restart
         ? LocalRitualSession.practice()
         : _paused ?? LocalRitualSession.practice();
-    final completed = await showDialog<bool>(
+    await showDialog<void>(
       context: context,
       useSafeArea: false,
       barrierDismissible: false,
@@ -34,7 +31,13 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
         onRestart: () => draw = LocalRitualSession.practice(),
       ),
     );
-    if (mounted) setState(() => _paused = completed == true ? null : draw);
+    if (mounted) {
+      setState(
+        () => _paused = draw.ritual.snapshot.stage == GuideStage.reading
+            ? null
+            : draw,
+      );
+    }
   }
 
   @override
@@ -58,7 +61,7 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
   );
 }
 
-/// In-memory inputs for the preview dialogs. No gateway, history or report.
+/// In-memory inputs for the preview dialogs. No gateway or history.
 class LocalRitualSession {
   LocalRitualSession.forQuestion(String question)
     : ritual = GuideRitual(
@@ -142,57 +145,17 @@ class _PracticeState extends State<_Practice> {
         retry: () => null,
         toss: () {},
         choose: _pick,
-        pause: () => Navigator.pop(context, false),
+        pause: () => Navigator.pop(context),
         onComplete: () => setState(() => _showReading = true),
       );
     }
-    final draw = _draw.ritual.snapshot.tarotDraw!;
-    final text = Theme.of(context).textTheme;
-    return Dialog.fullscreen(
-      child: JovianAppBackground(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: jovianPageWidth),
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 8,
-                ),
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: UiText('本地牌义', style: text.titleLarge)),
-                      CloseButton(
-                        onPressed: () => Navigator.pop(context, true),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  TarotReveal(draw: draw),
-                  for (final card in draw.cards) ...[
-                    const SizedBox(height: 20),
-                    UiText(
-                      tarotPositionLabels[card.position.index],
-                      style: text.titleMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(card.face.plainMeaning, textAlign: TextAlign.start),
-                  ],
-                  const SizedBox(height: 20),
-                  OutlinedButton(
-                    onPressed: () => setState(() {
-                      _draw = widget.onRestart();
-                      _showReading = false;
-                    }),
-                    child: const UiText('重新洗牌'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return ReadingReportDialog(
+      reading: OnlineReading(_draw.ritual.snapshot),
+      localDraw: true,
+      onReshuffle: () => setState(() {
+        _draw = widget.onRestart();
+        _showReading = false;
+      }),
     );
   }
 }

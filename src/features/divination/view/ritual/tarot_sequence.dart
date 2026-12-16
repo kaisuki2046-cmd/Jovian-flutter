@@ -8,11 +8,9 @@ import 'package:flutter/gestures.dart'
     show PointerScrollEvent, PointerScaleEvent;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
-import '../tarot_cards.dart';
 import 'tarot_daylight.dart';
 import 'tarot_deck.dart';
 
@@ -33,7 +31,6 @@ class TarotSequenceState {
   int _hint = 0;
   bool _dismissTips = true;
   double _angle = 1.5 * math.pi + .09, _zoom = 1;
-  int reviewPage = 0;
   static bool? _tipsSeen;
   static const _store = FlutterSecureStorage();
   static const _pref = 'jovian.tarot.wheel_tutorial.v1';
@@ -75,7 +72,6 @@ const _paper = BoxDecoration(
     stops: [0, .37, .62, 1],
   ),
 );
-const _roles = ['现状', '关键影响', '趋势'];
 const _instructions = ['选取第一张牌', '选取第二张牌', '选取第三张牌'];
 
 class TarotSequence extends StatefulWidget {
@@ -91,21 +87,15 @@ class TarotSequence extends StatefulWidget {
     required this.pause,
     required this.flight,
     required this.notices,
-    required this.draw,
-    required this.revealed,
-    required this.reveal,
-    required this.finish,
   });
   final TarotSequenceState state;
   final int seed, count;
   final List<int> selected;
   final bool active, blocked;
-  final ValueChanged<int> choose, reveal;
+  final ValueChanged<int> choose;
   final ValueChanged<bool> flight;
-  final VoidCallback pause, finish;
+  final VoidCallback pause;
   final List<Widget> notices;
-  final TarotDraw? draw;
-  final Set<int> revealed;
 
   @override
   State<TarotSequence> createState() => _TarotSequenceState();
@@ -777,7 +767,6 @@ class _TarotSequenceState extends State<TarotSequence>
                   s._zoom,
                   s._order,
                 );
-                final review = widget.draw;
                 return TickerMode(
                   enabled: widget.active,
                   child: Stack(
@@ -785,18 +774,7 @@ class _TarotSequenceState extends State<TarotSequence>
                     fit: StackFit.expand,
                     clipBehavior: Clip.hardEdge,
                     children: [
-                      if (review != null)
-                        _Review(
-                          layout: l,
-                          draw: review,
-                          state: s,
-                          revealed: widget.revealed,
-                          reveal: widget.reveal,
-                          finish: widget.finish,
-                          blocked: widget.blocked,
-                        )
-                      else
-                        _table(l),
+                      _table(l),
                       Positioned(
                         left: l.w * .078 - 22,
 
@@ -833,7 +811,7 @@ class _TarotSequenceState extends State<TarotSequence>
                             ),
                           ),
                         ),
-                      if (s._step == _Step.help && review == null)
+                      if (s._step == _Step.help)
                         _Help(
                           layout: l,
                           state: s,

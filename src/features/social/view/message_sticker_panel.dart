@@ -101,7 +101,10 @@ class _MessageStickerPanelState extends State<MessageStickerPanel> {
                   IconButton(
                     tooltip: context.uiLabel(name),
                     isSelected: _section == i,
-                    color: _section == i ? messageAccent : null,
+                    style: IconButton.styleFrom(
+                      overlayColor: Colors.transparent,
+                      foregroundColor: _section == i ? messageAccent : null,
+                    ),
                     onPressed: () => setState(() => _section = i),
                     icon: JovianIcon(icon, selected: _section == i),
                   ),

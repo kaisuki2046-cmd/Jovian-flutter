@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../account/account.dart';
 
@@ -100,7 +101,7 @@ class _ShareSheet extends StatelessWidget {
                         context,
                       ).closeButtonTooltip,
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const JovianIcon(Icons.close_rounded),
                     ),
                   ],
                 ),
@@ -162,7 +163,7 @@ class _ShareTargets extends StatelessWidget {
                                     fontWeight: FontWeight.w800,
                                   ),
                                 )
-                              : Icon(target.icon, size: 26),
+                              : JovianIcon(target.icon, size: 26),
                         ),
                         UiText(
                           target.name,
@@ -260,7 +261,7 @@ class _PreviewCard extends StatelessWidget {
             ),
             UiText(
               '爱一个人的眼神是藏不住的',
-              textAlign: TextAlign.center,
+              textAlign: TextAlign.start,
               style: theme.textTheme.titleMedium?.copyWith(
                 color: ink,
                 fontWeight: FontWeight.w700,

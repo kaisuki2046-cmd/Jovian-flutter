@@ -91,15 +91,25 @@ void main() {
           of: find.byType(AppBar),
           matching: find.text(tab.label),
         );
-        expect(title.hitTestable(), findsOneWidget);
         if (tab == JovianTab.synastry) {
+          expect(title, findsNothing);
           expect(
-            await pixels([(100, 350), (289, 350)]),
-            everyElement(themeColor),
+            find.byKey(const ValueKey('synastry-compass-start')),
+            findsOneWidget,
           );
-          const edges = [(195, 8), (4, 360), (385, 360), (195, 628)];
-          expect(await pixels(edges), everyElement(isNot(themeColor)));
+          final matchBackground = mode == ThemeMode.light
+              ? 0xffffffff
+              : 0x000000ff;
+          const edges = [(195, 0), (4, 360), (385, 360), (60, 560)];
+          expect(await pixels(edges), everyElement(matchBackground));
+          await tester.tap(find.text('合作'));
+          await tester.pumpAndSettle();
+          final selected = (await pixels(edges))!;
+          expect(selected.take(2), everyElement(matchBackground));
+          final right = selected[2];
+          expect((right >> 8) & 255, greaterThan((right >> 24) & 255));
         } else {
+          expect(title.hitTestable(), findsOneWidget);
           expect(await pixels(margins), inbox);
         }
       }

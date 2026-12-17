@@ -270,17 +270,32 @@ void main() {
           find.descendant(of: activePeriod, matching: find.text(text));
 
       const topics = ['出行建议', '桃花运', '财运'];
-      void expectNoteTopics(String title, {bool daily = false}) {
-        for (final label in ['桃花运', '财运', '宜', '忌', title]) {
+      void expectOutingNote(Finder note) {
+        for (final label in ['出行建议', '宜', '忌']) {
           expect(
-            find.descendant(of: todayNote, matching: find.text(label)),
+            find.descendant(of: note, matching: find.text(label)),
             findsOneWidget,
           );
         }
-        expect(
-          find.descendant(of: todayNote, matching: find.text('幸运色')),
-          daily ? findsOneWidget : findsNothing,
-        );
+        for (final label in ['桃花运', '财运', '幸运色']) {
+          expect(
+            find.descendant(of: note, matching: find.text(label)),
+            findsNothing,
+          );
+        }
+        for (final side in ['left', 'right']) {
+          expect(
+            find.descendant(
+              of: note,
+              matching: find.byKey(ValueKey('destiny-note-$side-callouts')),
+            ),
+            findsNothing,
+          );
+        }
+      }
+
+      void expectTodayNote() {
+        expectOutingNote(todayNote);
         final outings = find.byKey(const ValueKey('destiny-note-outings'));
         expect(
           tester.getCenter(outings).dx,
@@ -290,7 +305,7 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
-      expectNoteTopics('出行建议', daily: true);
+      expectTodayNote();
       final date = find.byKey(const ValueKey('destiny-note-date'));
       final originalSheet = tester.widget<FortuneNoteSheet>(
         find.descendant(of: todayNote, matching: find.byType(FortuneNoteSheet)),
@@ -328,16 +343,7 @@ void main() {
       final assistant = tester.getRect(
         find.byKey(const ValueKey('destiny-note-assistant')),
       );
-      final leftCallouts = tester.getRect(
-        find.byKey(const ValueKey('destiny-note-left-callouts')),
-      );
-      final rightCallouts = tester.getRect(
-        find.byKey(const ValueKey('destiny-note-right-callouts')),
-      );
-      expect(leftCallouts.left, lessThan(sheetBounds.left));
-      expect(rightCallouts.right, greaterThan(sheetBounds.right));
-      expect(leftCallouts.right, lessThan(assistant.left));
-      expect(rightCallouts.left, greaterThan(assistant.right));
+      expect(assistant.center.dx, closeTo(sheetBounds.center.dx, 1));
       expect(assistant.height, lessThanOrEqualTo(paper.height / 2));
       final details = find.text('点击查看详细');
       expect(tester.getCenter(details).dx, closeTo(sheetBounds.center.dx, 1));
@@ -350,10 +356,14 @@ void main() {
       for (final title in ['幸运色', ...topics]) {
         expect(detailText(title), findsOneWidget);
       }
-      final sageLabel = tester.getCenter(detailText('鼠尾草绿'));
-      final pearlLabel = tester.getCenter(detailText('珍珠白'));
-      expect(sageLabel.dy, closeTo(pearlLabel.dy, 1));
-      expect(sageLabel.dx, lessThan(pearlLabel.dx));
+      final labels = originalSheet.luckyColors
+          .map((color) => tester.getCenter(detailText(color.label)))
+          .toList();
+      expect(labels.length, anyOf(2, 3));
+      for (final (i, label) in labels.indexed.skip(1)) {
+        expect(label.dy, closeTo(labels.first.dy, 1));
+        expect(label.dx, greaterThan(labels[i - 1].dx));
+      }
       final swatchCard = find.descendant(
         of: activePeriod,
         matching: find.byKey(const ValueKey('fortune-colors-card')),
@@ -497,22 +507,18 @@ void main() {
       expect(archived.date, originalSheet.date);
       expect(archived.sideOverhang, originalSheet.sideOverhang);
       expect(archived.assistantMaxHeight, originalSheet.assistantMaxHeight);
+      expectOutingNote(newestSheet);
       final cell = tester.getRect(newest);
       for (final text in [
-        '桃花运',
-        archived.sample.romance.summary,
-        '财运',
-        archived.sample.finances.summary,
-        '幸运色',
-        for (final color in archived.luckyColors) color.label,
+        archived.sample.outing.favorable,
+        archived.sample.outing.unfavorable,
       ]) {
-        final textInNote = find.descendant(
+        final advice = find.descendant(
           of: newestSheet,
           matching: find.text(text),
         );
-        expect(textInNote, findsOneWidget);
-        expect(cell.contains(tester.getTopLeft(textInNote)), isTrue);
-        expect(cell.contains(tester.getBottomRight(textInNote)), isTrue);
+        expect(cell.contains(tester.getTopLeft(advice)), isTrue);
+        expect(cell.contains(tester.getBottomRight(advice)), isTrue);
       }
       final oldest = find.byKey(const ValueKey(('fortune-history-sample', 3)));
       final archive = find.byType(CustomScrollView);
@@ -672,9 +678,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(romanceDot);
       await tester.pumpAndSettle();
-      expectTheme(FortuneNoteTopic.romance, ['桃花运', '发一句轻松的问候吧。', '有空就约杯咖啡。']);
+      expectTheme(FortuneNoteTopic.romance, [
+        '桃花运',
+        '打个招呼，约个见面呀！',
+        '先说声嗨，聊两句吧。',
+        '要不要一起喝杯咖啡？',
+      ]);
       await openNote();
-      expectNoteTopics('出行建议', daily: true);
+      expectTodayNote();
 
       final start = tester.getCenter(todayNote);
       final swipe = await tester.startGesture(start);
@@ -685,16 +696,20 @@ void main() {
       await tester.pumpAndSettle();
       expectTheme(FortuneNoteTopic.outfit, [
         '幸运色',
-        '鼠尾草绿',
-        '珍珠白',
-        '今天把主色穿在上衣上。',
-        '用浅色内搭或配饰提亮。',
+        for (final color in originalSheet.luckyColors) color.label,
+        '今天的上衣就选它啦！',
+        '用浅色内搭或小配饰提亮。',
       ]);
       await openNote();
 
       await tester.tap(dot(FortuneNoteTopic.wealth));
       await tester.pumpAndSettle();
-      expectTheme(FortuneNoteTopic.wealth, ['财运', '看看有没有重复扣费。', '想买的先放进清单。']);
+      expectTheme(FortuneNoteTopic.wealth, [
+        '财运',
+        '先核对账单，晚点再买哦。',
+        '看看有没有重复扣费。',
+        '想买的先放进心愿单吧。',
+      ]);
       await openNote();
 
       final nested = tester.state<NestedScrollViewState>(
@@ -960,7 +975,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(_selection(tester), JovianTab.synastry.index);
       expect(find.widgetWithText(AppBar, '合盘'), findsNothing);
-      expect(find.text('你们之间，有着怎样的羁绊？').hitTestable(), findsOneWidget);
+      expect(find.text('你们之间，有着怎样的羁绊？'), findsNothing);
+      expect(find.text('点击双方头像输入信息'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('synastry-compass-start')),
+        findsOneWidget,
+      );
       expect(find.byTooltip('合盘记录').hitTestable(), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));

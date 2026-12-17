@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../ui/theme.dart';
+import '../../../ui/jovian_icon.dart';
+import '../../../ui/reading_theme.dart';
 
 const synastryReportDismissDuration = Duration(milliseconds: 1200);
 const synastryArchiveOpenDuration = Duration(milliseconds: 720);
@@ -171,7 +172,7 @@ class SynastryReportTransition extends StatelessWidget {
                     historyLight,
                     color,
                     dark,
-                    jovianTabToolbarActionMetrics(routeContext).iconSize,
+                    jovianToolbarAction.iconSize,
                   ),
               ],
             );
@@ -273,7 +274,7 @@ Widget _historyIconGlow(
             ],
           ),
         ),
-        child: Icon(
+        child: JovianIcon(
           Icons.history_rounded,
           key: const ValueKey('synastry-history-absorb-light'),
           size: iconSize,

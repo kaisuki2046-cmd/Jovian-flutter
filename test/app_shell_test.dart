@@ -201,6 +201,15 @@ void main() {
         expect(tester.getCenter(assistant).dx, closeTo(centerX, 1));
         continue;
       }
+      if (tab == JovianTab.synastry) {
+        expect(find.widgetWithText(AppBar, tab.label), findsNothing);
+        expect(find.byTooltip('合盘记录'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('synastry-compass-start')),
+          findsOneWidget,
+        );
+        continue;
+      }
       expect(
         find.descendant(
           of: find.byType(AppBar),

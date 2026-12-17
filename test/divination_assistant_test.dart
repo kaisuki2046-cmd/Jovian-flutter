@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,7 +10,8 @@ import '../src/features/divination/view/guide_glow.dart';
 import '../src/features/divination/view/guide_report_delivery.dart';
 import '../src/features/divination/view/jelly_assistant.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
-import '../src/ui/frosted_glass.dart';
+import '../src/ui/frosted_glass.dart' as assistantGlass;
+import '../src/ui/reading_glass.dart';
 import '../src/ui/interface_language.dart';
 import 'support/divination_service_fixture.dart';
 
@@ -19,6 +20,81 @@ void main() {
   final head = find.byKey(const ValueKey('guide-assistant-head'));
   final glow = find.byKey(const ValueKey('guide-question-glow'));
   final field = find.byType(TextFormField);
+
+  for (final (size, platform, inset, scale) in const [
+    (Size(390, 844), TargetPlatform.iOS, 47.0, 1.0),
+    (Size(430, 932), TargetPlatform.iOS, 59.0, 1.0),
+    (Size(360, 800), TargetPlatform.android, 28.0, 1.0),
+    (Size(320, 568), TargetPlatform.android, 24.0, 1.3),
+  ]) {
+    testWidgets('the resting question page stays fixed at $size', (
+      tester,
+    ) async {
+      _screen(tester, size);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: platform),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: EdgeInsets.only(top: inset),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: child!,
+          ),
+          home: JovianShell(
+            initialTab: JovianTab.divination,
+            buildPage: (context, tab, active, select) =>
+                tab == JovianTab.divination
+                ? const GuideForm(previewOfflineRitual: true)
+                : const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final title = find.text('想问什么？');
+      final report = find.byKey(const ValueKey('preview-reading-report'));
+      final dock = find.byType(NavigationBar);
+      final scroll = find
+          .descendant(of: landing, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scroll).position;
+      expect(position.maxScrollExtent, 0);
+      expect(report.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(head).top,
+        greaterThan(tester.getRect(report).bottom),
+      );
+      expect(tester.getRect(head).bottom, lessThan(tester.getRect(dock).top));
+      expect(tester.getSize(head).aspectRatio, closeTo(1.13, .001));
+      if (size.width == 390) {
+        expect(tester.getCenter(title).dy, closeTo(193, 4));
+        expect(tester.getCenter(field).dy, closeTo(254, 4));
+      }
+
+      final anchors = [title, field, report, head, dock];
+      final initial = anchors.map(tester.getRect).toList();
+      void expectFixed() {
+        expect(position.pixels, 0);
+        expect(anchors.map(tester.getRect), orderedEquals(initial));
+      }
+
+      for (final dy in [-120.0, 120.0]) {
+        final at = tester.getCenter(title);
+        final gesture = await tester.startGesture(at);
+        await gesture.moveBy(Offset(0, dy / 2));
+        await gesture.moveBy(Offset(0, dy / 2));
+        await tester.pump();
+        expectFixed();
+        await gesture.up();
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: at, scrollDelta: Offset(0, dy)),
+        );
+        await tester.pumpAndSettle();
+        expectFixed();
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'the loading module stays centered while the assistant follows the fill',
@@ -166,9 +242,40 @@ void main() {
       final panel = find.byKey(const ValueKey('guide-composer-glass'));
       final hint = find.text('输入你想测算的问题…');
       expect(tester.getCenter(hint).dx, closeTo(180, .01));
-      final decoration =
-          tester.widget<DecoratedBox>(panel).decoration as BoxDecoration;
-      expect(decoration.color, const Color(0xff574155).withValues(alpha: .46));
+      expect(tester.getRect(panel).left, 16);
+      expect(tester.getRect(panel).right, 344);
+      expect(tester.getCenter(history).dy, tester.getCenter(newQuestion).dy);
+      expect(
+        tester.getCenter(history).dx + tester.getCenter(newQuestion).dx,
+        360,
+      );
+      expect(tester.widget<FrostedGlass>(panel).control, isTrue);
+      final composer = tester.widget<BackdropFilter>(
+        find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+      );
+      expect(
+        (composer.child! as DecoratedBox).decoration,
+        frostedGlassDecoration(
+          dark: true,
+          softBackdrop: true,
+          control: true,
+          borderRadius: BorderRadius.circular(999),
+        ),
+      );
+      expect(
+        tester
+            .widget<BackdropFilter>(
+              find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+            )
+            .filter,
+        frostedGlassBlur,
+      );
+      for (final icon in [history, newQuestion, add]) {
+        expect(
+          find.descendant(of: icon, matching: find.byType(BackdropFilter)),
+          findsNothing,
+        );
+      }
       expect(
         tester.getRect(panel).contains(tester.getCenter(editable)),
         isTrue,
@@ -227,7 +334,7 @@ void main() {
     },
   );
 
-  testWidgets('the header actions float over the same glow as the input', (
+  testWidgets('the composer glow stays within the page margins', (
     tester,
   ) async {
     _screen(tester, const Size(752, 1002));
@@ -248,7 +355,8 @@ void main() {
     expect(history.hitTestable(), findsOneWidget);
     expect(newQuestion.hitTestable(), findsOneWidget);
     expect(tester.getTopLeft(history).dy, greaterThanOrEqualTo(24));
-    expect(tester.getTopLeft(glow).dy, lessThan(tester.getTopLeft(history).dy));
+    expect(tester.getTopLeft(glow).dy, greaterThanOrEqualTo(24));
+    expect(tester.getTopLeft(glow).dx, greaterThan(12));
     final stack = tester.element(glow).findAncestorWidgetOfExactType<Stack>()!;
     expect(
       find.descendant(of: find.byWidget(stack), matching: history),
@@ -330,7 +438,10 @@ void main() {
       final wash = tester.widget<CustomPaint>(glow).painter! as GuideGlow;
       final start = wash.drift!.value;
       await tester.pump(const Duration(seconds: 2));
-      expect(wash.drift!.value, greaterThan(start));
+      expect(
+        (wash.drift!.value - start) % 1,
+        closeTo(2000 / guideGlowPeriod.inMilliseconds, .01),
+      );
       expect(tester.getRect(head), assistant);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -377,7 +488,10 @@ void main() {
         of: bubble,
         matching: find.byType(BackdropFilter),
       );
-      expect(tester.widget<BackdropFilter>(glass).filter, frostedGlassBlur);
+      expect(
+        tester.widget<BackdropFilter>(glass).filter,
+        assistantGlass.frostedGlassBlur,
+      );
       final clip = tester.widget<ClipPath>(bubble).clipper!;
       final shape = clip.getClip(tester.getSize(bubble));
       expect(

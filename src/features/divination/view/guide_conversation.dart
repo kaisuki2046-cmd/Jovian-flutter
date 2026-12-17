@@ -1,6 +1,7 @@
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 
@@ -291,7 +292,7 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
       width: width,
       shape: const RoundedRectangleBorder(),
       semanticLabel: context.uiLabel('会话历史'),
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: theme.colorScheme.surface,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -309,7 +310,7 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
                   IconButton(
                     tooltip: context.uiLabel('关闭会话历史'),
                     onPressed: widget.back,
-                    icon: const Icon(Icons.close),
+                    icon: const JovianIcon(Icons.close),
                   ),
                 ],
               ),
@@ -322,13 +323,13 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
                 decoration: InputDecoration(
                   labelText: context.uiLabel('搜索对话'),
                   hintText: context.uiLabel('搜索对话内容…'),
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const JovianIcon(Icons.search),
                   isDense: true,
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
                           tooltip: context.uiLabel('清空搜索'),
-                          icon: const Icon(Icons.close),
+                          icon: const JovianIcon(Icons.close),
                           onPressed: _clearSearch,
                         ),
                 ),

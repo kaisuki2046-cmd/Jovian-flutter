@@ -1,8 +1,10 @@
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthTime;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/reading_glass.dart';
+
 import '../../../ui/interface_language.dart';
-import '../../../ui/theme.dart';
+import '../../../ui/reading_theme.dart';
 import '../../destiny/view/birth_display_labels.dart';
 import '../../destiny/view/birth_time_date_picker.dart';
 import '../model/synastry_birth_time.dart';
@@ -210,16 +212,18 @@ class _BirthTimeQuestionnaireState extends State<_BirthTimeQuestionnaire> {
                               (BirthTimeAnswer.no, '否'),
                               (BirthTimeAnswer.unsure, '不确定'),
                             ])
-                              ChoiceChip(
-                                label: UiText(label),
-                                selected: _current[minute] == answer,
-                                onSelected: (selected) => setState(() {
-                                  if (selected) {
-                                    _current[minute] = answer;
-                                  } else {
-                                    _current.remove(minute);
-                                  }
-                                }),
+                              FrostedChip(
+                                child: ChoiceChip(
+                                  label: UiText(label),
+                                  selected: _current[minute] == answer,
+                                  onSelected: (selected) => setState(() {
+                                    if (selected) {
+                                      _current[minute] = answer;
+                                    } else {
+                                      _current.remove(minute);
+                                    }
+                                  }),
+                                ),
                               ),
                           ],
                         ),

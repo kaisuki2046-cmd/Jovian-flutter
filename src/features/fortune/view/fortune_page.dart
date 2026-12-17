@@ -255,6 +255,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
                   _fortune.displayedWindow?.contextKey,
                 )),
                 fortune: _fortune,
+                date: _calendarToday(),
                 openAiPermissions: () => _openAiPermissions(context),
                 monthCalendar: monthCalendar,
               ),
@@ -306,6 +307,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
               child: FortunePeriodOverview(
                 key: ValueKey(_fortune.displayedPeriod),
                 period: _fortune.displayedPeriod,
+                date: _calendarToday(),
                 monthCalendar: monthCalendar,
               ),
             ),
@@ -364,6 +366,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
           const SizedBox(height: 16),
           FortunePeriodOverview(
             period: period,
+            date: today,
             monthCalendar: period == FortunePeriod.month
                 ? FortuneMonthCalendar(today: today)
                 : null,

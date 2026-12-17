@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,12 +20,14 @@ class JovianShell extends StatefulWidget {
     this.onTabSelected,
     this.showDock = true,
     this.allowPageSwipe = true,
+    this.dockTheme,
   });
 
   final JovianTab initialTab;
   final ValueChanged<JovianTab>? onTabSelected;
   final bool showDock;
   final bool allowPageSwipe;
+  final ValueListenable<ThemeData?>? dockTheme;
   final Widget Function(
     BuildContext context,
     JovianTab tab,
@@ -271,17 +274,25 @@ class _JovianShellState extends State<JovianShell> {
       bottomNavigationBar: keyboardVisible || !widget.showDock
           ? null
           : AnimatedBuilder(
-              animation: Listenable.merge([_dockCollapse, _dockTarget]),
-              builder: (context, _) => JovianTabDock(
-                softBackdrop: _active == JovianTab.divination,
-                collapse: _dockCollapse.value,
-                selected: (_dockTarget.value ?? _active).index,
-                selectionFromBodySwipe:
-                    _dockTarget.value == null && _bodySwipeSelection == _active,
-                bodyPage: _bodyPage,
-                previewPage: _previewDockPage,
-                select: (index) => _select(JovianTab.values[index]),
-                destinations: jovianTabDestinations(context),
+              animation: Listenable.merge([
+                _dockCollapse,
+                _dockTarget,
+                widget.dockTheme,
+              ]),
+              builder: (context, _) => Theme(
+                data: widget.dockTheme?.value ?? Theme.of(context),
+                child: JovianTabDock(
+                  softBackdrop: _active == JovianTab.divination,
+                  collapse: _dockCollapse.value,
+                  selected: (_dockTarget.value ?? _active).index,
+                  selectionFromBodySwipe:
+                      _dockTarget.value == null &&
+                      _bodySwipeSelection == _active,
+                  bodyPage: _bodyPage,
+                  previewPage: _previewDockPage,
+                  select: (index) => _select(JovianTab.values[index]),
+                  destinations: jovianTabDestinations(context),
+                ),
               ),
             ),
     );

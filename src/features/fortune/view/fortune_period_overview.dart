@@ -16,13 +16,15 @@ class FortunePeriodOverview extends StatelessWidget {
     super.key,
     required this.period,
     this.sample,
-    this.luckyColors = dailyFortuneColors,
+    this.luckyColors,
+    this.date,
     this.monthCalendar,
   });
 
   final FortunePeriod period;
   final FortunePeriodSample? sample;
-  final List<FortuneLuckyColor> luckyColors;
+  final List<FortuneLuckyColor>? luckyColors;
+  final DateTime? date;
   final Widget? monthCalendar;
 
   @override
@@ -53,9 +55,12 @@ class FortunePeriodOverview extends StatelessWidget {
       );
     }
     final example = sample ?? fortunePeriodSamples[FortunePeriod.day]!;
+    final day = date ?? DateTime.now();
+    final luckyColors = this.luckyColors ?? fortuneLuckyColorsForDate(day);
     final colors = Theme.of(context).colorScheme;
     final outing = FortuneOutingCard(
       key: const ValueKey('fortune-outing-card'),
+      date: day,
       advice: example.outing,
     );
     final palette = FortuneDashboardCard(
@@ -277,13 +282,20 @@ class FortuneOverviewReadingCard extends StatelessWidget {
 }
 
 class FortuneOutingCard extends StatelessWidget {
-  const FortuneOutingCard({super.key, required this.advice});
+  const FortuneOutingCard({
+    super.key,
+    required this.advice,
+    required this.date,
+  });
 
   final FortuneOutingAdvice advice;
+  final DateTime date;
 
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final travel =
+        _OutingArt.values[fortuneDayOrdinal(date) % _OutingArt.values.length];
     return FortuneDashboardCard(
       icon: Icons.directions_walk_rounded,
       iconColor: FortuneTopicIllustrationKind.outing.inkFor(brightness),
@@ -293,10 +305,19 @@ class FortuneOutingCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 6,
         children: [
-          FortuneTopicIllustration(
-            kind: FortuneTopicIllustrationKind.outing,
+          SizedBox(
             height: 78,
-            inset: true,
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: 1.64,
+                child: Image.asset(
+                  'src/features/fortune/assets/outing/${travel.name}.png',
+                  fit: BoxFit.cover,
+                  alignment: Alignment(0, travel.verticalAlignment),
+                  semanticLabel: travel.label.localized(context),
+                ),
+              ),
+            ),
           ),
           if (advice.favorable.isNotEmpty)
             _OutingLine(label: '宜', value: advice.favorable),
@@ -306,6 +327,17 @@ class FortuneOutingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _OutingArt {
+  scooter(('小圆团骑踏板车', 'Roundie riding a scooter'), .66),
+  transit(('小圆团乘坐公共交通', 'Roundie taking public transit'), .75),
+  bicycle(('小圆团骑自行车', 'Roundie riding a bicycle'), .98),
+  car(('小圆团开小汽车', 'Roundie driving a car'), .73);
+
+  const _OutingArt(this.label, this.verticalAlignment);
+  final FortuneCopy label;
+  final double verticalAlignment;
 }
 
 class _OutingLine extends StatelessWidget {

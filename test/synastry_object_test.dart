@@ -1,0 +1,537 @@
+import 'dart:typed_data';
+import 'package:image_picker/image_picker.dart';
+import '../src/features/synastry/view/synastry_object_editor.dart';
+import '../src/features/synastry/view/synastry_object_page.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../src/features/synastry/model/synastry_object.dart';
+import '../src/features/synastry/model/synastry_relationship.dart';
+import '../src/app/main.dart' show JovianApp, JovianTab;
+import '../src/features/synastry/view/synastry_night_scene.dart';
+import '../src/features/synastry/view/synastry_modes.dart';
+import '../src/features/synastry/view/synastry_page.dart';
+import '../src/features/synastry/view/synastry_pair_header.dart';
+import '../src/features/synastry/view/synastry_relationship_picker.dart';
+import '../src/ui/reading_theme.dart';
+
+final people = find.byKey(const ValueKey('synastry-people'));
+final items = find.byKey(const ValueKey('synastry-items'));
+final funPerson = find.byKey(const ValueKey('synastry-fun-person'));
+final add = find.byKey(const ValueKey('synastry-add-object'));
+final edit = find.byKey(const ValueKey('synastry-edit-object'));
+final confirm = find.widgetWithText(FilledButton, '确认物品');
+final go = find.byKey(const ValueKey('synastry-item-start'));
+
+Future<void> showPage(
+  WidgetTester tester, {
+  bool motion = false,
+  double scale = 1,
+  bool dark = false,
+  Size size = const Size(390, 844),
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: jovianTheme(dark ? Brightness.dark : Brightness.light),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: !motion,
+        ),
+        child: child!,
+      ),
+      home: Scaffold(
+        extendBody: true,
+        bottomNavigationBar: const SizedBox(height: 80),
+        body: SynastryPage(loadPlaces: () async => []),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('the night scene and its dock colours stay in playful mode', (
+    tester,
+  ) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      const JovianApp(
+        initialTab: JovianTab.synastry,
+        themeMode: ThemeMode.light,
+      ),
+    );
+    await tester.pumpAndSettle();
+    Brightness dock() =>
+        Theme.of(tester.element(find.byType(NavigationBar))).brightness;
+    expect(dock(), Brightness.light);
+    final entry = tester.getRect(items);
+    expect(find.byKey(const ValueKey('synastry-mode-switch')), findsNothing);
+    expect(find.text('邀请好友合盘').hitTestable(), findsOneWidget);
+    expect(people, findsNothing);
+    await tester.tap(items);
+    await tester.pumpAndSettle();
+    expect(dock(), Brightness.dark);
+    expect(items, findsNothing);
+    expect(find.text('邀请好友合盘'), findsNothing);
+    expect(tester.getRect(people).topLeft, entry.topLeft);
+    final orbit = find.byType(SynastryNightOrbit);
+    final scene = tester.getRect(orbit);
+    expect(scene.top, greaterThan(tester.getBottomLeft(people).dy));
+    expect(scene.height, greaterThan(scene.width * 1.15));
+    expect(scene.width, lessThanOrEqualTo(390));
+    final midpoint = (tester.getCenter(funPerson) + tester.getCenter(add)) / 2;
+    expect((midpoint - scene.center).distance, lessThan(.01));
+    expect(go.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(go).dy, greaterThanOrEqualTo(scene.bottom));
+    expect(
+      tester.getBottomLeft(go).dy,
+      lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy),
+    );
+    final still = tester.widget<SynastryNightOrbit>(orbit).clock.value;
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.widget<SynastryNightOrbit>(orbit).clock.value, still);
+    await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));
+    await tester.pumpAndSettle();
+    expect(dock(), Brightness.light);
+    await tester.tap(find.byKey(const ValueKey(JovianTab.synastry)));
+    await tester.pumpAndSettle();
+    expect(dock(), Brightness.dark);
+    await tester.tap(people);
+    await tester.pumpAndSettle();
+    expect(orbit, findsNothing);
+    expect(dock(), Brightness.light);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the playful orbit fits short and tall viewports', (
+    tester,
+  ) async {
+    await showPage(tester, size: const Size(430, 932));
+    await tester.tap(items);
+    await tester.pumpAndSettle();
+    for (final size in const [Size(430, 932), Size(360, 720), Size(844, 390)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final orbit = tester.getRect(find.byType(SynastryNightOrbit));
+      expect(orbit.width, lessThanOrEqualTo(size.width - 12));
+      if (size.height > size.width) {
+        expect(orbit.height, greaterThan(orbit.width));
+      }
+      expect(orbit.top, greaterThanOrEqualTo(tester.getBottomLeft(people).dy));
+      expect(orbit.bottom, lessThan(tester.getTopLeft(go).dy));
+      expect(tester.getBottomLeft(go).dy, lessThanOrEqualTo(size.height - 80));
+      expect(add.hitTestable(), findsOneWidget);
+      expect(go.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets(
+    'the orbit pauses during editing and continues from the same beat',
+    (tester) async {
+      await showPage(tester, motion: true);
+      await tester.tap(items);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      final clock = tester
+          .widget<SynastryNightOrbit>(find.byType(SynastryNightOrbit))
+          .clock;
+      await tester.pump(const Duration(milliseconds: 240));
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(clock.value, greaterThan(0));
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      final at = clock.value;
+      await tester.pump(const Duration(seconds: 1));
+      expect(clock.value, at);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 480));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump(const Duration(milliseconds: 130));
+      expect(clock.value, greaterThan(at));
+      expect(clock.value - at, lessThan(.04));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('local affinity is stable and depends on both names', () {
+    final first = playfulAffinity('Mia', '鼠标');
+    expect(first, inInclusiveRange(60, 100));
+    expect(playfulAffinity(' mia ', '鼠标 '), first);
+    expect(playfulAffinity('Owen', '鼠标'), isNot(first));
+    expect(playfulAffinity('Mia', '耳机'), isNot(first));
+  });
+
+  testWidgets(
+    'switch modes, change and name an item, inspect result and return',
+    (tester) async {
+      await showPage(tester);
+      expect(
+        tester.getBottomLeft(items).dy,
+        lessThan(tester.getTopLeft(find.byType(SynastryPairHeader)).dy),
+      );
+      await tester.tap(find.text('友情'));
+      await tester.pumpAndSettle();
+      await tester.tap(items);
+      await tester.pumpAndSettle();
+      expect(find.text('鼠标'), findsNothing);
+      expect(find.text('双人合盘'), findsOneWidget);
+      expect(find.text('本人'), findsNothing);
+      expect(find.text('物品'), findsNothing);
+      expect(find.text('添加物品'), findsNothing);
+      expect(find.text('轻点加号，拍照识别或手动填写'), findsNothing);
+      final left = tester.getRect(funPerson);
+      final right = tester.getRect(add);
+      expect(left.width, greaterThan(80));
+      expect(left.height, closeTo(left.width, .01));
+      expect(left.width, closeTo(right.width, .01));
+      expect(left.center.dy, right.center.dy);
+      expect(left.right - right.left, closeTo(14, .3));
+      expect((left.center.dx + right.center.dx) / 2, closeTo(195, .01));
+      await tester.tap(funPerson);
+      await tester.pumpAndSettle();
+      expect(find.text('手动填写 A 方资料'), findsOneWidget);
+      Navigator.of(tester.element(find.text('手动填写 A 方资料'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('友情'), findsNothing);
+      expect(find.text('开始合盘'), findsOneWidget);
+      final startPosition = tester.getCenter(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(find.text('一个人'), findsOneWidget);
+      await tester.tap(find.text('一件物品'));
+      await tester.pumpAndSettle();
+      expect(find.text('拍照识别'), findsOneWidget);
+      expect(find.text('从相册选择'), findsOneWidget);
+      await tester.tap(find.text('手动填写'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      final fields = find.byType(TextField);
+      for (final (index, text) in [' 我的键盘 ', '白色', '铝合金', '无名'].indexed) {
+        await tester.enterText(fields.at(index), text);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(find.text('我的键盘'), findsOneWidget);
+      expect(find.text('开始合盘'), findsOneWidget);
+      expect(tester.getCenter(go), startPosition);
+      expect(tester.getCenter(edit), right.center);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(find.text('手动填写 A 方资料'), findsOneWidget);
+      Navigator.of(tester.element(find.text('手动填写 A 方资料'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      for (final text in ['我的键盘', '白色', '铝合金', '无名']) {
+        expect(
+          find.descendant(
+            of: find.byType(ObjectDetailsEditor),
+            matching: find.text(text),
+          ),
+          findsOneWidget,
+        );
+      }
+      await tester.enterText(fields.first, '新物品');
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.text('我的键盘'), findsOneWidget);
+      await tester.tap(people);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SynastryRelationshipPicker>(
+              find.byType(SynastryRelationshipPicker),
+            )
+            .selected,
+        SynastryRelationship.friendship,
+      );
+      await tester.tap(items);
+      await tester.pumpAndSettle();
+      expect(find.text('我的键盘'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('toolbar opens and returns with the page transition', (
+    tester,
+  ) async {
+    await showPage(tester, motion: true);
+    final progress = tester
+        .widget<SynastryModes>(find.byType(SynastryModes))
+        .progress;
+    expect(progress.value, 0);
+    expect(find.byKey(const ValueKey('synastry-mode-switch')), findsNothing);
+    await tester.tap(items);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(progress.value, inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(progress.value, 1);
+    expect(add.hitTestable(), findsOneWidget);
+    await tester.tap(people);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(progress.value, inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(progress.value, 0);
+    expect(find.byType(SynastryRelationshipPicker), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('switching keeps both scenes at their final sizes', (
+    tester,
+  ) async {
+    await showPage(tester, motion: true);
+    final dial = find.byType(SynastryRelationshipPicker, skipOffstage: false);
+    final orbit = find.byType(SynastryNightOrbit, skipOffstage: false);
+    final scene = find.byType(SynastryObjectPage, skipOffstage: false);
+    final dialSize = tester.getSize(dial);
+    final orbitSize = tester.getSize(orbit);
+    final picker = tester.widget(dial);
+    final objects = tester.widget(scene);
+    final clock = tester.widget<SynastryNightOrbit>(orbit).clock;
+    for (final button in [items, people]) {
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final beat = clock.value;
+      for (var n = 0; n < 4; n++) {
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(tester.getSize(dial), dialSize);
+        expect(tester.getSize(orbit), orbitSize);
+        expect(tester.widget(dial), same(picker));
+        expect(tester.widget(scene), same(objects));
+        expect(clock.value, beat);
+        expect(add.hitTestable(), findsNothing);
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        add.hitTestable(),
+        button == items ? findsOneWidget : findsNothing,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a second tap reverses the switch before the label changes', (
+    tester,
+  ) async {
+    await showPage(tester, motion: true);
+    await tester.tap(find.text('亲情'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    final progress = tester
+        .widget<SynastryModes>(find.byType(SynastryModes))
+        .progress;
+    await tester.tap(items);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final turn = progress.value;
+    expect(turn, inExclusiveRange(0, .5));
+    await tester.tap(items);
+    await tester.pump();
+    expect(progress.value, closeTo(turn, .001));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(progress.value, lessThan(turn));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(progress.value, 0);
+    expect(
+      tester
+          .widget<SynastryRelationshipPicker>(
+            find.byType(SynastryRelationshipPicker),
+          )
+          .selected,
+      SynastryRelationship.family,
+    );
+    expect(find.text('亲情').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('small dark phone, large text and keyboard activation', (
+    tester,
+  ) async {
+    await showPage(tester, dark: true, scale: 1.8, size: const Size(320, 568));
+    Focus.of(tester.element(find.text('趣味合盘'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(add, findsOneWidget);
+    expect(funPerson.hitTestable(), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('一件物品'));
+    await tester.tap(find.text('一件物品'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('手动填写'));
+    await tester.tap(find.text('手动填写'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '鼠标');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('鼠标'), findsOneWidget);
+    expect(go.hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(go).dy, lessThanOrEqualTo(568 - 80));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'nickname match stays distinct from an item and supports replacement',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: Scaffold(
+              body: Center(
+                child: SynastryObjectPage(
+                  active: true,
+                  progress: const AlwaysStoppedAnimation(1),
+                  person: '小可',
+                  profileKey: 'example',
+                  width: 345,
+                  available: 470,
+                  onPersonPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('一个人'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择照片'), findsOneWidget);
+      expect(find.text('拍照识别'), findsNothing);
+      expect(find.text('品牌（选填）'), findsNothing);
+      final save = find.widgetWithText(FilledButton, '确认');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), ' 小鼠标 ');
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('小鼠标'), findsOneWidget);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      expect(find.text('对方的昵称'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(find.text('小可  ×  小鼠标'), findsOneWidget);
+      expect(find.text('指哪打哪'), findsNothing);
+      expect(find.textContaining(RegExp('^(默契|反差)搭子')), findsOneWidget);
+      await tester.tap(find.text('换个搭子'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('一件物品'));
+      await tester.pumpAndSettle();
+      expect(find.text('手动填写'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.text('小鼠标'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('photo cancellation and retry never replace entered details', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ObjectDetailsEditor(
+            initial: const SynastryObject(name: '耳机', color: '蓝色'),
+            pick: (source) async =>
+                source == ImageSource.camera ? null : Uint8List(2),
+            identify: (_) async => throw const FormatException(),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('拍照识别'));
+    await tester.pumpAndSettle();
+    expect(find.text('耳机'), findsOneWidget);
+    await tester.tap(find.text('从相册选择'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('可以重试'), findsOneWidget);
+    expect(find.text('蓝色'), findsOneWidget);
+  });
+
+  testWidgets(
+    'complete profile can compare, mouse moves, and returning keeps the item',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SynastryObjectPage(
+                active: true,
+                progress: const AlwaysStoppedAnimation(1),
+                person: '小可',
+                profileKey: 'example',
+                width: 345,
+                available: 470,
+                onPersonPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('一件物品'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('手动填写'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '鼠标');
+      await tester.pump();
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final motion = find.byKey(const ValueKey('synastry-object-motion'));
+      final start = tester.getCenter(motion);
+      // Half a cycle should move the mouse, and a full cycle should return it.
+      const halfCycle = Duration(milliseconds: 2560);
+      await tester.pump(halfCycle);
+      expect((tester.getCenter(motion) - start).distance, greaterThan(5));
+      await tester.pump(halfCycle);
+      expect((tester.getCenter(motion) - start).distance, lessThan(.01));
+      await tester.tap(go);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('默契度'), findsOneWidget);
+      expect(find.text('指哪打哪'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(edit, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

@@ -16,12 +16,21 @@ class FortuneDailyNote {
     required this.luckyColors,
   });
 
-  FortuneDailyNote.forDate(DateTime date)
-    : this(
-        date: DateUtils.dateOnly(date),
-        sample: fortunePeriodSamples[FortunePeriod.day]!,
-        luckyColors: dailyFortuneColors,
-      );
+  factory FortuneDailyNote.forDate(DateTime date) {
+    final day = fortunePeriodSamples[FortunePeriod.day]!;
+    return FortuneDailyNote(
+      date: DateUtils.dateOnly(date),
+      sample: (
+        summary: day.summary,
+        reading: day.reading,
+        advice: day.advice,
+        outing: day.outing,
+        romance: (summary: '打个招呼，约个见面呀！', detail: day.romance.detail),
+        finances: (summary: '先核对账单，晚点再买哦。', detail: day.finances.detail),
+      ),
+      luckyColors: fortuneLuckyColorsForDate(date),
+    );
+  }
 
   final DateTime date;
   final FortunePeriodSample sample;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:jovian_divination/jovian_divination.dart';
@@ -8,9 +9,8 @@ import 'ritual/tarot_deck.dart';
 import 'ritual/tarot_foil.dart';
 
 const _guidePositions = ['现状', '关键影响', '趋势'];
-const _cardAssets = 'src/features/divination/assets/tarot';
 
-class TarotTurningCard extends StatelessWidget {
+class TarotTurningCard extends StatefulWidget {
   const TarotTurningCard({
     super.key,
     required this.card,
@@ -23,36 +23,86 @@ class TarotTurningCard extends StatelessWidget {
   final bool revealed, reducedMotion, animateBack;
 
   @override
+  State<TarotTurningCard> createState() => _TarotTurningCardState();
+}
+
+class _TarotTurningCardState extends State<TarotTurningCard> {
+  String? _prepared;
+  void _prepare() {
+    final id = widget.card.face.card.id;
+    if (widget.revealed || id == _prepared) return;
+    _prepared = id;
+    // Decode only the chosen illustrations, ahead of the edge-on frame.
+    unawaited(precacheImage(tarotFaceImage, context));
+    unawaited(precacheImage(TarotFaceArt.imageFor(id), context));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(TarotTurningCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _prepare();
+  }
+
+  @override
   Widget build(BuildContext context) => Material(
     type: MaterialType.transparency,
     shape: const TarotCardShape(),
     clipBehavior: Clip.antiAlias,
     child: TweenAnimationBuilder<double>(
-      tween: Tween(end: revealed ? 1 : 0),
-      duration: reducedMotion
+      tween: Tween(end: widget.revealed ? 1 : 0),
+      duration: widget.reducedMotion
           ? Duration.zero
-          : const Duration(milliseconds: 330),
-      curve: Curves.easeOutCubic,
+          : const Duration(milliseconds: 405),
+      curve: const Cubic(.38, .02, .24, 1),
       builder: (context, progress, _) {
         final turned = progress >= .5;
+        final card = widget.card;
+        final turn = (turned ? progress - 1 : progress) * math.pi;
+        final tilt = math.sin(turn).abs();
+        final surface = turned
+            ? RotatedBox(
+                quarterTurns: card.face.orientation == TarotOrientation.reversed
+                    ? 2
+                    : 0,
+                child: TarotFaceArt(cardId: card.face.card.id),
+              )
+            : TarotFoilBack(
+                active: widget.animateBack && !widget.reducedMotion,
+              );
+
         return Transform(
           alignment: Alignment.center,
           transform: Matrix4.identity()
             ..setEntry(3, 2, .0018)
-            ..rotateY((turned ? progress - 1 : progress) * math.pi),
-          child: turned
-              ? RotatedBox(
-                  quarterTurns:
-                      card.face.orientation == TarotOrientation.reversed
-                      ? 2
-                      : 0,
-                  child: Image.asset(
-                    '$_cardAssets/${card.face.card.id}.jpg',
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                  ),
-                )
-              : TarotFoilBack(active: animateBack && !reducedMotion),
+            ..rotateY(turn),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              gradient: tilt < .001
+                  ? null
+                  : LinearGradient(
+                      begin: turned
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      end: turned
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
+                      colors: [
+                        const Color(0xff170f22).withValues(alpha: .44 * tilt),
+                        const Color(0xff170f22).withValues(alpha: .12 * tilt),
+                        const Color(0xfffae5b0).withValues(alpha: .22 * tilt),
+                      ],
+                      stops: const [0, .75, 1],
+                    ),
+            ),
+            child: surface,
+          ),
         );
       },
     ),
@@ -99,7 +149,7 @@ class TarotGrid extends StatelessWidget {
                 crossAxisCount: columns,
                 crossAxisSpacing: gap,
                 mainAxisSpacing: gap,
-                childAspectRatio: 0.62,
+                childAspectRatio: tarotAspectRatio,
               ),
               itemCount: slotCount,
               itemBuilder: (context, slot) {
@@ -120,23 +170,28 @@ class TarotGrid extends StatelessWidget {
                     color: color.secondaryContainer,
                     borderRadius: BorderRadius.circular(5),
                     clipBehavior: Clip.antiAlias,
-                    child: Ink.image(
-                      image: const AssetImage('$_cardAssets/back.jpg'),
-                      fit: BoxFit.cover,
-                      child: InkWell(
-                        onTap: tap,
-                        excludeFromSemantics: true,
-                        child: selected
-                            ? Center(
-                                child: CircleAvatar(
-                                  radius: 11,
-                                  backgroundColor: color.primaryContainer,
-                                  foregroundColor: color.onPrimaryContainer,
-                                  child: Text('${position + 1}'),
-                                ),
-                              )
-                            : null,
-                      ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const TarotBackArt(),
+                        Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            onTap: tap,
+                            excludeFromSemantics: true,
+                            child: selected
+                                ? Center(
+                                    child: CircleAvatar(
+                                      radius: 11,
+                                      backgroundColor: color.primaryContainer,
+                                      foregroundColor: color.onPrimaryContainer,
+                                      child: Text('${position + 1}'),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -174,7 +229,7 @@ class TarotReveal extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   AspectRatio(
-                    aspectRatio: 0.58,
+                    aspectRatio: tarotAspectRatio,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(5),
                       child: RotatedBox(
@@ -182,11 +237,7 @@ class TarotReveal extends StatelessWidget {
                             card.face.orientation == TarotOrientation.reversed
                             ? 2
                             : 0,
-                        child: Image.asset(
-                          '$_cardAssets/${card.face.card.id}.jpg',
-                          fit: BoxFit.contain,
-                          excludeFromSemantics: true,
-                        ),
+                        child: TarotFaceArt(cardId: card.face.card.id),
                       ),
                     ),
                   ),

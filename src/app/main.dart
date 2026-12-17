@@ -19,6 +19,7 @@ import '../features/fortune/fortune.dart';
 import '../features/social/social.dart';
 import '../features/synastry/synastry.dart';
 import '../ui/interface_language.dart';
+import '../ui/reading_theme.dart' show ReadingTheme;
 import '../ui/tab_dock_appearance.dart';
 import '../ui/tab_glyph.dart';
 import '../ui/theme.dart';
@@ -511,6 +512,8 @@ class _AppHomeState extends State<_AppHome> {
   String? _scope;
   OnlineGuideController? _guide;
   final _socialReads = ValueNotifier(0);
+  final _nightDock = ValueNotifier<ThemeData?>(null);
+  late final _nightTheme = jovianTheme(Brightness.dark);
   bool _messageDetailsVisible = false;
   bool _guideHistoryVisible = false;
 
@@ -542,6 +545,7 @@ class _AppHomeState extends State<_AppHome> {
     _guide?.dispose();
     setState(() {
       _scope = scope;
+      _nightDock.value = null;
       _guideHistoryVisible = false;
       _guide = scope == null
           ? null
@@ -568,6 +572,7 @@ class _AppHomeState extends State<_AppHome> {
     widget.account?.removeListener(_updateGuideOwner);
     _guide?.dispose();
     _socialReads.dispose();
+    _nightDock.dispose();
     super.dispose();
   }
 
@@ -580,6 +585,7 @@ class _AppHomeState extends State<_AppHome> {
   @override
   Widget build(BuildContext context) => JovianShell(
     initialTab: widget.tab,
+    dockTheme: widget.tab == JovianTab.synastry ? _nightDock : null,
     showDock:
         widget.showDock &&
         (widget.tab != JovianTab.messages || !_messageDetailsVisible),
@@ -608,34 +614,40 @@ class _AppHomeState extends State<_AppHome> {
               widget.openFortune(null, period: period),
         ),
       ),
-      JovianTab.synastry => SynastryPage(
-        key: ValueKey(_scope),
-        active: active,
-        returnFromHistory: _historyReturn(ProfileHistory.synastry),
-        useSampleProfiles: _useSynastrySamples,
-        inviteBindings: widget.inviteBindings,
-        loadPlaces: loadBirthPlaces,
-        account: widget.account,
-        calculate: configureSynastryChart(),
-        compare: configureSynastryComparison(),
-        summarize: configureSynastrySummary(
-          readNativeSession: widget.account?.readNativeSession,
+      JovianTab.synastry => ReadingTheme(
+        child: SynastryPage(
+          key: ValueKey(_scope),
+          active: active,
+          onNightChanged: (night) =>
+              _nightDock.value = night ? _nightTheme : null,
+          returnFromHistory: _historyReturn(ProfileHistory.synastry),
+          useSampleProfiles: _useSynastrySamples,
+          inviteBindings: widget.inviteBindings,
+          loadPlaces: loadBirthPlaces,
+          account: widget.account,
+          calculate: configureSynastryChart(),
+          compare: configureSynastryComparison(),
+          summarize: configureSynastrySummary(
+            readNativeSession: widget.account?.readNativeSession,
+          ),
+          openAccount: widget.account == null
+              ? null
+              : () => selectTab(JovianTab.account),
+          openDestiny: () => selectTab(JovianTab.destiny),
         ),
-        openAccount: widget.account == null
-            ? null
-            : () => selectTab(JovianTab.account),
-        openDestiny: () => selectTab(JovianTab.destiny),
       ),
-      JovianTab.divination => DivinationPage(
-        key: ValueKey(_scope),
-        onlineGuide: widget.account == null ? widget.onlineGuide : _guide,
-        openSynastry: () => selectTab(JovianTab.synastry),
-        openAiPermissions: widget.account == null
-            ? null
-            : _openGuidePermissions,
-        active: active,
-        returnFromHistory: _historyReturn(ProfileHistory.divination),
-        onHistoryVisibilityChanged: _updateGuideHistoryVisibility,
+      JovianTab.divination => ReadingTheme(
+        child: DivinationPage(
+          key: ValueKey(_scope),
+          onlineGuide: widget.account == null ? widget.onlineGuide : _guide,
+          openSynastry: () => selectTab(JovianTab.synastry),
+          openAiPermissions: widget.account == null
+              ? null
+              : _openGuidePermissions,
+          active: active,
+          returnFromHistory: _historyReturn(ProfileHistory.divination),
+          onHistoryVisibilityChanged: _updateGuideHistoryVisibility,
+        ),
       ),
       JovianTab.messages => _sectionNavigator(
         context,

@@ -3,12 +3,16 @@ import 'dart:math' as math;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/reading_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
-import '../../../ui/tab_dock.dart' show tabDockHeightWithSafeArea;
+import '../../../ui/reading_theme.dart';
+import '../../../ui/tab_dock.dart'
+    show tabDockBottomInsetOf, tabDockHeightWithSafeArea;
 import 'guide_assistant_sprite.dart' show guideMotionEnabled;
 import 'guide_assistant_speech.dart';
 import 'guide_glow.dart';
-import 'jelly_assistant.dart';
 
 /// The landing screen from the supplied design, hosted by the guide scaffold.
 class GuideLanding extends StatelessWidget {
@@ -29,7 +33,7 @@ class GuideLanding extends StatelessWidget {
     this.isSending = false,
     this.canSendText = true,
     this.hasAttachments = false,
-    this.showComposer = true,
+    this.pausedQuestion,
     this.ambientMotion = true,
     this.title = '想问什么？',
     this.hintText = '输入你想测算的问题…',
@@ -46,7 +50,8 @@ class GuideLanding extends StatelessWidget {
   final List<Widget> details, draftDetails;
   final Widget? resumeAction;
   final bool isSending;
-  final bool canSendText, hasAttachments, showComposer;
+  final bool canSendText, hasAttachments;
+  final String? pausedQuestion;
   final bool ambientMotion;
   final String title;
   final String hintText;
@@ -69,136 +74,159 @@ class GuideLanding extends StatelessWidget {
     final safeSides = MediaQuery.viewPaddingOf(context);
     final dockSpace = math.max(
       bottomPadding,
-      tabDockHeightWithSafeArea(MediaQuery.viewPaddingOf(context).bottom),
+      tabDockHeightWithSafeArea(tabDockBottomInsetOf(context)),
     );
 
     final safeTop = MediaQuery.paddingOf(context).top;
-    const toolbarHeight = 49.0;
-    final contentTop = safeTop + toolbarHeight;
+    final contentTop = safeTop + jovianToolbarHeight;
 
     return SafeArea(
       top: false,
       bottom: false,
       child: LayoutBuilder(
         builder: (context, viewport) {
-          final width = math.min(viewport.maxWidth, 480.0);
+          final width = math.min(viewport.maxWidth, jovianPageWidth);
           final height = math.max(0.0, viewport.maxHeight - contentTop);
           final usable = math.max(1.0, height - keyboard);
-          final normalTop = (height * .19).clamp(22.0, 134.0);
-          // Keep the resting position if the keyboard fits below the
-          // composer, with room to scroll on short screens.
+          final contentHeight = math.max(1.0, height - dockSpace);
+          final normalTop = (contentHeight * .115).clamp(0.0, 134.0);
+          // Keep the field in place unless the keyboard would cover it.
           final top = keyboard == 0
               ? normalTop
               : math.min(normalTop, math.max(8.0, usable - 133));
-          final glow = guideGlowSize(Size(viewport.maxWidth, height));
-          final contentHeight = math.max(1.0, height - dockSpace);
-          // Return the assistant to the flow beneath the composer. Short
-          // screens use less space before the portrait to keep it in view.
-          final spaceBelowComposer = contentHeight - normalTop - 108;
-          final gap = math.min(
-            (contentHeight * .105).clamp(33.0, 99.0),
-            math.max(15.0, spaceBelowComposer - 180),
-          );
-          final assistantWidth = [
+          final glow = guideGlowSize(Size(width, height));
+          final glowHeight = math.min(glow.height, height * .62);
+          final assistantWidth = math.min(
             math.max(0.0, width - 10),
             (contentHeight * .56).clamp(230.0, 422.0),
-            math.max(
-              130.0,
-              (spaceBelowComposer - gap) * JellyAssistant.stageAspectRatio,
-            ),
-          ].reduce(math.min);
+          );
           final composerHeight = math.min(usable, contentHeight);
           return Stack(
             alignment: Alignment.topCenter,
             children: [
-              // Paint behind the toolbar so its edge never clips the glow.
+              // Keep the composer glow within the content and clear of the
+              // shared background at the screen edges.
               Positioned(
-                top: contentTop + normalTop + 58 - glow.height / 2,
-                width: glow.width,
-                height: glow.height,
+                top: math.max(
+                  safeTop,
+                  contentTop + normalTop + 58 - glowHeight / 2,
+                ),
+                width: math.max(
+                  0,
+                  math.min(glow.width, width - 2 * jovianPageGutter),
+                ),
+                height: glowHeight,
                 child: _LandingGlow(dark: dark, ambientMotion: ambientMotion),
               ),
               Positioned(
                 top: contentTop,
-                left: 0,
-                right: 0,
-                height: composerHeight,
-                child: SingleChildScrollView(
-                  key: const ValueKey('guide-landing-scroll'),
-                  hitTestBehavior: HitTestBehavior.deferToChild,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Center(
-                    child: SizedBox(
-                      width: width,
-                      child: Column(
-                        children: [
-                          SizedBox(height: top),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 21),
-                            child: Column(
-                              key: const ValueKey('guide-question-bubble'),
-                              children: [
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    context.uiLabel(title),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontFamily: 'JovianSerif',
-                                      fontFamilyFallback: const [
-                                        'JovianSansSC',
-                                      ],
-                                      color: ink,
-                                      fontSize: width < 350 ? 30 : 35,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.19,
-                                    ),
-                                  ),
-                                ),
-                                if (showComposer) ...[
-                                  const SizedBox(height: 15),
-                                  ...draftDetails,
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 340,
-                                    ),
-                                    child: Form(
-                                      key: formKey,
-                                      child: _Composer(
-                                        controller: controller,
-                                        focusNode: focusNode,
-                                        busy: isSending,
-                                        send: _send,
-                                        canSendText: canSendText,
-                                        hasAttachments: hasAttachments,
-                                        stop: onStop,
-                                        actionButton: actionButton,
-                                        hint: hintText,
-                                        ink: ink,
-                                        muted: muted,
-                                        accent: accent,
-                                        dark: dark,
+                width: width,
+                height: contentHeight,
+                child: Column(
+                  children: [
+                    // Only overflow from long replies or the on-screen keyboard
+                    // needs scrolling. The portrait never adds scroll extent.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: composerHeight),
+                      child: SingleChildScrollView(
+                        key: const ValueKey('guide-landing-scroll'),
+                        primary: false,
+                        physics: const ClampingScrollPhysics(),
+                        hitTestBehavior: HitTestBehavior.deferToChild,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: Column(
+                          children: [
+                            SizedBox(height: top),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: jovianPageGutter,
+                              ),
+                              child: Column(
+                                key: const ValueKey('guide-question-bubble'),
+                                children: [
+                                  Semantics(
+                                    header: true,
+                                    child: Text(
+                                      context.uiLabel(title),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontFamily: 'JovianSerif',
+                                        fontFamilyFallback: const [
+                                          'JovianSansSC',
+                                        ],
+                                        color: ink,
+                                        fontSize: width < 350 ? 30 : 35,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.19,
                                       ),
                                     ),
                                   ),
-                                ],
-                                if (details.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: details,
+                                  const SizedBox(height: jovianPageGutter),
+                                  if (pausedQuestion case final question?)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 14,
+                                      ),
+                                      child: Text(
+                                        question,
+                                        textAlign: TextAlign.center,
+                                        style: _questionStyle(ink),
+                                      ),
+                                    )
+                                  else ...[
+                                    ...draftDetails,
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth:
+                                            jovianPageWidth -
+                                            2 * jovianPageGutter,
+                                      ),
+                                      child: Form(
+                                        key: formKey,
+                                        child: _Composer(
+                                          controller: controller,
+                                          focusNode: focusNode,
+                                          busy: isSending,
+                                          send: _send,
+                                          canSendText: canSendText,
+                                          hasAttachments: hasAttachments,
+                                          stop: onStop,
+                                          actionButton: actionButton,
+                                          hint: hintText,
+                                          ink: ink,
+                                          muted: muted,
+                                          accent: accent,
+                                          dark: dark,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                  ],
+                                  if (details.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: details,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          if (resumeAction case final action?) action,
-                          SizedBox(height: gap),
-                          SizedBox(
-                            width: assistantWidth,
+                            if (resumeAction case final action?) action,
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: assistantWidth,
+                            ),
                             child: IgnorePointer(
                               ignoring: keyboard > 0,
                               child: GuideAssistantSpeech(
@@ -213,10 +241,10 @@ class GuideLanding extends StatelessWidget {
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
               Positioned(
@@ -225,11 +253,15 @@ class GuideLanding extends StatelessWidget {
                 right: 0,
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 540),
+                    constraints: const BoxConstraints(
+                      maxWidth: jovianPageWidth,
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: jovianToolbarAction.edge,
+                      ),
                       child: SizedBox(
-                        height: toolbarHeight,
+                        height: jovianToolbarHeight,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -237,17 +269,27 @@ class GuideLanding extends StatelessWidget {
                               children: [
                                 if (backButton case final button?) button,
                                 if (historyButton case final button?)
-                                  IconTheme.merge(
-                                    data: IconThemeData(color: ink),
-                                    child: button,
+                                  SizedBox(
+                                    width: jovianToolbarAction.width,
+                                    child: IconTheme.merge(
+                                      data: IconThemeData(color: ink),
+                                      child: button,
+                                    ),
                                   ),
                               ],
                             ),
-                            IconButton(
-                              tooltip: context.uiLabel('新对话'),
-                              onPressed: onNewQuestion,
-                              color: ink,
-                              icon: const Icon(Icons.add_comment_outlined),
+                            SizedBox(
+                              width: jovianToolbarAction.width,
+                              child: IconButton(
+                                style: bareIconStyle,
+                                tooltip: context.uiLabel('新对话'),
+                                onPressed: onNewQuestion,
+                                color: ink,
+                                iconSize: jovianToolbarAction.iconSize,
+                                icon: const JovianIcon(
+                                  Icons.add_comment_outlined,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -264,9 +306,9 @@ class GuideLanding extends StatelessWidget {
   }
 }
 
-TextStyle _textStyle(Color ink, double size) => TextStyle(
+TextStyle _questionStyle(Color ink) => TextStyle(
   color: ink,
-  fontSize: size,
+  fontSize: 16,
   height: 1.35,
   fontFamily: 'JovianSansSC',
 );
@@ -305,17 +347,9 @@ class _Composer extends StatelessWidget {
   static const _actionWidth = 48.0;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => FrostedGlass.control(
     key: const ValueKey('guide-composer-glass'),
-    decoration: BoxDecoration(
-      color: (dark ? const Color(0xff574155) : Colors.white).withValues(
-        alpha: dark ? .46 : .35,
-      ),
-      border: Border.all(
-        color: dark ? const Color(0xff9d788e) : const Color(0xffead6df),
-      ),
-      borderRadius: BorderRadius.circular(27),
-    ),
+    softBackdrop: true,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
       child: Row(
@@ -347,7 +381,7 @@ class _Composer extends StatelessWidget {
                   onFieldSubmitted: send,
                   cursorColor: accent,
                   textAlign: TextAlign.center,
-                  style: _textStyle(ink, 16),
+                  style: _questionStyle(ink),
                   decoration: InputDecoration(
                     filled: false,
                     border: InputBorder.none,
@@ -366,13 +400,13 @@ class _Composer extends StatelessWidget {
                               context.uiLabel(hint),
                               textAlign: TextAlign.center,
                               softWrap: false,
-                              style: _textStyle(muted, 16),
+                              style: _questionStyle(muted),
                             ),
                           ),
                     hintMaxLines: 1,
                     counterText: '',
                     errorMaxLines: 3,
-                    hintStyle: _textStyle(muted, 16),
+                    hintStyle: _questionStyle(muted),
                   ),
                 ),
               ),
@@ -387,9 +421,10 @@ class _Composer extends StatelessWidget {
   Widget _trailingAction(BuildContext context) {
     if (stop case final cancel?) {
       return IconButton(
+        style: bareIconStyle,
         tooltip: context.uiLabel('停止'),
         color: accent,
-        icon: const Icon(Icons.stop_rounded),
+        icon: const JovianIcon(Icons.stop_rounded),
         onPressed: cancel,
       );
     }
@@ -414,9 +449,10 @@ class _Composer extends StatelessWidget {
           value.text.trim().isEmpty && !hasAttachments
           ? const SizedBox.shrink()
           : IconButton(
+              style: bareIconStyle,
               tooltip: context.uiLabel('发送消息'),
               color: accent,
-              icon: const Icon(Icons.arrow_upward_rounded),
+              icon: const JovianIcon(Icons.arrow_upward_rounded),
               onPressed: value.text.trim().isEmpty || canSendText
                   ? () => send(value.text)
                   : null,

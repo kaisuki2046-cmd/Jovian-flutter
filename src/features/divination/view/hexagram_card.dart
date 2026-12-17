@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 
 part 'hexagram_ink.dart';
@@ -195,7 +196,7 @@ class _WaterHexagramsState extends State<_WaterHexagrams>
               if (index > 0 && connect)
                 Padding(
                   padding: const EdgeInsets.only(top: 58),
-                  child: Icon(
+                  child: JovianIcon(
                     Icons.east_rounded,
                     size: 14,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -273,12 +274,15 @@ class _WaterHexagram extends StatelessWidget {
           textAlign: TextAlign.center,
           style: text.titleSmall,
         ),
-        Text(
-          figure.hexagram.theme,
-          textAlign: TextAlign.center,
-          style: text.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            height: 1.45,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            figure.hexagram.theme,
+            textAlign: TextAlign.start,
+            style: text.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              height: 1.45,
+            ),
           ),
         ),
       ],

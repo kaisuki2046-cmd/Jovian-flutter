@@ -1,11 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
-Color jovianGlyphColor(Brightness brightness, {bool selected = false}) {
-  final dark = brightness == Brightness.dark;
-  return selected
-      ? (dark ? const Color(0xff73b3ff) : const Color(0xff176ce4))
-      : (dark ? const Color(0xffaeb0b7) : const Color(0xff61666c));
+/// Cool, muted outlines retain contrast against the translucent dock.
+/// The paired softer tones are reserved for the selected artwork.
+abstract final class JovianPastels {
+  static const sky = Color(0xff93c8ef);
+  static const blue = Color(0xff7399d3);
+  static const lilac = Color(0xffb4a0ee);
+  static const violet = Color(0xff8b73ce);
+  static const blush = Color(0xfff39bb9);
+  static const petal = Color(0xffffc2ce);
+  static const mint = Color(0xff89d7bf);
+  static const teal = Color(0xff58afa5);
+  static const pearl = Color(0xfffcfaff);
+  static const mist = Color(0xffdfd8ff);
+
+  static Color outline(Brightness brightness, Color shade) => Color.lerp(
+    shade,
+    brightness == Brightness.dark ? pearl : const Color(0xff332d4a),
+    brightness == Brightness.dark ? .55 : .46,
+  )!;
 }
+
+Color jovianGlyphColor(Brightness brightness) => brightness == Brightness.dark
+    ? const Color(0xffe4dcd2)
+    : const Color(0xff64564f);
 
 Paint jovianGlyphOutline(Color color, {double width = 1.65}) => Paint()
   ..color = color

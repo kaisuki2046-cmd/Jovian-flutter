@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/reading_glass.dart';
+
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 import '../../account/account.dart';
@@ -130,7 +133,7 @@ class _ReportDialog extends StatelessWidget {
         label: context.uiLabel('合盘报告'),
         child: Material(
           key: const ValueKey('synastry-report-panel'),
-          color: theme.scaffoldBackgroundColor,
+          color: colors.surface,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
@@ -163,7 +166,7 @@ class _ReportDialog extends StatelessWidget {
                     IconButton(
                       tooltip: context.uiLabel('关闭合盘报告'),
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const JovianIcon(Icons.close_rounded),
                     ),
                   ],
                 ),
@@ -259,7 +262,8 @@ class SynastryCurrentReading extends StatelessWidget {
                   firstChart: controller.a,
                   secondChart: controller.b,
                   fullReading: fullReading,
-                  openFullReading: fullReading != null && controller.reportFromArchive,
+                  openFullReading:
+                      fullReading != null && controller.reportFromArchive,
                 );
               },
             ),
@@ -430,12 +434,14 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
                 runSpacing: 2,
                 children: [
                   for (final relationship in _sections.keys)
-                    ChoiceChip(
-                      label: UiText(relationship.label),
-                      selected: relationship == section,
-                      showCheckmark: false,
-                      onSelected: (_) =>
-                          setState(() => _selected = relationship),
+                    FrostedChip(
+                      child: ChoiceChip(
+                        label: UiText(relationship.label),
+                        selected: relationship == section,
+                        showCheckmark: false,
+                        onSelected: (_) =>
+                            setState(() => _selected = relationship),
+                      ),
                     ),
                 ],
               ),
@@ -471,7 +477,7 @@ class _Notice extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Semantics(
       liveRegion: true,
-      child: UiText(text, textAlign: TextAlign.center),
+      child: UiText(text, textAlign: TextAlign.start),
     ),
   );
 }

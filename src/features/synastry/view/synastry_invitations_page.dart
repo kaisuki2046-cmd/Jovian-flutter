@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
-import '../../../ui/theme.dart';
+import '../../../ui/reading_theme.dart';
 import '../../destiny/destiny.dart';
 import '../control/synastry_invitation_controller.dart';
 import '../control/synastry_page_controller.dart';
@@ -297,7 +298,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
                 const ListTile(title: Text('没有可用的完整命盘归档。')),
               if (widget.calculate != null)
                 ListTile(
-                  leading: const Icon(Icons.edit_outlined),
+                  leading: const JovianIcon(Icons.edit_outlined),
                   title: const UiText('直接填写出生资料'),
                   onTap: () => Navigator.pop(
                     context,
@@ -310,7 +311,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
                 ),
               for (final item in archives ?? const <SynastryInviteArchive>[])
                 ListTile(
-                  leading: const Icon(Icons.folder_outlined),
+                  leading: const JovianIcon(Icons.folder_outlined),
                   title: Text(item.label),
                   onTap: () => Navigator.pop(context, item),
                 ),
@@ -399,7 +400,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
                       : _controller.screen == InviteScreen.detail
                       ? _controller.refresh
                       : _controller.loadRecords,
-                  icon: const Icon(Icons.refresh),
+                  icon: const JovianIcon(Icons.refresh),
                 ),
             ],
           ),
@@ -421,7 +422,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
   List<Widget> _recordWidgets() => [
     OutlinedButton.icon(
       onPressed: _controller.busy ? null : _paste,
-      icon: const Icon(Icons.link),
+      icon: const JovianIcon(Icons.link),
       label: const UiText('粘贴邀请链接'),
     ),
     if (_controller.records.isEmpty &&
@@ -443,7 +444,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
           subtitle: Text(
             '${item.external ? '站外' : '单聊'} · ${item.state.label}',
           ),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const JovianIcon(Icons.chevron_right),
           onTap: _controller.busy
               ? null
               : () => Navigator.of(context)
@@ -494,7 +495,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
           ListTile(
             title: Text(contact.name),
             selected: _recipient?.id == contact.id,
-            trailing: Icon(
+            trailing: JovianIcon(
               _recipient?.id == contact.id
                   ? Icons.radio_button_checked
                   : Icons.radio_button_off,
@@ -515,7 +516,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
         onPressed: _controller.busy
             ? null
             : () => _chooseChart(forDetail: false),
-        icon: const Icon(Icons.auto_awesome_outlined),
+        icon: const JovianIcon(Icons.auto_awesome_outlined),
         label: Text(_chartLabel ?? '选择命盘或填写出生资料'),
       ),
       CheckboxListTile(
@@ -623,7 +624,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
           if (widget.bindings.canShareExternal)
             OutlinedButton.icon(
               onPressed: _controller.busy ? null : () => _share(link),
-              icon: const Icon(Icons.share_outlined),
+              icon: const JovianIcon(Icons.share_outlined),
               label: const UiText('分享邀请'),
             ),
           if (!item.shareLink && item.applicants.isEmpty)

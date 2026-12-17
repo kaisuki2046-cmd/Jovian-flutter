@@ -33,14 +33,19 @@ class _NoteDeckState extends State<_NoteDeck>
   Timer? _autoAdvance;
   int _index = 0;
   int? _requestedIndex;
+  int _jumpId = 0;
   bool _covered = false;
   bool _reduceMotion = false;
+  bool _dragging = false;
+  bool _opening = false;
 
   bool get _motion => widget.motion && !_reduceMotion;
 
   bool get _canAutoAdvance =>
       _motion &&
       !_covered &&
+      !_opening &&
+      !_dragging &&
       _heldPointers.isEmpty &&
       !_travel.isAnimating &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -56,7 +61,9 @@ class _NoteDeckState extends State<_NoteDeck>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
     _updateCoverage();
   }
 
@@ -72,6 +79,7 @@ class _NoteDeckState extends State<_NoteDeck>
     if (_covered && !covered) {
       _index = 0;
       _requestedIndex = null;
+      _jumpId = 0;
       _travel.value = 0;
     }
     _covered = covered;
@@ -90,7 +98,7 @@ class _NoteDeckState extends State<_NoteDeck>
     }
     _autoAdvance ??= Timer(_autoAdvanceDelay, () {
       _autoAdvance = null;
-      if (_canAutoAdvance) unawaited(_settle(1));
+      if (_canAutoAdvance) unawaited(_settle(1, automatic: true));
     });
   }
 
@@ -113,7 +121,16 @@ class _NoteDeckState extends State<_NoteDeck>
   }
 
   void _selectNote(int index) {
+    // A second tap replays the icon without restarting the page transition.
+    if (index == (_requestedIndex ?? _index) && _motion) {
+      setState(() => _jumpId++);
+    }
+    if (index == _requestedIndex) return;
     if (index == _index) {
+      if (_travel.isAnimating) {
+        unawaited(_settle(0, target: index));
+        return;
+      }
       _cancelAutoAdvance();
       _syncAutoAdvance();
       return;
@@ -124,16 +141,28 @@ class _NoteDeckState extends State<_NoteDeck>
     unawaited(_settle(step, target: index));
   }
 
-  Future<void> _settle(int step, {int? target}) async {
-    if (_travel.isAnimating) return;
+  Future<void> _settle(int step, {int? target, bool automatic = false}) async {
+    if (_travel.isAnimating && target == null) return;
     _cancelAutoAdvance();
-    _requestedIndex = target;
+    final destination = target ?? _neighbor(step);
+    if (_requestedIndex != destination) {
+      setState(() {
+        if (automatic) {
+          _jumpId = 0;
+        } else if (destination != (_requestedIndex ?? _index)) {
+          _jumpId++;
+        }
+        _requestedIndex = destination;
+      });
+    }
     if (_motion) {
+      if (target != null && _travel.value * step > 0) _travel.value = 0;
+      final remaining = (_travel.value + step).abs().clamp(0.0, 1.0);
       try {
         await _travel
             .animateTo(
               -step.toDouble(),
-              duration: Duration(milliseconds: step == 0 ? 220 : 330),
+              duration: Duration(milliseconds: (85 + 195 * remaining).round()),
               curve: Curves.easeOutCubic,
             )
             .orCancel;
@@ -143,7 +172,7 @@ class _NoteDeckState extends State<_NoteDeck>
     }
     if (!mounted) return;
     setState(() {
-      _index = target ?? _neighbor(step);
+      _index = destination;
       _requestedIndex = null;
       _travel.value = 0;
     });
@@ -158,6 +187,30 @@ class _NoteDeckState extends State<_NoteDeck>
         ? velocity.sign
         : 0.0;
     unawaited(_settle(-direction.toInt()));
+  }
+
+  void _finishDrag([double? velocity]) {
+    if (!_dragging) return;
+    setState(() => _dragging = false);
+    if (velocity == null) {
+      unawaited(_settle(0));
+    } else {
+      _release(velocity);
+    }
+  }
+
+  void _openVisibleNote() {
+    if (_dragging || _covered || _opening) return;
+    _opening = true;
+    _cancelAutoAdvance();
+    // Ignore another tap until the route has had a frame to cover the deck.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _opening = false;
+      _syncAutoAdvance();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    widget.onOpen();
   }
 
   @override
@@ -177,8 +230,23 @@ class _NoteDeckState extends State<_NoteDeck>
         skipTraversal: true,
         child: Column(
           children: [
-            const SizedBox(height: 10),
-            _FortunePageDots(selected: _index, onSelect: _selectNote),
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 4),
+              child: Semantics(
+                header: true,
+                child: UiText(
+                  '今日运势',
+                  key: const ValueKey('destiny-scrolling-title'),
+                  style: jovianToolbarTitle(Theme.of(context)),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            _FortunePageDots(
+              selected: _requestedIndex ?? _index,
+              jumpId: motion && !_covered ? _jumpId : 0,
+              onSelect: _selectNote,
+            ),
             LayoutBuilder(
               builder: (context, bounds) {
                 final layout = FortuneNoteLayout.of(context, bounds.maxWidth);
@@ -191,7 +259,7 @@ class _NoteDeckState extends State<_NoteDeck>
                   tone: topic.tone,
                   sample: note.sample,
                   luckyColors: note.luckyColors,
-                  onOpen: widget.onOpen,
+                  onOpen: _openVisibleNote,
                   sideOverhang: sideOverhang,
                   assistantMaxHeight: height * .5,
                   mouseCursor: SystemMouseCursors.grab,
@@ -206,15 +274,20 @@ class _NoteDeckState extends State<_NoteDeck>
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         dragStartBehavior: DragStartBehavior.down,
+                        onHorizontalDragStart: (_) {
+                          if (!_travel.isAnimating) {
+                            setState(() => _dragging = true);
+                          }
+                        },
                         onHorizontalDragUpdate: (details) {
-                          if (_travel.isAnimating) return;
+                          if (!_dragging || _travel.isAnimating) return;
                           _travel.value =
                               (_travel.value + details.delta.dx / travelWidth)
                                   .clamp(-1.0, 1.0);
                         },
                         onHorizontalDragEnd: (details) =>
-                            _release(details.primaryVelocity ?? 0),
-                        onHorizontalDragCancel: () => unawaited(_settle(0)),
+                            _finishDrag(details.primaryVelocity ?? 0),
+                        onHorizontalDragCancel: _finishDrag,
                         child: AnimatedBuilder(
                           animation: _travel,
                           child: sheet(activeTopic),
@@ -247,13 +320,17 @@ class _NoteDeckState extends State<_NoteDeck>
                                       height: height,
                                       child: reveal > .02
                                           ? IgnorePointer(
+                                              ignoring: _dragging,
                                               child: ExcludeFocus(
                                                 child: ExcludeSemantics(
                                                   child: sheet(topic),
                                                 ),
                                               ),
                                             )
-                                          : FortuneNotePaper(tone: topic.tone),
+                                          : FortuneNotePaper(
+                                              topic: topic,
+                                              tone: topic.tone,
+                                            ),
                                     ),
                                   ),
                                 ),
@@ -287,7 +364,7 @@ class _NoteDeckState extends State<_NoteDeck>
                                         1.0,
                                       ),
                                       child: IgnorePointer(
-                                        ignoring: amount > 0,
+                                        ignoring: _dragging || amount == 1,
                                         child: SizedBox(
                                           key: const ValueKey(
                                             'destiny-note-front',
@@ -299,10 +376,6 @@ class _NoteDeckState extends State<_NoteDeck>
                                       ),
                                     ),
                                   ),
-                                ),
-                                const Positioned(
-                                  top: 1,
-                                  child: FortuneNotePin(),
                                 ),
                               ],
                             );
@@ -328,10 +401,39 @@ class _NoteDeckState extends State<_NoteDeck>
 }
 
 class _FortunePageDots extends StatelessWidget {
-  const _FortunePageDots({required this.selected, required this.onSelect});
+  const _FortunePageDots({
+    required this.selected,
+    required this.jumpId,
+    required this.onSelect,
+  });
 
   final int selected;
+  final int jumpId;
   final ValueChanged<int> onSelect;
+
+  static const _jumpDuration = Duration(milliseconds: 360);
+  static const _jumpHeight = 6.0;
+
+  Widget _icon(FortuneNoteTopic topic, bool active, bool dark, double scale) {
+    final glyph = CustomPaint(
+      key: ValueKey(('fortune-topic-icon', topic)),
+      size: Size.square(17 + 7 * scale),
+      painter: _FortuneTopicGlyph(topic, active: active, dark: dark),
+    );
+    if (!active || jumpId == 0) return glyph;
+    // Only translate the painting. The button, hit target and dot stay put.
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(jumpId),
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: _jumpDuration,
+      curve: Curves.easeInOut,
+      child: glyph,
+      builder: (context, t, child) => Transform.translate(
+        offset: Offset(0, -_jumpHeight * 4 * t * (1 - t)),
+        child: child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -345,15 +447,11 @@ class _FortunePageDots extends StatelessWidget {
   }
 
   Widget _indicator(BuildContext context, int index, FortuneNoteTopic topic) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final active = index == selected;
     final activeInk = dark
         ? Color.lerp(topic.tone.accent, topic.tone.notePaper, .45)!
         : topic.tone.accent;
-    final inactiveInk = theme.colorScheme.onSurfaceVariant.withValues(
-      alpha: .76,
-    );
     final inactiveDot = dark
         ? const Color(0xff858486)
         : const Color(0xffb0afb0);
@@ -371,11 +469,15 @@ class _FortunePageDots extends StatelessWidget {
         excludeFromSemantics: true,
         child: TextButton(
           onPressed: () => onSelect(index),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(44, 50),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
+          style:
+              TextButton.styleFrom(
+                minimumSize: const Size(44, 50),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ).copyWith(
+                overlayColor: glassFocusOverlay,
+                backgroundBuilder: useParentGlass,
+              ),
           child: ExcludeSemantics(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -388,14 +490,8 @@ class _FortunePageDots extends StatelessWidget {
                       tween: Tween<double>(end: active ? 1 : 0),
                       duration: duration,
                       curve: Curves.easeOut,
-                      builder: (context, progress, _) => CustomPaint(
-                        key: ValueKey(('fortune-topic-icon', topic)),
-                        size: Size.square(17 + 7 * progress),
-                        painter: _FortuneTopicGlyph(
-                          topic,
-                          Color.lerp(inactiveInk, activeInk, progress)!,
-                        ),
-                      ),
+                      builder: (context, progress, _) =>
+                          _icon(topic, active, dark, progress),
                     ),
                   ),
                 ),
@@ -428,79 +524,37 @@ class _FortunePageDots extends StatelessWidget {
 }
 
 class _FortuneTopicGlyph extends CustomPainter {
-  const _FortuneTopicGlyph(this.topic, this.color);
+  const _FortuneTopicGlyph(
+    this.topic, {
+    required this.active,
+    required this.dark,
+  });
 
   final FortuneNoteTopic topic;
-  final Color color;
+  final bool active;
+  final bool dark;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24, size.height / 24);
-    final outline = jovianGlyphOutline(color);
-    final fill = Paint()..color = color;
-    const center = Offset(12, 12);
-    switch (topic) {
-      case FortuneNoteTopic.daily:
-        canvas.drawCircle(center, 9, outline);
-        final needle = Path()
-          ..moveTo(16.2, 7.8)
-          ..lineTo(13.9, 13.9)
-          ..lineTo(7.8, 16.2)
-          ..lineTo(10.1, 10.1)
-          ..close();
-        canvas.drawPath(needle, outline);
-      case FortuneNoteTopic.outfit:
-        final palette = Path()
-          ..moveTo(12, 3)
-          ..cubicTo(7, 3, 3, 6.8, 3, 12)
-          ..cubicTo(3, 17, 6.8, 21, 11, 21)
-          ..cubicTo(13.4, 21, 14.2, 19.1, 13, 17.4)
-          ..cubicTo(11.7, 15.6, 12.6, 14.2, 14.5, 14.2)
-          ..lineTo(17.7, 14.2)
-          ..cubicTo(21, 14.2, 21.8, 10.9, 20.2, 7.7)
-          ..cubicTo(18.8, 4.9, 15.6, 3, 12, 3)
-          ..close();
-        canvas.drawPath(palette, outline);
-        canvas.drawCircle(const Offset(7.3, 11.7), 1.1, fill);
-        canvas.drawCircle(const Offset(10.2, 7.7), 1.1, fill);
-        canvas.drawCircle(const Offset(15.3, 8.2), 1.1, fill);
-      case FortuneNoteTopic.wealth:
-        canvas.drawCircle(center, 8.65, outline);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: 5.6, height: 5.6),
-            const Radius.circular(.65),
-          ),
-          outline,
-        );
-        canvas.drawArc(
-          Rect.fromCircle(center: center, radius: 6.1),
-          -.99 * pi,
-          .4 * pi,
-          false,
-          jovianGlyphOutline(color, width: 1.2),
-        );
-      case FortuneNoteTopic.romance:
-        canvas.save();
-        canvas.translate(center.dx, center.dy);
-        final petal = Path()
-          ..moveTo(-2.94, -4.05)
-          ..cubicTo(-5.5, -7.8, -3.9, -11.1, -1.55, -10.05)
-          ..quadraticBezierTo(-.6, -9.66, 0, -8.8)
-          ..quadraticBezierTo(.6, -9.66, 1.55, -10.05)
-          ..cubicTo(3.9, -11.1, 5.5, -7.8, 2.94, -4.05);
-        for (var index = 0; index < 5; index++) {
-          canvas.drawPath(petal, outline);
-          canvas.rotate(2 * pi / 5);
-        }
-        canvas.drawCircle(Offset.zero, 1.25, fill);
-        canvas.restore();
-    }
+    final symbol = switch (topic) {
+      FortuneNoteTopic.daily => JovianSymbol.calendar,
+      FortuneNoteTopic.outfit => JovianSymbol.outfit,
+      FortuneNoteTopic.wealth => JovianSymbol.coins,
+      FortuneNoteTopic.romance => JovianSymbol.heart,
+    };
+    final brightness = dark ? Brightness.dark : Brightness.light;
+    JovianArtwork(
+      symbol,
+      active,
+      jovianGlyphColor(brightness),
+    ).paint(canvas, size);
   }
 
   @override
   bool shouldRepaint(covariant _FortuneTopicGlyph oldDelegate) =>
-      oldDelegate.topic != topic || oldDelegate.color != color;
+      oldDelegate.topic != topic ||
+      oldDelegate.active != active ||
+      oldDelegate.dark != dark;
 }
 
 class _NoteDeckClipper extends CustomClipper<Rect> {

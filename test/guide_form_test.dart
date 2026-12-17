@@ -46,14 +46,19 @@ void main() {
       await tester.tap(send);
       await tester.pumpAndSettle();
 
-      expect(find.text('选取第一张牌'), findsOneWidget);
+      await prepareTarot(tester);
+      expect(find.bySemanticsLabel(RegExp('选取第一张牌')), findsOneWidget);
       for (final position in [40, 38, 39]) {
-        final card = find.bySemanticsLabel('选取第 $position 张牌');
+        await wheelPoint(tester, position - 1);
+        final card = find.byKey(ValueKey('tarot-slot-${position - 1}'));
+        expect(
+          tester.widget<Semantics>(card).properties.label,
+          startsWith('选取第 '),
+        );
         tester.widget<Semantics>(card).properties.onTap!();
-        await tester.pumpAndSettle();
+        await confirmTarot(tester);
       }
-      await revealRemainingTarot(tester);
-      await continueTarotWithKeyboard(tester);
+      expect(find.text('翻开三张塔罗牌'), findsNothing);
       final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
       await tester.ensureVisible(toss);
       await tester.tap(toss);

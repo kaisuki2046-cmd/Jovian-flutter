@@ -15,12 +15,14 @@ import 'fortune_topic_illustration.dart';
 class FortuneInterpretation extends StatefulWidget {
   const FortuneInterpretation({
     super.key,
+    required this.date,
     required this.fortune,
     required this.openAiPermissions,
     this.monthCalendar,
   });
 
   final FortunePageController fortune;
+  final DateTime date;
   final VoidCallback openAiPermissions;
   final Widget? monthCalendar;
 
@@ -170,6 +172,7 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
     final outing = almanac == null || (almanac.yi.isEmpty && almanac.ji.isEmpty)
         ? null
         : FortuneOutingCard(
+            date: widget.date,
             advice: (
               favorable: almanac.yi.take(3).join('、'),
               unfavorable: almanac.ji.take(3).join('、'),

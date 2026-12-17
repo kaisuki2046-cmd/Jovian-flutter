@@ -26,6 +26,7 @@ import '../src/ui/chat_time_label.dart';
 import '../src/ui/interface_language.dart';
 
 import 'support/divination_service_fixture.dart';
+import 'support/tarot_gestures.dart';
 
 void main() {
   final dispatcher =
@@ -527,10 +528,16 @@ void main() {
       );
       await _send(tester);
       expect(service.automatic, [false]);
+      await prepareTarot(tester);
       for (final position in [40, 38, 39]) {
-        final card = find.bySemanticsLabel('选取第 $position 张牌');
+        await wheelPoint(tester, position - 1);
+        final card = find.byKey(ValueKey('tarot-slot-${position - 1}'));
+        expect(
+          tester.widget<Semantics>(card).properties.label,
+          startsWith('选取第 '),
+        );
         tester.widget<Semantics>(card).properties.onTap!();
-        await tester.pumpAndSettle();
+        await confirmTarot(tester);
       }
       final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
       expect(find.text('翻开三张塔罗牌'), findsNothing);
@@ -753,7 +760,7 @@ void main() {
     expect(service.transmitted.last, firstStart);
     expect(online.activeTranscript, hasLength(2));
     expect(online.activeTranscript.last.question, divinationFixtureDetails);
-    expect(find.text('选取第一张牌'), findsOneWidget);
+    expect(find.text('洗牌'), findsOneWidget);
   });
 
   testWidgets(
@@ -842,7 +849,7 @@ void main() {
       'POST /reading',
     ]);
     expect(online.activeTranscript, hasLength(1));
-    expect(find.text('选取第一张牌'), findsOneWidget);
+    expect(find.text('洗牌'), findsOneWidget);
   });
 
   testWidgets('stopping question analysis restores the original draft', (
@@ -1742,7 +1749,7 @@ void main() {
 
       understanding.complete();
       await tester.pumpAndSettle();
-      final tarot = find.text('选取第一张牌');
+      final tarot = find.text('洗牌');
       expect(tarot, findsNothing);
       await tester.tap(find.byKey(const ValueKey(JovianTab.divination)));
       await tester.pumpAndSettle();

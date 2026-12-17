@@ -2,109 +2,151 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../model/synastry_relationship.dart';
+import '../../../ui/tab_lens_glass.dart';
+import '../../../ui/tab_lens.dart';
 
-typedef _Curve = (Offset, Offset, Offset);
-typedef _Contour = (Offset, List<_Curve>);
+import 'synastry_circuit.dart';
+import 'synastry_connection_paint.dart';
 
-/// Shared geometry for the glass surface and the two illuminated routes.
-class SynastryRelationshipRim {
-  const SynastryRelationshipRim(this.bounds, this.relationship);
+/// Travel from the selected disc to the compass edge, in dial radii.
+const synastryPullDistance = synastryOrbit - SynastryCompass.diameterRatio / 2;
 
-  final Rect bounds;
-  final SynastryRelationship? relationship;
+// The resting selection is 15% larger than each neutral glass plate.
+const synastrySelectedSatellite = synastryRestingSatellite * 1.15;
 
-  static const _contours = <SynastryRelationship, _Contour>{
-    SynastryRelationship.romance: (
-      Offset(0, .093),
-      [
-        (Offset(.075, .007), Offset(.200, -.015), Offset(.298, .034)),
-        (Offset(.429, .078), Offset(.5, .187), Offset(.495, .333)),
-        (Offset(.500, .532), Offset(.355, .695), Offset(.208, .820)),
-        (Offset(.105, .910), Offset(.017, .973), Offset(0, .981)),
-      ],
-    ),
-    SynastryRelationship.family: (
-      Offset(0, .023),
-      [
-        (Offset(.032, .023), Offset(.055, .040), Offset(.093, .071)),
-        (Offset(.178, .139), Offset(.323, .253), Offset(.424, .346)),
-        (Offset(.484, .405), Offset(.483, .429), Offset(.483, .516)),
-        (Offset(.483, .626), Offset(.477, .772), Offset(.465, .836)),
-        (Offset(.449, .945), Offset(.377, .973), Offset(.278, .973)),
-        (Offset(.190, .973), Offset(.090, .973), Offset(0, .973)),
-      ],
-    ),
-    SynastryRelationship.friendship: (
-      Offset(0, .018),
-      [
-        (Offset(.154, .018), Offset(.251, .092), Offset(.290, .217)),
-        (Offset(.301, .252), Offset(.323, .263), Offset(.365, .281)),
-        (Offset(.449, .317), Offset(.492, .398), Offset(.492, .500)),
-        (Offset(.492, .602), Offset(.449, .683), Offset(.365, .719)),
-        (Offset(.323, .737), Offset(.301, .748), Offset(.290, .783)),
-        (Offset(.251, .908), Offset(.154, .982), Offset(0, .982)),
-      ],
-    ),
-    SynastryRelationship.collaboration: (
-      Offset(0, .025),
-      [
-        (Offset(.088, .025), Offset(.158, .025), Offset(.209, .025)),
-        (Offset(.251, .025), Offset(.278, .039), Offset(.299, .078)),
-        (Offset(.362, .192), Offset(.413, .317), Offset(.480, .449)),
-        (Offset(.498, .487), Offset(.498, .513), Offset(.480, .551)),
-        (Offset(.413, .683), Offset(.362, .808), Offset(.299, .922)),
-        (Offset(.278, .961), Offset(.251, .975), Offset(.209, .975)),
-        (Offset(.158, .975), Offset(.088, .975), Offset(0, .975)),
-      ],
-    ),
-  };
+/// Rotate the very same liquid lens used by the bottom dock onto the dial.
+class SynastryRelationshipRim extends TabLensClipper {
+  const SynastryRelationshipRim(
+    this.angle, {
+    this.progress = 0,
+    this.press = 0,
+    this.travel = 0,
+  });
 
-  _Contour? get _contour => _contours[relationship];
+  final double angle, progress, press, travel;
 
-  Offset _project(Offset point, double side) => Offset(
-    bounds.center.dx + point.dx * bounds.width * side,
-    bounds.top + point.dy * bounds.height,
-  );
-
-  Offset get top => switch (_contour) {
-    (final start, _) => _project(start, 1),
-    null => bounds.topCenter,
-  };
-
-  Offset get bottom => switch (_contour) {
-    (_, final curves) => _project(curves.last.$3, 1),
-    null => bounds.bottomCenter,
-  };
-
-  void _append(Path path, _Curve curve, double side) {
-    final a = _project(curve.$1, side);
-    final b = _project(curve.$2, side);
-    final end = _project(curve.$3, side);
-    path.cubicTo(a.dx, a.dy, b.dx, b.dy, end.dx, end.dy);
+  Offset center(Size size) {
+    final radius = size.shortestSide / 2;
+    return size.center(Offset.zero) +
+        Offset.fromDirection(
+          angle,
+          radius * (synastryOrbit - synastryPullDistance * progress),
+        );
   }
 
-  Path half(double side) {
-    final contour = _contour;
-    if (contour == null) {
-      return Path()..arcTo(bounds, -math.pi / 2, side * math.pi, true);
+  @override
+  Path getClip(Size size, {double inset = 0}) {
+    final radius = size.shortestSide / 2;
+    final c = center(size);
+    final resting = radius * synastrySelectedSatellite * 2;
+    if (press < .005 && travel.abs() < .005) {
+      return Path()
+        ..addOval(Rect.fromCircle(center: c, radius: resting / 2 - inset));
     }
-    final path = Path()..moveTo(top.dx, top.dy);
-    for (final curve in contour.$2) {
-      _append(path, curve, side);
-    }
-    return path;
+    // The tangent is the movement axis. Limit radial lift so the lens
+    // stays inside the same circular touch area at the top and bottom.
+    final tray = Size(radius * 2, resting + 4);
+    final outline = tabLensOutline(
+      pose: TabLensPose(
+        tray.width / 2,
+        press: press,
+        travel: progress > 0 ? travel.abs() : travel,
+      ),
+      tray: tray,
+      resting: Size.square(resting),
+    );
+    final transform = Matrix4.identity()
+      ..translateByDouble(c.dx, c.dy, 0, 1)
+      ..rotateZ(angle + (progress > 0 ? math.pi : math.pi / 2))
+      ..translateByDouble(
+        -outline.bounds.width / 2,
+        -outline.bounds.height / 2,
+        0,
+        1,
+      );
+    return outline.path(inset: inset).transform(transform.storage);
   }
 
-  Path outline() {
-    final contour = _contour;
-    if (contour == null) return Path()..addOval(bounds);
-    final (start, curves) = contour;
-    final path = half(1);
-    for (var i = curves.length - 1; i >= 0; i--) {
-      final (a, b, _) = curves[i];
-      _append(path, (b, a, i == 0 ? start : curves[i - 1].$3), -1);
-    }
-    return path..close();
+  @override
+  Rect bounds(Size size) => getClip(size).getBounds();
+
+  @override
+  bool shouldReclip(SynastryRelationshipRim old) =>
+      angle != old.angle ||
+      progress != old.progress ||
+      press != old.press ||
+      travel != old.travel;
+}
+
+/// Exclude the moving glass footprint from the four static glass faces.
+/// This avoids a second frosted rim or grey layer inside the selected disc.
+class SynastryPlateExclusion extends CustomClipper<Path> {
+  const SynastryPlateExclusion(this.rim);
+  final SynastryRelationshipRim? rim;
+
+  @override
+  Path getClip(Size size) {
+    final field = Path()..addRect(Offset.zero & size);
+    return rim == null
+        ? field
+        : Path.combine(PathOperation.difference, field, rim!.getClip(size));
   }
+
+  @override
+  bool shouldReclip(SynastryPlateExclusion old) => rim == null
+      ? old.rim != null
+      : old.rim == null || rim!.shouldReclip(old.rim!);
+}
+
+class SynastrySelection extends StatelessWidget {
+  const SynastrySelection({
+    super.key,
+    required this.rim,
+    required this.moving,
+    required this.dark,
+  });
+
+  final SynastryRelationshipRim rim;
+  final bool moving;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      foregroundPainter: rim.progress > 0 ? _PullProgress(rim, dark) : null,
+      child: TabLensGlass(
+        clipKey: const ValueKey('synastry-relationship-thumb-clip'),
+        faceKey: const ValueKey('synastry-relationship-thumb-face'),
+        clipper: rim,
+        tint: moving ? Colors.transparent : Colors.white,
+        restingShadowOpacity: moving ? 0 : .11,
+        dark: dark,
+        lift: rim.press,
+      ),
+    );
+  }
+}
+
+class _PullProgress extends CustomPainter {
+  const _PullProgress(this.rim, this.dark);
+  final SynastryRelationshipRim rim;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawArc(
+      Rect.fromCircle(
+        center: rim.center(size),
+        radius: rim.bounds(size).shortestSide / 2 - 1.1,
+      ),
+      -math.pi / 2,
+      2 * math.pi * rim.progress,
+      false,
+      synastryConnectionStroke(dark ? Colors.white70 : Colors.black38, 2.5),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PullProgress old) =>
+      rim.shouldReclip(old.rim) || dark != old.dark;
 }

@@ -28,6 +28,11 @@ const _travelRelaxDuration = Duration(milliseconds: 128);
 double tabDockHeightWithSafeArea(double bottomInset) =>
     _trayHeight + _verticalMargin + math.max(_verticalMargin, bottomInset);
 
+double tabDockBottomInsetOf(BuildContext context) => math.max(
+  MediaQuery.viewPaddingOf(context).bottom,
+  MediaQuery.systemGestureInsetsOf(context).bottom,
+);
+
 typedef _LensContact = ({double x, double travel, double? page, Duration time});
 
 class JovianTabDock extends StatefulWidget {

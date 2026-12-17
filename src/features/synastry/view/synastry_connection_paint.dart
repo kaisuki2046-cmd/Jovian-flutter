@@ -9,7 +9,21 @@ const synastryFamilyGlow = Color(0xffffbd86);
 const synastryFriendshipGlow = Color(0xff79cfa1);
 const synastryRomanceGlow = Color(0xfff480b1);
 const synastryCollaborationGlow = Color(0xff78a5fa);
-const synastryConnectorWidth = 2.1;
+
+Color synastryIris(bool dark) =>
+    dark ? const Color(0xffd6dade) : const Color(0xff545e67);
+
+void paintSynastryStar(Canvas canvas, Offset center, double radius, Color ink) {
+  final r = radius;
+  final k = r * .14;
+  final star = Path()
+    ..moveTo(0, -r)
+    ..cubicTo(k, -k, k, -k, r * .85, 0)
+    ..cubicTo(k, k, k, k, 0, r)
+    ..cubicTo(-k, k, -k, k, -r * .85, 0)
+    ..cubicTo(-k, -k, -k, -k, 0, -r);
+  canvas.drawPath(star.shift(center), Paint()..color = ink);
+}
 
 (Color ink, Color glow) synastryConnectionColors(
   ThemeData theme,
@@ -33,7 +47,7 @@ const synastryConnectorWidth = 2.1;
       dark ? const Color(0xffffd3a9) : const Color(0xffb86b31),
       synastryFamilyGlow,
     ),
-    null => (theme.colorScheme.onSurfaceVariant, Colors.transparent),
+    null => (synastryIris(dark), const Color(0xffb4bfc7)),
   };
 }
 

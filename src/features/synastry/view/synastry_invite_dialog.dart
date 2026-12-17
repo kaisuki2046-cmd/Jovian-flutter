@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../account/account.dart';
 import '../../social/control/social_controller.dart';
@@ -129,14 +130,14 @@ class _SynastryInviteDialogState extends State<_SynastryInviteDialog> {
                 for (final friend in friends)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.person_outline),
+                    leading: const JovianIcon(Icons.person_outline),
                     title: Text(friend.displayName ?? context.uiLabel('木星环用户')),
                     subtitle: friend.uid == null
                         ? null
                         : Text('UID ${friend.uid}'),
                     selected: recipient?.id == friend.id,
                     trailing: recipient?.id == friend.id
-                        ? const Icon(Icons.check_rounded)
+                        ? const JovianIcon(Icons.check_rounded)
                         : null,
                     onTap: _sending
                         ? null

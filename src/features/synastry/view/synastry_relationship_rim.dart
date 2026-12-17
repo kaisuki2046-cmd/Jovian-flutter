@@ -6,7 +6,6 @@ import '../../../ui/tab_lens_glass.dart';
 import '../../../ui/tab_lens.dart';
 
 import 'synastry_circuit.dart';
-import 'synastry_connection_paint.dart';
 
 /// Travel from the selected disc to the compass edge, in dial radii.
 const synastryPullDistance = synastryOrbit - SynastryCompass.diameterRatio / 2;
@@ -111,42 +110,13 @@ class SynastrySelection extends StatelessWidget {
   final bool dark;
 
   @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      foregroundPainter: rim.progress > 0 ? _PullProgress(rim, dark) : null,
-      child: TabLensGlass(
-        clipKey: const ValueKey('synastry-relationship-thumb-clip'),
-        faceKey: const ValueKey('synastry-relationship-thumb-face'),
-        clipper: rim,
-        tint: moving ? Colors.transparent : Colors.white,
-        restingShadowOpacity: moving ? 0 : .11,
-        dark: dark,
-        lift: rim.press,
-      ),
-    );
-  }
-}
-
-class _PullProgress extends CustomPainter {
-  const _PullProgress(this.rim, this.dark);
-  final SynastryRelationshipRim rim;
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawArc(
-      Rect.fromCircle(
-        center: rim.center(size),
-        radius: rim.bounds(size).shortestSide / 2 - 1.1,
-      ),
-      -math.pi / 2,
-      2 * math.pi * rim.progress,
-      false,
-      synastryConnectionStroke(dark ? Colors.white70 : Colors.black38, 2.5),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PullProgress old) =>
-      rim.shouldReclip(old.rim) || dark != old.dark;
+  Widget build(BuildContext context) => TabLensGlass(
+    clipKey: const ValueKey('synastry-relationship-thumb-clip'),
+    faceKey: const ValueKey('synastry-relationship-thumb-face'),
+    clipper: rim,
+    tint: moving ? Colors.transparent : Colors.white,
+    restingShadowOpacity: moving ? 0 : .11,
+    dark: dark,
+    lift: rim.press,
+  );
 }

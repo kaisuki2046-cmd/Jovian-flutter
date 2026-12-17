@@ -8,9 +8,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../control/playful_download.dart';
 import '../model/playful_sample.dart';
+import '../model/playful_rarity.dart';
 export '../model/playful_sample.dart' show playfulSamples;
 
 part 'playful_illustration.dart';
+part 'playful_stamp.dart';
 part 'playful_souvenir.dart';
 
 const _ink = Color(0xff1d2026);
@@ -55,7 +57,12 @@ TextStyle _type(
 
 /// Push one fully local report. The caller owns the sample sequence.
 class PlayfulReport extends StatefulWidget {
-  const PlayfulReport({super.key, required this.report});
+  const PlayfulReport({
+    super.key,
+    required this.report,
+    this.fromHistory = false,
+  });
+  final bool fromHistory;
   final PlayfulSample report;
 
   @override
@@ -65,7 +72,7 @@ class PlayfulReport extends StatefulWidget {
 class _PlayfulReportState extends State<PlayfulReport> {
   final _poster = GlobalKey();
   final _reading = GlobalKey();
-  int _line = 0, _outcome = 0;
+  int _outcome = 0;
   bool _expanded = false, _sharing = false;
   PlayfulSample get sample => widget.report;
 
@@ -102,6 +109,11 @@ class _PlayfulReportState extends State<PlayfulReport> {
             Image.memory(
               bytes,
               height: MediaQuery.sizeOf(sheet).height * .45,
+              cacheHeight:
+                  (MediaQuery.sizeOf(sheet).height *
+                          .45 *
+                          MediaQuery.devicePixelRatioOf(sheet))
+                      .round(),
               fit: BoxFit.contain,
             ),
             const SizedBox(height: 14),
@@ -151,7 +163,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: '返回趣味合盘',
+                        tooltip: widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
                         onPressed: () => Navigator.pop(context),
                         icon: const Icon(
                           Icons.arrow_back_ios_new_rounded,
@@ -161,7 +173,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                       ),
                       Expanded(
                         child: Text(
-                          sample.drawing == null ? '趣味合盘 · 示例' : '趣味合盘 · 本机手绘',
+                          '趣味合盘',
                           style: _type(14),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -240,12 +252,13 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                       pen: true,
                                     ),
                                   ),
-                                  _Illustration(
-                                    sample: sample,
-                                    line: _line,
-                                    onPressed: () => setState(() {
-                                      _line = (_line + 1) % sample.lines.length;
-                                    }),
+                                  SizedBox(height: gap),
+                                  _Illustration(sample),
+                                  SizedBox(
+                                    height: short ? 58 : 68,
+                                    child: FittedBox(
+                                      child: _RarityStamp(sample),
+                                    ),
                                   ),
                                   SizedBox(height: gap * .45),
                                   Text(
@@ -398,8 +411,10 @@ class _PlayfulReportState extends State<PlayfulReport> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 7, 22, 12),
                   child: _YellowButton(
-                    '返回趣味合盘',
-                    Icons.replay_rounded,
+                    widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
+                    widget.fromHistory
+                        ? Icons.history_rounded
+                        : Icons.replay_rounded,
                     () => Navigator.pop(context),
                   ),
                 ),

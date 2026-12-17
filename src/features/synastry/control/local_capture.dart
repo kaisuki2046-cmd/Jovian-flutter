@@ -9,7 +9,7 @@ Future<LocalCapture> captureObject(
   Uint8List photo, {
   Future<ObjectGuess> Function(Uint8List) identify = identifyObject,
 }) async {
-  // The mask worker and the existing on-device classifier run concurrently.
+  // Draw the colored illustration while the on-device classifier guesses the item name.
   final result = await (
     drawLocalDoodle(photo),
     identify(photo).catchError((Object _) => (name: null, color: '')),
@@ -18,7 +18,7 @@ Future<LocalCapture> captureObject(
   final guess = result.$2;
   return (
     drawing: drawing,
-    name: drawing.suggestion ?? guess.name ?? '神秘搭子',
+    name: guess.name ?? '神秘搭子',
     color: guess.color,
   );
 }

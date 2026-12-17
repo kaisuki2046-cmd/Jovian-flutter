@@ -6,7 +6,7 @@ import '../../../../ui/interface_language.dart';
 import '../reading_report_dialog.dart';
 import 'guide_ritual_dialog.dart';
 
-// Only the preview builds expose this practice draw. Its state never enters
+// This practice draw stays on the device. Its state never enters
 // the signed-in controller, report history or AI request pipeline.
 class LocalTarotEntry extends StatefulWidget {
   const LocalTarotEntry({super.key});

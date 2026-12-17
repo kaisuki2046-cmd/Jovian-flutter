@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'glass_glyph.dart';
 import 'glyph_style.dart';
 
 enum TabGlyphShape {
@@ -40,26 +41,7 @@ class TabGlyph extends StatelessWidget {
       _GlassTab(shape, filled ?? selected, brightness, color);
 }
 
-// Material and overlapping shapes adapted from “glass ico” by Javier Arduz
-// Lopez, https://www.figma.com/community/file/1098985620963867591/glass-ico
-// CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
-// Redrawn for the 24 dp dock with original symbols, palettes and idle states.
-class _Layers {
-  _Layers(this.back, this.front, this.mark);
-  final Path back, front, mark;
-  late final exposed = Path.combine(PathOperation.difference, back, front);
-  late final behind = Path.combine(PathOperation.intersect, back, front);
-  late final rim = Path.combine(
-    PathOperation.difference,
-    front,
-    front.shift(const Offset(.57, .83)),
-  );
-  late final lowerEdge = Path.combine(
-    PathOperation.difference,
-    front,
-    front.shift(const Offset(-.46, -.6)),
-  );
-}
+typedef _Layers = GlassGlyphLayers;
 
 Path _oval(double x, double y, double rx, double ry) => Path()
   ..addOval(
@@ -448,50 +430,15 @@ class _GlassTab extends CustomPainter {
         : const Color(0xff292929);
     canvas.save();
     canvas.scale(size.width / 24, size.height / 24);
-    void fill(Path path, Color paint, {double blur = 0}) {
-      final brush = Paint()..color = paint;
-      if (blur > 0) brush.maskFilter = MaskFilter.blur(BlurStyle.normal, blur);
-      canvas.drawPath(path, brush);
-    }
-
-    void wash(Path path, List<Color> colors, {double blur = 0}) {
-      final bounds = path.getBounds();
-      final brush = Paint()
-        ..shader = ui.Gradient.linear(
-          bounds.topLeft,
-          bounds.bottomRight,
-          colors,
-          switch (colors.length) {
-            3 => const [0, .52, 1],
-            _ => null,
-          },
-        );
-      if (blur > 0) brush.maskFilter = MaskFilter.blur(BlurStyle.normal, blur);
-      canvas.drawPath(path, brush);
-    }
-
-    // Keep the coloured shadow above the caption, even on the smaller dock.
-    if (active) {
-      fill(
-        _oval(12.6, 21.1, 7.3, 1.08),
-        tint.withValues(alpha: 0.43),
-        blur: 1.4,
-      );
-    }
-    fill(layers.exposed, active ? base : idle);
-    wash(layers.exposed, [top, shade.withValues(alpha: 0.93)]);
-    // Only the part of the solid layer under the front pane is diffused.
-    wash(layers.behind, [top, shade, shade], blur: 1.12);
-    // At dock scale a slightly denser pane keeps the edge visible on white.
-    final alpha = active ? (dark ? .62 : .47) : (dark ? .56 : .32);
-    fill(layers.front, glass.withValues(alpha: alpha));
-    wash(layers.front, [
-      Colors.white.withValues(alpha: 0.59),
-      Color.lerp(glass, Colors.white, .38)!.withValues(alpha: .17),
-      shade.withValues(alpha: 0.16),
-    ]);
-    fill(layers.rim, Colors.white.withValues(alpha: dark ? 0.68 : 0.84));
-    fill(layers.lowerEdge, shade.withValues(alpha: 0.35));
+    layers.paintSurface(
+      canvas,
+      dark: dark,
+      active: active,
+      base: active ? base : idle,
+      top: top,
+      shade: shade,
+      glass: glass,
+    );
     if (shape == TabGlyphShape.chart) {
       final ends = dark && !active
           ? top
@@ -508,7 +455,7 @@ class _GlassTab extends CustomPainter {
             const [0, .27, .71, 1],
           ),
       );
-      fill(
+      canvas.glassFill(
         _satellite,
         dark
             ? top
@@ -517,22 +464,20 @@ class _GlassTab extends CustomPainter {
             : idle,
       );
     }
-    fill(
-      layers.mark.shift(const Offset(0, .76)),
-      shade.withValues(alpha: 0.72),
-      blur: 0.65,
-    );
-    fill(layers.mark, pearl);
+    layers.paintMark(canvas, shade, pearl);
     if (shape == TabGlyphShape.profile) {
-      wash(_arc, [top, shade]);
+      canvas.glassWash(_arc, [top, shade]);
       for (final x in [1.03, 19.37]) {
         final pad = _box(x, 10, 3.6, 6.92, 1.8);
-        fill(pad, active ? const Color(0xffa0d9ed) : idle);
-        wash(pad, [top.withValues(alpha: 0.52), shade]);
+        canvas.glassFill(pad, active ? const Color(0xffa0d9ed) : idle);
+        canvas.glassWash(pad, [top.withValues(alpha: 0.52), shade]);
       }
       final eyes = _oval(9.42, 12.75, .91, 1.35)
         ..addPath(_oval(14.58, 12.75, .91, 1.35), Offset.zero);
-      fill(eyes, dark && !active ? Colors.white : const Color(0xff283750));
+      canvas.glassFill(
+        eyes,
+        dark && !active ? Colors.white : const Color(0xff283750),
+      );
     }
     canvas.restore();
   }

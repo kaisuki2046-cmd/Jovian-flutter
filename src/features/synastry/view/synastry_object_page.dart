@@ -1,16 +1,20 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/reading_glass.dart';
 import '../../../ui/interface_language.dart';
-import '../model/synastry_object.dart';
 import '../model/local_report.dart';
-import 'playful_report.dart';
+import '../model/playful_archive.dart';
+import '../control/local_capture.dart';
+import '../control/synastry_object_vision.dart';
+import '../model/synastry_object.dart';
+import 'playful_result.dart';
 import 'synastry_night_scene.dart';
 import 'synastry_object_editor.dart';
 import 'synastry_object_stage.dart';
-import 'synastry_orb_field.dart' show synastryReduceMotion;
 
 class SynastryObjectPage extends StatefulWidget {
   const SynastryObjectPage({
@@ -19,7 +23,10 @@ class SynastryObjectPage extends StatefulWidget {
     required this.active,
     required this.person,
     this.personAvatar,
-    this.showSampleReports = false,
+    this.historyTarget,
+    this.archive,
+    this.pick = pickObjectPhoto,
+    this.capture,
     required this.profileKey,
     required this.onPersonPressed,
     required this.width,
@@ -30,7 +37,10 @@ class SynastryObjectPage extends StatefulWidget {
   final bool active;
   final String person;
   final ImageProvider? personAvatar;
-  final bool showSampleReports;
+  final ValueGetter<Offset?>? historyTarget;
+  final PlayfulArchive? archive;
+  final PhotoReader pick;
+  final Future<LocalCapture> Function(Uint8List)? capture;
   final String? profileKey;
   final VoidCallback? onPersonPressed;
   final double width;
@@ -42,144 +52,81 @@ class SynastryObjectPage extends StatefulWidget {
 
 class _SynastryObjectPageState extends State<SynastryObjectPage> {
   SynastryTarget? _object;
-  int _nextSample = 0;
-  bool _showingSample = false;
+  bool _showingReport = false;
+  bool _editing = false;
+
+  Future<SynastryTarget?> _edit(SynastryTarget? initial) async {
+    if (_editing || _showingReport) return null;
+    _editing = true;
+    try {
+      return await editSynastryTarget(
+        context,
+        initial: initial,
+        pick: widget.pick,
+        capture: widget.capture,
+      );
+    } finally {
+      _editing = false;
+    }
+  }
 
   Future<void> _choose({bool replace = false}) async {
-    final value = await editSynastryTarget(
-      context,
-      initial: replace ? null : _object,
-    );
-    if (!mounted || value == null) return;
-    setState(() => _object = value);
-    if (value is SynastryObject && value.drawing != null) await _measure();
+    final pending =
+        _object is SynastryObject &&
+        (_object as SynastryObject).awaitingRecognition;
+    final value = await _edit(replace || pending ? null : _object);
+    if (mounted && value != null) setState(() => _object = value);
   }
 
   Future<void> _measure() async {
-    final object = _object;
-    final artwork = object is SynastryObject ? object.drawing : null;
-    if (artwork != null || (object == null && widget.showSampleReports)) {
-      if (_showingSample) return;
-      _showingSample = true;
-      final report = artwork != null
-          ? localReport(object!.name, artwork)
-          : playfulSamples[_nextSample];
-      if (artwork == null)
-        _nextSample = (_nextSample + 1) % playfulSamples.length;
-      try {
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
-            builder: (_) => PlayfulReport(report: report),
-          ),
-        );
-      } finally {
-        _showingSample = false;
-      }
-      return;
-    }
+    if (_showingReport || _editing) return;
+    var object = _object;
     if (object == null) return _choose();
-    if (widget.profileKey == null) {
+    if (object is SynastryObject && object.awaitingRecognition) {
+      final confirmed = await _edit(object);
+      if (!mounted || confirmed == null) return;
+      setState(() => _object = confirmed);
+      if (confirmed is SynastryObject && confirmed.awaitingRecognition) return;
+      object = confirmed;
+    }
+    final artwork = object is SynastryObject ? object.drawing : null;
+    if (artwork == null && widget.profileKey == null) {
       widget.onPersonPressed?.call();
       return;
     }
-    final person = widget.person;
-    final item = object.illustration;
-    final pair = '$person  ×  ${object.name}';
-    final score = playfulAffinity(
-      '$person|' + widget.profileKey!,
-      object.signature,
+    final report = artwork == null ? null : localReport(object.name, artwork);
+    final entry = PlayfulEntry.create(
+      widget.person,
+      report: report,
+      manual: report == null ? object : null,
+      score: report == null
+          ? playfulAffinity(
+              '${widget.person}|${widget.profileKey}',
+              object.signature,
+            )
+          : null,
     );
-    final reduce = synastryReduceMotion(context);
-    final change = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheet) {
-        final theme = Theme.of(sheet);
-        final tone = theme.brightness == Brightness.dark
-            ? const Color(0xffffd58c)
-            : const Color(0xff5e4565);
-        return SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        pair,
-                        style: theme.textTheme.titleMedium,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(sheet),
-                      icon: const Icon(Icons.close_rounded),
-                      tooltip: sheet.uiLabel('关闭'),
-                    ),
-                  ],
-                ),
-                UiText('默契度', style: theme.textTheme.labelLarge),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(
-                    begin: reduce ? score.toDouble() : 0,
-                    end: score.toDouble(),
-                  ),
-                  duration: reduce
-                      ? Duration.zero
-                      : const Duration(milliseconds: 820),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, value, _) => Text(
-                    '${value.round()}%',
-                    style: theme.textTheme.displayMedium?.copyWith(
-                      color: tone,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                UiText(
-                  item?.title ?? (score >= 82 ? '默契搭子' : '反差搭子'),
-                  style: theme.textTheme.titleLarge,
-                ),
-                const SizedBox(height: 6),
-                UiText(
-                  item?.quip ??
-                      (score >= 82
-                          ? '你刚说「要不……」，对方已经发来了同一家店的定位。'
-                          : '一个人负责说走就走，另一个人出门前已经查好了末班车。'),
-                  style: theme.textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 8),
-                UiText(
-                  '趣味合盘 · 仅供娱乐',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () => Navigator.pop(sheet, true),
-                  child: const UiText('换个搭子'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    if (mounted && change == true) await _choose(replace: true);
+    _showingReport = true;
+    try {
+      final route = playfulResultRoute(
+        context,
+        entry,
+        report: report,
+        historyTarget: widget.historyTarget,
+      );
+      final closed = Navigator.of(context).push<void>(route);
+      unawaited(widget.archive?.add(entry, artwork?.color));
+      await closed;
+    } finally {
+      _showingReport = false;
+      if (mounted) setState(() => _object = null);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final object = _object;
+    final pending = object is SynastryObject && object.awaitingRecognition;
     const tone = Color(0xffffdc99);
     // Reserve a line for the name so neither the orbit nor the start button
     // shifts when the second portrait is filled in.
@@ -225,11 +172,11 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
             children: [
               SizedBox(
                 width: 48,
-                child: object == null
+                child: object == null || pending
                     ? null
                     : FrostedGlass.control(
                         child: IconButton(
-                          tooltip: context.uiLabel('编辑搭子'),
+                          tooltip: context.uiLabel('编辑信息'),
                           style: bareIconStyle,
                           onPressed: _choose,
                           icon: Icon(
@@ -249,7 +196,7 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
                     ? null
                     : FrostedGlass.control(
                         child: IconButton(
-                          tooltip: context.uiLabel('换个搭子'),
+                          tooltip: context.uiLabel('重新添加'),
                           style: bareIconStyle,
                           onPressed: () => _choose(replace: true),
                           icon: Icon(Icons.swap_horiz_rounded, color: tone),

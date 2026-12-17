@@ -2,21 +2,21 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/macaron_palette.dart';
 import '../../../ui/report_body.dart';
 import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
 import 'fortune_dashboard_card.dart';
 import 'fortune_display_labels.dart';
+import 'fortune_glass_glyph.dart';
 import 'fortune_period_overview.dart';
-import 'fortune_period_palette.dart';
 import 'fortune_period_planning.dart';
-import 'fortune_topic_illustration.dart';
 
 class FortuneInterpretation extends StatefulWidget {
   const FortuneInterpretation({
     super.key,
-    required this.date,
     required this.fortune,
+    required this.date,
     required this.openAiPermissions,
     this.monthCalendar,
   });
@@ -167,7 +167,7 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
     );
     if (report == null) return controls;
     final period = report.period;
-    final palette = fortunePeriodColors(period, Theme.of(context).brightness);
+    final brightness = Theme.of(context).brightness;
     final almanac = period == FortunePeriod.day ? fortune.almanac : null;
     final outing = almanac == null || (almanac.yi.isEmpty && almanac.ji.isEmpty)
         ? null
@@ -211,24 +211,17 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       required String section,
       required String title,
       required IconData icon,
-      required FortuneTopicIllustrationKind graphic,
-      required double illustrationHeight,
+      required Widget illustration,
+      required JovianMacaron tone,
     }) => FortuneDashboardCard(
       icon: icon,
-      iconColor: graphic.inkFor(Theme.of(context).brightness),
-      surfaceColor:
-          graphic == FortuneTopicIllustrationKind.romance &&
-              period != FortunePeriod.year
-          ? palette.secondary
-          : null,
+      iconColor: tone.ink(brightness),
+      surfaceColor: tone.surface(brightness),
       title: Text(title),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
-        children: [
-          FortuneTopicIllustration(kind: graphic, height: illustrationHeight),
-          excerpt(section),
-        ],
+        children: [illustration, excerpt(section)],
       ),
       details: ReportBody(report.sections[section]!),
     );
@@ -237,8 +230,8 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       section: 'wealth',
       title: wealthLabel.localized(context),
       icon: Icons.account_balance_wallet_rounded,
-      graphic: FortuneTopicIllustrationKind.wealth,
-      illustrationHeight: 64,
+      illustration: const FortuneGlassGlyph(FortuneMotif.wallet),
+      tone: JovianMacaron.vanilla,
     );
     final overall = report.sections['overall']!;
     final opening = ReportBody.excerpt(overall);
@@ -270,14 +263,13 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
         if (outing != null) outing,
         if (period != FortunePeriod.day) FortunePeriodPlanning(period: period),
         FortuneDashboardPair(
-          staggered: true,
           left: wealth,
           right: highlight(
             section: 'romance',
             title: romanceLabel.localized(context),
             icon: Icons.favorite_rounded,
-            graphic: FortuneTopicIllustrationKind.romance,
-            illustrationHeight: 79,
+            illustration: FortuneGlassGlyph(FortuneMotif.romance(widget.date)),
+            tone: JovianMacaron.rose,
           ),
         ),
         controls,

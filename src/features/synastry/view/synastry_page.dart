@@ -8,6 +8,8 @@ import '../../../ui/reading_glass.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
+import '../../../ui/theme.dart'
+    show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 import '../../account/account.dart';
 import '../../destiny/destiny.dart';
 import '../control/synastry_page_controller.dart';
@@ -165,6 +167,12 @@ class _SynastryPageState extends State<SynastryPage>
   @override
   void initState() {
     super.initState();
+    if (widget.useSampleProfiles &&
+        Uri.base.queryParameters['playful'] == '1') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_targetNight) _toggleMode();
+      });
+    }
     unawaited(_initialize());
     _openProfileHistory();
   }
@@ -282,6 +290,7 @@ class _SynastryPageState extends State<SynastryPage>
             ? Duration.zero
             : const Duration(milliseconds: 250),
         pageBuilder: (_, _, _) => SynastryHistoryPage(
+          initialPlayful: _night.value,
           controller: _synastry,
           openAccount: widget.openAccount,
           comparison: _comparison,
@@ -807,7 +816,7 @@ class _SynastryPageState extends State<SynastryPage>
         backgroundColor: base.scaffoldBackgroundColor,
         extendBodyBehindAppBar: true,
         appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(jovianToolbarHeight),
+          preferredSize: Size.fromHeight(jovianTabToolbarHeight(context)),
           child: ValueListenableBuilder(
             valueListenable: _night,
             builder: (context, night, _) {
@@ -877,10 +886,10 @@ class _SynastryPageState extends State<SynastryPage>
   );
 
   Widget _toolbar(BuildContext context, ThemeData theme, bool night) {
-    const actions = jovianToolbarAction;
+    final actions = jovianTabToolbarActionMetrics(context);
     return AppBar(
       automaticallyImplyLeading: false,
-      toolbarHeight: jovianToolbarHeight,
+      toolbarHeight: jovianTabToolbarHeight(context),
       backgroundColor: Colors.transparent,
       systemOverlayStyle:
           theme.appBarTheme.systemOverlayStyle ??
@@ -931,7 +940,7 @@ class _SynastryPageState extends State<SynastryPage>
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           6,
-          (top - jovianToolbarHeight).clamp(4.0, double.infinity),
+          (top - jovianTabToolbarHeight(context)).clamp(4.0, double.infinity),
           6,
           0,
         ),
@@ -941,7 +950,7 @@ class _SynastryPageState extends State<SynastryPage>
             // Very short landscape windows need the full viewport for scrolling.
             if (bounds.maxHeight < 435) {
               return Padding(
-                padding: const EdgeInsets.only(top: jovianToolbarHeight),
+                padding: EdgeInsets.only(top: jovianTabToolbarHeight(context)),
                 child: _modeControls(width, width, 0),
               );
             }
@@ -1182,7 +1191,8 @@ class _SynastryPageState extends State<SynastryPage>
     return FutureBuilder<Uint8List?>(
       future: _ownerAvatarPhoto(_objectProfile),
       builder: (context, snapshot) => SynastryObjectPage(
-        showSampleReports: widget.useSampleProfiles,
+        archive: _synastry.playfulArchive,
+        historyTarget: _historyTarget,
         personAvatar:
             snapshot.connectionState == ConnectionState.done &&
                 snapshot.data != null

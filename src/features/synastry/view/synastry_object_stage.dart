@@ -144,7 +144,7 @@ class _SynastryObjectStageState extends State<SynastryObjectStage>
                                       ? 'synastry-add-object'
                                       : 'synastry-edit-object',
                                   label: context.uiLabel(
-                                    empty ? '选择搭子' : '编辑搭子',
+                                    empty ? '添加照片或手动填写' : '编辑信息',
                                   ),
                                   onTap: widget.onPressed,
                                   child: object == null
@@ -233,6 +233,13 @@ class _SynastryObjectStageState extends State<SynastryObjectStage>
   );
 
   Widget _subject(SynastryTarget target, Companion kind, double phase) {
+    if (target is SynastryObject && target.drawing != null) {
+      return Image.memory(
+        target.drawing!.color,
+        fit: BoxFit.contain,
+        cacheWidth: 360,
+      );
+    }
     if (target.photo case final bytes?) {
       return Image.memory(bytes, fit: BoxFit.cover, cacheWidth: 360);
     }

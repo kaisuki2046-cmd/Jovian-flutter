@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
@@ -8,6 +9,7 @@ import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
 import '../control/synastry_object_vision.dart';
 import '../control/local_capture.dart';
+import '../control/local_doodle.dart';
 import '../model/local_art.dart';
 import '../model/synastry_object.dart';
 import 'local_photo_preview.dart';
@@ -15,13 +17,16 @@ import 'local_photo_preview.dart';
 Future<SynastryTarget?> editSynastryTarget(
   BuildContext context, {
   SynastryTarget? initial,
+  PhotoReader pick = pickObjectPhoto,
+  Future<LocalCapture> Function(Uint8List)? capture,
 }) => showModalBottomSheet<SynastryTarget>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  showDragHandle: true,
+  showDragHandle: false,
   constraints: const BoxConstraints(maxWidth: jovianPageWidth),
-  builder: (_) => ObjectDetailsEditor(initial: initial),
+  builder: (_) =>
+      ObjectDetailsEditor(initial: initial, pick: pick, capture: capture),
 );
 
 class ObjectDetailsEditor extends StatefulWidget {
@@ -30,15 +35,15 @@ class ObjectDetailsEditor extends StatefulWidget {
     this.initial,
     this.pick = pickObjectPhoto,
     this.identify = identifyObject,
+    this.capture,
   });
   final SynastryTarget? initial;
   final PhotoReader pick;
   final Future<ObjectGuess> Function(Uint8List bytes) identify;
+  final Future<LocalCapture> Function(Uint8List bytes)? capture;
   @override
   State<ObjectDetailsEditor> createState() => _ObjectDetailsEditorState();
 }
-
-enum _Entry { choose, friend, item, details }
 
 class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
   late final _item = switch (widget.initial) {
@@ -52,18 +57,30 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
   late DateTime? _when = _item?.acquired;
   late Uint8List? _photo = widget.initial?.photo;
   late LocalDoodle? _drawing = _item?.drawing;
-  late _Entry _step = switch (widget.initial) {
-    null => _Entry.choose,
-    SynastryFriend() => _Entry.friend,
-    SynastryObject() => _Entry.details,
-  };
+  LocalDoodle? _previousCrop;
+  late bool _details = widget.initial != null;
+  String? _suggestedName;
   String? _notice;
   bool _reading = false;
+  bool _picking = false;
   int _job = 0;
   bool get _camera =>
       kIsWeb ||
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_item?.awaitingRecognition == true) {
+      _reading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _reading) unawaited(_recognize(_photo!));
+      });
+    } else if (kIsWeb && !_details && widget.pick == pickObjectPhoto) {
+      unawaited(prepareLocalDoodle());
+    }
+  }
 
   @override
   void dispose() {
@@ -73,48 +90,93 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
     super.dispose();
   }
 
-  Future<void> _read(ImageSource source) async {
+  Future<void> _pick(ImageSource source) async {
+    if (_picking || _reading) return;
+    _picking = true;
+    try {
+      final bytes = await widget.pick(source);
+      if (bytes == null ||
+          !mounted ||
+          ModalRoute.of(context)?.isCurrent != true)
+        return;
+      Navigator.pop(context, SynastryObject.pending(bytes));
+    } catch (_) {
+      if (mounted) setState(() => _notice = '无法打开这张照片，请重新选择。');
+    } finally {
+      _picking = false;
+    }
+  }
+
+  // The chooser only stages the original image. Recognition begins in the
+  // second sheet, opened by the explicit start action on the main page.
+  Future<void> _recognize(Uint8List bytes) async {
+    final job = ++_job;
+    try {
+      final result =
+          await (widget.capture?.call(bytes) ??
+              captureObject(bytes, identify: widget.identify));
+      if (!mounted || job != _job) return;
+      setState(() {
+        _details = true;
+        _photo = bytes;
+        _previousCrop = null;
+        _drawing = result.drawing;
+        _suggestedName = result.name.trim().isEmpty
+            ? '神秘搭子'
+            : result.name.trim();
+        _color.text = result.color;
+      });
+    } catch (error) {
+      if (mounted && job == _job) {
+        setState(() {
+          _photo = null;
+          _notice = error is FormatException && error.message.startsWith('转绘资源')
+              ? error.message
+              : '没能完成转绘，可以重试或手动填写。';
+        });
+      }
+    } finally {
+      if (mounted && job == _job) {
+        if (_reading) setState(() => _reading = false);
+      }
+    }
+  }
+
+  Future<void> _toggleFrame() async {
+    final photo = _photo;
+    if (photo == null || _reading) return;
+    if (_previousCrop != null) {
+      setState(() {
+        _drawing = _previousCrop;
+        _previousCrop = null;
+        _notice = '已恢复主体图。';
+      });
+      return;
+    }
     final job = ++_job;
     setState(() {
       _reading = true;
       _notice = null;
     });
     try {
-      final bytes = await widget.pick(source);
-      if (bytes == null || !mounted || job != _job) return;
-      if (_step == _Entry.friend) {
-        setState(() => _photo = bytes);
-        return;
-      }
-      final result = await captureObject(bytes, identify: widget.identify);
+      final result = await drawLocalDoodle(photo, keepFrame: true);
       if (!mounted || job != _job) return;
       setState(() {
-        _photo = bytes;
-        _step = _Entry.details;
-        _drawing = result.drawing;
-        _name.text = result.name;
-        _color.text = result.color;
-        _notice = result.name == '神秘搭子'
-            ? '没猜到它叫什么。给它起个名字，吐槽会更准。'
-            : '手绘好啦。名字猜错了可以直接改。';
+        _previousCrop = _drawing;
+        _drawing = result;
+        _notice = '已保留原照中的全部内容。';
       });
     } catch (_) {
-      if (mounted && job == _job)
-        setState(() {
-          _notice = '没看清主角。把一件物品放在画面中央，可以重试或手动填写。';
-        });
+      if (mounted && job == _job) setState(() => _notice = '全图转绘失败，已保留原来的手绘。');
     } finally {
       if (mounted && job == _job) setState(() => _reading = false);
     }
   }
 
   void _save() {
-    final name = _name.text.trim();
+    final typed = _name.text.trim();
+    final name = typed.isNotEmpty ? typed : _suggestedName ?? '';
     if (name.isEmpty || _reading) return;
-    if (_step == _Entry.friend) {
-      Navigator.pop(context, SynastryFriend(name: name, photo: _photo));
-      return;
-    }
     Navigator.pop(
       context,
       SynastryObject(
@@ -183,6 +245,13 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
     textInputAction: TextInputAction.next,
     decoration: InputDecoration(
       labelText: context.uiLabel(label),
+      floatingLabelBehavior: name && _suggestedName != null
+          ? FloatingLabelBehavior.always
+          : FloatingLabelBehavior.auto,
+      hintText: name ? _suggestedName : null,
+      hintStyle: TextStyle(
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .48),
+      ),
       counterText: '',
     ),
   );
@@ -192,16 +261,20 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
     final theme = Theme.of(context);
     final when = _when;
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    final friend = _step == _Entry.friend;
+    final close = IconButton(
+      onPressed: () => Navigator.pop(context),
+      icon: const Icon(Icons.close_rounded),
+      tooltip: context.uiLabel('关闭'),
+    );
     final camera = ListTile(
       leading: const Icon(Icons.photo_camera_outlined),
       title: const UiText('拍照识别'),
-      onTap: () => _read(ImageSource.camera),
+      onTap: () => _pick(ImageSource.camera),
     );
     final gallery = ListTile(
       leading: const Icon(Icons.photo_library_outlined),
       title: const UiText('从相册选择'),
-      onTap: () => _read(ImageSource.gallery),
+      onTap: () => _pick(ImageSource.gallery),
     );
     return SafeArea(
       top: false,
@@ -209,195 +282,154 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
         padding: EdgeInsets.only(bottom: inset),
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Stack(
+                alignment: Alignment.center,
                 children: [
-                  Expanded(
-                    child: UiText(switch (_step) {
-                      _Entry.choose => '选择搭子',
-                      _Entry.friend => '对方的昵称',
-                      _Entry.item => '一件物品',
-                      _Entry.details => '好物信息',
-                    }, style: theme.textTheme.titleLarge),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                    tooltip: context.uiLabel('关闭'),
-                  ),
+                  if (_details)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 48),
+                      child: UiText(
+                        _photo != null ? '识别信息' : '手动填写',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                  Align(alignment: Alignment.centerRight, child: close),
                 ],
               ),
-              if (_notice case final message?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Semantics(liveRegion: true, child: UiText(message)),
-                ),
-              if (_step == _Entry.choose) ...[
-                ListTile(
-                  leading: const Icon(Icons.person_outline_rounded),
-                  title: const UiText('一个人'),
-                  subtitle: const UiText('填个昵称就能玩'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => setState(() => _step = _Entry.friend),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.card_giftcard_rounded),
-                  title: const UiText('一件物品'),
-                  subtitle: const UiText('拍照识别或手动填写'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => setState(() => _step = _Entry.item),
-                ),
-              ] else if (_reading && !friend) ...[
+              if (_reading) ...[
                 const SizedBox(height: 16),
                 const DrawingProgress(),
                 TextButton(
                   onPressed: () => setState(() {
                     _job++;
                     _reading = false;
-                    _step = _Entry.details;
+                    if (_drawing == null) _photo = null;
+                    _details = true;
                   }),
                   child: const UiText('手动填写'),
                 ),
-              ] else if (_step == _Entry.item) ...[
-                if (_camera) camera,
-                gallery,
-                ListTile(
-                  leading: const Icon(Icons.edit_outlined),
-                  title: const UiText('手动填写'),
-                  onTap: () => setState(() {
-                    _notice = null;
-                    _step = _Entry.details;
-                  }),
-                ),
               ] else ...[
-                const SizedBox(height: 10),
-                if (!friend && _drawing != null && _photo != null) ...[
-                  LocalPhotoPreview(photo: _photo!, drawing: _drawing!),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      if (_camera)
-                        TextButton(
-                          onPressed: () => _read(ImageSource.camera),
-                          child: const Text('重拍'),
-                        ),
-                      TextButton(
-                        onPressed: () => _read(ImageSource.gallery),
-                        child: const Text('换张照片'),
-                      ),
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _photo = null;
-                          _drawing = null;
-                          _notice = null;
-                        }),
-                        child: const UiText('移除照片'),
-                      ),
-                    ],
+                if (_notice case final message?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Semantics(liveRegion: true, child: UiText(message)),
                   ),
-                ] else if (_photo case final bytes?)
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(15),
-                        child: Image.memory(
-                          bytes,
-                          width: 68,
-                          height: 68,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _photo = null;
-                          _notice = null;
-                        }),
-                        child: const UiText('移除照片'),
-                      ),
-                    ],
-                  )
-                else
-                  Wrap(
-                    spacing: 10,
-                    children: [
-                      if (!friend && _camera)
+                if (!_details) ...[
+                  if (_camera) camera,
+                  gallery,
+                  ListTile(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: const UiText('手动填写'),
+                    onTap: () => setState(() {
+                      _notice = null;
+                      _details = true;
+                    }),
+                  ),
+                ] else ...[
+                  if (_drawing case final drawing?)
+                    LocalPhotoPreview(
+                      drawing: drawing,
+                      onToggleFrame:
+                          _photo != null &&
+                              (drawing.segmented || _previousCrop != null)
+                          ? _toggleFrame
+                          : null,
+                      retake: _camera ? () => _pick(ImageSource.camera) : null,
+                      replace: () => _pick(ImageSource.gallery),
+                      remove: () => setState(() {
+                        _drawing = null;
+                        _suggestedName = null;
+                        _photo = null;
+                        _previousCrop = null;
+                        _notice = null;
+                        _color.clear();
+                      }),
+                    )
+                  else
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      children: [
+                        if (_camera)
+                          TextButton.icon(
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            onPressed: () => _pick(ImageSource.camera),
+                            label: const UiText('拍照识别'),
+                          ),
                         TextButton.icon(
-                          icon: const Icon(Icons.photo_camera_outlined),
-                          onPressed: () => _read(ImageSource.camera),
-                          label: const UiText('拍照识别'),
-                        ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.photo_library_outlined),
-                        onPressed: _reading
-                            ? null
-                            : () => _read(ImageSource.gallery),
-                        label: UiText(friend ? '选择照片' : '从相册选择'),
-                      ),
-                    ],
-                  ),
-
-                const SizedBox(height: 16),
-                _field(_name, friend ? '昵称' : '物品名称', name: true),
-                if (!friend && _drawing == null) ...[
-                  const SizedBox(height: 16),
-                  UiText('获取时间（选填）', style: theme.textTheme.labelLarge),
-                  Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      TextButton.icon(
-                        icon: const Icon(
-                          Icons.calendar_today_outlined,
-                          size: 18,
-                        ),
-                        onPressed: _date,
-                        label: Text(
-                          when == null
-                              ? context.uiLabel('选择日期')
-                              : when.toIso8601String().substring(0, 10),
-                        ),
-                      ),
-                      if (when != null) ...[
-                        TextButton(
-                          onPressed: _time,
-                          child: Text(when.toIso8601String().substring(11, 16)),
-                        ),
-                        IconButton(
-                          tooltip: context.uiLabel('清除时间'),
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () => setState(() => _when = null),
+                          icon: const Icon(Icons.photo_library_outlined),
+                          onPressed: () => _pick(ImageSource.gallery),
+                          label: const UiText('从相册选择'),
                         ),
                       ],
-                    ],
-                  ),
+                    ),
                   const SizedBox(height: 12),
-                  _field(_color, '颜色（选填）'),
-                  const SizedBox(height: 14),
-                  _field(_material, '材质（选填）'),
-                  const SizedBox(height: 14),
-                  _field(_brand, '品牌（选填）'),
-                ],
-                const SizedBox(height: 18),
-                ValueListenableBuilder(
-                  valueListenable: _name,
-                  builder: (_, value, _) => FilledButton(
-                    onPressed: _reading || value.text.trim().isEmpty
-                        ? null
-                        : _save,
-                    child: UiText(
-                      friend
-                          ? '确认'
-                          : _drawing == null
-                          ? '确认物品'
-                          : '生成趣味合盘',
+                  _field(
+                    _name,
+                    _drawing == null ? '给它起个名字' : '给它起个名字（选填）',
+                    name: true,
+                  ),
+                  if (_drawing == null) ...[
+                    const SizedBox(height: 16),
+                    UiText('获取时间（选填）', style: theme.textTheme.labelLarge),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          icon: const Icon(
+                            Icons.calendar_today_outlined,
+                            size: 18,
+                          ),
+                          onPressed: _date,
+                          label: Text(
+                            when == null
+                                ? context.uiLabel('选择日期')
+                                : when.toIso8601String().substring(0, 10),
+                          ),
+                        ),
+                        if (when != null) ...[
+                          TextButton(
+                            onPressed: _time,
+                            child: Text(
+                              when.toIso8601String().substring(11, 16),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: context.uiLabel('清除时间'),
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => setState(() => _when = null),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _field(_color, '颜色（选填）'),
+                    const SizedBox(height: 14),
+                    _field(_material, '材质（选填）'),
+                    const SizedBox(height: 14),
+                    _field(_brand, '品牌（选填）'),
+                  ],
+                  const SizedBox(height: 18),
+                  ValueListenableBuilder(
+                    valueListenable: _name,
+                    builder: (_, value, _) => FilledButton(
+                      onPressed:
+                          _reading ||
+                              (value.text.trim().isEmpty &&
+                                  _suggestedName == null)
+                          ? null
+                          : _save,
+                      child: UiText(_drawing == null ? '确认物品' : '生成趣味合盘'),
                     ),
                   ),
-                ),
+                ],
               ],
             ],
           ),

@@ -1,20 +1,53 @@
 part of 'personal_report_page.dart';
 
+// The cover follows the Sun sign. Detail sectors keep their placement colors.
+class _ZodiacArt {
+  const _ZodiacArt(this.glyph, this.file, this.dotColor);
+
+  final String glyph;
+  final String file;
+  final Color dotColor;
+
+  // Both ring sizes share the same decoded image, including on high-DPI phones.
+  ImageProvider get image => ResizeImage(
+    AssetImage('src/features/account/history/assets/zodiac/$file.png'),
+    width: 256,
+  );
+}
+
+const _zodiacArt = {
+  '白羊': _ZodiacArt('♈', '01_aries', Color(0xffef4651)),
+  '金牛': _ZodiacArt('♉', '02_taurus', Color(0xff3ab879)),
+  '双子': _ZodiacArt('♊', '03_gemini', Color(0xffefc32b)),
+  '巨蟹': _ZodiacArt('♋', '04_cancer', Color(0xff9baecb)),
+  '狮子': _ZodiacArt('♌', '05_leo', Color(0xffff972a)),
+  '处女': _ZodiacArt('♍', '06_virgo', Color(0xff91b354)),
+  '天秤': _ZodiacArt('♎', '07_libra', Color(0xffed85b3)),
+  '天蝎': _ZodiacArt('♏', '08_scorpio', Color(0xffb72c60)),
+  '射手': _ZodiacArt('♐', '09_sagittarius', Color(0xff9560e7)),
+  '摩羯': _ZodiacArt('♑', '10_capricorn', Color(0xffb07a52)),
+  '水瓶': _ZodiacArt('♒', '11_aquarius', Color(0xff3f93ff)),
+  '双鱼': _ZodiacArt('♓', '12_pisces', Color(0xff20b9b1)),
+};
+
 typedef _Placement = ({
   String label,
   String prefix,
   String sign,
-  String glyph,
   Color color,
   IconData icon,
 });
+
+extension on _Placement {
+  _ZodiacArt? get art => _zodiacArt[sign];
+  String get glyph => art?.glyph ?? '–';
+}
 
 const _samplePlacements = <_Placement>[
   (
     label: '太阳星座',
     prefix: '太阳',
     sign: '白羊',
-    glyph: '♈',
     color: Color(0xffe5c052),
     icon: Icons.wb_sunny_outlined,
   ),
@@ -22,7 +55,6 @@ const _samplePlacements = <_Placement>[
     label: '上升星座',
     prefix: '上升',
     sign: '狮子',
-    glyph: '♌',
     color: Color(0xff54cf85),
     icon: Icons.wb_twilight_outlined,
   ),
@@ -30,7 +62,6 @@ const _samplePlacements = <_Placement>[
     label: '月亮星座',
     prefix: '月亮',
     sign: '处女',
-    glyph: '♍',
     color: Color(0xff7793ef),
     icon: Icons.dark_mode_outlined,
   ),
@@ -38,7 +69,6 @@ const _samplePlacements = <_Placement>[
     label: '金星',
     prefix: '金星',
     sign: '双鱼',
-    glyph: '♓',
     color: Color(0xffcbd5e1),
     icon: Icons.favorite_border_rounded,
   ),
@@ -46,7 +76,6 @@ const _samplePlacements = <_Placement>[
     label: '火星',
     prefix: '火星',
     sign: '双子',
-    glyph: '♊',
     color: Color(0xffe36b5b),
     icon: Icons.local_fire_department_outlined,
   ),
@@ -54,7 +83,6 @@ const _samplePlacements = <_Placement>[
     label: '水星',
     prefix: '水星',
     sign: '双鱼',
-    glyph: '♓',
     color: Color(0xff4bc7d8),
     icon: Icons.forum_outlined,
   ),
@@ -62,7 +90,6 @@ const _samplePlacements = <_Placement>[
     label: '北交',
     prefix: '北交',
     sign: '白羊',
-    glyph: '♈',
     color: Color(0xffa879e8),
     icon: Icons.hub_outlined,
   ),
@@ -70,7 +97,6 @@ const _samplePlacements = <_Placement>[
     label: '婚神',
     prefix: '婚神',
     sign: '巨蟹',
-    glyph: '♋',
     color: Color(0xfff078a0),
     icon: Icons.auto_awesome_outlined,
   ),
@@ -78,7 +104,6 @@ const _samplePlacements = <_Placement>[
     label: '天顶',
     prefix: '天顶',
     sign: '金牛',
-    glyph: '♉',
     color: Color(0xff7464e8),
     icon: Icons.terrain_outlined,
   ),
@@ -97,27 +122,12 @@ List<_Placement> _reportPlacements(PersonalReportData data) {
     'Juno',
     'Midheaven',
   ];
-  const glyphs = {
-    '白羊': '♈',
-    '金牛': '♉',
-    '双子': '♊',
-    '巨蟹': '♋',
-    '狮子': '♌',
-    '处女': '♍',
-    '天秤': '♎',
-    '天蝎': '♏',
-    '射手': '♐',
-    '摩羯': '♑',
-    '水瓶': '♒',
-    '双鱼': '♓',
-  };
   return [
     for (final (index, item) in _samplePlacements.indexed)
       (
         label: item.label,
         prefix: item.prefix,
         sign: data.zodiacSigns[names[index]] ?? '',
-        glyph: glyphs[data.zodiacSigns[names[index]]] ?? '–',
         color: item.color,
         icon: item.icon,
       ),
@@ -240,6 +250,14 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
     super.didChangeDependencies();
     _reduced = MediaQuery.disableAnimationsOf(context);
     if (_reduced && _deck.isAnimating) _deck.value = _destination.toDouble();
+    _warmAdjacentSigns();
+  }
+
+  void _warmAdjacentSigns() {
+    for (final offset in const [-1, 1]) {
+      final art = _placements[(_selected + offset) % _placements.length].art;
+      if (art != null) unawaited(precacheImage(art.image, context));
+    }
   }
 
   @override
@@ -252,6 +270,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
     final index = page % _placements.length;
     if (index == _selected) return;
     setState(() => _selected = index);
+    _warmAdjacentSigns();
     widget.onChanged(index);
   }
 
@@ -352,6 +371,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
                 child: _ReportOrbit(
                   placements: _placements,
                   selected: _selected,
+                  onPick: _pick,
                 ),
               ),
               GestureDetector(
@@ -464,7 +484,7 @@ class _ZodiacExplorerState extends State<_ZodiacExplorer>
                 ),
               ),
               UiText(
-                '左右滑动切换卡片',
+                '轻点圆环或左右滑动切换卡片',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant),
               ),

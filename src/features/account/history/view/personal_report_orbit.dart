@@ -14,11 +14,31 @@ _OrbitSector _placementSector(int? index) {
   );
 }
 
+// The particles rotate, but the sectors are fixed clockwise from 12 o'clock.
+class _OrbitTapBand extends CustomClipper<Path> {
+  const _OrbitTapBand();
+
+  @override
+  Path getClip(Size size) {
+    final center = size.center(Offset.zero);
+    final unit = size.shortestSide / 256;
+    // Include the expanded dots and some space for fingertips on small screens.
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(Rect.fromCircle(center: center, radius: 122 * unit))
+      ..addOval(Rect.fromCircle(center: center, radius: 50 * unit));
+  }
+
+  @override
+  bool shouldReclip(_OrbitTapBand oldClipper) => false;
+}
+
 class _ReportOrbit extends StatefulWidget {
-  const _ReportOrbit({required this.placements, this.selected});
+  const _ReportOrbit({required this.placements, this.selected, this.onPick});
 
   final List<_Placement> placements;
   final int? selected;
+  final ValueChanged<int>? onPick;
 
   @override
   State<_ReportOrbit> createState() => _ReportOrbitState();
@@ -88,6 +108,8 @@ class _ReportOrbitState extends State<_ReportOrbit>
     final colors = Theme.of(context).colorScheme;
     final selected = widget.selected;
     final placement = widget.placements[selected ?? 0];
+    final art = placement.art;
+    final overview = selected == null;
     final caption = placement.sign.isEmpty
         ? '${context.uiLabel(placement.prefix)} · ${context.uiLabel('未提供')}'
         : [
@@ -97,6 +119,7 @@ class _ReportOrbitState extends State<_ReportOrbit>
     return LayoutBuilder(
       builder: (context, bounds) {
         final diameter = bounds.biggest.shortestSide;
+        final imageSize = diameter * (overview ? .49 : .30);
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -107,7 +130,8 @@ class _ReportOrbitState extends State<_ReportOrbit>
                   clock: _phase,
                   selection: _selection,
                   sector: _sector,
-                  accent: selected == null ? null : placement.color,
+                  overview: overview,
+                  accent: overview ? art?.dotColor : placement.color,
                   light: colors.brightness == Brightness.light,
                 ),
               ),
@@ -115,20 +139,28 @@ class _ReportOrbitState extends State<_ReportOrbit>
             Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                spacing: math.min(8, diameter * .035),
+                spacing: diameter * .018,
                 children: [
-                  _ZodiacSymbol(
-                    placement.glyph,
-                    size: selected == null
-                        ? diameter * .35
-                        : math.min(48, diameter * .23),
-                    color: colors.onSurface,
-                  ),
+                  if (art != null)
+                    Image(
+                      key: const ValueKey('personal-report-zodiac-art'),
+                      image: art.image,
+                      width: imageSize,
+                      height: imageSize,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    )
+                  else
+                    _ZodiacSymbol(
+                      placement.glyph,
+                      size: diameter * (overview ? .35 : .23),
+                      color: colors.onSurface,
+                    ),
                   if (selected != null)
                     Semantics(
                       liveRegion: true,
                       child: SizedBox(
-                        width: diameter * .47,
+                        width: diameter * .36,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
@@ -144,6 +176,31 @@ class _ReportOrbitState extends State<_ReportOrbit>
                 ],
               ),
             ),
+            if (widget.onPick case final pick?)
+              ClipPath(
+                clipper: const _OrbitTapBand(),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    // The accessible per-card controls are below the deck.
+                    excludeFromSemantics: true,
+                    onTapUp: (details) {
+                      final delta =
+                          details.localPosition -
+                          bounds.biggest.center(Offset.zero);
+                      final angle =
+                          (delta.direction + math.pi / 2) % _orbitTurn;
+                      for (var i = widget.placements.length - 1; i >= 0; i--) {
+                        if (angle >= _placementSector(i).start) {
+                          pick(i);
+                          return;
+                        }
+                      }
+                    },
+                  ),
+                ),
+              ),
           ],
         );
       },
@@ -183,12 +240,14 @@ class _OrbitPainter extends CustomPainter {
     required this.clock,
     required Animation<double> selection,
     required this.sector,
+    required this.overview,
     required this.accent,
     required this.light,
   }) : super(repaint: Listenable.merge([clock, selection]));
 
   final Animation<double> clock;
   final _OrbitSector Function() sector;
+  final bool overview;
   final Color? accent;
   final bool light;
 
@@ -200,8 +259,6 @@ class _OrbitPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final tone = accent;
-    final overview = tone == null;
-    final plain = light && !overview;
     final (start: start, sweep: sweep) = sector();
     final feather = math.min(.06, sweep * .2);
     final time =
@@ -217,23 +274,35 @@ class _OrbitPainter extends CustomPainter {
 
     for (final particle in _orbitParticles) {
       final angle = particle.angle + time * .09;
+      final twinkle = .78 + .22 * math.sin(time * 1.5 + particle.phase);
+      final opacity = math.min(
+        1.0,
+        (.22 + particle.variation * .43) * twinkle * 3,
+      );
+      final dotRadius = .4 + particle.variation * .85;
+      // The cover only tints the original dots. The highlighted sector and
+      // its halo belong to the selected placement in the detail view.
+      if (overview) {
+        _baseDots.add(
+          math.cos(angle) * particle.radius,
+          math.sin(angle) * particle.radius,
+          dotRadius,
+          tone ?? neutral,
+          opacity,
+        );
+        continue;
+      }
       final position = (angle + math.pi / 2 - start) % _orbitTurn;
       final lightAt = feather == 0
           ? 0.0
           : math
                 .min(position / feather, (sweep - position) / feather)
                 .clamp(0.0, 1.0);
-      final twinkle = .78 + .22 * math.sin(time * 1.5 + particle.phase);
       final brightness = lightAt * (.65 + particle.variation * .35) * twinkle;
-      final opacity = math.min(
-        1.0,
-        (.22 + particle.variation * .43) * twinkle * 3,
-      );
-      final dotRadius = .4 + particle.variation * .85;
       final radius = particle.radius * (1 + lightAt * .08);
       final x = math.cos(angle) * radius;
       final y = math.sin(angle) * radius;
-      if (plain) {
+      if (light) {
         if (brightness < .13) {
           _baseDots.add(x, y, dotRadius, Colors.black, opacity * .54);
         }
@@ -251,7 +320,7 @@ class _OrbitPainter extends CustomPainter {
           brightness * .95,
         );
       }
-      if (plain ? brightness >= .13 : brightness > 0) {
+      if (light ? brightness >= .13 : brightness > 0) {
         _accentDots.add(
           x,
           y,
@@ -268,16 +337,18 @@ class _OrbitPainter extends CustomPainter {
     final scale = size.shortestSide / (overview ? 208 : 256);
     canvas.scale(scale);
     _baseHalo.draw(canvas);
-    if (!plain) _baseDots.draw(canvas);
+    if (!light) _baseDots.draw(canvas);
     _accentHalo.draw(canvas);
-    if (plain) _baseDots.draw(canvas);
+    if (light) _baseDots.draw(canvas);
     _accentDots.draw(canvas);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_OrbitPainter oldDelegate) =>
-      accent != oldDelegate.accent || light != oldDelegate.light;
+      overview != oldDelegate.overview ||
+      accent != oldDelegate.accent ||
+      light != oldDelegate.light;
 }
 
 int _orbitArgb(Color color, double opacity) =>

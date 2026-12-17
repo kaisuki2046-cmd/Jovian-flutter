@@ -16,6 +16,9 @@ double jovianPageScale(BuildContext context) =>
   return (width: 72 * scale, iconSize: 34 * scale, edge: 9 * scale);
 }
 
+double jovianTabToolbarHeight(BuildContext context) =>
+    64 * jovianPageScale(context);
+
 AppBar jovianTabToolbar(
   BuildContext context, {
   required String label,
@@ -31,7 +34,7 @@ AppBar jovianTabToolbar(
     automaticallyImplyLeading: automaticallyImplyLeading,
     centerTitle: true,
     titleSpacing: 4,
-    toolbarHeight: 64 * scale,
+    toolbarHeight: jovianTabToolbarHeight(context),
     backgroundColor: backgroundColor ?? theme.scaffoldBackgroundColor,
     foregroundColor: theme.colorScheme.onSurface,
     surfaceTintColor: Colors.transparent,

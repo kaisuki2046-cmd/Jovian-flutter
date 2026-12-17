@@ -15,6 +15,7 @@ typedef PlayfulReply = ({
   String footer,
 });
 typedef PlayfulSample = ({
+  int? meterSeed,
   LocalDoodle? drawing,
   String note,
   bool chips,
@@ -41,6 +42,7 @@ typedef PlayfulSample = ({
 const playfulSamples = <PlayfulSample>[
   (
     chips: true,
+    meterSeed: null,
     drawing: null,
     note: '目击证薯',
     asset: 'src/features/synastry/assets/chips.png',
@@ -117,6 +119,7 @@ const playfulSamples = <PlayfulSample>[
   ),
   (
     chips: false,
+    meterSeed: null,
     drawing: null,
     note: '最后一口',
     asset: 'src/features/synastry/assets/jasmine.png',

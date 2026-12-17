@@ -10,6 +10,9 @@ import 'package:jovian_destiny/jovian_destiny.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/jovian_icon.dart' show JovianIcon;
+import '../../../../ui/liquid_glass.dart' show LiquidSegments;
+import '../../../../ui/reading_glass.dart' show FrostedGlass;
 import '../../../../ui/report_glass_surface.dart';
 import '../../../../ui/theme.dart';
 import '../../../destiny/view/destiny_report_text.dart';

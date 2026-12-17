@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/reading_glass.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/theme.dart'
+    show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 
 IconData synastryShareIcon(BuildContext context) =>
     Theme.of(context).platform == TargetPlatform.android
@@ -60,12 +62,15 @@ class _SynastryPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Match the history icon's 32px disc while keeping a full toolbar hit area.
+    final isModeSwitch = buttonKey != null;
     return TextButton.icon(
       key: buttonKey,
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        minimumSize: const Size(0, 48),
+        minimumSize: Size(
+          0,
+          isModeSwitch ? jovianTabToolbarHeight(context) : 48,
+        ),
         visualDensity: VisualDensity.standard,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         overlayColor: Colors.transparent,
@@ -74,7 +79,13 @@ class _SynastryPill extends StatelessWidget {
         shape: const StadiumBorder(),
       ).copyWith(backgroundBuilder: FrostedButton.toolbarPill.clearLayer),
       iconAlignment: IconAlignment.end,
-      icon: JovianIcon(icon, size: 16, color: iconColor),
+      icon: JovianIcon(
+        icon,
+        size: isModeSwitch
+            ? jovianTabToolbarActionMetrics(context).iconSize
+            : 16,
+        color: iconColor,
+      ),
       label: UiText(
         label,
         maxLines: 1,

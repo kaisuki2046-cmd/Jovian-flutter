@@ -1,54 +1,54 @@
-import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
+
+import '../../../ui/reading_glass.dart';
+import '../../../ui/interface_language.dart';
 import '../model/local_art.dart';
 
 class LocalPhotoPreview extends StatelessWidget {
   const LocalPhotoPreview({
     super.key,
-    required this.photo,
     required this.drawing,
+    required this.retake,
+    required this.replace,
+    required this.remove,
+    this.onToggleFrame,
   });
-  final Uint8List photo;
   final LocalDoodle drawing;
+  final VoidCallback? retake;
+  final VoidCallback replace;
+  final VoidCallback remove;
+  final VoidCallback? onToggleFrame;
+
+  Widget _action(String label, VoidCallback onTap) =>
+      TextButton(style: bareIconStyle, onPressed: onTap, child: UiText(label));
+
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: const Color(0xffdbdbe7)),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.memory(
-              photo,
-              height: 132,
-              fit: BoxFit.contain,
-              semanticLabel: '原图',
-            ),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 9),
-          child: Icon(
-            Icons.arrow_forward_rounded,
-            size: 20,
-            color: Color(0xff605a69),
-          ),
-        ),
-        Expanded(
+  Widget build(BuildContext context) => Column(
+    children: [
+      SizedBox(
+        width: double.infinity,
+        height: (MediaQuery.sizeOf(context).height * .32).clamp(150.0, 278.0),
+        child: InteractiveViewer(
+          maxScale: 3,
           child: Image.memory(
-            drawing.png,
-            height: 144,
+            drawing.color,
+            key: const ValueKey('playful-color-preview'),
+            semanticLabel: context.uiLabel('手绘预览'),
             fit: BoxFit.contain,
-            semanticLabel: '本机手绘预览',
           ),
         ),
-      ],
-    ),
+      ),
+      Wrap(
+        alignment: WrapAlignment.center,
+        children: [
+          if (retake != null) _action('重拍', retake!),
+          _action('换张照片', replace),
+          if (onToggleFrame != null)
+            _action(drawing.segmented ? '保留全图' : '恢复主体', onToggleFrame!),
+          _action('移除照片', remove),
+        ],
+      ),
+    ],
   );
 }
 
@@ -60,9 +60,12 @@ class DrawingProgress extends StatelessWidget {
     children: [
       const LinearProgressIndicator(),
       const SizedBox(height: 14),
-      Text('正在本机识别物品、画轮廓…', style: Theme.of(context).textTheme.titleMedium),
+      Text('正在识别主体、描边和上色…', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 6),
-      Text('照片留在这台设备上，断网也能画。', style: Theme.of(context).textTheme.bodySmall),
+      Text(
+        '首次使用需联网加载资源，照片只在本机处理。',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     ],
   );
 }

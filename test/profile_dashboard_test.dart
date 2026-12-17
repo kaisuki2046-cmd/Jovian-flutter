@@ -1,3 +1,4 @@
+import '../src/ui/theme.dart' show jovianTabToolbarActionMetrics;
 import 'dart:async';
 import 'dart:convert';
 
@@ -197,7 +198,10 @@ void main() {
         (widget) => widget is IconButton && widget.tooltip == 'Settings',
       );
       final gear = tester.getRect(settings);
-      expect(tester.widget<IconButton>(settings).iconSize, 17);
+      expect(
+        tester.widget<IconButton>(settings).iconSize,
+        jovianTabToolbarActionMetrics(tester.element(settings)).iconSize,
+      );
       expect(avatar.width, closeTo(104, .01));
       expect(avatar.height, closeTo(104, .01));
       expect(gear.bottom, lessThan(avatar.top));

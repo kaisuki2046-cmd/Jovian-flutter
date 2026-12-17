@@ -415,20 +415,26 @@ void main() {
         of: activePeriod,
         matching: find.byKey(const ValueKey('fortune-romance-card')),
       );
-      expect(
-        tester.getTopLeft(wealth).dy,
-        closeTo(tester.getBottomLeft(outingCard).dy + 10, .1),
-      );
-      expect(
-        tester.getTopLeft(romance).dy,
-        closeTo(tester.getBottomLeft(swatchCard).dy + 10, .1),
-      );
-      expect(tester.getTopLeft(wealth).dx, tester.getTopLeft(outingCard).dx);
-      expect(tester.getTopLeft(romance).dx, tester.getTopLeft(swatchCard).dx);
-      expect(
-        tester.getTopLeft(romance).dy,
-        lessThan(tester.getTopLeft(wealth).dy),
-      );
+      final outingBounds = tester.getRect(outingCard);
+      final romanceBounds = tester.getRect(romance);
+      final wealthBounds = tester.getRect(wealth);
+      final swatchBounds = tester.getRect(swatchCard);
+      final overviewBounds = tester.getRect(overviewCard);
+      expect(outingBounds.top, romanceBounds.top);
+      expect(outingBounds.bottom, romanceBounds.bottom);
+      expect(wealthBounds.top, swatchBounds.top);
+      expect(wealthBounds.bottom, swatchBounds.bottom);
+      expect(wealthBounds.top - outingBounds.bottom, closeTo(12, .1));
+      expect(romanceBounds.left - outingBounds.right, closeTo(12, .1));
+      expect(romanceBounds.size, outingBounds.size);
+      expect(wealthBounds.size, outingBounds.size);
+      expect(swatchBounds.size, outingBounds.size);
+      expect(outingBounds.left, wealthBounds.left);
+      expect(romanceBounds.right, swatchBounds.right);
+      expect(outingBounds.left, overviewBounds.left);
+      expect(romanceBounds.right, overviewBounds.right);
+      expect(overviewBounds.left, tester.getRect(periods).left);
+      expect(overviewBounds.right, tester.getRect(periods).right);
       expect(
         tester.getTopLeft(romance).dy,
         lessThan(tester.getTopLeft(detailText('行动建议')).dy),
@@ -438,12 +444,18 @@ void main() {
             find.descendant(of: card, matching: find.byType(Material)).first,
           )
           .color;
-      expect(cardFill(outingCard), Colors.white);
-      expect(cardFill(swatchCard), cardFill(outingCard));
-      expect(cardFill(wealth), cardFill(outingCard));
-      expect(cardFill(romance), isNot(cardFill(outingCard)));
-      expect(cardFill(overviewCard), isNot(cardFill(romance)));
-      expect(cardFill(overviewCard), isNot(cardFill(outingCard)));
+      final surfaceColors = [
+        for (final card in [
+          outingCard,
+          swatchCard,
+          wealth,
+          romance,
+          overviewCard,
+        ])
+          cardFill(card),
+      ];
+      expect(surfaceColors, everyElement(isNot(Colors.white)));
+      expect(surfaceColors.toSet(), hasLength(5));
       final iconColors = <Color?>{};
       for (final (card, icon) in [
         (outingCard, Icons.directions_walk_rounded),
@@ -460,18 +472,6 @@ void main() {
         );
       }
       expect(iconColors, hasLength(4));
-      expect(
-        tester.getTopLeft(swatchCard).dy,
-        tester.getTopLeft(outingCard).dy,
-      );
-      expect(
-        tester.getTopRight(outingCard).dx,
-        lessThan(tester.getTopLeft(swatchCard).dx),
-      );
-      expect(
-        tester.getSize(outingCard).height,
-        greaterThan(tester.getSize(swatchCard).height),
-      );
       final outingDetail = find.text(periodSample.outing.detail);
       expect(outingDetail, findsNothing);
       await tester.ensureVisible(detailText('出行建议'));

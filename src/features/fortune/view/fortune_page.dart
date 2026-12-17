@@ -1,8 +1,11 @@
 import 'package:jovian_fortune/jovian_fortune.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/macaron_palette.dart';
 import '../../../ui/report_body.dart';
+import '../../../ui/reading_theme.dart' show jovianCardGap, jovianItemGap;
 import '../../../ui/theme.dart';
 import '../../account/account.dart';
 import '../control/fortune_local.dart';
@@ -190,11 +193,19 @@ class _FortuneSessionState extends State<_FortuneSession> {
       );
       if (widget.embedded) return content;
       return Scaffold(
+        // The note deck is still painted underneath during push and pop.
+        backgroundColor: Theme.of(context).colorScheme.surface,
         appBar: jovianTabToolbar(
           context,
           label: '运势',
           automaticallyImplyLeading: true,
-          actions: [_calendarAction(context)],
+          actions: [
+            SizedBox(
+              width: jovianTabToolbarActionMetrics(context).width,
+              child: _calendarAction(context),
+            ),
+            SizedBox(width: jovianTabToolbarActionMetrics(context).edge),
+          ],
         ),
         body: SafeArea(top: false, child: content),
       );
@@ -214,24 +225,32 @@ class _FortuneSessionState extends State<_FortuneSession> {
         ),
       );
     },
-    icon: const Icon(Icons.calendar_month_outlined),
+    icon: JovianIcon(
+      Icons.calendar_month_outlined,
+      size: jovianTabToolbarActionMetrics(context).iconSize,
+    ),
   );
 
-  static const _contentPadding = EdgeInsets.fromLTRB(16, 12, 16, 32);
-
   EdgeInsets _periodPadding(BuildContext context) => widget.embedded
-      ? _contentPadding.copyWith(
-          bottom: _contentPadding.bottom + MediaQuery.paddingOf(context).bottom,
+      ? jovianPagePadding.copyWith(
+          bottom:
+              jovianPagePadding.bottom + MediaQuery.paddingOf(context).bottom,
         )
-      : _contentPadding;
+      : jovianPagePadding;
 
   Widget _periodContent(BuildContext context) {
     final showSample =
         _fortune.published == null && _fortune.savedReport == null;
+    final today = _calendarToday();
+    final date = switch (_fortune.displayedWindow?.firstDate) {
+      final first? when _fortune.displayedPeriod == FortunePeriod.day =>
+        DateTime.tryParse(first) ?? today,
+      _ => today,
+    };
     final monthCalendar = _fortune.displayedPeriod == FortunePeriod.month
         ? FortuneMonthCalendar(
             key: const ValueKey('fortune-month-calendar'),
-            today: _calendarToday(),
+            today: today,
           )
         : null;
     return SingleChildScrollView(
@@ -255,7 +274,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
                   _fortune.displayedWindow?.contextKey,
                 )),
                 fortune: _fortune,
-                date: _calendarToday(),
+                date: date,
                 openAiPermissions: () => _openAiPermissions(context),
                 monthCalendar: monthCalendar,
               ),
@@ -300,22 +319,38 @@ class _FortuneSessionState extends State<_FortuneSession> {
               fortune: _fortune,
             ),
           ] else
-            const UiText('登录或进入游客体验后，可以保存并查看运势解读。'),
+            Padding(
+              padding: const EdgeInsets.only(top: jovianItemGap),
+              child: UiText(
+                '登录或进入游客体验后，可以保存并查看运势解读。',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (showSample)
             Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 24),
               child: FortunePeriodOverview(
                 key: ValueKey(_fortune.displayedPeriod),
                 period: _fortune.displayedPeriod,
-                date: _calendarToday(),
+                date: date,
                 monthCalendar: monthCalendar,
               ),
             ),
-          if (_fortune.online == null) ...[
-            if (_fortune.preview case final preview?)
-              _PreviewCard(preview: preview, clock: _fortune.display!.clock),
-            if (_fortune.almanac case final day?) _AlmanacCard(day: day),
-          ],
+          if (_fortune.online == null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                if (_fortune.preview case final preview?)
+                  _PreviewCard(
+                    preview: preview,
+                    clock: _fortune.display!.clock,
+                  ),
+                if (_fortune.almanac case final day?) _AlmanacCard(day: day),
+              ],
+            ),
         ],
       ),
     );
@@ -435,16 +470,10 @@ class _FortuneSessionState extends State<_FortuneSession> {
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final historyColor = dark
-        ? const Color(0xffd4c5ee)
-        : const Color(0xff574379);
-    final historyFill = dark
-        ? const Color(0xff322b43)
-        : const Color(0xffeee8f8);
+    final historyColor = JovianMacaron.lilac.ink(theme.brightness);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 3,
+      spacing: 4,
       children: [
         if (date != null || calendarAction != null)
           Row(
@@ -457,7 +486,6 @@ class _FortuneSessionState extends State<_FortuneSession> {
                     style: theme.textTheme.titleLarge?.copyWith(
                       color: colors.onSurface,
                       fontWeight: FontWeight.w700,
-                      fontSize: 20,
                     ),
                   ),
                 ),
@@ -475,22 +503,25 @@ class _FortuneSessionState extends State<_FortuneSession> {
         ...alerts,
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 6,
+          spacing: jovianItemGap,
+          runSpacing: 4,
           children: [
             if (period == FortunePeriod.day)
               TextButton.icon(
                 style: TextButton.styleFrom(
+                  overlayColor: Colors.transparent,
                   foregroundColor: historyColor,
-                  backgroundColor: historyFill,
-                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: jovianCardGap,
+                  ),
                 ),
                 onPressed: onHistory,
-                icon: const Icon(Icons.sticky_note_2_outlined, size: 17),
+                icon: const JovianIcon(Icons.sticky_note_2_outlined, size: 17),
                 label: const UiText('历史便签'),
               ),
             TextButton.icon(
               onPressed: onRefresh,
-              icon: const Icon(Icons.refresh_rounded, size: 16),
+              icon: const JovianIcon(Icons.refresh_rounded, size: 16),
               label: const UiText('刷新日期'),
             ),
           ],
@@ -620,53 +651,54 @@ class _PreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = preview.current;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            UiText('参考干支', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(
-              fortunePillarLabels(
-                context,
-                current.year,
-                current.month,
-                current.day,
-              ),
+    final brightness = Theme.of(context).brightness;
+    return FortuneDashboardCard(
+      title: const UiText('参考干支'),
+      icon: Icons.account_tree_outlined,
+      iconColor: JovianMacaron.lilac.ink(brightness),
+      surfaceColor: JovianMacaron.lilac.surface(brightness),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text(
+            fortunePillarLabels(
+              context,
+              current.year,
+              current.month,
+              current.day,
             ),
-            if (current.tenGod case final god?)
-              Text('${context.uiLabel('与本命日干的关系')} $god'),
-            ExpansionTile(
-              key: const PageStorageKey('fortune-cycle-changes'),
-              tilePadding: EdgeInsets.zero,
-              title: const UiText('查看周期变化'),
-              children: [
-                for (final event in preview.events)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(event.reason),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_previewTime(context, _wallDate(clock(event.at)))),
-                        Text(
-                          fortunePillarLabels(
-                            context,
-                            event.year,
-                            event.month,
-                            event.day,
-                          ),
+          ),
+          if (current.tenGod case final god?)
+            Text('${context.uiLabel('与本命日干的关系')} $god'),
+          ExpansionTile(
+            key: const PageStorageKey('fortune-cycle-changes'),
+            tilePadding: EdgeInsets.zero,
+            title: const UiText('查看周期变化'),
+            children: [
+              for (final event in preview.events)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(event.reason),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_previewTime(context, _wallDate(clock(event.at)))),
+                      Text(
+                        fortunePillarLabels(
+                          context,
+                          event.year,
+                          event.month,
+                          event.day,
                         ),
-                        if (event.tenGod case final relation?) Text(relation),
-                      ],
-                    ),
+                      ),
+                      if (event.tenGod case final relation?) Text(relation),
+                    ],
                   ),
-              ],
-            ),
-          ],
-        ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -678,34 +710,36 @@ class _AlmanacCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     final separator = context.uiLanguage == InterfaceLanguage.english
         ? ', '
         : '、';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            UiText('黄历', style: Theme.of(context).textTheme.titleMedium),
-            Text(
-              [
-                '${day.date} ${context.uiLabel('北京时间')}',
-                day.lunarDate,
-                context.uiLanguage == InterfaceLanguage.chinese
-                    ? '${day.dayPillar}日'
-                    : '${context.uiLabel('日柱')} ${day.dayPillar}',
-              ].join(' · '),
-            ),
-            Text(
-              '${context.uiLabel('值日')} ${day.officer}${day.solarTerm == null ? '' : ' · ${day.solarTerm}'}',
-            ),
-            if (day.yi.isNotEmpty)
-              Text('${context.uiLabel('宜')} ${day.yi.join(separator)}'),
-            if (day.ji.isNotEmpty)
-              Text('${context.uiLabel('忌')} ${day.ji.join(separator)}'),
-          ],
-        ),
+    return FortuneDashboardCard(
+      title: const UiText('黄历'),
+      icon: Icons.calendar_today_outlined,
+      iconColor: JovianMacaron.peach.ink(brightness),
+      surfaceColor: JovianMacaron.peach.surface(brightness),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text(
+            [
+              '${day.date} ${context.uiLabel('北京时间')}',
+              day.lunarDate,
+              context.uiLanguage == InterfaceLanguage.chinese
+                  ? '${day.dayPillar}日'
+                  : '${context.uiLabel('日柱')} ${day.dayPillar}',
+            ].join(' · '),
+          ),
+          Text(
+            '${context.uiLabel('值日')} ${day.officer}${day.solarTerm == null ? '' : ' · ${day.solarTerm}'}',
+          ),
+          if (day.yi.isNotEmpty)
+            Text('${context.uiLabel('宜')} ${day.yi.join(separator)}'),
+          if (day.ji.isNotEmpty)
+            Text('${context.uiLabel('忌')} ${day.ji.join(separator)}'),
+        ],
       ),
     );
   }

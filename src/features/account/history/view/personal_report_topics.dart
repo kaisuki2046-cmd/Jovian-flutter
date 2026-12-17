@@ -156,6 +156,7 @@ class _ReportTopicStrip extends StatefulWidget {
       math.max(48.0, MediaQuery.textScalerOf(context).scale(12) + 32) + 7;
 
   final double height;
+
   final _ReportTopic selected;
   final Animation<double> position;
   final ValueChanged<double> onMove;
@@ -229,30 +230,26 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
         child: SizedBox(
           key: const ValueKey('personal-report-topic-strip'),
           height: widget.height,
-          child: _ReportGlass(
-            radius: 24,
-            padding: const EdgeInsets.all(3.5),
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                final slotWidth = bounds.maxWidth / _topics.length;
-                return MouseRegion(
-                  cursor: _dragging
-                      ? SystemMouseCursors.grabbing
-                      : SystemMouseCursors.grab,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    dragStartBehavior: DragStartBehavior.down,
-                    onHorizontalDragStart: (details) =>
-                        _startX = details.localPosition.dx,
-                    onHorizontalDragUpdate: (details) =>
-                        _track(details.localPosition.dx, slotWidth),
-                    onHorizontalDragEnd: (_) => _finish(commit: true),
-                    onHorizontalDragCancel: () => _finish(commit: false),
-                    child: CustomPaint(
-                      foregroundPainter: _TopicTrackInk(
-                        colors.onSurface.withValues(alpha: .21),
-                      ),
+          child: FrostedGlass.control(
+            child: Padding(
+              padding: const EdgeInsets.all(3.5),
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final slotWidth = bounds.maxWidth / _topics.length;
+                  return MouseRegion(
+                    cursor: _dragging
+                        ? SystemMouseCursors.grabbing
+                        : SystemMouseCursors.grab,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      dragStartBehavior: DragStartBehavior.down,
+                      onHorizontalDragStart: (details) =>
+                          _startX = details.localPosition.dx,
+                      onHorizontalDragUpdate: (details) =>
+                          _track(details.localPosition.dx, slotWidth),
+                      onHorizontalDragEnd: (_) => _finish(commit: true),
+                      onHorizontalDragCancel: () => _finish(commit: false),
                       child: AnimatedBuilder(
                         animation: widget.position,
                         builder: (context, _) {
@@ -263,139 +260,86 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
                             _topics[position.ceil()].tone,
                             position - position.floor(),
                           )!;
-                          return Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Align(
-                                alignment: Alignment(
-                                  2 * position / (_topics.length - 1) - 1,
-                                  0,
-                                ),
-                                child: FractionallySizedBox(
-                                  widthFactor: 1 / _topics.length,
-                                  heightFactor: 1,
-                                  child: DecoratedBox(
-                                    key: const ValueKey(
-                                      'personal-report-topic-thumb',
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(20),
-                                      color: tone.withValues(
-                                        alpha: _dragging ? .30 : .20,
-                                      ),
-                                      border: Border.all(
-                                        color: tone.withValues(
-                                          alpha: focusOutline ? .63 : .29,
-                                        ),
-                                      ),
-                                      boxShadow: _dragging
-                                          ? [
-                                              BoxShadow(
-                                                color: tone.withValues(
-                                                  alpha: .28,
-                                                ),
-                                                blurRadius: 7,
-                                                offset: const Offset(0, 2),
-                                              ),
-                                            ]
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  for (final topic in _topics)
-                                    Expanded(
-                                      child: Semantics(
-                                        selected: widget.selected == topic,
-                                        button: true,
-                                        child: InkWell(
-                                          borderRadius: BorderRadius.circular(
-                                            18,
-                                          ),
-                                          onTap: () {
-                                            if (!_focus.hasFocus) {
-                                              _focus.requestFocus();
-                                            }
-                                            widget.onChoose(topic);
-                                          },
-                                          child: Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            spacing: 3,
-                                            children: [
-                                              Icon(
-                                                topic.icon,
-                                                size: 17,
-                                                color: topic == highlighted
-                                                    ? colors.onSurface
-                                                    : colors.onSurfaceVariant,
-                                              ),
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 3,
-                                                    ),
-                                                child: FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: UiText(
-                                                    topic.label,
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          topic == highlighted
-                                                          ? FontWeight.w700
-                                                          : FontWeight.w500,
-                                                    ),
+                          return LiquidSegments(
+                            thumbKey: const ValueKey(
+                              'personal-report-topic-thumb',
+                            ),
+                            position: position,
+                            count: _topics.length,
+                            tint: tone,
+                            focused: focusOutline,
+                            restingColor: tone.withValues(alpha: .20),
+                            child: Row(
+                              children: [
+                                for (final topic in _topics)
+                                  Expanded(
+                                    child: Semantics(
+                                      selected: widget.selected == topic,
+                                      button: true,
+                                      child: InkWell(
+                                        overlayColor:
+                                            const WidgetStatePropertyAll(
+                                              Colors.transparent,
+                                            ),
+                                        borderRadius: BorderRadius.circular(18),
+                                        onTap: () {
+                                          if (!_focus.hasFocus) {
+                                            _focus.requestFocus();
+                                          }
+                                          widget.onChoose(topic);
+                                        },
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          spacing: 3,
+                                          children: [
+                                            JovianIcon(
+                                              topic.icon,
+                                              size: 17,
+                                              selected: topic == highlighted,
+                                              color: topic == highlighted
+                                                  ? colors.onSurface
+                                                  : colors.onSurfaceVariant,
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 3,
+                                                  ),
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: UiText(
+                                                  topic.label,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight:
+                                                        topic == highlighted
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
                                                   ),
                                                 ),
                                               ),
-                                            ],
-                                          ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
-                                ],
-                              ),
-                            ],
+                                  ),
+                              ],
+                            ),
                           );
                         },
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),
       ),
     );
   }
-}
-
-class _TopicTrackInk extends CustomPainter {
-  const _TopicTrackInk(this.ink);
-
-  final Color ink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final track = Path()
-      ..moveTo(22, 2)
-      ..cubicTo(w * .28, .7, w * .65, 1.7, w - 25, 2)
-      ..quadraticBezierTo(w - 1, 1, w - 1, h / 2)
-      ..quadraticBezierTo(w - 1.5, h - 2, w - 25, h - 2)
-      ..cubicTo(w * .67, h - 1, w * .22, h - 1.5, 21, h - 2)
-      ..quadraticBezierTo(2, h - 1.7, 1, h / 2)
-      ..quadraticBezierTo(.9, 3, 22, 2);
-    _inkStroke(canvas, track, ink, width: .85);
-  }
-
-  @override
-  bool shouldRepaint(_TopicTrackInk oldDelegate) => ink != oldDelegate.ink;
 }
 
 class _TopicReport extends StatelessWidget {

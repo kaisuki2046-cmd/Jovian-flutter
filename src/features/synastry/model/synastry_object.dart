@@ -29,6 +29,10 @@ class SynastryObject extends SynastryTarget {
     super.photo,
   });
 
+  const SynastryObject.pending(Uint8List bytes) : this(name: '', photo: bytes);
+
+  bool get awaitingRecognition => photo != null && drawing == null;
+
   final String color, material, brand;
   final LocalDoodle? drawing;
   final DateTime? acquired;

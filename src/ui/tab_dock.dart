@@ -1,15 +1,17 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
-import 'frosted_glass.dart';
+import 'reading_glass.dart';
 import 'tab_dock_appearance.dart';
 import 'tab_glyph.dart';
 import 'tab_lens.dart';
+import 'tab_lens_glass.dart';
 import 'theme.dart' show jovianPageWidth;
 
 const tabDockMargin = 14.0;
@@ -18,6 +20,7 @@ const _iconBounceDuration = Duration(milliseconds: 270);
 const _bodySwipeIconBounceDuration = Duration(milliseconds: 75);
 const _trayPadding = 5.0;
 const _verticalMargin = 12.0;
+const _bottomMargin = 4.0;
 const _rowHeight = 56.0;
 const _trayHeight = _rowHeight + 2 * _trayPadding;
 const _minSlotWidth = 48.0;
@@ -26,12 +29,25 @@ const _travelRelaxDelay = Duration(milliseconds: 32);
 const _travelRelaxDuration = Duration(milliseconds: 128);
 
 double tabDockHeightWithSafeArea(double bottomInset) =>
-    _trayHeight + _verticalMargin + math.max(_verticalMargin, bottomInset);
+    _trayHeight + _verticalMargin + math.max(_bottomMargin, bottomInset);
 
-double tabDockBottomInsetOf(BuildContext context) => math.max(
-  MediaQuery.viewPaddingOf(context).bottom,
-  MediaQuery.systemGestureInsetsOf(context).bottom,
-);
+/// Keep the real system navigation zone clear on installed phones. The local
+/// simulator draws only a status bar, so its synthetic bottom inset must not
+/// lift the dock away from the visible screen edge.
+double tabDockBottomInsetOf(BuildContext context) {
+  final simulatedPhone =
+      kIsWeb &&
+      const {'localhost', '127.0.0.1', '::1'}.contains(Uri.base.host) &&
+      const {
+        'ios',
+        'android',
+      }.contains(Uri.base.queryParameters['previewPhone']);
+  final media = MediaQuery.of(context);
+  return math.max(
+    simulatedPhone ? 0.0 : media.viewPadding.bottom,
+    media.systemGestureInsets.bottom,
+  );
+}
 
 typedef _LensContact = ({double x, double travel, double? page, Duration time});
 
@@ -41,7 +57,6 @@ class JovianTabDock extends StatefulWidget {
     required this.selected,
     required this.destinations,
     required this.select,
-    this.collapse = 0,
     this.selectionFromBodySwipe = false,
     this.previewPage,
     this.bodyPage,
@@ -51,7 +66,6 @@ class JovianTabDock extends StatefulWidget {
   final int selected;
   final List<NavigationDestination> destinations;
   final ValueChanged<int> select;
-  final double collapse;
   final bool selectionFromBodySwipe;
   final ValueChanged<double?>? previewPage;
   final ValueListenable<double?>? bodyPage;
@@ -75,15 +89,24 @@ class _JovianTabDockState extends State<JovianTabDock>
   _LensContact? _latest;
   int? _frame;
   Duration? _motionStart;
-  double? _heldCollapse;
-  double _downX = 0;
+  Offset _dragOrigin = Offset.zero;
+  double _dragSlop = 0;
+  ({
+    TextDirection direction,
+    TextStyle? style,
+    List<NavigationDestination> items,
+  })?
+  _labelMeasurement;
+  double _widestLabel = 1;
   bool _cancelled = false;
   bool _suppressTap = false;
 
   List<GlobalKey> _makeAnchors() =>
       List.generate(widget.destinations.length, (_) => GlobalKey());
 
-  bool get _reducedMotion => MediaQuery.disableAnimationsOf(context);
+  bool get _reducedMotion =>
+      MediaQuery.disableAnimationsOf(context) ||
+      MediaQuery.accessibleNavigationOf(context);
 
   Duration _selectionDuration(Duration normal) =>
       widget.selectionFromBodySwipe ? normal ~/ 2 : normal;
@@ -127,9 +150,12 @@ class _JovianTabDockState extends State<JovianTabDock>
     _cancelled = false;
     _suppressTap = false;
     Tooltip.dismissAllToolTips();
-    _heldCollapse = widget.collapse;
-    _downX = event.localPosition.dx;
-    _latest = (x: _downX, travel: 0, page: null, time: event.timeStamp);
+    _dragOrigin = event.localPosition;
+    _dragSlop = math.max(
+      7,
+      computeHitSlop(event.kind, MediaQuery.gestureSettingsOf(context)),
+    );
+    _latest = (x: _dragOrigin.dx, travel: 0, page: null, time: event.timeStamp);
     _contact.value = _latest;
   }
 
@@ -162,9 +188,6 @@ class _JovianTabDockState extends State<JovianTabDock>
     if (confirmed) _confirmTab(slotAt(event.localPosition.dx));
     if (page != null) widget.previewPage?.call(null);
     if (_pointers.isEmpty) {
-      final held = _heldCollapse;
-      _heldCollapse = null;
-      if (held != widget.collapse) setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _pointers.isEmpty) _suppressTap = false;
       });
@@ -177,7 +200,14 @@ class _JovianTabDockState extends State<JovianTabDock>
     if (_cancelled || previous == null || !_pointers.contains(event.pointer))
       return;
     final x = event.localPosition.dx;
-    if (previous.page == null && (x - _downX).abs() < 7) return;
+    if (previous.page == null) {
+      final delta = event.localPosition - _dragOrigin;
+      if (delta.dy.abs() > delta.dx.abs()) {
+        if (delta.dy.abs() > _dragSlop) _dragOrigin = event.localPosition;
+        return;
+      }
+      if (delta.dx.abs() <= _dragSlop) return;
+    }
     _suppressTap = true;
     final elapsed = ((event.timeStamp - previous.time).inMicroseconds / 1000)
         .clamp(8.0, double.infinity);
@@ -238,8 +268,15 @@ class _JovianTabDockState extends State<JovianTabDock>
   }
 
   void _confirmTab(int index) {
-    if (index != widget.selected && widget.destinations[index].enabled)
-      widget.select(index);
+    if (!widget.destinations[index].enabled) return;
+    widget.select(index);
+    final platform = Theme.of(context).platform;
+    if (index != widget.selected &&
+        !kIsWeb &&
+        (platform == TargetPlatform.iOS ||
+            platform == TargetPlatform.android)) {
+      HapticFeedback.selectionClick();
+    }
   }
 
   Widget _destination(int index, NavigationDestination item) {
@@ -286,10 +323,21 @@ class _JovianTabDockState extends State<JovianTabDock>
           context,
         ).labelTextStyle?.resolve({WidgetState.selected}) ??
         theme.textTheme.labelMedium;
-    final measure = TextPainter(
-      textDirection: Directionality.of(context),
-      maxLines: 1,
+    final direction = Directionality.of(context);
+    final measurement = (
+      direction: direction,
+      style: style,
+      items: widget.destinations,
     );
+    if (_labelMeasurement != measurement) {
+      _widestLabel = _measureWidestLabel(direction, style);
+      _labelMeasurement = measurement;
+    }
+    return ((slotWidth - 4) / _widestLabel).clamp(0.0, 1.3);
+  }
+
+  double _measureWidestLabel(TextDirection direction, TextStyle? style) {
+    final measure = TextPainter(textDirection: direction, maxLines: 1);
     var widest = 1.0;
     try {
       for (final item in widget.destinations) {
@@ -300,7 +348,7 @@ class _JovianTabDockState extends State<JovianTabDock>
     } finally {
       measure.dispose();
     }
-    return ((slotWidth - 4) / widest).clamp(0.0, 1.3);
+    return widest;
   }
 
   @override
@@ -311,15 +359,9 @@ class _JovianTabDockState extends State<JovianTabDock>
         TabDockAppearanceScope.maybeOf(context)?.value ??
         const TabDockAppearance();
     final reduced = _reducedMotion;
-    final canCompact =
-        !reduced && MediaQuery.textScalerOf(context).scale(12) <= 14;
-    final collapse = canCompact
-        ? (_heldCollapse ?? widget.collapse).clamp(0.0, 1.0)
-        : 0.0;
-    final rowHeight = ui.lerpDouble(_rowHeight, 44, collapse)!;
-    final trayHeight = rowHeight + 2 * _trayPadding;
     final length = widget.destinations.length;
     final safePadding = MediaQuery.paddingOf(context);
+    final bottomInset = tabDockBottomInsetOf(context);
     final frameWidth =
         MediaQuery.sizeOf(context).width - safePadding.horizontal;
     final margin =
@@ -327,13 +369,14 @@ class _JovianTabDockState extends State<JovianTabDock>
           4.0,
           tabDockMargin,
         );
-    return SafeArea(
+    final dock = SafeArea(
       top: false,
+      bottom: false,
       minimum: EdgeInsets.fromLTRB(
         margin,
         _verticalMargin,
         margin,
-        _verticalMargin,
+        math.max(_bottomMargin, bottomInset),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -344,11 +387,11 @@ class _JovianTabDockState extends State<JovianTabDock>
           final slotWidth = (dockWidth - 2 * _trayPadding) / length;
           final baseWidth = (slotWidth - 8).clamp(
             1.0,
-            rowHeight * _lensAspectRatio,
+            _rowHeight * _lensAspectRatio,
           );
           final resting = Size(
             baseWidth,
-            (baseWidth / _lensAspectRatio).clamp(22.0, rowHeight),
+            (baseWidth / _lensAspectRatio).clamp(22.0, _rowHeight),
           );
           double slotCenter(num index) =>
               _trayPadding + (index + .5) * slotWidth;
@@ -368,7 +411,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                 onPointerCancel: (event) => _end(event, slotAt),
                 child: SizedBox(
                   width: dockWidth,
-                  height: trayHeight,
+                  height: _trayHeight,
                   child: AnimatedBuilder(
                     animation: Listenable.merge([_contact, widget.bodyPage]),
                     child: Positioned.fill(
@@ -377,7 +420,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: _maxLabelScale(context, slotWidth),
                           child: NavigationBar(
-                            height: rowHeight,
+                            height: _rowHeight,
                             backgroundColor: Colors.transparent,
                             surfaceTintColor: Colors.transparent,
                             indicatorColor: Colors.transparent,
@@ -428,36 +471,23 @@ class _JovianTabDockState extends State<JovianTabDock>
                         builder: (context, pose, navigation) {
                           final outline = tabLensOutline(
                             pose: pose,
-                            tray: Size(dockWidth, trayHeight),
+                            tray: Size(dockWidth, _trayHeight),
                             resting: resting,
                           );
+                          final inTransit =
+                              pose.press > 0 ||
+                              (pose.x - slotCenter(widget.selected)).abs() >
+                                  .01;
                           final tint = appearance.fillFor(brightness);
                           final lens = Positioned.fromRect(
                             key: const ValueKey('tab-glass-lens'),
                             rect: outline.bounds,
-                            child: CustomPaint(
-                              key: const ValueKey('tab-glass-rim'),
-                              painter: _GlassShadow(
-                                color: Colors.black.withValues(
-                                  alpha: (dark ? .30 : .15) * pose.press,
-                                ),
-                                blur: 7,
-                                drop: 3,
-                                outline: outline,
-                              ),
-                              foregroundPainter: _SelectionRim(
-                                outline,
-                                dark: dark,
-                                lift: pose.press,
-                              ),
-                              child: ClipPath(
-                                clipper: _SelectionClip(outline),
-                                child: ColoredBox(
-                                  color: tint.withValues(
-                                    alpha: tint.a * (1 - pose.press),
-                                  ),
-                                ),
-                              ),
+                            child: TabLensGlass(
+                              paintKey: const ValueKey('tab-glass-rim'),
+                              clipper: _SelectionClip(outline),
+                              tint: tint,
+                              dark: dark,
+                              lift: pose.press,
                             ),
                           );
                           return Stack(
@@ -487,9 +517,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                                         confirmation: _confirmation,
                                         brightness: brightness,
                                         reduced: reduced,
-                                        outline: pose.press > 0
-                                            ? outline
-                                            : null,
+                                        outline: inTransit ? outline : null,
                                         lift: pose.press,
                                         travel: pose.travel,
                                       ),
@@ -509,6 +537,13 @@ class _JovianTabDockState extends State<JovianTabDock>
           );
         },
       ),
+    );
+    // The dock owns the bottom inset. Prevent the underlying Material
+    // NavigationBar from adding the consumed system padding a second time.
+    return MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: dock,
     );
   }
 }
@@ -551,16 +586,6 @@ class _DockArtwork extends CustomPainter {
     if (root is! RenderBox) return;
     final lens = outline;
     final glass = lens?.path().shift(lens.bounds.topLeft);
-    final inset = lens == null
-        ? 0.0
-        : (lens.bounds.shortestSide * .12).clamp(3.0, 7.0);
-    final face = lens?.path(inset: inset).shift(lens.bounds.topLeft);
-    final rim = glass == null
-        ? null
-        : (Path()
-            ..fillType = PathFillType.evenOdd
-            ..addPath(glass, Offset.zero)
-            ..addPath(face!, Offset.zero));
     final exterior = glass == null
         ? null
         : (Path()
@@ -581,13 +606,14 @@ class _DockArtwork extends CustomPainter {
         anchor.size.center(Offset.zero),
         ancestor: root,
       );
+      // While crossing tabs the lens alone owns colour. This also erases
+      // the previous selection progressively as the trailing edge leaves.
       final current = i == selected;
+      final showFill = current && lens == null;
       final selectedGlyph = item.selectedIcon;
       final normal =
-          (current && selectedGlyph is TabGlyph ? selectedGlyph : icon).artwork(
-            brightness,
-            filled: current,
-          );
+          (showFill && selectedGlyph is TabGlyph ? selectedGlyph : icon)
+              .artwork(brightness, filled: showFill);
       final phase = reduced || !current ? 1.0 : confirmation.value;
       final scale = phase < .38
           ? ui.lerpDouble(1, 1.17, phase / .38)!
@@ -600,46 +626,28 @@ class _DockArtwork extends CustomPainter {
           lens.bounds.overlaps(
             Rect.fromCenter(center: center, width: 36, height: 32),
           );
-      if (covered) {
-        canvas.save();
-        canvas.clipPath(exterior!);
+      if (!covered) {
+        _drawGlyph(canvas, normal, iconCenter, scale: scale);
+        continue;
       }
-      _drawGlyph(canvas, normal, iconCenter, scale: scale);
-      if (!covered) continue;
+
+      // Transform both halves together. A separate magnified strip at the
+      // edge of the lens would break the outline where it meets the colour.
+      final offset = iconCenter.translate(pull, 0);
+      canvas.save();
+      canvas.clipPath(exterior!);
+      _drawGlyph(canvas, normal, offset, scale: scale, widthScale: widthScale);
       canvas.restore();
 
-      final filled = icon.artwork(brightness, filled: true);
-      final relative = center - lens.bounds.center;
       canvas.save();
-      canvas.clipPath(face!);
+      canvas.clipPath(glass!);
       _drawGlyph(
         canvas,
-        filled,
-        center.translate(pull, 0),
-        scale: 1,
+        icon.artwork(brightness, filled: true),
+        offset,
+        scale: scale,
         widthScale: widthScale,
       );
-      canvas.restore();
-
-      final nx = relative.dx / lens.bounds.width;
-      final ny = relative.dy / lens.bounds.height;
-      final distance = math.sqrt(nx * nx + ny * ny);
-      final influence = math.max(0.0, 1 - 1.7 * distance);
-      final rimCenter =
-          center + relative * (.22 * influence * influence * lift);
-      final angle = math.atan2(ny, nx);
-      final drift = distance > 0 ? 2.8 * lift / distance : 0.0;
-      canvas.save();
-      canvas.clipPath(rim!);
-      canvas.translate(
-        rimCenter.dx - nx * drift + pull,
-        rimCenter.dy - ny * drift,
-      );
-      if (extension > 0) canvas.scale(widthScale, 1);
-      canvas.rotate(angle);
-      canvas.scale(1 + .52 * lift, 1 - .17 * lift);
-      canvas.rotate(-angle);
-      _drawGlyph(canvas, filled, Offset.zero, scale: 1 + .24 * lift);
       canvas.restore();
     }
   }
@@ -693,7 +701,7 @@ class _Tray extends StatelessWidget {
         decoration: frostedGlassDecoration(
           dark: dark,
           borderRadius: _capsule,
-          tintOpacity: dark && softBackdrop ? subtleDarkGlassOpacity : null,
+          softBackdrop: softBackdrop,
         ),
         child: Stack(fit: StackFit.expand, children: [selection]),
       ),
@@ -701,105 +709,14 @@ class _Tray extends StatelessWidget {
   );
 }
 
-class _SelectionClip extends CustomClipper<Path> {
+class _SelectionClip extends TabLensClipper {
   const _SelectionClip(this.outline);
 
   final TabLensOutline outline;
 
   @override
-  Path getClip(Size size) => outline.path();
+  Path getClip(Size size, {double inset = 0}) => outline.path(inset: inset);
 
   @override
   bool shouldReclip(_SelectionClip oldClipper) => outline != oldClipper.outline;
-}
-
-class _SelectionRim extends CustomPainter {
-  const _SelectionRim(this.outline, {required this.dark, required this.lift});
-
-  final TabLensOutline outline;
-  final bool dark;
-  final double lift;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Keep one backdrop sample and paint the lifted glass edge over it.
-    final rim = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [
-        Colors.white.withValues(alpha: (dark ? .20 : .62) + lift * .34),
-        Colors.white.withValues(alpha: dark ? .08 : .24),
-        Colors.black.withValues(alpha: (dark ? .10 : .085) + lift * .22),
-      ],
-      stops: const [0, .52, 1],
-    );
-    if (lift > 0) {
-      canvas.drawPath(
-        outline.path(inset: 1.8),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.1)
-          ..color = Colors.white.withValues(alpha: (dark ? .12 : .48) * lift),
-      );
-    }
-    canvas.drawPath(
-      outline.path(inset: 1),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.15 + lift * .65
-        ..shader = rim.createShader(Offset.zero & size),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_SelectionRim oldDelegate) =>
-      outline != oldDelegate.outline ||
-      dark != oldDelegate.dark ||
-      lift != oldDelegate.lift;
-}
-
-class _GlassShadow extends CustomPainter {
-  const _GlassShadow({
-    required this.color,
-    required this.blur,
-    required this.drop,
-    required this.outline,
-  });
-
-  final Color color;
-  final double blur;
-  final double drop;
-  final TabLensOutline outline;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (color.a == 0) return;
-    final bounds = Offset.zero & size;
-    final glass = outline.path();
-    final exterior = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(bounds.inflate(2 * blur + drop))
-      ..addPath(glass, Offset.zero);
-    // Keep the shadow outside the glass lens itself.
-    canvas.save();
-    canvas.clipPath(exterior);
-    canvas.drawPath(
-      glass.shift(Offset(0, drop)),
-      Paint()
-        ..color = color
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          ui.Shadow.convertRadiusToSigma(blur),
-        ),
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_GlassShadow oldDelegate) =>
-      color != oldDelegate.color ||
-      blur != oldDelegate.blur ||
-      drop != oldDelegate.drop ||
-      outline != oldDelegate.outline;
 }

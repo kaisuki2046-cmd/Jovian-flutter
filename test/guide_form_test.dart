@@ -33,6 +33,12 @@ void main() {
         JovianApp(initialTab: JovianTab.divination, onlineGuide: online),
       );
       await tester.pumpAndSettle();
+      final practice = find.byKey(const ValueKey('try-tarot'));
+      expect(practice.hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(practice).dy,
+        greaterThan(tester.getBottomLeft(find.byType(TextFormField)).dy),
+      );
       expect(find.byType(TabBar), findsNothing);
       expect(find.text('手动起盘'), findsNothing);
       expect(find.text('自动起盘'), findsNothing);
@@ -105,6 +111,10 @@ void main() {
     await tester.pumpWidget(const JovianApp(initialTab: JovianTab.divination));
     await tester.pumpAndSettle();
     expect(find.text('算事服务当前未连接，暂时无法发送问题。'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('try-tarot')).hitTestable(),
+      findsOneWidget,
+    );
     final field = find.byType(TextFormField);
     await tester.enterText(field, divinationFixtureDetails);
     await tester.pump();

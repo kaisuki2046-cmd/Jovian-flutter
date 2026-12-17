@@ -6,6 +6,7 @@ environment:
   sdk: ^3.10.0
 dependencies:
   audioplayers: ^6.8.1
+  crypto: ^3.0.8
   cupertino_ui: ^1.1.7
   file_selector: ^1.1.0
   flutter:
@@ -52,6 +53,9 @@ flutter:
       fonts:
         - asset: src/ui/assets/JovianSynastrySerif-Medium.ttf
           weight: 500
+    - family: JovianCalendar
+      fonts:
+        - asset: src/features/fortune/assets/Fredoka.ttf
     - family: JovianChartSymbols
       fonts:
         - asset: src/features/destiny/assets/NotoSansSymbols-Regular.ttf
@@ -64,6 +68,7 @@ flutter:
     - src/ui/assets/JovianSynastrySerif-OFL.txt
     - src/features/account/history/assets/assistant-letter/index.html
     - src/features/account/history/assets/assistant-letter/assets/
+    - src/features/account/history/assets/zodiac/
     - src/features/account/reading-profile/assets/
     - src/features/destiny/assets/birth_places.json
     - src/features/destiny/assets/celestial-orb.png
@@ -77,8 +82,29 @@ flutter:
     - src/features/fortune/assets/calendar-assistant-hand-drawn.png
     - src/features/fortune/assets/note_stickers/
     - src/features/fortune/assets/outing/
+    - src/features/fortune/assets/wealth-coin.png
+    - src/features/fortune/assets/Fredoka-OFL.txt
     - src/features/social/assets/orbit.mp4
     - src/features/social/assets/message-emoji-OFL.txt
     - src/features/social/assets/avatars/
     - src/features/synastry/assets/
+    # Only MediaPipe's WASM is fetched once and verified by doodle_runtime.dart.
+    - {path: web/doodle/native.html, platforms: [android, ios]}
+    - {path: web/doodle/doodle.js, platforms: [android, ios]}
+    - {path: web/doodle/compose.js, platforms: [android, ios]}
+    - {path: web/doodle/landmarks.js, platforms: [android, ios]}
+    - {path: web/doodle/portrait.js, platforms: [android, ios]}
+    - {path: web/doodle/sketch.js, platforms: [android, ios]}
+    - {path: web/doodle/subject.js, platforms: [android, ios]}
+    - {path: web/doodle/cut.bin, platforms: [android, ios]}
+    - {path: web/doodle/ink.bin, platforms: [android, ios]}
+    - {path: web/doodle/face_landmarker.task, platforms: [android, ios]}
+    - {path: web/doodle/net.js, platforms: [android, ios]}
+    - {path: web/doodle/lane.js, platforms: [android, ios]}
+    - {path: web/doodle/solo.wasm, platforms: [android, ios]}
+    - {path: web/doodle/pool.wasm, platforms: [android, ios]}
+    - {path: web/doodle/vision_bundle.js, platforms: [android, ios]}
+    - {path: web/doodle/vision_wasm_internal.js, platforms: [android, ios]}
+    - {path: web/doodle/Illustration-LICENSE.txt, platforms: [android, ios]}
+    - {path: web/doodle/U2Net-LICENSE.txt, platforms: [android, ios]}
     - tool/legacy_compute/native_assets/

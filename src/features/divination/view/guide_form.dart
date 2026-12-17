@@ -10,7 +10,8 @@ import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 import '../../../ui/swipe_back.dart';
-import '../../../ui/reading_theme.dart';
+import '../../../ui/theme.dart'
+    show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 
 import 'composer_attachment.dart';
 import 'composer_attachment_view.dart';
@@ -810,7 +811,8 @@ class _GuideFormState extends State<GuideForm>
     super.build(context);
     final online = widget.online;
     final returnFromHistory = widget.returnFromHistory;
-    final (width: actionWidth, :edge, :iconSize) = jovianToolbarAction;
+    final (width: actionWidth, :edge, :iconSize) =
+        jovianTabToolbarActionMetrics(context);
     final deliveringReport =
         widget.active &&
         _ritualRoute == null &&
@@ -845,7 +847,7 @@ class _GuideFormState extends State<GuideForm>
           : AppBar(
               automaticallyImplyLeading: false,
               forceMaterialTransparency: true,
-              toolbarHeight: jovianToolbarHeight,
+              toolbarHeight: jovianTabToolbarHeight(context),
               leadingWidth: edge + actionWidth,
               leading: Padding(
                 padding: EdgeInsetsDirectional.only(start: edge),
@@ -966,7 +968,10 @@ class _GuideFormState extends State<GuideForm>
       formKey: _form,
       controller: _question,
       focusNode: _questionFocus,
-      historyButton: _historyAction(context, jovianToolbarAction.iconSize),
+      historyButton: _historyAction(
+        context,
+        jovianTabToolbarActionMetrics(context).iconSize,
+      ),
       backButton: widget.returnFromHistory == null
           ? null
           : BackButton(onPressed: widget.returnFromHistory),
@@ -1010,18 +1015,14 @@ class _GuideFormState extends State<GuideForm>
       ],
       details: [
         if (_canPreview ||
-            (const bool.fromEnvironment('JOVIAN_TAROT_PREVIEW') &&
-                !busy &&
-                previousQuestion == null &&
-                reading == null))
+            (!busy && previousQuestion == null && reading == null))
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 4,
             children: [
-              if (const bool.fromEnvironment('JOVIAN_TAROT_PREVIEW'))
-                const LocalTarotEntry(),
+              const LocalTarotEntry(),
               if (_canPreview)
                 OutlinedButton.icon(
                   key: const ValueKey('preview-reading-report'),
@@ -1087,7 +1088,10 @@ class _GuideFormState extends State<GuideForm>
     return GuideLanding(
       controller: _question,
       pausedQuestion: ritual.question,
-      historyButton: _historyAction(context, jovianToolbarAction.iconSize),
+      historyButton: _historyAction(
+        context,
+        jovianTabToolbarActionMetrics(context).iconSize,
+      ),
       backButton: widget.returnFromHistory == null
           ? null
           : BackButton(onPressed: widget.returnFromHistory),

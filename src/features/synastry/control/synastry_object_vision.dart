@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:image_picker/image_picker.dart';
+import 'local_doodle.dart';
 import 'photo_input_native.dart'
     if (dart.library.js_interop) 'photo_input_web.dart';
 
@@ -12,10 +14,14 @@ const _edge = 192;
 typedef ObjectGuess = ({String? name, String color});
 typedef PhotoReader = Future<Uint8List?> Function(ImageSource source);
 
-Future<Uint8List?> pickObjectPhoto(ImageSource source) => pickPhoto(source);
+Future<Uint8List?> pickObjectPhoto(ImageSource source) {
+  // Keep the user gesture synchronous so browsers can open the picker.
+  unawaited(prepareLocalDoodle());
+  return pickPhoto(source);
+}
 
-/// Photos stay on the device. A centered crop keeps the object in focus and
-/// gives the network the RGB input it was trained on, without EXIF data.
+/// Fit the entire photograph into the classifier thumbnail. A small neutral
+/// margin keeps off-centre objects and their corners visible.
 Future<ObjectGuess> identifyObject(Uint8List photo) async {
   final codec = await ui.instantiateImageCodec(photo);
   final ui.Image image;
@@ -24,18 +30,21 @@ Future<ObjectGuess> identifyObject(Uint8List photo) async {
   } finally {
     codec.dispose();
   }
-  final src = ui.Rect.fromCenter(
-    center: ui.Offset(image.width / 2, image.height / 2),
-    width: math.min(image.width, image.height).toDouble(),
-    height: math.min(image.width, image.height).toDouble(),
+  final scale = (_edge - 8) / math.max(image.width, image.height);
+  final target = ui.Rect.fromCenter(
+    center: const ui.Offset(_edge / 2, _edge / 2),
+    width: image.width * scale,
+    height: image.height * scale,
   );
   final recorder = ui.PictureRecorder();
-  ui.Canvas(recorder).drawImageRect(
-    image,
-    src,
-    const ui.Rect.fromLTWH(0, 0, 192, 192),
-    ui.Paint()..filterQuality = ui.FilterQuality.medium,
-  );
+  ui.Canvas(recorder)
+    ..drawColor(const ui.Color(0xffe5e5e5), ui.BlendMode.src)
+    ..drawImageRect(
+      image,
+      ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      target,
+      ui.Paint()..filterQuality = ui.FilterQuality.medium,
+    );
   final picture = recorder.endRecording();
   image.dispose();
   final thumb = await picture.toImage(_edge, _edge);
@@ -52,7 +61,10 @@ Future<ObjectGuess> identifyObject(Uint8List photo) async {
     input[i * 3 + 1] = g;
     input[i * 3 + 2] = b;
     final x = i % _edge - 96, y = i ~/ _edge - 96;
-    if (x * x + y * y < 50 * 50 && rgba[i * 4 + 3] > 127) {
+    if (x * x + y * y < 50 * 50 &&
+        x.abs() < target.width / 2 &&
+        y.abs() < target.height / 2 &&
+        rgba[i * 4 + 3] > 127) {
       final name = _color(r, g, b);
       colors[name] = (colors[name] ?? 0) + 1;
     }
@@ -125,6 +137,45 @@ class _MobileNet {
   late final int _buffers = _vector(_model, 4);
   late final int _ops = _vector(_graph, 3);
 
+  // Keep the 1x1 products out of the async state machine. All terms are
+  // integers. Use the same bias and quantize once after the entire dot.
+  @pragma('dart2js:noInline')
+  static void _pointwise(
+    Uint8List src,
+    Int16List weights,
+    Uint8List dst,
+    List<int> bias,
+    int channels,
+    int start,
+    int cells,
+    double multiplier,
+    int zero,
+  ) {
+    final count = bias.length;
+    for (int cell = start; cell < start + cells; cell++) {
+      final x = cell * channels;
+      for (int c = 0; c < count; c++) {
+        int sum = bias[c];
+        final k = c * channels;
+        int q = 0;
+        for (; q + 3 < channels; q += 4) {
+          sum +=
+              src[x + q] * weights[k + q] +
+              src[x + q + 1] * weights[k + q + 1] +
+              src[x + q + 2] * weights[k + q + 2] +
+              src[x + q + 3] * weights[k + q + 3];
+        }
+        for (; q < channels; q++) {
+          sum += src[x + q] * weights[k + q];
+        }
+        dst[cell * count + c] = ((sum * multiplier).round() + zero).clamp(
+          0,
+          255,
+        );
+      }
+    }
+  }
+
   Future<String?> predict(Uint8List input) async {
     final clock = Stopwatch()..start();
     // Initial 3x3 convolution, then 13 pairs of depthwise and pointwise
@@ -174,32 +225,39 @@ class _MobileNet {
           await Future<void>.delayed(Duration.zero);
           clock.reset();
         }
+        if (kernel == 1) {
+          _pointwise(
+            input,
+            w,
+            output,
+            bias,
+            channels,
+            row * size,
+            size,
+            multiplier,
+            yZero,
+          );
+          continue;
+        }
         for (int col = 0; col < size; col++) {
           final cell = row * size + col;
           for (int c = 0; c < count; c++) {
             int sum = bias[c];
-            if (kernel == 1) {
-              final x = cell * channels, k = c * channels;
-              for (int q = 0; q < channels; q++) {
-                sum += input[x + q] * w[k + q];
-              }
-            } else {
-              // SAME padding for a 3x3 kernel on these even-sized maps.
-              for (int dy = 0; dy < 3; dy++) {
-                final y = row * stride + dy - (2 - stride);
-                if (y < 0 || y >= dim) continue;
-                for (int dx = 0; dx < 3; dx++) {
-                  final x = col * stride + dx - (2 - stride);
-                  if (x < 0 || x >= dim) continue;
-                  final start = (y * dim + x) * channels;
-                  final tap = (dy * 3 + dx) * channels;
-                  if (layer == 0) {
-                    for (int q = 0; q < channels; q++) {
-                      sum += (input[start + q] - xZero) * w[c * 27 + tap + q];
-                    }
-                  } else {
-                    sum += input[start + c] * w[tap + c];
+            // SAME padding for a 3x3 kernel on these even-sized maps.
+            for (int dy = 0; dy < 3; dy++) {
+              final y = row * stride + dy - (2 - stride);
+              if (y < 0 || y >= dim) continue;
+              for (int dx = 0; dx < 3; dx++) {
+                final x = col * stride + dx - (2 - stride);
+                if (x < 0 || x >= dim) continue;
+                final start = (y * dim + x) * channels;
+                final tap = (dy * 3 + dx) * channels;
+                if (layer == 0) {
+                  for (int q = 0; q < channels; q++) {
+                    sum += (input[start + q] - xZero) * w[c * 27 + tap + q];
                   }
+                } else {
+                  sum += input[start + c] * w[tap + c];
                 }
               }
             }
@@ -225,6 +283,7 @@ class _MobileNet {
 // Offer a name only for a known everyday category. The editor always
 // accepts a different name, including things outside the network's labels.
 const _objects = <int, String>{
+  334: '仓鼠',
   399: '算盘',
   402: '手风琴',
   403: '吉他',

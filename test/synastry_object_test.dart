@@ -1,4 +1,9 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'dart:io';
+import '../src/features/synastry/model/local_art.dart';
+import '../src/features/synastry/control/local_capture.dart';
+import '../src/features/synastry/view/local_photo_preview.dart';
+import '../src/features/synastry/view/playful_report.dart';
 import 'package:image_picker/image_picker.dart';
 import '../src/features/synastry/view/synastry_object_editor.dart';
 import '../src/features/synastry/view/synastry_object_page.dart';
@@ -14,7 +19,7 @@ import '../src/features/synastry/view/synastry_modes.dart';
 import '../src/features/synastry/view/synastry_page.dart';
 import '../src/features/synastry/view/synastry_pair_header.dart';
 import '../src/features/synastry/view/synastry_relationship_picker.dart';
-import '../src/ui/reading_theme.dart';
+import '../src/ui/theme.dart';
 
 final people = find.byKey(const ValueKey('synastry-people'));
 final items = find.byKey(const ValueKey('synastry-items'));
@@ -213,9 +218,9 @@ void main() {
       final startPosition = tester.getCenter(go);
       await tester.tap(go);
       await tester.pumpAndSettle();
-      expect(find.text('一个人'), findsOneWidget);
-      await tester.tap(find.text('一件物品'));
-      await tester.pumpAndSettle();
+      expect(find.text('选择搭子'), findsNothing);
+      expect(find.text('一个人'), findsNothing);
+      expect(find.text('一件物品'), findsNothing);
       expect(find.text('拍照识别'), findsOneWidget);
       expect(find.text('从相册选择'), findsOneWidget);
       await tester.tap(find.text('手动填写'));
@@ -379,9 +384,6 @@ void main() {
     expect(funPerson.hitTestable(), findsOneWidget);
     await tester.tap(add);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('一件物品'));
-    await tester.tap(find.text('一件物品'));
-    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('手动填写'));
     await tester.tap(find.text('手动填写'));
     await tester.pumpAndSettle();
@@ -396,68 +398,123 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'nickname match stays distinct from an item and supports replacement',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MediaQuery(
-            data: const MediaQueryData(
-              size: Size(390, 844),
-              disableAnimations: true,
-            ),
-            child: Scaffold(
+  for (final rename in [false, true]) {
+    testWidgets(
+      'photo waits for start and supports optional rename ($rename)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 730);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final captured = Completer<LocalCapture>();
+        final png = File(
+          'src/features/synastry/assets/chips.png',
+        ).readAsBytesSync();
+        final art = LocalDoodle(
+          color: png,
+          suggestion: null,
+          seed: 42,
+          segmented: true,
+          wide: false,
+        );
+        var attempts = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: jovianTheme(Brightness.light),
+            home: Scaffold(
               body: Center(
                 child: SynastryObjectPage(
-                  active: true,
+                  active: false,
                   progress: const AlwaysStoppedAnimation(1),
-                  person: '小可',
+                  person: '测试',
                   profileKey: 'example',
-                  width: 345,
-                  available: 470,
                   onPersonPressed: () {},
+                  width: 350,
+                  available: 620,
+                  pick: (source) async =>
+                      source == ImageSource.camera ? null : png,
+                  capture: (bytes) {
+                    expect(bytes, same(png));
+                    attempts++;
+                    return captured.future;
+                  },
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(add);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('一个人'));
-      await tester.pumpAndSettle();
-      expect(find.text('选择照片'), findsOneWidget);
-      expect(find.text('拍照识别'), findsNothing);
-      expect(find.text('品牌（选填）'), findsNothing);
-      final save = find.widgetWithText(FilledButton, '确认');
-      expect(tester.widget<FilledButton>(save).onPressed, isNull);
-      await tester.enterText(find.byType(TextField), ' 小鼠标 ');
-      await tester.pumpAndSettle();
-      await tester.tap(save);
-      await tester.pumpAndSettle();
-      expect(find.text('小鼠标'), findsOneWidget);
-      await tester.tap(edit);
-      await tester.pumpAndSettle();
-      expect(find.text('对方的昵称'), findsOneWidget);
-      await tester.tap(find.byTooltip('关闭'));
-      await tester.pumpAndSettle();
-      await tester.tap(go);
-      await tester.pumpAndSettle();
-      expect(find.text('小可  ×  小鼠标'), findsOneWidget);
-      expect(find.text('指哪打哪'), findsNothing);
-      expect(find.textContaining(RegExp('^(默契|反差)搭子')), findsOneWidget);
-      await tester.tap(find.text('换个搭子'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('一件物品'));
-      await tester.pumpAndSettle();
-      expect(find.text('手动填写'), findsOneWidget);
-      await tester.tap(find.byTooltip('关闭'));
-      await tester.pumpAndSettle();
-      expect(find.text('小鼠标'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
+        );
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('从相册选择'));
+        await tester.pumpAndSettle();
+        expect(attempts, 0);
+        expect(find.byType(DrawingProgress), findsNothing);
+        expect(find.byType(ObjectDetailsEditor), findsNothing);
+        expect(edit, findsOneWidget);
+        final photo = find.descendant(
+          of: find.byKey(const ValueKey('synastry-object-motion')),
+          matching: find.byType(Image),
+        );
+        expect(photo, findsOneWidget);
+        final provider = tester.widget<Image>(photo).image as ResizeImage;
+        expect((provider.imageProvider as MemoryImage).bytes, same(png));
+        await tester.tap(go);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(attempts, 1);
+        expect(find.byType(DrawingProgress), findsOneWidget);
+        if (rename) {
+          // A late result from a dismissed sheet must never open a report.
+          await tester.tap(find.byTooltip('关闭'));
+          await tester.pumpAndSettle();
+          expect(photo, findsOneWidget);
+          expect(find.byType(PlayfulReport), findsNothing);
+        }
+        captured.complete((name: '仓鼠', color: '棕色', drawing: art));
+        await tester.pumpAndSettle();
+        if (rename) {
+          expect(find.byType(PlayfulReport), findsNothing);
+          await tester.tap(go);
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('识别信息'), findsOneWidget);
+        final field = find.byType(TextField).first;
+        final input = tester.widget<TextField>(field);
+        expect(input.controller!.text, isEmpty);
+        expect(input.decoration!.hintText, '仓鼠');
+        expect(find.text('给它起个名字（选填）'), findsOneWidget);
+        final image = find.byKey(const ValueKey('playful-color-preview'));
+        expect(
+          (tester.widget<Image>(image).image as MemoryImage).bytes,
+          same(png),
+        );
+        final submit = find.widgetWithText(FilledButton, '生成趣味合盘');
+        expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+        if (rename) {
+          await tester.enterText(field, '团团');
+          await tester.pump();
+          await tester.ensureVisible(find.text('重拍'));
+          await tester.tap(find.text('重拍'));
+          await tester.pumpAndSettle();
+          expect(find.text('团团'), findsOneWidget);
+        }
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 450));
+        expect(
+          tester
+              .widget<PlayfulReport>(find.byType(PlayfulReport))
+              .report
+              .partner,
+          rename ? '团团' : '仓鼠',
+        );
+        expect(attempts, rename ? 2 : 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('photo cancellation and retry never replace entered details', (
     tester,
   ) async {
@@ -466,8 +523,9 @@ void main() {
         home: Scaffold(
           body: ObjectDetailsEditor(
             initial: const SynastryObject(name: '耳机', color: '蓝色'),
-            pick: (source) async =>
-                source == ImageSource.camera ? null : Uint8List(2),
+            pick: (source) async => source == ImageSource.camera
+                ? null
+                : throw const FormatException(),
             identify: (_) async => throw const FormatException(),
           ),
         ),
@@ -478,12 +536,12 @@ void main() {
     expect(find.text('耳机'), findsOneWidget);
     await tester.tap(find.text('从相册选择'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('可以重试'), findsOneWidget);
+    expect(find.textContaining('无法打开'), findsOneWidget);
     expect(find.text('蓝色'), findsOneWidget);
   });
 
   testWidgets(
-    'complete profile can compare, mouse moves, and returning keeps the item',
+    'complete profile can compare, mouse moves, and returning restores the plus',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -503,8 +561,6 @@ void main() {
         ),
       );
       await tester.tap(add);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('一件物品'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('手动填写'));
       await tester.pumpAndSettle();
@@ -530,7 +586,8 @@ void main() {
       await tester.tap(find.byTooltip('关闭'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(edit, findsOneWidget);
+      expect(add, findsOneWidget);
+      expect(edit, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

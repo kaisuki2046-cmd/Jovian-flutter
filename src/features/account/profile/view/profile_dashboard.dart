@@ -47,7 +47,7 @@ class ProfileDashboard extends StatelessWidget {
             tooltip: context.uiLabel('设置'),
             onPressed: openSettings,
             icon: const Icon(Icons.settings_outlined),
-            iconSize: 17,
+            iconSize: actions.iconSize,
           ),
         ),
         SizedBox(width: actions.edge),

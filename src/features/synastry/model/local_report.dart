@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'local_art.dart';
 import 'playful_sample.dart';
 
@@ -239,50 +241,44 @@ const _misc = <_Bit>[
   ),
 ];
 
-PlayfulSample localReport(String name, LocalDoodle art) {
+PlayfulSample localReport(
+  String name,
+  LocalDoodle art, {
+  int? meterSeed,
+  bool legacyMeters = false,
+}) {
   final key = name.toLowerCase().trim();
-  final snack = RegExp('薯片|乐事|薯条|chips').hasMatch(key);
-  final tea =
-      !key.contains('奶茶') &&
-      !key.contains('果茶') &&
-      RegExp('茶|茉莉|清抹|乌龙|龙井').hasMatch(key);
-  if (snack || tea) {
-    final base = playfulSamples[snack ? 0 : 1];
-    return (
-      asset: '',
-      drawing: art,
-      note: base.note,
-      chips: snack,
-      partner: name,
-      title: base.title,
-      alt: '照片里的${name}说，',
-      lines: base.lines,
-      meters: base.meters,
-      outcomes: base.outcomes,
-      other: base.other,
-      insight: snack
-          ? base.insight.replaceAll('青柠粉', '调味粉')
-          : '你每次伸手，它以为这次终于轮到自己了。结果你只是嫌它挡着屏幕，把它从电脑左边换到了右边。',
-      advice: snack ? base.advice : '下次想歇一会儿，就把手里的事放一放。和它碰个杯，让最后一口也能准时下班。',
-      hook: base.hook,
-      cta: base.cta,
-      cardTitle: base.cardTitle,
-      sheetTitle: base.sheetTitle,
-      question: base.question,
-      again: base.again,
-      souvenir: base.souvenir,
-      replies: base.replies,
-    );
-  }
   final bit = _bits.firstWhere(
     (b) => b.$1.split('|').any(key.contains),
     orElse: () => _misc[art.seed % _misc.length],
   );
   final (_, title, note, setup, punch, line, details, job) = bit;
-  final closeness = 91 + art.seed % 10;
+  final roll = legacyMeters ? null : meterSeed ?? Random().nextInt(1 << 30);
+  final random = Random(roll ?? art.seed);
+  final labels = <List<String>>[
+    ['形影不离', '出门惦记', '同框频率', '专属席位'],
+    ['默契程度', '眼神交流', '彼此偏心', '互相拆台'],
+    ['下班概率', '偷懒天分', '抢镜欲望', '失踪本领'],
+  ];
+  if (key.contains('伞')) labels[0].addAll(['雨天出勤', '晴天随行']);
+  if (key.contains('猫') || key.contains('狗'))
+    labels[2].addAll(['争宠指数', '霸座本领']);
+  final meters = legacyMeters
+      ? ['形影不离', '默契程度', '下班概率']
+      : [for (final group in labels) group[random.nextInt(group.length)]];
+  // Give each report a distinct profile. Each reading varies around the
+  // same profile so switching answers still feels like the same pair.
+  final anchors = List.generate(meters.length, (_) => 10 + random.nextInt(81));
+  List<int> values(List<int> legacy) => legacyMeters
+      ? legacy
+      : [
+          for (final anchor in anchors)
+            (anchor + random.nextInt(27) - 13).clamp(1, 100),
+        ];
   final n = 3 + art.seed % 6;
   final shortName = String.fromCharCodes(name.runes.take(8));
   return (
+    meterSeed: roll,
     asset: '',
     drawing: art,
     note: note,
@@ -295,15 +291,15 @@ PlayfulSample localReport(String name, LocalDoodle art) {
       '拍完了吗？\n我快端不住了。',
       '你说随便拍。\n这是第 $n 张。',
       '我不叫东西。\n我有编制。',
-      '再戳一下，\n我就要转正了。',
+      '今天表现好，\n我能转正吗？',
     ],
-    meters: ['形影不离', '默契程度', '下班概率'],
+    meters: meters,
     outcomes: [
       (
         answer: '这就是我俩平常的样子',
         setup: setup,
         punch: punch,
-        values: [100, closeness, art.seed % 6],
+        values: values([100, 91 + art.seed % 10, art.seed % 6]),
         sign: '月亮合金星',
         explain: details,
       ),
@@ -311,7 +307,7 @@ PlayfulSample localReport(String name, LocalDoodle art) {
         answer: '每天都在找，找到就忘了拿它干嘛',
         setup: '今天你找了它 $n 次。',
         punch: '它说「这也算被惦记吧。」',
-        values: [99, 72, 0],
+        values: values([99, 72, 0]),
         sign: '水星落第十二宫',
         explain: '你翻过口袋、柜子和沙发缝，最后在你刚刚发给朋友的照片里看到了${shortName}。它一直在第一排。',
       ),
@@ -319,7 +315,7 @@ PlayfulSample localReport(String name, LocalDoodle art) {
         answer: '想换个新的，又一直舍不得',
         setup: '你偷偷看了 $n 个同款。',
         punch: '它偷偷又好用了三年。',
-        values: [100, 98, 1],
+        values: values([100, 98, 1]),
         sign: '金星拱土星',
         explain: '每次你打开购物软件，$shortName 就突然变得特别争气。快递还没到，你已经开始给旧的安排退休住所。',
       ),

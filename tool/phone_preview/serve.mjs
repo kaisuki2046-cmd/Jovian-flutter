@@ -46,6 +46,10 @@ createServer(async (request, response) => {
       return;
     }
     response.writeHead(200, {
+      // The packaged drawing workers can share their WASM arena only in an
+      // isolated document. Apply to the phone shell, Flutter and workers.
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
       'Cache-Control': 'no-store',
       'Content-Type': types.get(extname(file).toLowerCase()) ?? 'application/octet-stream',
       'Content-Length': metadata.size,

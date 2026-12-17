@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
@@ -84,9 +85,27 @@ void main() {
       ];
       final inbox = await pixels(margins);
       expect(inbox, everyElement(themeColor));
+      final rightButton = tester.getCenter(find.byTooltip('新建会话'));
+      final leftButton = tester.getCenter(find.byTooltip('消息菜单'));
+      await tester.tap(find.byKey(const ValueKey(JovianTab.divination)));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(find.byTooltip('新对话')),
+        within(distance: .1, from: rightButton),
+      );
+      expect(
+        tester.getCenter(find.byTooltip('会话历史')),
+        within(distance: .1, from: leftButton),
+      );
       for (final tab in [JovianTab.synastry, JovianTab.account]) {
         await tester.tap(find.byKey(ValueKey(tab)));
         await tester.pumpAndSettle();
+        final tooltip = tab == JovianTab.synastry ? '合盘记录' : '设置';
+        expect(
+          tester.getCenter(find.byTooltip(tooltip)),
+          within(distance: .1, from: rightButton),
+          reason: tooltip,
+        );
         final title = find.descendant(
           of: find.byType(AppBar),
           matching: find.text(tab.label),
@@ -685,20 +704,49 @@ void main() {
     final close = find.byTooltip('关闭报告');
     expect(archive, findsNothing);
     expect(back, findsNothing);
+    expect(_orbitImage(tester), endsWith('/01_aries.png'));
+    final cover = find
+        .ancestor(
+          of: find.byKey(const ValueKey('personal-report-zodiac-art')),
+          matching: find.byType(Stack),
+        )
+        .first;
+    final dots = find.descendant(of: cover, matching: find.byType(CustomPaint));
+    expect(dots, paints..circle(color: const Color(0xffef4651)));
+    expect(dots, paintsExactlyCountTimes(#drawRawAtlas, 0));
 
     await tester.tap(find.text('星座'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     final previous = find.byTooltip('上一张星座卡');
+    expect(_orbitImage(tester), endsWith('/01_aries.png'));
     expect(previous.hitTestable(), findsOneWidget);
     expect(tester.getCenter(back).dx, lessThan(bounds.center.dx));
     expect(tester.getCenter(back).dy, tester.getCenter(close).dy);
     expect(archive, findsNothing);
     expect(tester.getRect(sheet), bounds);
+    final ring = tester.getRect(
+      find.byKey(const ValueKey('personal-report-zodiac-orbit')),
+    );
+    expect(find.text('轻点圆环或左右滑动切换卡片'), findsOneWidget);
+    await tester.tapAt(
+      ring.center + Offset(-ring.width * .32, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(find.text('北交白羊'), findsOneWidget);
+    await tester.tapAt(
+      ring.center + Offset(ring.width * .12, -ring.height * .3),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('太阳白羊'), findsOneWidget);
     await tester.tap(previous);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 2200));
     expect(find.text('天顶金牛'), findsOneWidget);
+    expect(_orbitImage(tester), endsWith('/02_taurus.png'));
     expect(tester.hasRunningAnimations, isTrue);
 
     platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
@@ -712,6 +760,26 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('太阳白羊'), findsOneWidget);
+    expect(_orbitImage(tester), endsWith('/01_aries.png'));
+    Future<void> pickSector(double degrees) async {
+      await tester.tapAt(
+        ring.center +
+            Offset.fromDirection(
+              (degrees - 90) * math.pi / 180,
+              ring.width * .32,
+            ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pickSector(306);
+    expect(find.text('婚神巨蟹'), findsOneWidget);
+    expect(find.text('共同养出归属感').hitTestable(), findsOneWidget);
+    await tester.tapAt(ring.center);
+    await tester.tapAt(ring.topLeft + const Offset(3, 3));
+    await tester.pumpAndSettle();
+    expect(find.text('婚神巨蟹'), findsOneWidget);
+    await pickSector(24);
     final next = find.byTooltip('下一张星座卡');
     final sampleCards = [
       ('核心性格与自我认同', '从第一步找到自己'),
@@ -729,6 +797,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('（$meaning）').hitTestable(), findsOneWidget);
       expect(find.text(focus).hitTestable(), findsOneWidget);
+    }
+    const centers = <double>[24, 72, 120, 162, 198, 234, 270, 306, 342];
+    for (final i in [4, 0, 5, 1, 6, 2, 7, 3, 8]) {
+      await pickSector(centers[i]);
+      expect(find.text(sampleCards[i].$2).hitTestable(), findsOneWidget);
     }
     expect(find.text('天顶金牛'), findsOneWidget);
     await tester.dragFrom(
@@ -994,6 +1067,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('基于最近一次保存的命盘'), findsOneWidget);
       expect(find.text('太阳 天秤  ·  日主 甲木'), findsOneWidget);
+      expect(_orbitImage(tester), endsWith('/07_libra.png'));
       await _press(tester, '十神');
       expect(find.text('55%'), findsOneWidget);
       expect(find.text('40%'), findsNothing);
@@ -1040,10 +1114,12 @@ void main() {
       await _backFromReport(tester);
       await _press(tester, '星座');
       expect(find.text('太阳天秤'), findsOneWidget);
+      expect(_orbitImage(tester), endsWith('/07_libra.png'));
       expect(find.text('在双方之间找到尺度'), findsOneWidget);
       await tester.tap(find.byTooltip('下一张星座卡'));
       await tester.pumpAndSettle();
       expect(find.text('这份命盘还缺少这个位置的星座资料。'), findsOneWidget);
+      expect(_orbitImage(tester), isNull);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1346,6 +1422,13 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+String? _orbitImage(WidgetTester tester) {
+  final art = find.byKey(const ValueKey('personal-report-zodiac-art'));
+  if (art.evaluate().isEmpty) return null;
+  final image = tester.widget<Image>(art).image as ResizeImage;
+  return (image.imageProvider as AssetImage).assetName;
 }
 
 AccountController _account(

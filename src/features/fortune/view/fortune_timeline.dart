@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
+
 enum FortuneTimelineTone {
   butter(0xfff9e9a9, 0xff6e5520),
   aqua(0xffc3eae9, 0xff23656a),
@@ -121,7 +123,7 @@ class FortuneTimeline extends StatelessWidget {
                         borderRadius: BorderRadius.circular(_railWidth / 2),
                       ),
                       child: Center(
-                        child: Icon(
+                        child: JovianIcon(
                           item.icon,
                           color: markerInk,
                           size: item.featured ? 23 : 21,

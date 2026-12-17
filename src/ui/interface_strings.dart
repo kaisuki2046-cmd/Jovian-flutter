@@ -278,7 +278,7 @@ const englishInterfaceStrings = <String, String>{
   "体感": "Feels like",
   "天河区": "Tianhe",
   "示例天气数据": "Example weather data",
-  "左右滑动切换卡片": "Swipe to change cards",
+  "轻点圆环或左右滑动切换卡片": "Tap the ring or swipe to change cards",
   "上一张星座卡": "Previous placement",
   "下一张星座卡": "Next placement",
   "、": ", ",

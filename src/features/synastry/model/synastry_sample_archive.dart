@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'playful_archive.dart';
+
 import '../../account/history/model/report_history.dart';
 import '../../account/profile/model/profile_details_storage_native.dart'
     if (dart.library.js_interop) '../../account/profile/model/profile_details_storage_web.dart';
@@ -114,6 +116,7 @@ String _key(String scope) => profileDeviceKey(scope, 'synastry-samples');
 Future<void> clearMemberSynastrySamples(String owner) async {
   final scope = 'member:$owner';
   await Future.wait([
+    clearPlayfulArchive(scope),
     for (final key in [
       _key(scope),
       // Erase metadata left by versions that stored favorites on this device.

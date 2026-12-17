@@ -11,6 +11,7 @@ import '../model/synastry_birth_time.dart';
 import '../model/synastry_book_art.dart';
 import '../model/synastry_relationship.dart';
 import '../model/synastry_sample_archive.dart';
+import '../model/playful_archive.dart';
 import 'synastry_book_photo.dart';
 
 typedef SynastryChartReader =
@@ -152,6 +153,13 @@ class SynastryPageController extends ChangeNotifier {
     if (account?.sessionChanging == true) return null;
     return account?.authorizedSession?.scope ??
         (sampleHistoryEnabled ? 'device:synastry-samples' : null);
+  }
+
+  PlayfulArchive? _playful;
+  PlayfulArchive get playfulArchive {
+    final scope = archiveScope ?? 'device:playful';
+    if (_playful?.scope != scope) _playful = PlayfulArchive(scope);
+    return _playful!;
   }
 
   Iterable<SynastrySampleArchive> get sampleArchives =>

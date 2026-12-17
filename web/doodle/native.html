@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<script src="doodle.js"></script>
+<script>
+// A local WebView cannot start a Worker from a file: URL. The Flutter
+// bridge supplies bundled assets as blobs. Neither photos nor weights leave
+// this document, and destroying the document releases its object URLs.
+const files={},chunks=[];
+function add(name,chunk,end){
+  const text=atob(chunk),bytes=new Uint8Array(text.length);
+  for(let i=0;i<text.length;i++)bytes[i]=text.charCodeAt(i);
+  chunks.push(bytes);
+  if(!end)return;
+  const type=name.endsWith('.js')?'text/javascript':name.endsWith('.wasm')?'application/wasm':'application/octet-stream';
+  const blob=new Blob(chunks.splice(0),{type});
+  if(name==='photo'||name==='frame')return void render(blob,name==='frame');
+  files[name]=blob;
+}
+// A file: page and each of its workers have distinct opaque origins.
+// Transfer Blobs first, then mint URLs in the worker that reads them.
+if(location.protocol==='file:')self.makeDoodleWorker=function(key){
+  const js=`self.onmessage=({data})=>{
+    self.doodleFiles={};
+    for(const [k,v] of Object.entries(data))self.doodleFiles[k]=URL.createObjectURL(v);
+    importScripts(self.doodleFiles["${key}.js"]);
+  };`;
+  const url=URL.createObjectURL(new Blob([js],{type:'text/javascript'}));
+  try{
+    const worker=new Worker(url);
+    worker.postMessage(files);
+    return worker;
+  }finally{URL.revokeObjectURL(url);}
+}
+async function render(photo,keepFrame){
+  try{
+    for(const name of Object.keys(files))if(name.endsWith('.wasm.gz')){
+      const stream=files[name].stream().pipeThrough(new DecompressionStream('gzip'));
+      files[name.slice(0,-3)]=await new Response(stream,{headers:{'Content-Type':'application/wasm'}}).blob();
+      delete files[name];
+    }
+    const {png,full,suggestion}=await drawDoodle(photo,{portrait:true,pen:.76,full:keepFrame});
+    for(let j=0;j<png.length;j+=24576)
+      JovianArt.postMessage('png '+btoa(String.fromCharCode(...png.subarray(j,j+24576))));
+    JovianArt.postMessage(JSON.stringify({full,suggestion}));
+  }catch(e){JovianArt.postMessage('error '+String(e))}
+}
+JovianArt.postMessage(!self.makeDoodleWorker&&self.crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'&&navigator.hardwareConcurrency>1?'threads':'ready');
+</script>

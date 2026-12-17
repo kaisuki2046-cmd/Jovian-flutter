@@ -39,6 +39,8 @@ import '../src/shared/http/json_client.dart';
 import '../src/ui/reading_glass.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/tab_dock.dart' show tabDockHeightWithSafeArea;
+import '../src/ui/theme.dart'
+    show jovianTabToolbarHeight, jovianTabToolbarActionMetrics;
 import '../src/ui/reading_theme.dart';
 import 'support/birth_picker_fixture.dart';
 
@@ -626,6 +628,12 @@ void main() {
       final short = await tester.startGesture(origin);
       await short.moveBy(direction * 22);
       await tester.pump();
+      final selection = find.byType(SynastrySelection);
+      expect(
+        tester.widget<SynastrySelection>(selection).rim.progress,
+        greaterThan(0),
+      );
+      expect(selection, isNot(paints..arc()));
       expect(
         (tester.getCenter(label) - resting - direction * 22).distance,
         lessThan(.01),
@@ -1498,7 +1506,20 @@ void main() {
         find.byKey(const ValueKey('synastry-items')),
       );
       expect(modeButton.center.dy, closeTo(history.center.dy, .01));
-      expect(modeButton.left, closeTo(12, .01));
+      final metrics = jovianTabToolbarActionMetrics(
+        tester.element(find.byType(AppBar)),
+      );
+      expect(
+        modeButton.left,
+        closeTo(
+          metrics.edge + (metrics.width - metrics.iconSize - 10) / 2,
+          .01,
+        ),
+      );
+      expect(
+        history.center.dx,
+        closeTo(size.width - metrics.edge - metrics.width / 2, .01),
+      );
       expect(modeButton.bottom, lessThanOrEqualTo(pair.top));
       final prompt = tester.getRect(find.byType(SynastryRelationshipLabel));
       expect(invite.top, greaterThanOrEqualTo(prompt.bottom));
@@ -1581,9 +1602,9 @@ void main() {
     expect(find.text('点击双方头像输入信息'), findsNothing);
     expect(find.byKey(const ValueKey('synastry-heading-flower')), findsNothing);
     expect(find.byKey(const ValueKey('synastry-heading-sprigs')), findsNothing);
-    const metrics = jovianToolbarAction;
+    final metrics = jovianTabToolbarActionMetrics(tester.element(bar));
     final history = find.byTooltip('合盘记录');
-    expect(toolbar.toolbarHeight, 48);
+    expect(toolbar.toolbarHeight, jovianTabToolbarHeight(tester.element(bar)));
     expect(toolbar.title, isNull);
     expect(tester.getRect(history).width, closeTo(metrics.width, .01));
     expect(tester.getRect(history).right, closeTo(320 - metrics.edge, .01));
@@ -2905,6 +2926,32 @@ void main() {
         const PageStorageKey('synastry-history-categories'),
       );
       expect(find.widgetWithText(ChoiceChip, '收藏'), findsNothing);
+      final strip = find.byKey(
+        const PageStorageKey('synastry-history-filters'),
+      );
+      final all = find.widgetWithText(ChoiceChip, '全部');
+      final work = find.widgetWithText(ChoiceChip, '合作');
+      expect(tester.widget<ChoiceChip>(all).selected, isTrue);
+      final chipX = tester.getCenter(work).dx;
+      await tester.drag(
+        strip,
+        const Offset(-260, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(work).dx, lessThan(chipX));
+      expect(tester.widget<ChoiceChip>(all).selected, isTrue);
+      expect(find.text('小满 & 林舟').hitTestable(), findsOneWidget);
+      await tester.tap(work);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(work).selected, isTrue);
+      expect(find.text('小满 & 林舟').hitTestable(), findsNothing);
+      await tester.drag(strip, const Offset(260, 0));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(work).selected, isTrue);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(all).selected, isTrue);
       await tester.drag(categories, const Offset(-330, 0));
       await tester.pumpAndSettle();
       final romanceFilter = find.widgetWithText(ChoiceChip, '爱情');
@@ -2913,7 +2960,7 @@ void main() {
       expect(find.text('青禾 & 小远').hitTestable(), findsOneWidget);
 
       await tester.drag(
-        romanceFilter,
+        categories,
         const Offset(-330, 0),
         kind: PointerDeviceKind.mouse,
       );

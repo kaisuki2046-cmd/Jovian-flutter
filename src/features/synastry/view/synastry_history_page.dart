@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show Drag, PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/reading_glass.dart';
@@ -9,12 +9,15 @@ import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/swipe_back.dart';
 import '../../../ui/reading_theme.dart';
+import '../../../ui/theme.dart'
+    show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 import '../../account/history/control/report_history_controller.dart';
 import '../../account/history/model/report_history.dart';
 import '../control/synastry_page_controller.dart';
 import '../model/synastry_relationship.dart';
 import '../model/synastry_sample_archive.dart';
 import 'synastry_history_book.dart';
+import 'playful_history.dart';
 import 'synastry_orb_field.dart' show synastryReduceMotion;
 import 'synastry_report_page.dart';
 import 'synastry_report_transition.dart';
@@ -25,11 +28,13 @@ class SynastryHistoryPage extends StatefulWidget {
     required this.controller,
     required this.comparison,
     this.openAccount,
+    this.initialPlayful = false,
   });
 
   final SynastryPageController controller;
   final Widget Function(BuildContext, Map<String, Object?>) comparison;
   final VoidCallback? openAccount;
+  final bool initialPlayful;
 
   @override
   State<SynastryHistoryPage> createState() => _SynastryHistoryPageState();
@@ -54,6 +59,7 @@ enum _ShelfFilter {
 }
 
 class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
+  late bool _playful = widget.initialPlayful;
   final _pages = PageController();
   final _searchInput = TextEditingController();
   final _searchScroll = ScrollController(keepScrollOffset: false);
@@ -65,13 +71,11 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
     (_) => GlobalKey(),
   );
   int _filterIndex = 0;
-  Drag? _filterDrag;
   String? _openCard;
   bool _reading = false;
 
   @override
   void dispose() {
-    _filterDrag?.cancel();
     _pages.dispose();
     _searchInput.dispose();
     _searchScroll.dispose();
@@ -122,29 +126,30 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
     });
   }
 
+  Future<bool?> _confirmDelete() => showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const UiText('删除合盘记录'),
+      content: const UiText('删除后无法恢复。'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const UiText('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          style: TextButton.styleFrom(
+            overlayColor: Colors.transparent,
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          child: const UiText('删除'),
+        ),
+      ],
+    ),
+  );
   Future<void> _delete(String scope, ReportEntry entry) async {
     final controller = widget.controller;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const UiText('删除合盘记录'),
-        content: const UiText('删除后无法恢复。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const UiText('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(
-              overlayColor: Colors.transparent,
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: const UiText('删除'),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await _confirmDelete();
     if (confirmed != true || !mounted || controller.archiveScope != scope)
       return;
     try {
@@ -160,7 +165,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
 
   void _selectFilter(int index) {
     if (!_pages.hasClients) return;
-    if (synastryReduceMotion(context)) {
+    if ((index - _filterIndex).abs() > 1 || synastryReduceMotion(context)) {
       _pages.jumpToPage(index);
     } else {
       unawaited(
@@ -302,8 +307,12 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
   Widget _layout(BuildContext context, ReportHistoryController? history) {
     final theme = Theme.of(context);
     final scope = widget.controller.archiveScope;
-    final searching = scope != null && _searchScope == scope;
-    if (searching) _loadSearchPage(history, scope);
+    final archive = widget.controller.playfulArchive;
+    final actions = jovianTabToolbarActionMetrics(context);
+    final searchKey = _playful ? archive.scope : scope;
+    final searching = searchKey != null && _searchScope == searchKey;
+    if (searching && !_playful && scope != null)
+      _loadSearchPage(history, scope);
     return PopScope(
       canPop: !searching,
       onPopInvokedWithResult: (didPop, _) {
@@ -318,13 +327,12 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: jovianToolbarAction.edge,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: actions.edge),
                     child: Row(
                       children: [
-                        SizedBox.square(
-                          dimension: jovianToolbarHeight,
+                        SizedBox(
+                          width: actions.width,
+                          height: jovianTabToolbarHeight(context),
                           child: searching
                               ? BackButton(
                                   onPressed: () => _setSearchScope(null),
@@ -347,24 +355,77 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                         ),
                         if (!searching)
                           SizedBox(
-                            width: jovianToolbarAction.width,
-                            child: scope == null
+                            width: actions.width,
+                            child: searchKey == null
                                 ? null
                                 : IconButton(
                                     tooltip: context.uiLabel('搜索合盘记录'),
-                                    onPressed: () => _setSearchScope(scope),
+                                    onPressed: () => _setSearchScope(searchKey),
                                     icon: JovianIcon(
                                       Icons.search_rounded,
-                                      size: jovianToolbarAction.iconSize,
+                                      size: actions.iconSize,
                                     ),
                                   ),
                           ),
                       ],
                     ),
                   ),
-                  if (scope != null && !searching) _filters(theme),
+                  if (!searching)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Row(
+                        children: [
+                          for (final fun in [false, true])
+                            Expanded(
+                              child: Semantics(
+                                selected: _playful == fun,
+                                child: TextButton(
+                                  style: bareIconStyle,
+                                  onPressed: () =>
+                                      setState(() => _playful = fun),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      UiText(
+                                        fun ? '趣味合盘' : '双人合盘',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: _playful == fun
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w400,
+                                              color: _playful == fun
+                                                  ? theme.colorScheme.onSurface
+                                                  : theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Container(
+                                        width: 22,
+                                        height: 2,
+                                        color: _playful == fun
+                                            ? theme.colorScheme.onSurface
+                                            : Colors.transparent,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (!_playful && scope != null && !searching) _filters(theme),
                   Expanded(
-                    child: scope == null
+                    child: _playful
+                        ? PlayfulHistory(
+                            key: ObjectKey(archive),
+                            archive: archive,
+                            terms: searching ? _terms : const [],
+                            confirmDelete: _confirmDelete,
+                          )
+                        : scope == null
                         ? _signInPrompt(context)
                         : _recordPages(history, scope, searching: searching),
                   ),
@@ -385,7 +446,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
     onChanged: _changeSearch,
     decoration: InputDecoration(
       prefixIcon: const JovianIcon(Icons.search_rounded),
-      hintText: context.uiLabel('搜索姓名、报告标题或关系'),
+      hintText: context.uiLabel(_playful ? '搜索名字或报告标题' : '搜索姓名、报告标题或关系'),
       suffixIcon: _searchInput.text.isEmpty
           ? null
           : IconButton(
@@ -399,18 +460,17 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
     ),
   );
 
-  Widget _filters(ThemeData theme) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onHorizontalDragStart: (details) {
-      if (!_pages.hasClients) return;
-      _filterDrag = _pages.position.drag(details, () => _filterDrag = null);
-    },
-    onHorizontalDragUpdate: (details) => _filterDrag?.update(details),
-    onHorizontalDragEnd: (details) => _filterDrag?.end(details),
-    onHorizontalDragCancel: () => _filterDrag?.cancel(),
+  Widget _filters(ThemeData theme) => ScrollConfiguration(
+    behavior: ScrollConfiguration.of(context).copyWith(
+      scrollbars: false,
+      dragDevices: {
+        ...ScrollConfiguration.of(context).dragDevices,
+        PointerDeviceKind.mouse,
+      },
+    ),
     child: SingleChildScrollView(
+      key: const PageStorageKey('synastry-history-filters'),
       scrollDirection: Axis.horizontal,
-      physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Row(
         spacing: 8,

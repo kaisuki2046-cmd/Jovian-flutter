@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
@@ -19,7 +20,7 @@ import '../features/fortune/fortune.dart';
 import '../features/social/social.dart';
 import '../features/synastry/synastry.dart';
 import '../ui/interface_language.dart';
-import '../ui/reading_theme.dart' show ReadingTheme;
+import '../ui/reading_theme.dart' show ReadingTheme, jovianStatusBarStyle;
 import '../ui/tab_dock_appearance.dart';
 import '../ui/tab_glyph.dart';
 import '../ui/theme.dart';
@@ -329,7 +330,7 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         controller: _dockAppearance,
         child: InterfaceLanguageScope(onChanged: _changeLanguage, child: nav),
       );
-      return switch (widget.updates) {
+      final app = switch (widget.updates) {
         final updates? => AppUpdateHost(
           key: ValueKey(updates),
           updates: updates,
@@ -339,6 +340,26 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         ),
         null => viewport,
       };
+      final theme = Theme.of(context);
+      if (kIsWeb ||
+          (theme.platform != TargetPlatform.iOS &&
+              theme.platform != TargetPlatform.android)) {
+        return app;
+      }
+      final statusStyle = jovianStatusBarStyle(theme.brightness);
+      final background = theme.scaffoldBackgroundColor;
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: theme.platform == TargetPlatform.android
+            ? statusStyle.copyWith(
+                systemNavigationBarColor: background,
+                systemNavigationBarDividerColor: background,
+                systemNavigationBarIconBrightness:
+                    statusStyle.statusBarIconBrightness,
+                systemNavigationBarContrastEnforced: false,
+              )
+            : statusStyle,
+        child: app,
+      );
     },
   );
 

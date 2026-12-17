@@ -58,33 +58,45 @@ class _Perforation extends CustomPainter {
   bool shouldRepaint(_Perforation old) => false;
 }
 
-// One tappable illustration. All pen coordinates share the original 360 × 232 frame.
-class _Illustration extends StatelessWidget {
-  const _Illustration({
-    required this.sample,
-    required this.line,
-    required this.onPressed,
-  });
+class _Illustration extends StatefulWidget {
+  const _Illustration(this.sample);
   final PlayfulSample sample;
-  final int line;
-  final VoidCallback onPressed;
+
+  @override
+  State<_Illustration> createState() => _IllustrationState();
+}
+
+class _IllustrationState extends State<_Illustration> {
+  int _line = 0;
+
+  @override
+  void didUpdateWidget(_Illustration oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sample != widget.sample) _line = 0;
+  }
+
+  void _nextLine() {
+    setState(() => _line = (_line + 1) % widget.sample.lines.length);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final chips = sample.drawing?.wide ?? sample.chips;
-    final x = chips ? 290.0 : 286.0, y = chips ? 59.0 : 71.0;
-    final text = sample.lines[line];
+    final sample = widget.sample;
+    final wide = sample.drawing?.wide ?? sample.chips;
+    const x = 290.0;
+    final y = wide ? 59.0 : 71.0;
+    final text = sample.lines[_line];
     final compact = MediaQuery.sizeOf(context).height < 745;
     return Semantics(
       button: true,
       liveRegion: true,
       label: sample.alt + text,
       hint: '点一下听下一句',
-      onTap: onPressed,
+      onTap: _nextLine,
       excludeSemantics: true,
       child: TextButton(
         key: const ValueKey('playful-illustration'),
-        onPressed: onPressed,
+        onPressed: _nextLine,
         style: TextButton.styleFrom(
           padding: EdgeInsets.zero,
           minimumSize: Size.zero,
@@ -104,17 +116,34 @@ class _Illustration extends StatelessWidget {
                 child: Stack(
                   children: [
                     Positioned(
-                      left: chips ? 34 : 89,
-                      top: chips ? 0 : -1,
-                      width: chips ? 232 : 158,
-                      height: chips ? 232 : 237,
+                      // Leave the speech bubble its own space, even for
+                      // rectangular drawings without transparent margins.
+                      left: wide ? 6 : 68,
+                      top: 0,
+                      width: wide ? 214 : 152,
+                      height: 232,
                       child: Image(
+                        key: const ValueKey('playful-report-art'),
                         image: sample.picture,
                         fit: BoxFit.contain,
                         filterQuality: FilterQuality.medium,
                       ),
                     ),
-                    Positioned.fill(child: CustomPaint(painter: _Notes(chips))),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(painter: _Notes(wide)),
+                      ),
+                    ),
+                    Positioned(
+                      left: x - 65,
+                      top: y - 40,
+                      width: 130,
+                      height: 80,
+                      child: const CustomPaint(
+                        key: ValueKey('playful-speech'),
+                        painter: _SpeechBubble(),
+                      ),
+                    ),
                     Positioned(
                       left: x - 54,
                       top: y - 30,
@@ -129,7 +158,7 @@ class _Illustration extends StatelessWidget {
                           transitionBuilder: (child, animation) =>
                               ScaleTransition(scale: animation, child: child),
                           child: FittedBox(
-                            key: ValueKey(line),
+                            key: ValueKey(_line),
                             fit: BoxFit.scaleDown,
                             child: Text(
                               text,
@@ -158,12 +187,15 @@ class _Illustration extends StatelessWidget {
                       ),
                     ),
                     Positioned(
-                      left: chips ? 250 : 23,
-                      top: chips ? 149 : 139,
-                      width: 84,
+                      left: wide ? 246 : 1,
+                      top: wide ? 149 : 139,
+                      width: wide ? 84 : 72,
                       child: Transform.rotate(
                         angle: -.11,
-                        child: _Highlight(sample.note, 17, _sun, pen: true),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _Highlight(sample.note, 17, _sun, pen: true),
+                        ),
                       ),
                     ),
                   ],
@@ -178,8 +210,8 @@ class _Illustration extends StatelessWidget {
 }
 
 class _Notes extends CustomPainter {
-  const _Notes(this.chips);
-  final bool chips;
+  const _Notes(this.wide);
+  final bool wide;
   @override
   void paint(Canvas canvas, Size size) {
     final ink = Paint()
@@ -188,34 +220,46 @@ class _Notes extends CustomPainter {
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final marks = chips
+    final marks = Path()
+      ..moveTo(17, 35)
+      ..lineTo(2, 32)
+      ..moveTo(21, 24)
+      ..lineTo(10, 13)
+      ..moveTo(32, 17)
+      ..lineTo(28, 3);
+    canvas.drawPath(marks.shift(wide ? Offset.zero : const Offset(63, 8)), ink);
+    final arrow = wide
         ? (Path()
-            ..moveTo(52, 62)
-            ..lineTo(35, 60)
-            ..moveTo(54, 48)
-            ..lineTo(41, 37)
-            ..moveTo(63, 37)
-            ..lineTo(59, 22)
-            ..moveTo(295, 180)
-            ..quadraticBezierTo(278, 209, 215, 183)
-            ..moveTo(226, 180)
-            ..lineTo(214, 183)
-            ..lineTo(220, 194))
+            ..moveTo(291, 180)
+            ..quadraticBezierTo(271, 209, 222, 183)
+            ..moveTo(233, 180)
+            ..lineTo(221, 183)
+            ..lineTo(227, 194))
         : (Path()
-            ..moveTo(128, 45)
-            ..lineTo(113, 42)
-            ..moveTo(132, 35)
-            ..lineTo(122, 25)
-            ..moveTo(141, 28)
-            ..lineTo(138, 16)
-            ..moveTo(66, 170)
-            ..quadraticBezierTo(75, 200, 124, 199)
-            ..moveTo(113, 192)
-            ..lineTo(125, 199)
-            ..lineTo(114, 205));
-    canvas.drawPath(marks, ink);
+            ..moveTo(45, 170)
+            ..quadraticBezierTo(54, 200, 103, 199)
+            ..moveTo(92, 192)
+            ..lineTo(104, 199)
+            ..lineTo(93, 205));
+    canvas.drawPath(arrow, ink);
+  }
+
+  @override
+  bool shouldRepaint(_Notes old) => old.wide != wide;
+}
+
+class _SpeechBubble extends CustomPainter {
+  const _SpeechBubble();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint()
+      ..color = _ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeJoin = StrokeJoin.round;
     canvas.save();
-    canvas.translate(chips ? 290 : 286, chips ? 59 : 71);
+    canvas.translate(size.width / 2, size.height / 2);
     canvas.rotate(.045);
     final balloon = Path()
       ..moveTo(-58, 5)
@@ -233,5 +277,5 @@ class _Notes extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Notes old) => old.chips != chips;
+  bool shouldRepaint(_SpeechBubble old) => false;
 }

@@ -63,7 +63,17 @@ function Start-LocalProcess($Binary, $Arguments, $Directory, $Name) {
 
 try {
     $appJs = Join-Path $web 'main.dart.js'
-    if (!(Test-Path -LiteralPath $appJs -PathType Leaf)) { Build-LocalWeb }
+    # Worker scripts can change independently of the main bridge.
+    $needsBuild = !(Test-Path -LiteralPath $appJs -PathType Leaf)
+    foreach ($script in Get-ChildItem -LiteralPath (Join-Path $project 'web/doodle') -File -Filter '*.js') {
+        $copy = Join-Path $web ('doodle/' + $script.Name)
+        if (!(Test-Path -LiteralPath $copy -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $script.FullName).Hash) {
+            $needsBuild = $true
+            break
+        }
+    }
+    if ($needsBuild) { Build-LocalWeb }
     $appCode = [System.IO.File]::ReadAllText($appJs)
     $differentServices = $services | Where-Object { !$appCode.Contains("http://localhost:$($_.Port)") }
     if ($differentServices) { Build-LocalWeb }

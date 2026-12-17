@@ -8,6 +8,8 @@ import '../../../ui/reading_glass.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
+import '../../../ui/theme.dart'
+    show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 import '../../../ui/tab_dock.dart'
     show tabDockBottomInsetOf, tabDockHeightWithSafeArea;
 import 'guide_assistant_sprite.dart' show guideMotionEnabled;
@@ -78,7 +80,10 @@ class GuideLanding extends StatelessWidget {
     );
 
     final safeTop = MediaQuery.paddingOf(context).top;
-    final contentTop = safeTop + jovianToolbarHeight;
+    final actions = jovianTabToolbarActionMetrics(context);
+    final contentTop =
+        safeTop +
+        math.max(jovianToolbarHeight, jovianTabToolbarHeight(context));
 
     return SafeArea(
       top: false,
@@ -257,11 +262,9 @@ class GuideLanding extends StatelessWidget {
                       maxWidth: jovianPageWidth,
                     ),
                     child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: jovianToolbarAction.edge,
-                      ),
+                      padding: EdgeInsets.symmetric(horizontal: actions.edge),
                       child: SizedBox(
-                        height: jovianToolbarHeight,
+                        height: jovianTabToolbarHeight(context),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -270,7 +273,7 @@ class GuideLanding extends StatelessWidget {
                                 if (backButton case final button?) button,
                                 if (historyButton case final button?)
                                   SizedBox(
-                                    width: jovianToolbarAction.width,
+                                    width: actions.width,
                                     child: IconTheme.merge(
                                       data: IconThemeData(color: ink),
                                       child: button,
@@ -279,13 +282,13 @@ class GuideLanding extends StatelessWidget {
                               ],
                             ),
                             SizedBox(
-                              width: jovianToolbarAction.width,
+                              width: actions.width,
                               child: IconButton(
                                 style: bareIconStyle,
                                 tooltip: context.uiLabel('新对话'),
                                 onPressed: onNewQuestion,
                                 color: ink,
-                                iconSize: jovianToolbarAction.iconSize,
+                                iconSize: actions.iconSize,
                                 icon: const JovianIcon(
                                   Icons.add_comment_outlined,
                                 ),

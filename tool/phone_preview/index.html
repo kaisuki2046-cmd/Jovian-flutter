@@ -84,7 +84,7 @@
     <main id="stage" aria-label="木星环手机预览">
       <div id="footprint" class="footprint">
         <div id="phone" class="phone">
-          <iframe id="app" title="木星环应用" allow="clipboard-write"></iframe>
+          <iframe id="app" title="木星环应用" allow="clipboard-write; cross-origin-isolated"></iframe>
         </div>
       </div>
     </main>
@@ -133,7 +133,8 @@
 
       function loadApp(defaultRoute = '#/synastry') {
         const route = app.contentWindow?.location.hash || defaultRoute;
-        app.src = `/?preview=${Date.now()}${route}`;
+        const playful = new URLSearchParams(location.search).get('playful') === '1';
+        app.src = `/?preview=${Date.now()}${playful ? '&playful=1' : ''}${route}`;
       }
 
       size.addEventListener('change', saveLayout);

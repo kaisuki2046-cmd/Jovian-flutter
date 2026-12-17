@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_glyph.dart';
 import '../../../ui/interface_language.dart';
 import '../model/fortune_note_content.dart';
 
@@ -36,7 +37,8 @@ class FortuneLuckyColorSwatches extends StatelessWidget {
     final wrap =
         context.uiLanguage == InterfaceLanguage.english ||
         MediaQuery.textScalerOf(context).scale(12) > 12;
-    final labelWidth = colors.length < 3 && colors.any((s) => s.label.length > 3)
+    final labelWidth =
+        colors.length < 3 && colors.any((s) => s.label.length > 3)
         ? 52.0
         : artworkHeight * .66;
     return Column(
@@ -56,7 +58,9 @@ class FortuneLuckyColorSwatches extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final label in labels)
-                Flexible(child: SizedBox(width: labelWidth, child: label)),
+                Flexible(
+                  child: SizedBox(width: labelWidth, child: label),
+                ),
             ],
           ),
       ],
@@ -97,6 +101,19 @@ class FortuneColorDiamonds extends StatelessWidget {
                     height: side,
                     decoration: BoxDecoration(
                       color: shade.color,
+                      // The two side corners overlap after the 45° rotation.
+                      // Keep the sampled colour intact across the centre.
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomLeft,
+                        end: Alignment.topRight,
+                        colors: [
+                          shade.color.withValues(alpha: .55),
+                          shade.color,
+                          shade.color,
+                          shade.color.withValues(alpha: .55),
+                        ],
+                        stops: const [0, .32, .68, 1],
+                      ),
                       borderRadius: BorderRadius.circular(side * .13),
                       border: shade.color.computeLuminance() > .80
                           ? Border.all(
@@ -106,14 +123,17 @@ class FortuneColorDiamonds extends StatelessWidget {
                           : null,
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: dark ? .22 : .12,
-                          ),
+                          color: Color.lerp(
+                            shade.color,
+                            Colors.black,
+                            dark ? .36 : .23,
+                          )!.withValues(alpha: dark ? .32 : .22),
                           offset: Offset(0, height / 32),
                           blurRadius: height * .08,
                         ),
                       ],
                     ),
+                    child: const CustomPaint(painter: _SwatchReflection()),
                   ),
                 ),
             ],
@@ -122,4 +142,40 @@ class FortuneColorDiamonds extends StatelessWidget {
       ),
     );
   }
+}
+
+// The base of each swatch is the actual lucky colour. Keep the middle clear
+// and confine the specular reflection to the top and the bevel.
+class _SwatchReflection extends CustomPainter {
+  const _SwatchReflection();
+
+  static final _pane = Path()
+    ..addRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(0, 0, 24, 24),
+        const Radius.circular(3.12),
+      ),
+    );
+  static final _rim = Path.combine(
+    PathOperation.difference,
+    _pane,
+    _pane.shift(const Offset(.82, .82)),
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.glassWash(_pane, const [
+      Color(0xd4ffffff),
+      Color(0x00ffffff),
+      Color(0x35ffffff),
+    ]);
+    canvas.glassFill(_rim, const Color(0x99ffffff), blur: .72);
+    canvas.glassWash(_rim, const [Color(0xfaffffff), Color(0x55ffffff)]);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SwatchReflection oldDelegate) => false;
 }

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
-import '../../../ui/reading_theme.dart';
+import '../../../ui/theme.dart' show jovianTabToolbarActionMetrics;
 
 const synastryReportDismissDuration = Duration(milliseconds: 1200);
 const synastryArchiveOpenDuration = Duration(milliseconds: 720);
@@ -54,6 +54,7 @@ class SynastryReportTransition extends StatelessWidget {
     required this.historyTarget,
     required this.orbColor,
     this.archiveCard,
+    this.fullScreen = false,
     required this.child,
   });
 
@@ -61,15 +62,24 @@ class SynastryReportTransition extends StatelessWidget {
   final ValueGetter<Offset?>? historyTarget;
   final Color? orbColor;
   final SynastryArchiveCardFlight? archiveCard;
+  final bool fullScreen;
   final Widget child;
 
   @override
   Widget build(BuildContext routeContext) => SafeArea(
+    left: !fullScreen,
+    top: !fullScreen,
+    right: !fullScreen,
+    bottom: !fullScreen,
     child: LayoutBuilder(
       builder: (context, constraints) {
         final viewport = constraints.biggest;
-        final width = math.min(640.0, math.max(0.0, viewport.width - 16));
-        final height = viewport.width < 600
+        final width = fullScreen
+            ? viewport.width
+            : math.min(640.0, math.max(0.0, viewport.width - 16));
+        final height = fullScreen
+            ? viewport.height
+            : viewport.width < 600
             ? math.max(0.0, viewport.height - 16)
             : math.min(790.0, math.max(0.0, viewport.height - 24));
         final panel = Rect.fromCenter(
@@ -172,7 +182,7 @@ class SynastryReportTransition extends StatelessWidget {
                     historyLight,
                     color,
                     dark,
-                    jovianToolbarAction.iconSize,
+                    jovianTabToolbarActionMetrics(context).iconSize,
                   ),
               ],
             );

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/message_experience_media.dart';
 import '../control/message_media.dart';
 import '../control/message_workspace_controller.dart';
@@ -136,7 +137,7 @@ class _MessageCodePageState extends State<MessageCodePage> {
                 if (uid != null) Text('UID $uid'),
                 TextButton.icon(
                   onPressed: () => Clipboard.setData(ClipboardData(text: data)),
-                  icon: const Icon(Icons.copy_rounded, size: 15),
+                  icon: const JovianIcon(Icons.copy_rounded, size: 15),
                   label: const UiText('复制名片'),
                 ),
                 if (uid == null)
@@ -159,13 +160,13 @@ class _MessageCodePageState extends State<MessageCodePage> {
             children: [
               FilledButton.tonalIcon(
                 onPressed: _busy ? null : () => _read(camera: false),
-                icon: const Icon(Icons.photo_outlined),
+                icon: const JovianIcon(Icons.photo_outlined),
                 label: const UiText('从相册识别'),
               ),
               if (canCaptureMessagePhoto)
                 OutlinedButton.icon(
                   onPressed: _busy ? null : () => _read(camera: true),
-                  icon: const Icon(Icons.photo_camera_outlined),
+                  icon: const JovianIcon(Icons.photo_camera_outlined),
                   label: const UiText('拍照识别'),
                 ),
             ],
@@ -178,7 +179,7 @@ class _MessageCodePageState extends State<MessageCodePage> {
               suffixIcon: IconButton(
                 onPressed: _busy ? null : () => _read(),
                 tooltip: context.uiLabel('识别'),
-                icon: const Icon(Icons.arrow_forward_rounded),
+                icon: const JovianIcon(Icons.arrow_forward_rounded),
               ),
             ),
             onSubmitted: (_) => _read(),

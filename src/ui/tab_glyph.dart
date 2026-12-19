@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -9,12 +10,17 @@ enum TabGlyphShape {
   chart,
   match,
   oracle,
+  liuyao,
+  meihua,
   message,
   profile,
   family,
   friendship,
   romance,
   collaboration,
+  overview,
+  wealth,
+  study,
 }
 
 class TabGlyph extends StatelessWidget {
@@ -104,6 +110,60 @@ _Layers _cards() {
       ..addOval(
         Rect.fromCircle(center: const Offset(18.1, 19.1), radius: 0.83),
       ),
+  );
+}
+
+// Alternate continuous and broken lines. Keep the gaps legible at 24 dp.
+Path _hexagramRows(double thickness) {
+  final rows = Path();
+  for (var i = 0; i < 6; i++) {
+    final y = 3.1 + i * 3.46 - thickness / 2;
+    void bar(double x, double width) {
+      rows.addPath(_box(x, y, width, thickness, thickness / 2), Offset.zero);
+    }
+
+    if (i.isEven) {
+      bar(2.5, 18.5);
+    } else {
+      bar(2.5, 7.65);
+      bar(13.35, 7.65);
+    }
+  }
+  return rows;
+}
+
+_Layers _liuyao() {
+  final lines = _hexagramRows(2.24);
+  return _Layers(
+    lines,
+    lines.shift(const Offset(.46, .51)),
+    _box(3.4, 2.85, 5, .51, .25)
+      ..addPath(_box(3.4, 16.69, 3.1, .51, .25), Offset.zero),
+  );
+}
+
+_Layers _plumBlossom() {
+  final bloom = Path()..moveTo(8.85, 7.65);
+  for (var petal = 0; petal < 5; petal++) {
+    final rotation = Matrix4.identity()
+      ..translateByDouble(12, 12, 0, 1)
+      ..rotateZ(petal * 2 * math.pi / 5)
+      ..translateByDouble(-12, -12, 0, 1);
+    final arc = Path()
+      ..moveTo(8.85, 7.65)
+      ..cubicTo(6.64, .06, 17.36, .06, 15.15, 7.65);
+    bloom.extendWithPath(arc, Offset.zero, matrix4: rotation.storage);
+  }
+  bloom.close();
+  return _Layers(
+    bloom.shift(const Offset(-.84, -1.05)),
+    bloom,
+    _oval(12, 12, 1.82, 1.82)
+      ..addPath(_oval(12, 8.4, .67, .67), Offset.zero)
+      ..addPath(_oval(15.42, 10.89, .67, .67), Offset.zero)
+      ..addPath(_oval(14.12, 14.91, .67, .67), Offset.zero)
+      ..addPath(_oval(9.88, 14.91, .67, .67), Offset.zero)
+      ..addPath(_oval(8.58, 10.89, .67, .67), Offset.zero),
   );
 }
 
@@ -267,18 +327,83 @@ _Layers _collaboration() {
   return _Layers(body, lid, _box(10.35, 12.6, 3.3, 2.7, .85));
 }
 
+_Layers _overview() => _Layers(
+  jovianGlyphSpark(16.8, 7.4, 6.25),
+  jovianGlyphSpark(9.8, 13.1, 9.1)
+    ..addPath(jovianGlyphSpark(19.6, 18.7, 2.7), Offset.zero),
+  jovianGlyphSpark(9.8, 13.1, 3.15),
+);
+
+_Layers _wealth() => _Layers(
+  _oval(9.2, 9.5, 8, 8),
+  _oval(13.55, 13.45, 8.95, 8.95),
+  Path()
+    ..moveTo(9.1, 8.5)
+    ..lineTo(11.55, 8.5)
+    ..lineTo(13.55, 11.45)
+    ..lineTo(15.55, 8.5)
+    ..lineTo(18, 8.5)
+    ..lineTo(15.1, 12.4)
+    ..lineTo(17.3, 12.4)
+    ..lineTo(17.3, 14)
+    ..lineTo(14.55, 14)
+    ..lineTo(14.55, 15)
+    ..lineTo(17.3, 15)
+    ..lineTo(17.3, 16.6)
+    ..lineTo(14.55, 16.6)
+    ..lineTo(14.55, 18.6)
+    ..lineTo(12.55, 18.6)
+    ..lineTo(12.55, 16.6)
+    ..lineTo(9.8, 16.6)
+    ..lineTo(9.8, 15)
+    ..lineTo(12.55, 15)
+    ..lineTo(12.55, 14)
+    ..lineTo(9.8, 14)
+    ..lineTo(9.8, 12.4)
+    ..lineTo(12, 12.4)
+    ..close(),
+);
+
+_Layers _study() => _Layers(
+  Path()
+    ..moveTo(1.6, 5.25)
+    ..quadraticBezierTo(6.9, 2.6, 12, 6)
+    ..quadraticBezierTo(16.5, 2, 20.45, 2.8)
+    ..lineTo(20.45, 17.25)
+    ..lineTo(12, 20.7)
+    ..quadraticBezierTo(7.3, 17.7, 1.6, 19.4)
+    ..close(),
+  Path()
+    ..moveTo(12, 6)
+    ..quadraticBezierTo(17, 3.85, 22.4, 5.4)
+    ..lineTo(22.4, 19.4)
+    ..quadraticBezierTo(17, 17.65, 12, 20.7)
+    ..quadraticBezierTo(8.4, 17.6, 5.1, 17.3)
+    ..lineTo(5.1, 2.8)
+    ..quadraticBezierTo(8.8, 3, 12, 6)
+    ..close(),
+  _box(11.2, 7.3, 1.6, 11.7, .8)
+    ..addPath(_box(14.65, 9.3, 5.4, 1.55, .75), Offset.zero)
+    ..addPath(_box(14.65, 12.6, 4.1, 1.55, .75), Offset.zero),
+);
+
 // The lens repaints several times per frame. Reuse the same silhouettes for
 // both states so the fill meets the resting icon exactly during a drag.
 final _forms = <TabGlyphShape, _Layers>{
   TabGlyphShape.chart: _planet(),
   TabGlyphShape.match: _match(),
   TabGlyphShape.oracle: _cards(),
+  TabGlyphShape.liuyao: _liuyao(),
+  TabGlyphShape.meihua: _plumBlossom(),
   TabGlyphShape.message: _chat(),
   TabGlyphShape.profile: _assistant(),
   TabGlyphShape.family: _family(),
   TabGlyphShape.friendship: _friendship(),
   TabGlyphShape.romance: _romance(),
   TabGlyphShape.collaboration: _collaboration(),
+  TabGlyphShape.overview: _overview(),
+  TabGlyphShape.wealth: _wealth(),
+  TabGlyphShape.study: _study(),
 };
 
 // The dock reveals the glass through a moving clip. Trace the same contours
@@ -295,12 +420,21 @@ final _headphones = Path()
   ..addPath(_box(19.45, 10.2, 3.32, 6.54, 1.66), Offset.zero);
 
 final _dockLines = <TabGlyphShape, Path>{
+  TabGlyphShape.liuyao: _hexagramRows(1.7),
+  TabGlyphShape.meihua: _forms[TabGlyphShape.meihua]!.front,
   TabGlyphShape.chart: _oval(11.9, 12.12, 8.38, 8.38)
     ..addPath(_orbitLine, Offset.zero),
   for (final shape in [
     TabGlyphShape.match,
     TabGlyphShape.oracle,
     TabGlyphShape.message,
+    TabGlyphShape.family,
+    TabGlyphShape.friendship,
+    TabGlyphShape.romance,
+    TabGlyphShape.collaboration,
+    TabGlyphShape.overview,
+    TabGlyphShape.wealth,
+    TabGlyphShape.study,
   ])
     shape: Path()
       ..addPath(_forms[shape]!.exposed, Offset.zero)
@@ -311,6 +445,10 @@ final _dockLines = <TabGlyphShape, Path>{
 };
 
 void _paintOutline(Canvas canvas, TabGlyphShape shape, Path lines, Color ink) {
+  if (shape == TabGlyphShape.liuyao) {
+    canvas.drawPath(lines, Paint()..color = ink);
+    return;
+  }
   canvas.drawPath(lines, jovianGlyphOutline(ink, width: 1.55));
   final detail = jovianGlyphOutline(ink, width: 1.28);
   switch (shape) {
@@ -337,7 +475,16 @@ void _paintOutline(Canvas canvas, TabGlyphShape shape, Path lines, Color ink) {
           jovianGlyphOutline(ink, width: 1.7),
         );
       }
-    default:
+    case TabGlyphShape.meihua:
+    case TabGlyphShape.wealth:
+    case TabGlyphShape.study:
+    case TabGlyphShape.collaboration:
+      canvas.drawPath(_forms[shape]!.mark, Paint()..color = ink);
+    case TabGlyphShape.liuyao:
+    case TabGlyphShape.romance:
+    case TabGlyphShape.family:
+    case TabGlyphShape.friendship:
+    case TabGlyphShape.overview:
       break;
   }
 }
@@ -352,17 +499,20 @@ class _GlassTab extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final dark = brightness == Brightness.dark;
-    final idle =
-        color ?? (dark ? const Color(0xffc2c2c2) : const Color(0xff737373));
-    if (_dockLines[shape] case final lines? when !active) {
+    if (!active) {
       canvas.save();
       canvas.scale(size.width / 24, size.height / 24);
-      _paintOutline(canvas, shape, lines, idle);
+      _paintOutline(
+        canvas,
+        shape,
+        _dockLines[shape]!,
+        color ?? jovianGlyphColor(brightness),
+      );
       canvas.restore();
       return;
     }
     final layers = _forms[shape]!;
-    final (base, light, deep, tint) = switch (shape) {
+    final (base, top, shade, tint) = switch (shape) {
       TabGlyphShape.chart => (
         JovianPastels.sky,
         const Color(0xff35e5ff),
@@ -375,7 +525,7 @@ class _GlassTab extends CustomPainter {
         const Color(0xffff135a),
         const Color(0xffff267d),
       ),
-      TabGlyphShape.oracle => (
+      TabGlyphShape.oracle || TabGlyphShape.overview => (
         JovianPastels.violet,
         const Color(0xffc36dff),
         const Color(0xff5311ff),
@@ -387,19 +537,19 @@ class _GlassTab extends CustomPainter {
         const Color(0xff00a08c),
         const Color(0xff00e4b0),
       ),
-      TabGlyphShape.family => (
+      TabGlyphShape.family || TabGlyphShape.liuyao => (
         const Color(0xffffb56e),
         const Color(0xffffbd55),
         const Color(0xffef600e),
         const Color(0xffff8826),
       ),
-      TabGlyphShape.friendship => (
+      TabGlyphShape.friendship || TabGlyphShape.study => (
         JovianPastels.teal,
         const Color(0xff42ebc5),
         const Color(0xff168b77),
         const Color(0xff3fcaab),
       ),
-      TabGlyphShape.romance => (
+      TabGlyphShape.romance || TabGlyphShape.meihua => (
         JovianPastels.petal,
         const Color(0xffff93c4),
         const Color(0xffcf246c),
@@ -417,67 +567,48 @@ class _GlassTab extends CustomPainter {
         const Color(0xff0063f6),
         const Color(0xff00baff),
       ),
+      TabGlyphShape.wealth => (
+        const Color(0xffffbb52),
+        const Color(0xffffe26b),
+        const Color(0xffed6611),
+        const Color(0xffffa20d),
+      ),
     };
-    final shade = active
-        ? deep
-        : Color.lerp(idle, Colors.black, dark ? 0.42 : 0.23)!;
-    final top = active
-        ? light
-        : Color.lerp(idle, Colors.white, dark ? 0.85 : 0.43)!;
-    final glass = active ? tint : idle;
-    final pearl = active || !dark
-        ? JovianPastels.pearl
-        : const Color(0xff292929);
+    const pearl = JovianPastels.pearl;
     canvas.save();
     canvas.scale(size.width / 24, size.height / 24);
     layers.paintSurface(
       canvas,
       dark: dark,
-      active: active,
-      base: active ? base : idle,
+      base: base,
       top: top,
       shade: shade,
-      glass: glass,
+      glass: tint,
     );
     if (shape == TabGlyphShape.chart) {
-      final ends = dark && !active
-          ? top
-          : active
-          ? base
-          : idle;
       canvas.drawPath(
         _orbit,
         Paint()
           ..shader = ui.Gradient.linear(
             const Offset(1, 12),
             const Offset(23, 12),
-            [ends, pearl, pearl, ends],
+            [base, pearl, pearl, base],
             const [0, .27, .71, 1],
           ),
       );
-      canvas.glassFill(
-        _satellite,
-        dark
-            ? top
-            : active
-            ? tint
-            : idle,
-      );
+      canvas.glassFill(_satellite, dark ? top : tint);
     }
     layers.paintMark(canvas, shade, pearl);
     if (shape == TabGlyphShape.profile) {
       canvas.glassWash(_arc, [top, shade]);
       for (final x in [1.03, 19.37]) {
         final pad = _box(x, 10, 3.6, 6.92, 1.8);
-        canvas.glassFill(pad, active ? const Color(0xffa0d9ed) : idle);
+        canvas.glassFill(pad, const Color(0xffa0d9ed));
         canvas.glassWash(pad, [top.withValues(alpha: 0.52), shade]);
       }
       final eyes = _oval(9.42, 12.75, .91, 1.35)
         ..addPath(_oval(14.58, 12.75, .91, 1.35), Offset.zero);
-      canvas.glassFill(
-        eyes,
-        dark && !active ? Colors.white : const Color(0xff283750),
-      );
+      canvas.glassFill(eyes, const Color(0xff283750));
     }
     canvas.restore();
   }

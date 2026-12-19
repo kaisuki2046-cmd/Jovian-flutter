@@ -251,14 +251,14 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
         if ((!linkedIds.contains(entry.id) ||
                 earlierReports.contains(entry.id)) &&
             (_matches(
-                  entry.reading.snapshot.question,
-                  entry.reading.snapshot.focus,
+                  entry.title,
+                  entry.tarotOnly ? '' : entry.reading.snapshot.focus,
                   entry.reading.followUps,
                 ) ||
                 _matchesReadingAttachments(entry)))
           (
             id: entry.id,
-            question: entry.reading.snapshot.question,
+            question: entry.title,
             updatedAt: entry.updatedAt,
             open: widget.open == null ? null : () => widget.open!(entry.id),
           ),

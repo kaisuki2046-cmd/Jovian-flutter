@@ -8,10 +8,10 @@ import '../model/fortune_note_content.dart';
 import '../model/fortune_period_content.dart';
 import 'fortune_dashboard_card.dart';
 import 'fortune_example_orbit.dart';
-import 'fortune_glass_glyph.dart';
 import 'fortune_lucky_color_swatches.dart';
 import 'fortune_period_palette.dart';
 import 'fortune_period_planning.dart';
+import 'fortune_topic_illustration.dart';
 
 export '../model/fortune_note_content.dart';
 
@@ -72,18 +72,21 @@ class FortunePeriodOverview extends StatelessWidget {
     final palette = FortuneDashboardCard(
       key: const ValueKey('fortune-colors-card'),
       icon: Icons.palette_rounded,
+      useMaterialIcon: true,
       iconColor: JovianMacaron.mint.ink(brightness),
       surfaceColor: JovianMacaron.mint.surface(brightness),
       title: const UiText('幸运色'),
       dailyTopic: true,
       child: FortuneLuckyColorSwatches(
         colors: luckyColors ?? fortuneLuckyColorsForDate(date),
+        glossy: false,
         artworkHeight: _dailyArtworkHeight,
       ),
     );
     final romance = FortuneDashboardCard(
       key: const ValueKey('fortune-romance-card'),
       icon: Icons.favorite_rounded,
+      useMaterialIcon: true,
       surfaceColor: periodColors.secondary,
       iconColor: JovianMacaron.rose.ink(brightness),
       title: const UiText('桃花运'),
@@ -93,10 +96,7 @@ class FortunePeriodOverview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
         children: [
-          FortuneGlassGlyph(
-            FortuneMotif.romance(date),
-            height: _dailyArtworkHeight,
-          ),
+          FortunePeachBlossomArt(date: date, height: _dailyArtworkHeight),
           _dailyPhrases(context.uiLabel(example.romance.summary), '，'),
         ],
       ),
@@ -104,6 +104,7 @@ class FortunePeriodOverview extends StatelessWidget {
     final wealth = FortuneDashboardCard(
       key: const ValueKey('fortune-wealth-card'),
       icon: Icons.account_balance_wallet_rounded,
+      useMaterialIcon: true,
       surfaceColor: JovianMacaron.vanilla.surface(brightness),
       iconColor: JovianMacaron.vanilla.ink(brightness),
       title: const UiText('财运'),
@@ -113,10 +114,7 @@ class FortunePeriodOverview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
         children: [
-          const FortuneGlassGlyph(
-            FortuneMotif.wallet,
-            height: _dailyArtworkHeight,
-          ),
+          const FortuneWealthCoinArt(height: _dailyArtworkHeight),
           _dailyPhrases(context.uiLabel(example.finances.summary), '，'),
         ],
       ),
@@ -298,6 +296,8 @@ class FortuneOutingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final travel =
+        _OutingArt.values[fortuneDayOrdinal(date) % _OutingArt.values.length];
     final lines = [
       if (advice.favorable.isNotEmpty)
         _OutingLine(label: '宜', value: advice.favorable, inline: dailyTopic),
@@ -306,6 +306,7 @@ class FortuneOutingCard extends StatelessWidget {
     ];
     return FortuneDashboardCard(
       icon: Icons.directions_walk_rounded,
+      useMaterialIcon: true,
       iconColor: JovianMacaron.sky.ink(brightness),
       surfaceColor: JovianMacaron.sky.surface(brightness),
       title: const UiText('出行建议'),
@@ -315,9 +316,19 @@ class FortuneOutingCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: dailyTopic ? 5 : 6,
         children: [
-          FortuneGlassGlyph(
-            FortuneMotif.outing(date),
+          SizedBox(
             height: _dailyArtworkHeight,
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: 1.64,
+                child: Image.asset(
+                  'src/features/fortune/assets/outing/${travel.name}.png',
+                  fit: BoxFit.cover,
+                  alignment: Alignment(0, travel.verticalAlignment),
+                  semanticLabel: travel.label.localized(context),
+                ),
+              ),
+            ),
           ),
           // Center the pair as one block so 宜 and 忌 share a left edge.
           if (dailyTopic && lines.isNotEmpty)
@@ -335,6 +346,18 @@ class FortuneOutingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _OutingArt {
+  scooter(('小圆团骑踏板车', 'Roundie riding a scooter'), .66),
+  transit(('小圆团乘坐公共交通', 'Roundie taking public transit'), .75),
+  bicycle(('小圆团骑自行车', 'Roundie riding a bicycle'), .98),
+  car(('小圆团开小汽车', 'Roundie driving a car'), .73);
+
+  const _OutingArt(this.label, this.verticalAlignment);
+
+  final FortuneCopy label;
+  final double verticalAlignment;
 }
 
 // Keep a short Chinese phrase together when a narrow card needs two lines.

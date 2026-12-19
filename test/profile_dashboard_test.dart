@@ -262,7 +262,7 @@ void main() {
       await tester.tap(find.text('Shen Sha'));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('personal-report-shensha-letter')),
+        find.byKey(const ValueKey('personal-report-shensha-deck')),
         findsOneWidget,
       );
       await tester.tap(find.byTooltip('Back to report'));

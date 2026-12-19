@@ -1,5 +1,46 @@
 part of 'playful_report.dart';
 
+class _StampedTitle extends StatelessWidget {
+  const _StampedTitle(this.sample, {required this.compact});
+
+  final PlayfulSample sample;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = compact ? 58.0 : 68.0;
+    final width = _StampInk.sizeFor(PlayfulRarity.ssr).aspectRatio * height;
+    // Keep the title centered and anchor the seal to its last character.
+    // Reserve the widest imprint even while an archived grade is loading.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Stack(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(width / 2, 0, width / 2, height * .60),
+            child: Transform.rotate(
+              angle: -.038,
+              child: _Highlight(
+                sample.title,
+                compact ? 32 : 38,
+                _sun,
+                pen: true,
+              ),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            width: width,
+            height: height,
+            child: FittedBox(child: _RarityStamp(sample)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RarityStamp extends StatefulWidget {
   const _RarityStamp(this.sample);
   final PlayfulSample sample;
@@ -32,7 +73,7 @@ class _RarityStampState extends State<_RarityStamp> {
         child: CustomPaint(
           key: const ValueKey('playful-rarity-stamp'),
           painter: _StampInk(rank),
-          size: Size(60.0 + rank.label.length * 28, 68),
+          size: _StampInk.sizeFor(rank),
         ),
       );
     },
@@ -42,6 +83,9 @@ class _RarityStampState extends State<_RarityStamp> {
 class _StampInk extends CustomPainter {
   const _StampInk(this.rank);
   final PlayfulRarity rank;
+
+  static Size sizeFor(PlayfulRarity rank) =>
+      Size(60.0 + rank.label.length * 28, 68);
 
   // Draw the three brush letters as outlines so the thicks, hairlines and
   // long finishing stroke print the same way on the phone and share poster.
@@ -90,7 +134,8 @@ class _StampInk extends CustomPainter {
     };
     final ink = Paint()..color = color;
     final radius = size.width / 2 - 3;
-    canvas.save();
+    // Punch the dry flecks out of the ink without erasing the title below.
+    canvas.saveLayer(Offset.zero & size, Paint());
     canvas.translate(size.width / 2, size.height / 2);
     canvas.rotate(-.15);
     for (final inset in [0.0, 3.4]) {
@@ -128,7 +173,9 @@ class _StampInk extends CustomPainter {
     }
     // A fixed pattern of dry paper flecks keeps the imprint still on redraw.
     final random = math.Random(19);
-    final paper = Paint()..color = _white.withValues(alpha: .8);
+    final paper = Paint()
+      ..color = _white.withValues(alpha: .8)
+      ..blendMode = BlendMode.dstOut;
     for (var i = 0; i < size.width * 2; i++) {
       final x = (random.nextDouble() * 2 - 1) * radius;
       final y = random.nextDouble() * 60 - 30;

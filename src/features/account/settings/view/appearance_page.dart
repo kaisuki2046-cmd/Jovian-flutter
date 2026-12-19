@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/tab_dock_appearance.dart';
 import '../../../../ui/theme.dart';
 import 'tab_dock_appearance_panel.dart';
@@ -87,7 +88,10 @@ class _AppearancePageState extends State<AppearancePage> {
                                 subtitle: mode == ThemeMode.system
                                     ? const UiText('自动同步设备的浅色或深色模式')
                                     : null,
-                                secondary: _ModeSwatch(mode),
+                                secondary: _ModeSwatch(
+                                  mode,
+                                  selected: _mode == mode,
+                                ),
                               ),
                             ),
                         ],
@@ -105,12 +109,13 @@ class _AppearancePageState extends State<AppearancePage> {
 }
 
 class _ModeSwatch extends StatelessWidget {
-  const _ModeSwatch(this.mode);
+  const _ModeSwatch(this.mode, {required this.selected});
 
   static final _light = jovianTheme(Brightness.light).colorScheme;
   static final _dark = jovianTheme(Brightness.dark).colorScheme;
 
   final ThemeMode mode;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +145,12 @@ class _ModeSwatch extends StatelessWidget {
           color: background,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Icon(icon, size: 25, color: foreground),
+        child: JovianIcon(
+          icon,
+          size: 25,
+          color: foreground,
+          selected: selected,
+        ),
       ),
     );
   }

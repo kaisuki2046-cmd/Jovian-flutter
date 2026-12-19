@@ -483,7 +483,8 @@ void main() {
 
       expect(bubble, findsNothing);
       await touch('左脸颊');
-      expect(find.text('想看眼下的局面？塔罗可以从三张牌聊起。'), findsOneWidget);
+      expect(find.text('眨个眼，给你一点好运！'), findsOneWidget);
+      expect(find.byKey(const ValueKey('jelly-face-wink')), findsOneWidget);
       final glass = find.descendant(
         of: bubble,
         matching: find.byType(BackdropFilter),
@@ -506,7 +507,7 @@ void main() {
       expect(left.bottom, lessThan(tester.getTopLeft(dock).dy));
 
       await touch('右脸颊');
-      expect(find.text('六爻要投六次铜钱，一次定一爻。'), findsOneWidget);
+      expect(find.text('咦，你发现我的痒痒肉了！'), findsOneWidget);
       expect(bubble, findsOneWidget);
       final right = tester.getRect(bubble);
       expect(right.center.dx, greaterThan(160));
@@ -515,11 +516,18 @@ void main() {
       expect(tester.getRect(field), input);
 
       await touch('右脸颊');
-      expect(find.text('投铜钱时，记得在心里想着你的问题。'), findsOneWidget);
+      expect(find.text('咦？怎么一直戳我呀？'), findsOneWidget);
+      await touch('左脸颊');
+      expect(find.text('呜呜，轻一点嘛……'), findsOneWidget);
+      expect(find.byKey(const ValueKey('jelly-face-teary')), findsOneWidget);
+      await touch('小脚');
+      expect(find.text('别戳我啦！'), findsOneWidget);
+      expect(find.byKey(const ValueKey('jelly-face-angry')), findsOneWidget);
+      expect(bubble, findsOneWidget);
       await tester.pump(const Duration(seconds: 4));
       expect(bubble, findsNothing);
       await touch('脑门');
-      expect(find.text('挑一件最想弄清的事，问具体一点就好。'), findsOneWidget);
+      expect(find.text('嘿嘿，又见到你啦！'), findsOneWidget);
       await tester.tap(field);
       tester.view.viewInsets = const FakeViewPadding(bottom: 250);
       addTearDown(tester.view.resetViewInsets);

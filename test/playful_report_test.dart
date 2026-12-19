@@ -264,22 +264,32 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
-  testWidgets('the stamped grade follows the drawing and stays below it', (
+  testWidgets('each grade overlaps the title and leaves the drawing clear', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final png = File(
       'src/features/synastry/assets/chips.png',
     ).readAsBytesSync();
     for (final rank in PlayfulRarity.values) {
+      tester.view.physicalSize = rank == PlayfulRarity.ssr
+          ? const Size(320, 568)
+          : const Size(390, 844);
       final drawing = LocalDoodle(
         color: png,
         suggestion: null,
-        seed: 42,
+        seed: rank == PlayfulRarity.sr ? 23 : 42,
         segmented: true,
         wide: true,
         rarity: rank,
       );
-      final sample = localReport('薯片', drawing, meterSeed: 9);
+      final sample = localReport(
+        rank == PlayfulRarity.sr ? '神秘搭子' : '薯片',
+        drawing,
+        meterSeed: 9,
+      );
       await tester.pumpWidget(MaterialApp(home: PlayfulReport(report: sample)));
       await tester.pumpAndSettle();
       final art = find.byKey(const ValueKey('playful-report-art'));
@@ -288,17 +298,26 @@ void main() {
         find.byTooltip('手绘稀有度 ${rank.label} · ${rank.description}'),
         findsOneWidget,
       );
+      final title = tester.getRect(find.text(sample.title));
+      final seal = tester.getRect(stamp);
+      expect(seal.overlaps(title), isTrue);
+      expect(seal.left, greaterThan(title.center.dx));
+      expect(seal.center.dy, greaterThan(title.center.dy));
       expect(
-        tester.getRect(stamp).top,
-        greaterThanOrEqualTo(tester.getRect(art).bottom),
+        seal.right,
+        lessThanOrEqualTo(tester.view.physicalSize.width - 21),
       );
+      expect(seal.bottom, lessThan(tester.getRect(art).top));
       expect(
-        tester.getRect(stamp).bottom,
-        lessThan(tester.getRect(find.text(sample.outcomes.first.setup)).top),
+        seal.bottom,
+        lessThan(
+          tester.getRect(find.byKey(const ValueKey('playful-speech'))).top,
+        ),
       );
       await tester.tap(art);
       await tester.pumpAndSettle();
       expect(find.text(sample.lines[1]), findsOneWidget);
+      expect(tester.getRect(stamp), seal);
     }
   });
   for (final sample in playfulSamples) {

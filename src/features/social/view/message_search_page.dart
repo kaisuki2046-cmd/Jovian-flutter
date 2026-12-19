@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/social_controller.dart';
 import '../model/social.dart';
 import 'message_components.dart';
@@ -174,6 +175,7 @@ class _MessageSearchPageState extends State<MessageSearchPage> {
                 children: [
                   for (final profile in _selected.values)
                     InputChip(
+                      deleteIcon: const JovianIcon(Icons.cancel_rounded),
                       label: Text(_name(context, profile)),
                       onDeleted: _creating ? null : () => _select(profile),
                     ),
@@ -194,13 +196,13 @@ class _MessageSearchPageState extends State<MessageSearchPage> {
               labelText: context.uiLabel(
                 _searchMessages ? '搜索用户、群聊或消息' : '输入 UID 或昵称',
               ),
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: const JovianIcon(Icons.search_rounded),
               suffixIcon: IconButton(
                 tooltip: context.uiLabel('搜索'),
                 onPressed: _creating || _searching || _query.text.trim().isEmpty
                     ? null
                     : _search,
-                icon: const Icon(Icons.arrow_forward_rounded),
+                icon: const JovianIcon(Icons.arrow_forward_rounded),
               ),
             ),
           ),

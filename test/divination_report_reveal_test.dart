@@ -5,9 +5,80 @@ import '../src/features/divination/view/reading_report.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/ritual/tarot_deck.dart';
 import '../src/features/divination/view/tarot_cards.dart';
+import '../src/ui/tab_dock.dart';
+import '../src/ui/tab_glyph.dart';
+import '../src/ui/theme.dart';
 import 'support/divination_service_fixture.dart';
 
 void main() {
+  testWidgets(
+    'method dock and report track each other, including cancellation',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final service = DivinationServiceFixture()..failReport = false;
+      final online = service.connect(DivinationRecoveryFixture());
+      addTearDown(online.dispose);
+      await online.start(divinationFixtureDetails, automatic: true);
+      final theme = jovianTheme(Brightness.dark);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: ReadingReportDialog(
+              reading: online.reading!,
+              revealTarotOnOpen: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final strip = find.byKey(const ValueKey('reading-report-methods'));
+      final lens = find.byKey(const ValueKey('reading-report-method-lens'));
+      final viewer = find.byKey(const ValueKey('reading-report-pager'));
+      final pages = tester.widget<PageView>(viewer).controller!;
+      JovianTabDock dock() => tester.widget<JovianTabDock>(strip);
+      expect(dock().trayColor, theme.colorScheme.surfaceContainer);
+      expect(dock().destinations.map((tab) => (tab.icon as TabGlyph).shape), [
+        TabGlyphShape.oracle,
+        TabGlyphShape.liuyao,
+        TabGlyphShape.meihua,
+      ]);
+      Offset center(String label) => tester.getCenter(
+        find.descendant(of: strip, matching: find.text(label)),
+      );
+      final tarot = center('塔罗');
+      final lines = center('六爻');
+      final plum = center('梅花易数');
+      final halfway = Offset.lerp(tarot, lines, .5)!;
+      final cancelled = await tester.startGesture(tarot);
+      await cancelled.moveTo(halfway);
+      await tester.pump();
+      expect(pages.page, closeTo(.5, .01));
+      expect(tester.getCenter(lens).dx, closeTo(halfway.dx, 1));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(pages.page, closeTo(.5, .01));
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+      expect(pages.page, 0);
+      expect(dock().selected, 0);
+
+      final drag = await tester.startGesture(tarot);
+      await drag.moveTo(Offset.lerp(lines, plum, .76)!);
+      await tester.pump();
+      expect(pages.page, closeTo(1.76, .01));
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(pages.page, 2);
+      expect(dock().selected, 2);
+      await tester.drag(viewer, const Offset(258, 0));
+      await tester.pumpAndSettle();
+      expect(dock().selected, 1);
+      expect(tester.getCenter(lens).dx, closeTo(lines.dx, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('unturned report cards keep swaying until individually flipped', (
     tester,
   ) async {
@@ -73,9 +144,13 @@ void main() {
     expect(reflection(1), findsOneWidget);
     expect(tilt(0), closeTo(0, .001));
 
-    await tester.tap(find.widgetWithText(Tab, '六爻'));
+    Finder method(String label) => find.descendant(
+      of: find.byType(JovianTabDock),
+      matching: find.text(label),
+    );
+    await tester.tap(method('六爻'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(Tab, '塔罗'));
+    await tester.tap(method('塔罗'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 380));
     expect(reflection(0), findsNothing);

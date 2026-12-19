@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 
 class AccountEntryCard extends StatelessWidget {
   const AccountEntryCard({
@@ -36,11 +37,11 @@ class AccountEntryCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(13),
           ),
           alignment: Alignment.center,
-          child: Icon(icon, color: colors.onSurface, size: 21),
+          child: JovianIcon(icon, color: colors.onSurface, size: 21),
         ),
         title: UiText(title, style: theme.textTheme.titleMedium),
         subtitle: subtitle == null ? null : UiText(subtitle!),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const JovianIcon(Icons.chevron_right),
         onTap: onTap,
       ),
     );

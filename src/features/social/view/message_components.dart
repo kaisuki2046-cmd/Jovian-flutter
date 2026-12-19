@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../model/message_experience.dart';
 import '../model/social.dart';
 import 'message_design.dart';
@@ -82,7 +83,7 @@ class MessageConversationRow extends StatelessWidget {
                   Row(
                     children: [
                       if (thread.pinned) ...[
-                        Icon(
+                        JovianIcon(
                           Icons.push_pin_outlined,
                           size: 16,
                           color: colors.onSurfaceVariant,
@@ -103,7 +104,7 @@ class MessageConversationRow extends StatelessWidget {
                       ),
                       if (streak > 0) ...[
                         const SizedBox(width: 6),
-                        Icon(
+                        JovianIcon(
                           Icons.auto_awesome_rounded,
                           size: 12,
                           color: colors.primary,
@@ -193,7 +194,7 @@ class MessageStatus extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 27, color: colors.onSurfaceVariant),
+            JovianIcon(icon, size: 27, color: colors.onSurfaceVariant),
             const SizedBox(height: 9),
           ],
           UiText(

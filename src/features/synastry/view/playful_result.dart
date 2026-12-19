@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../model/playful_archive.dart';
 import '../model/playful_sample.dart';
 import 'playful_report.dart';
@@ -82,7 +83,7 @@ class _ManualResult extends StatelessWidget {
                           ),
                           IconButton(
                             onPressed: () => Navigator.pop(sheet),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const JovianIcon(Icons.close_rounded),
                             tooltip: sheet.uiLabel('关闭'),
                           ),
                         ],

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/message_experience_media.dart';
 import '../control/message_workspace_controller.dart';
 import '../control/social_controller.dart';
@@ -72,22 +73,22 @@ class MessageCustomizationPage extends StatelessWidget {
               children: [
                 const MessageSectionHeading('我的背包'),
                 ListTile(
-                  leading: const Icon(Icons.color_lens_outlined),
+                  leading: const JovianIcon(Icons.color_lens_outlined),
                   title: const UiText('已应用主题'),
                   subtitle: UiText(messageThemeName(appearance.theme)),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.chat_bubble_outline),
+                  leading: const JovianIcon(Icons.chat_bubble_outline),
                   title: const UiText('已应用气泡'),
                   subtitle: UiText(bubbleName(appearance.bubble)),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.auto_awesome_outlined),
+                  leading: const JovianIcon(Icons.auto_awesome_outlined),
                   title: const UiText('当前星伴'),
                   subtitle: UiText(workspace.companion),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.local_activity_outlined),
+                  leading: const JovianIcon(Icons.local_activity_outlined),
                   title: const UiText('主题兑换券'),
                   subtitle: Text(workspace.coupons.length.toString()),
                 ),
@@ -111,7 +112,7 @@ class MessageCustomizationPage extends StatelessWidget {
           actions: [
             TextButton.icon(
               onPressed: () => _inventory(context),
-              icon: const Icon(Icons.backpack_outlined, size: 19),
+              icon: const JovianIcon(Icons.backpack_outlined, size: 19),
               label: const UiText('背包'),
             ),
             const SizedBox(width: 6),
@@ -173,11 +174,11 @@ class MessageCustomizationPage extends StatelessWidget {
                       title: const UiText('自定义头像'),
                       onTap: () => _selectImage(context, avatar: true),
                       trailing: workspace.avatar == null
-                          ? const Icon(Icons.add_photo_alternate_outlined)
+                          ? const JovianIcon(Icons.add_photo_alternate_outlined)
                           : IconButton(
                               tooltip: context.uiLabel('移除头像'),
                               onPressed: () => workspace.setAvatar(null),
-                              icon: const Icon(Icons.close_rounded),
+                              icon: const JovianIcon(Icons.close_rounded),
                             ),
                     ),
                     ListTile(
@@ -190,7 +191,7 @@ class MessageCustomizationPage extends StatelessWidget {
                       title: const UiText('聊天背景'),
                       onTap: () => _selectImage(context, avatar: false),
                       trailing: appearance.wallpaper == null
-                          ? const Icon(Icons.add_photo_alternate_outlined)
+                          ? const JovianIcon(Icons.add_photo_alternate_outlined)
                           : IconButton(
                               tooltip: context.uiLabel('移除背景'),
                               onPressed: () => workspace.setAppearance(
@@ -200,7 +201,7 @@ class MessageCustomizationPage extends StatelessWidget {
                                   bubble: appearance.bubble,
                                 ),
                               ),
-                              icon: const Icon(Icons.close_rounded),
+                              icon: const JovianIcon(Icons.close_rounded),
                             ),
                     ),
                   ],

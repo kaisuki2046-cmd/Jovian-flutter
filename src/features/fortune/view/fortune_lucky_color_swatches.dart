@@ -12,11 +12,13 @@ class FortuneLuckyColorSwatches extends StatelessWidget {
     required this.colors,
     required this.artworkHeight,
     this.labelColor,
+    this.glossy = true,
   });
 
   final List<FortuneLuckyColor> colors;
   final double artworkHeight;
   final Color? labelColor;
+  final bool glossy;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +47,11 @@ class FortuneLuckyColorSwatches extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
       children: [
-        FortuneColorDiamonds(colors: colors, height: artworkHeight),
+        FortuneColorDiamonds(
+          colors: colors,
+          height: artworkHeight,
+          glossy: glossy,
+        ),
         if (wrap)
           Wrap(
             alignment: WrapAlignment.center,
@@ -73,10 +79,12 @@ class FortuneColorDiamonds extends StatelessWidget {
     super.key,
     required this.colors,
     required this.height,
+    this.glossy = true,
   });
 
   final List<FortuneLuckyColor> colors;
   final double height;
+  final bool glossy;
 
   @override
   Widget build(BuildContext context) {
@@ -103,17 +111,19 @@ class FortuneColorDiamonds extends StatelessWidget {
                       color: shade.color,
                       // The two side corners overlap after the 45° rotation.
                       // Keep the sampled colour intact across the centre.
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomLeft,
-                        end: Alignment.topRight,
-                        colors: [
-                          shade.color.withValues(alpha: .55),
-                          shade.color,
-                          shade.color,
-                          shade.color.withValues(alpha: .55),
-                        ],
-                        stops: const [0, .32, .68, 1],
-                      ),
+                      gradient: !glossy
+                          ? null
+                          : LinearGradient(
+                              begin: Alignment.bottomLeft,
+                              end: Alignment.topRight,
+                              colors: [
+                                shade.color.withValues(alpha: .55),
+                                shade.color,
+                                shade.color,
+                                shade.color.withValues(alpha: .55),
+                              ],
+                              stops: const [0, .32, .68, 1],
+                            ),
                       borderRadius: BorderRadius.circular(side * .13),
                       border: shade.color.computeLuminance() > .80
                           ? Border.all(
@@ -123,17 +133,23 @@ class FortuneColorDiamonds extends StatelessWidget {
                           : null,
                       boxShadow: [
                         BoxShadow(
-                          color: Color.lerp(
-                            shade.color,
-                            Colors.black,
-                            dark ? .36 : .23,
-                          )!.withValues(alpha: dark ? .32 : .22),
+                          color: glossy
+                              ? Color.lerp(
+                                  shade.color,
+                                  Colors.black,
+                                  dark ? .36 : .23,
+                                )!.withValues(alpha: dark ? .32 : .22)
+                              : Colors.black.withValues(
+                                  alpha: dark ? .22 : .12,
+                                ),
                           offset: Offset(0, height / 32),
                           blurRadius: height * .08,
                         ),
                       ],
                     ),
-                    child: const CustomPaint(painter: _SwatchReflection()),
+                    child: glossy
+                        ? const CustomPaint(painter: _SwatchReflection())
+                        : null,
                   ),
                 ),
             ],

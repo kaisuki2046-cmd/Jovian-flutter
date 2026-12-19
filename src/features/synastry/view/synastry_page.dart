@@ -108,21 +108,29 @@ class _SynastryPageState extends State<SynastryPage>
     vsync: this,
     duration: const Duration(seconds: 18),
   );
+  late final _gardenClock = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 24),
+  );
 
   void _syncLight() {
-    final animate =
+    final visible =
         !_mode.isAnimating &&
-        _mode.value == 0 &&
-        _displayRelationship != null &&
         widget.active &&
         !_merging &&
         !synastryReduceMotion(context) &&
         TickerMode.valuesOf(context).enabled &&
         ModalRoute.isCurrentOf(context) != false;
+    final animate = visible && _mode.value == 0 && _displayRelationship != null;
     if (animate && !_light.isAnimating) {
       _light.repeat();
     } else if (!animate && _light.isAnimating) {
       _light.stop();
+    }
+    if (visible && _mode.value == 1) {
+      if (!_gardenClock.isAnimating) _gardenClock.repeat();
+    } else if (_gardenClock.isAnimating) {
+      _gardenClock.stop();
     }
   }
 
@@ -219,6 +227,7 @@ class _SynastryPageState extends State<SynastryPage>
     _mode.dispose();
     _night.dispose();
     _light.dispose();
+    _gardenClock.dispose();
     _merge.dispose();
     _objectProfile.dispose();
     _synastry.dispose();
@@ -857,12 +866,16 @@ class _SynastryPageState extends State<SynastryPage>
                 ),
               ),
             IgnorePointer(
-              child: FadeTransition(
-                opacity: _mode,
-                child: const RepaintBoundary(
-                  child: CustomPaint(
-                    key: ValueKey('synastry-night-sky'),
-                    painter: SynastryNightSky(),
+              child: AnimatedBuilder(
+                animation: _mode,
+                // Load the illustration only when entering playful mode.
+                builder: (context, child) => _mode.value == 0
+                    ? const SizedBox.shrink()
+                    : Opacity(opacity: _mode.value, child: child),
+                child: RepaintBoundary(
+                  child: SynastryPlayfulGarden(
+                    key: const ValueKey('synastry-night-sky'),
+                    clock: _gardenClock,
                   ),
                 ),
               ),
@@ -1282,6 +1295,7 @@ class _SynastryPageState extends State<SynastryPage>
         if (fact case {'observation': final String observation}) observation,
     };
     return ExpansionTile(
+      trailing: const JovianExpansionIcon(),
       key: PageStorageKey(name),
       tilePadding: EdgeInsets.zero,
       expandedCrossAxisAlignment: CrossAxisAlignment.start,

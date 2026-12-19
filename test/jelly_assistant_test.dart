@@ -45,6 +45,162 @@ void main() {
         );
   }
 
+  void expectFace(String name) =>
+      expect(find.byKey(ValueKey('jelly-face-$name')), findsOneWidget);
+
+  testWidgets(
+    'the resting face blinks and a fifth tap interrupts falling tears',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      final context = tester.element(find.byType(Scaffold));
+      await tester.runAsync(() async {
+        await precacheImage(
+          const AssetImage(
+            'src/features/divination/assets/assistant/jelly_assistant.png',
+          ),
+          context,
+        );
+        for (final face in [
+          JellyExpression.laugh,
+          JellyExpression.teary,
+          JellyExpression.angry,
+        ]) {
+          await precacheImage(face.asset, context);
+        }
+      });
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 320,
+                child: JellyAssistant(key: assistant),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final portrait = find.descendant(
+        of: find.byKey(assistant),
+        matching: find.byType(CustomPaint),
+      );
+      await tester.pump(const Duration(milliseconds: 2450));
+      expect(portrait, paintsExactlyCountTimes(#drawPath, 2));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(portrait, paintsExactlyCountTimes(#drawPath, 0));
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.byKey(assistant));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expectFace('teary');
+      await tester.pump(const Duration(milliseconds: 500));
+      // Two strokes for the mouth and two per falling drop.
+      expect(portrait, paintsExactlyCountTimes(#drawPath, 6));
+      await tester.tap(find.byKey(assistant));
+      await tester.pump();
+      expectFace('angry');
+      expect(portrait, paintsExactlyCountTimes(#drawPath, 0));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('spaced taps cycle through the eight casual expressions', (
+    tester,
+  ) async {
+    await mountAssistant(tester, [], reduced: true);
+    expectFace('laugh');
+    for (final name in [
+      'wink',
+      'surprise',
+      'love',
+      'excited',
+      'listening',
+      'sleepy',
+      'uneven',
+      'laugh',
+    ]) {
+      await tester.tap(find.byKey(assistant));
+      await tester.pump();
+      expectFace(name);
+      await tester.pump(const Duration(milliseconds: 1300));
+    }
+  });
+
+  testWidgets('rapid taps escalate, a pause starts a fresh interaction', (
+    tester,
+  ) async {
+    await mountAssistant(tester, []);
+    for (final name in [
+      'wink',
+      'surprise',
+      'puzzled',
+      'teary',
+      'angry',
+      'puzzled',
+    ]) {
+      await tester.tap(find.byKey(assistant));
+      await tester.pump(const Duration(milliseconds: 160));
+      expectFace(name);
+    }
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.byKey(assistant));
+    await tester.pump();
+    expectFace('laugh');
+  });
+
+  testWidgets('each tap restarts the minute and idle faces stay happy', (
+    tester,
+  ) async {
+    await mountAssistant(tester, []);
+    await tester.pump(const Duration(seconds: 59));
+    expectFace('laugh');
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.byKey(assistant));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(seconds: 59));
+    expectFace('angry');
+    await tester.pump(const Duration(seconds: 1));
+    expectFace('laugh');
+    for (final name in ['wink', 'love', 'excited', 'laugh']) {
+      await tester.pump(const Duration(minutes: 1));
+      expectFace(name);
+    }
+  });
+
+  testWidgets('a background tab stops timers and clears the tap streak', (
+    tester,
+  ) async {
+    Future<void> show(bool visible) => tester.pumpWidget(
+      MaterialApp(
+        home: TickerMode(
+          enabled: visible,
+          child: Center(
+            child: SizedBox(width: 300, child: JellyAssistant(key: assistant)),
+          ),
+        ),
+      ),
+    );
+    await show(true);
+    await tester.tap(find.byKey(assistant));
+    await tester.pump();
+    await tester.tap(find.byKey(assistant));
+    await tester.pump();
+    expectFace('surprise');
+    await show(false);
+    await tester.pump(const Duration(minutes: 2));
+    await show(true);
+    expectFace('surprise');
+    await tester.tap(find.byKey(assistant));
+    await tester.pump();
+    expectFace('love');
+    await tester.pump(const Duration(minutes: 1));
+    expectFace('excited');
+  });
+
   testWidgets('the orbit stays visible while the forehead reacts', (
     tester,
   ) async {

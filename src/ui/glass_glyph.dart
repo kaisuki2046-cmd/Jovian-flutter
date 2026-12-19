@@ -23,32 +23,26 @@ class GlassGlyphLayers {
     front.shift(const Offset(-.46, -.6)),
   );
 
-  // The small dock uses a tinted pane. The fortune icons use the white
-  // variant from the Figma source, with only the artwork behind it in colour.
   void paintSurface(
     Canvas canvas, {
     required bool dark,
     required Color base,
     required Color top,
     required Color shade,
-    Color? glass,
-    bool active = true,
+    required Color glass,
+    bool shadow = true,
   }) {
-    if (active) {
+    if (shadow) {
       canvas.glassFill(
         Path()..addOval(const Rect.fromLTWH(5.3, 20.02, 14.6, 2.16)),
-        (glass ?? shade).withValues(alpha: glass == null ? .27 : .43),
+        glass.withValues(alpha: .43),
         blur: 1.4,
       );
     }
     canvas.glassFill(exposed, base);
     canvas.glassWash(exposed, [top, shade.withValues(alpha: 0.93)]);
-    if (glass == null) {
-      _paintWhiteFrost(canvas, top, shade, dark);
-      return;
-    }
     canvas.glassWash(behind, [top, shade, shade], blur: 1.12);
-    final alpha = active ? (dark ? .62 : .47) : (dark ? .56 : .32);
+    final alpha = dark ? .62 : .47;
     canvas.glassFill(front, glass.withValues(alpha: alpha));
     canvas.glassWash(front, [
       Colors.white.withValues(alpha: 0.59),
@@ -57,44 +51,6 @@ class GlassGlyphLayers {
     ]);
     canvas.glassFill(rim, Colors.white.withValues(alpha: dark ? 0.68 : 0.84));
     canvas.glassFill(lowerEdge, shade.withValues(alpha: 0.35));
-  }
-
-  // The inward reflection is the blurred inverse of the pane, displaced
-  // towards the lower right so light catches the upper left bevel.
-  late final _innerLight = Path()
-    ..fillType = PathFillType.evenOdd
-    ..addRect(front.getBounds().inflate(6))
-    ..addPath(front, const Offset(.72, .86));
-
-  void _paintWhiteFrost(Canvas canvas, Color top, Color shade, bool dark) {
-    canvas.glassFill(
-      front.shift(const Offset(.2, .68)),
-      Colors.black.withValues(alpha: dark ? .22 : .14),
-      blur: 1.04,
-    );
-    // Blur the whole back silhouette and sample it inside the pane. Blurring
-    // just the intersection leaks colour over the edge of the glass.
-    canvas.save();
-    canvas.clipPath(front);
-    canvas.glassWash(back, [top, shade, shade], blur: 1.72);
-    canvas.glassFill(front, Colors.white.withValues(alpha: dark ? .34 : .41));
-    canvas.glassFill(_innerLight, const Color(0xaaffffff), blur: .9);
-    canvas.restore();
-
-    final bounds = front.getBounds();
-    canvas.drawPath(
-      front,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = .32
-        ..strokeJoin = StrokeJoin.round
-        ..shader = ui.Gradient.linear(
-          bounds.topLeft,
-          bounds.bottomRight,
-          const [Color(0xfaffffff), Color(0x84ffffff), Color(0x44ffffff)],
-          const [0, .5, 1],
-        ),
-    );
   }
 
   void paintMark(Canvas canvas, Color shade, Color pearl) {

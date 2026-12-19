@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../model/account_section.dart';
 import '../../view/account_section_links.dart';
 
@@ -259,9 +260,9 @@ class AccountSecurityPage extends StatelessWidget {
                 else ...[
                   Card(
                     child: ListTile(
-                      leading: const Icon(Icons.phone_android_outlined),
+                      leading: const JovianIcon(Icons.phone_android_outlined),
                       title: const UiText('手机号'),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const JovianIcon(Icons.chevron_right),
                       onTap: () => AccountSectionLinks.openPage(
                         context,
                         AccountSection.phone,
@@ -274,9 +275,9 @@ class AccountSecurityPage extends StatelessWidget {
                   ),
                   Card(
                     child: ListTile(
-                      leading: const Icon(Icons.lock_outline),
+                      leading: const JovianIcon(Icons.lock_outline),
                       title: Text(member.hasPassword ? '修改密码' : '设置密码'),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const JovianIcon(Icons.chevron_right),
                       onTap: () => AccountSectionLinks.openPage(
                         context,
                         AccountSection.password,
@@ -290,9 +291,9 @@ class AccountSecurityPage extends StatelessWidget {
                 ],
                 Card(
                   child: ListTile(
-                    leading: const Icon(Icons.badge_outlined),
+                    leading: const JovianIcon(Icons.badge_outlined),
                     title: const UiText('实名认证'),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const JovianIcon(Icons.chevron_right),
                     onTap: () => AccountSectionLinks.openPage(
                       context,
                       AccountSection.identity,
@@ -306,10 +307,10 @@ class AccountSecurityPage extends StatelessWidget {
                 if (account.deletion != null)
                   Card(
                     child: ListTile(
-                      leading: const Icon(Icons.person_remove_outlined),
+                      leading: const JovianIcon(Icons.person_remove_outlined),
                       title: const UiText('注销账号'),
                       subtitle: const Text('查看数据处理范围并申请注销'),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const JovianIcon(Icons.chevron_right),
                       onTap: () => AccountSectionLinks.openPage(
                         context,
                         AccountSection.deletion,

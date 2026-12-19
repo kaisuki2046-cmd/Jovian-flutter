@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/theme.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
@@ -215,10 +216,10 @@ class _PrivacyRightsPanelState extends State<_PrivacyRightsPanel> {
             Card(
               margin: const EdgeInsets.only(bottom: 12),
               child: ListTile(
-                leading: const Icon(Icons.person_outline),
+                leading: const JovianIcon(Icons.person_outline),
                 title: const Text('查看或更正基础资料'),
                 subtitle: const Text('昵称、简介和出生资料'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const JovianIcon(Icons.chevron_right),
                 onTap: () => AccountSectionLinks.openPage(
                   context,
                   AccountSection.profile,

@@ -481,11 +481,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
       if (!_external) ...[
         UiText('选择一位互相关注的好友', style: Theme.of(context).textTheme.titleMedium),
         if (_controller.following.isEmpty && !_controller.busy)
-          UiText(
-            _controller.error == null
-                ? '当前列表中没有互相关注的好友。'
-                : '暂时无法读取关注列表。',
-          ),
+          UiText(_controller.error == null ? '当前列表中没有互相关注的好友。' : '暂时无法读取关注列表。'),
         if (_controller.following.isEmpty && _controller.error != null)
           TextButton(
             onPressed: _controller.busy ? null : _controller.loadFollowing,
@@ -742,6 +738,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
 
   Widget _reportBasis(SynastryRelationship category, List entries) =>
       ExpansionTile(
+        trailing: const JovianExpansionIcon(),
         title: Text(
           '${context.uiLabel(category.label)} · ${context.uiLabel('查看解读依据')}',
         ),

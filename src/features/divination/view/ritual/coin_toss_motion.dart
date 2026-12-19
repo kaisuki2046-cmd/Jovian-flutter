@@ -66,12 +66,16 @@ typedef CoinStageLayout = ({
 class CoinGround {
   CoinGround(double width, double height, double baseHeight)
     : radius = width * .47,
-      tilt = math.acos(math.min(.62, baseHeight * .33 / (width * .47))),
+      tilt = math.acos(
+        math.min(maxFaceAspect, baseHeight * .33 / (width * .47)),
+      ),
       _distance = width * 2.45,
       _center = Offset(width / 2, height - baseHeight * .415);
 
   final double radius, tilt, _distance;
   final Offset _center;
+
+  static const maxFaceAspect = .62;
 
   late final Matrix4 transform =
       Matrix4.translationValues(_center.dx, _center.dy, 0)

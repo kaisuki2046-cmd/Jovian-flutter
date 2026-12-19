@@ -7,7 +7,12 @@ const _ratio = 1.78;
 
 /// One set of coordinates for drawing, touch tests and accessibility targets.
 class _Layout {
-  _Layout(this.size, this.count, this.angle, this.zoom, this.order);
+  _Layout(this.size, this.count, this.angle, this.zoom, this.order, this.night);
+  final bool night;
+  Color get ink => night ? _guideCream : _ink;
+  Color get accent => night ? _guideGold : const Color(0xff746041);
+  double get hintHeight => (h * .038).clamp(19, 29);
+  double get headingBottom => 48 + hintHeight;
   final List<int>? order;
   final Size size;
   final int count;
@@ -15,47 +20,25 @@ class _Layout {
   double get w => size.width;
   double get h => size.height;
   double get side => math.min(w, h * .485);
-  Offset get pile => Offset(w / 2, h * .526);
-  // Each card rotates about the middle of its long axis. The exposed left
-  // edge sits half a width away from that axis even on the innermost rim.
-  // Fit both outside corners, not just the centres of the first and last
-  // card. The top rim is highest at the hypotenuse of a card's outer corner.
-  static const _halfArc = .29;
-  double get fanHeight => math.min(w * .65, h * .33);
-  double get fanRadius => fanHeight * 1.52;
-  double get halfCard => fanHeight / (2 * _ratio);
-  double get fanTop => math.sqrt(fanRadius * fanRadius + halfCard * halfCard);
-  double get fanBottom =>
-      (fanRadius - fanHeight) * math.cos(_halfArc) -
-      halfCard * math.sin(_halfArc);
-  Offset get pivot => Offset(w / 2, h * .50 + (fanTop + fanBottom) / 2);
-  double get firstEdge => -_halfArc;
-  double get spacing => 2 * _halfArc / math.max(1, count - 1);
-  bool inFan(Offset p) {
-    final v = p - pivot;
-    if (v.distance > fanTop + 2 || -v.dy < fanBottom - 2) return false;
-    final a = math.atan2(v.dx, -v.dy).clamp(-_halfArc, _halfArc);
-    final local = Offset.fromDirection(v.direction - a, v.distance);
-    return local.dx.abs() <= halfCard + 14 &&
-        -local.dy >= fanRadius - fanHeight - 2;
+  double get shuffleSize => math.min(w, h * .54);
+  Offset get pile => Offset(w / 2, h * .49);
+  Offset toDeck(Offset p) {
+    final local = (p - pile) / shuffleSize;
+    return Offset(local.dx / .86, local.dy / 1.16);
   }
 
-  double cutAt(Offset p) {
-    final v = p - pivot;
-    // Use the full sweep under the finger. The top card covers much of the
-    // right side, so treating its left edge as the end would stick there.
-    final extent =
-        _halfArc + math.asin((halfCard / v.distance).clamp(0.0, 1.0));
-    final fraction = .5 + math.atan2(v.dx, -v.dy) / (2 * extent);
-    return (fraction * count).clamp(1.0, math.max(1.0, count - 1.0));
-  }
+  Offset fromDeck(Offset p) =>
+      pile + Offset(p.dx * .86, p.dy * 1.16) * shuffleSize;
 
-  double get radius => side * .88 * zoom;
+  // Fit the outer arc between the heading and just beyond the bottom edge.
+  // Zoom into the deck from the top, reserving room for the card numbers.
+  double get wheelTop => headingBottom + math.min(h * .03, 24.0);
+  double get radius => (math.max(0, h - wheelTop) / 2 + side * .06) * zoom;
   double get length => side * .41 * zoom;
   double get orbit => radius - length / 2;
   Offset get hub => Offset(
-    w / 2 + side * (.48 + (zoom - 1) * 1.81),
-    h * .66 + side * .27 * (zoom - 1),
+    math.max(w / 2 + side * .46, radius + side * .07) + side * .5 * (zoom - 1),
+    wheelTop + radius + side * .35 * (zoom - 1),
   );
   late final slots = order != null && order!.length == count
       ? order!
@@ -122,9 +105,6 @@ class _TableArt extends CustomPainter {
     this.deck,
     this.move,
     this.progress,
-    this.wave,
-    this.waveTime,
-    this.split,
   );
   final _Layout l;
   final _Step step;
@@ -132,9 +112,7 @@ class _TableArt extends CustomPainter {
   final Set<int> held;
   final _DeckMotion deck;
   final _Move move;
-  final double progress, waveTime;
-  final _CutWave? wave;
-  final int split;
+  final double progress;
   final _surface = Paint()..filterQuality = FilterQuality.low;
   final _edge = Paint()
     ..style = PaintingStyle.stroke
@@ -166,13 +144,7 @@ class _TableArt extends CustomPainter {
     } else {
       c.save();
       c.clipRRect(shape, doAntiAlias: false);
-      final src = Rect.fromLTRB(
-        tarotBackBounds.left * texture.width / tarotBackSource.width,
-        tarotBackBounds.top * texture.height / tarotBackSource.height,
-        tarotBackBounds.right * texture.width / tarotBackSource.width,
-        tarotBackBounds.bottom * texture.height / tarotBackSource.height,
-      );
-      c.drawImageRect(texture, src, rect, _surface);
+      c.drawImageRect(texture, tarotBackCrop(texture), rect, _surface);
       c.restore();
     }
     c.drawRRect(
@@ -196,7 +168,7 @@ class _TableArt extends CustomPainter {
   }
 
   void _shuffle(Canvas c) {
-    final side = l.side;
+    final side = l.shuffleSize;
     final gather = move == _Move.gather;
     for (final (i, card) in deck.cards.indexed) {
       final t = i / deck.cards.length;
@@ -204,7 +176,11 @@ class _TableArt extends CustomPainter {
       final double spread;
       if (move == _Move.deal) {
         spread = Curves.easeInOutCubic.transform(
-          _window(progress, .14 + .14 * t, .82 + .15 * t),
+          _window(
+            progress,
+            .05 + .18 * t + .08 * card.stagger,
+            .78 + .12 * t + .1 * card.stagger,
+          ),
         );
       } else if (gather) {
         spread =
@@ -218,11 +194,11 @@ class _TableArt extends CustomPainter {
       final base = Offset(l.w * .5, l.h * .54 + side * .10 * depth);
       final path = card.position;
       final swirl = (1 - spread) * (gather ? -1.6 : 1.85) * card.speed;
-      final scattered =
-          l.pile +
-          Offset.fromDirection(path.direction + swirl, side * path.distance);
+      final scattered = l.fromDeck(
+        Offset.fromDirection(path.direction + swirl, path.distance),
+      );
       final center = Offset.lerp(base, scattered, spread)!;
-      final width = side * (.35 - .181 * spread);
+      final width = side * (.35 - .14 * spread);
       if (spread == 0 && i < deck.cards.length - 1) {
         final stack = RRect.fromRectAndRadius(
           Rect.fromCenter(center: center, width: width, height: width * _ratio),
@@ -243,148 +219,31 @@ class _TableArt extends CustomPainter {
     }
   }
 
-  void _fan(Canvas c) {
-    final auto = move == _Move.autoCut;
-    final leaving = move == _Move.depart;
-    final open = auto
-        ? Curves.easeOutCubic.transform(_window(progress, 0, .16))
-        : 1.0;
-    final release = auto
-        ? _window(progress, .31, .96)
-        : move == _Move.exchange
-        ? progress
-        : 0.0;
-    final cut = wave;
-    final chase = cut?.center(waveTime) ?? 0;
-    final width = cut?.width(waveTime) ?? 1;
-    final gap =
-        (auto ? _window(progress, .19, .32) : 1.0) *
-        (1 - Curves.easeInOut.transform(_window(release, .04, .62)));
-    final exchange = Curves.easeInOutCubic.transform(
-      _window(release, .01, .93),
-    );
-    final height = math.sin(
-      math.pi * Curves.easeInOut.transform(_window(release, 0, 1)),
-    );
-    final out = leaving
-        ? Curves.easeInCubic.transform(_window(progress, .78, 1))
-        : 0.0;
-    final w = l.fanHeight / _ratio;
-    c.save();
-    c.translate(l.w * 1.24 * out, l.side * .14 * out);
-    void packet(int start, int end, double travel, bool below) {
-      for (int i = start; i < end; i++) {
-        final fraction = i / math.max(1, l.count - 1);
-        final extra = cut == null
-            ? 0.0
-            : (1.32 * _CutWave.shift(i, chase, width) - .16 * (fraction - .5)) *
-                  gap;
-        final a =
-            (l.firstEdge + (i + travel * exchange) * l.spacing + extra) * open;
-        final normal = Offset.fromDirection(a - math.pi / 2);
-        final spread =
-            l.pivot +
-            normal * (l.fanRadius - l.fanHeight / 2) +
-            Offset(0, (below ? .114 : -.018) * l.side * height);
-        final stack = Offset(
-          l.w / 2,
-          l.h * .54 + l.side * .10 * (1 - i / l.count),
-        );
-        final p = Offset.lerp(stack, spread, open)!;
-        final size = ui.lerpDouble(l.side * .35, w, open)!;
-        if (i == start || i == end - 1) {
-          c.save();
-          c.translate(p.dx, p.dy);
-          c.rotate(a);
-          final body = RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: Offset.zero,
-              width: size,
-              height: size * _ratio,
-            ),
-            Radius.circular(size * .045),
-          );
-          c.drawRRect(body.inflate(l.side * .009 * open), _shade);
-          c.restore();
-        }
-        _back(c, p, a, size, shadow: i == start || i == end - 1, dense: true);
-      }
-    }
-
-    if (release > 0 && release < 1) {
-      // Bring the entire left packet forward, pass the right packet below
-      // it, then land both packages at their new positions without a jump.
-      packet(split, l.count, -split.toDouble(), true);
-      packet(0, split, (l.count - split).toDouble(), false);
-    } else {
-      packet(0, l.count, 0, false);
-    }
-    c.restore();
-    if (leaving && progress < .8) {
-      final fade = _window(progress, 0, .2) * (1 - _window(progress, .56, .79));
-      final paint = Paint()
-        ..color = Color.fromRGBO(255, 255, 242, fade)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = l.side * .007;
-      for (var i = 0; i < 8; i++) {
-        final angle = math.pi * i / 4 + progress * .25;
-        final pos =
-            l.pile +
-            Offset.fromDirection(
-              angle,
-              l.side * (.18 + .12 * _window(progress, 0, .45)),
-            );
-        final r = l.side * .021;
-        c.save();
-        c.translate(pos.dx, pos.dy);
-        c.rotate(angle);
-        final line = Path()
-          ..moveTo(0, -r)
-          ..lineTo(0, r)
-          ..moveTo(-r * .58, -r * .65)
-          ..lineTo(0, 0)
-          ..lineTo(r * .56, -r * .65);
-        c.drawPath(
-          line,
-          paint..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-        );
-        c.drawPath(line, paint..maskFilter = null);
-        c.restore();
-      }
-    }
-  }
-
   void _wheel(Canvas c) {
     final open = move == _Move.wheel
         ? Curves.easeInOutCubic.transform(progress)
         : 1.0;
-    final start = Offset(l.w * .445, l.h * .58);
-    for (final (index, i) in l.visible.indexed) {
+    // Sweep the stack up the left arc. The final pose uses exactly the
+    // same angles and radii as touch, keyboard and accessibility selection.
+    final below = math.max(0.0, l.h + l.length * .55 - (l.hub.dy + l.orbit));
+    for (final i in l.visible) {
       if (held.contains(i)) continue;
       final pose = l.card(i);
-      final t = index / math.max(1, l.visible.length - 1);
-      final theta = ui.lerpDouble(math.pi, l.direction(i), open)!;
-      final center = Offset.lerp(
-        start + Offset(0, .10 * l.side * (1 - t)),
-        l.hub + Offset.fromDirection(theta, l.orbit),
-        open,
-      )!;
-      final tilt = ui.lerpDouble(-math.pi * .63, theta - 1.5 * math.pi, open)!;
-      _back(
-        c,
-        center,
-        tilt,
-        ui.lerpDouble(.355 * l.side, pose.width, open)!,
-        shadow: true,
-      );
+      final theta = ui.lerpDouble(math.pi / 2, l.direction(i), open)!;
+      final center =
+          l.hub +
+          Offset.fromDirection(theta, l.orbit) +
+          Offset(0, below * (1 - open) * (1 - open));
+      final tilt = theta - 1.5 * math.pi;
+      _back(c, center, tilt, pose.width, shadow: true);
       if (l.zoom > 1.04) {
         final label = TextPainter(
           text: TextSpan(
             text: '${l.number[i]}',
             style: TextStyle(
+              color: l.accent,
               fontSize: l.side * .030,
-              color: const Color(0xff776955),
+              fontFamily: 'JovianSansSC',
             ),
           ),
           textDirection: TextDirection.ltr,
@@ -408,7 +267,7 @@ class _TableArt extends CustomPainter {
       case _Step.shuffle:
         _shuffle(canvas);
       case _Step.cut:
-        _fan(canvas);
+        break;
       case _Step.help:
       case _Step.draw:
         _wheel(canvas);
@@ -448,7 +307,11 @@ Widget _flight(
       ClipRect(
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 12 * face, sigmaY: 12 * face),
-          child: ColoredBox(color: Color.fromRGBO(244, 233, 206, .22 * face)),
+          child: ColoredBox(
+            color: l.night
+                ? Color.fromRGBO(24, 20, 32, .32 * face)
+                : Color.fromRGBO(244, 233, 206, .22 * face),
+          ),
         ),
       ),
       Positioned.fromRect(
@@ -495,7 +358,7 @@ Widget _flight(
                           '换一张',
                           style: TextStyle(
                             fontSize: l.side * .048,
-                            color: _ink,
+                            color: l.ink,
                           ),
                         ),
                       ),

@@ -11,6 +11,7 @@ import 'fortune_display_labels.dart';
 import 'fortune_glass_glyph.dart';
 import 'fortune_period_overview.dart';
 import 'fortune_period_planning.dart';
+import 'fortune_topic_illustration.dart';
 
 class FortuneInterpretation extends StatefulWidget {
   const FortuneInterpretation({
@@ -215,6 +216,7 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       required JovianMacaron tone,
     }) => FortuneDashboardCard(
       icon: icon,
+      useMaterialIcon: period == FortunePeriod.day,
       iconColor: tone.ink(brightness),
       surfaceColor: tone.surface(brightness),
       title: Text(title),
@@ -230,7 +232,9 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       section: 'wealth',
       title: wealthLabel.localized(context),
       icon: Icons.account_balance_wallet_rounded,
-      illustration: const FortuneGlassGlyph(FortuneMotif.wallet),
+      illustration: period == FortunePeriod.day
+          ? const FortuneWealthCoinArt(height: 64)
+          : const FortuneGlassGlyph(FortuneMotif.wallet),
       tone: JovianMacaron.vanilla,
     );
     final overall = report.sections['overall']!;
@@ -268,7 +272,9 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
             section: 'romance',
             title: romanceLabel.localized(context),
             icon: Icons.favorite_rounded,
-            illustration: FortuneGlassGlyph(FortuneMotif.romance(widget.date)),
+            illustration: period == FortunePeriod.day
+                ? FortunePeachBlossomArt(date: widget.date, height: 64)
+                : FortuneGlassGlyph(FortuneMotif.romance(widget.date)),
             tone: JovianMacaron.rose,
           ),
         ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/theme.dart';
 import '../../../compliance/agreements.dart';
 import '../../auth/control/account_controller.dart';
@@ -61,6 +62,7 @@ class AccountAgreementsPage extends StatelessWidget {
                   state.confirmations.isNotEmpty)
                 Card(
                   child: ExpansionTile(
+                    trailing: const JovianExpansionIcon(),
                     title: const Text('协议确认记录'),
                     children: [
                       for (final confirmation in state.confirmations)
@@ -71,7 +73,7 @@ class AccountAgreementsPage extends StatelessWidget {
                           subtitle: Text(
                             _confirmationLabel(context, confirmation),
                           ),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: const JovianIcon(Icons.chevron_right),
                           onTap: () => Navigator.of(context).push<void>(
                             MaterialPageRoute(
                               builder: (_) => _ConfirmedAgreementReader(
@@ -170,7 +172,7 @@ class _DirectoryLink extends StatelessWidget {
           if (version != null) '版本 $version',
         ].join(' · '),
       ),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const JovianIcon(Icons.chevron_right),
       onTap: () => Navigator.of(
         context,
       ).push<void>(MaterialPageRoute(builder: (_) => reader)),

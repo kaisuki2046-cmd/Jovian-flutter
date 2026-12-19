@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'interface_language.dart';
+import 'jovian_icon.dart';
 
 const jovianPageWidth = 460.0;
 const jovianPagePadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
@@ -97,6 +98,16 @@ ThemeData jovianTheme(Brightness brightness) {
       );
   final base = ThemeData(
     useMaterial3: true,
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (context) => JovianIcon(
+        Directionality.of(context) == TextDirection.rtl
+            ? Icons.arrow_forward_rounded
+            : Icons.arrow_back_rounded,
+      ),
+      closeButtonIconBuilder: (_) => const JovianIcon(Icons.close_rounded),
+      drawerButtonIconBuilder: (_) => const JovianIcon(Icons.menu_rounded),
+      endDrawerButtonIconBuilder: (_) => const JovianIcon(Icons.menu_rounded),
+    ),
     colorScheme: scheme,
     fontFamily: _fontFamily,
     fontFamilyFallback: const [

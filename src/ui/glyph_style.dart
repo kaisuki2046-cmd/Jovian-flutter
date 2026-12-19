@@ -22,10 +22,10 @@ abstract final class JovianPastels {
 }
 
 Color jovianGlyphColor(Brightness brightness) => brightness == Brightness.dark
-    ? const Color(0xffe4dcd2)
-    : const Color(0xff64564f);
+    ? const Color(0xffc2c2c2)
+    : const Color(0xff737373);
 
-Paint jovianGlyphOutline(Color color, {double width = 1.65}) => Paint()
+Paint jovianGlyphOutline(Color color, {double width = 1.55}) => Paint()
   ..color = color
   ..style = PaintingStyle.stroke
   ..strokeWidth = width

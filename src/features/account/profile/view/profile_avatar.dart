@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../auth/control/account_controller.dart';
 import '../control/profile_photo.dart';
 import '../model/avatar_storage.dart';
@@ -367,7 +368,7 @@ class _AvatarCircle extends StatelessWidget {
     final fallback = Stack(
       clipBehavior: Clip.none,
       children: [
-        Icon(
+        JovianIcon(
           Icons.person_outline_rounded,
           size: diameter * .41,
           color: colors.primary,
@@ -375,7 +376,7 @@ class _AvatarCircle extends StatelessWidget {
         PositionedDirectional(
           end: -4,
           top: 1,
-          child: Icon(
+          child: JovianIcon(
             Icons.auto_awesome,
             size: diameter * .135,
             color: colors.primary,

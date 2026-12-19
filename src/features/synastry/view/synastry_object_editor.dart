@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/reading_theme.dart';
 import '../control/synastry_object_vision.dart';
 import '../control/local_capture.dart';
@@ -194,6 +195,10 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
   Future<void> _date() async {
     final now = DateTime.now();
     final value = await showDatePicker(
+      switchToInputEntryModeIcon: const JovianIcon(Icons.edit_outlined),
+      switchToCalendarEntryModeIcon: const JovianIcon(
+        Icons.calendar_month_outlined,
+      ),
       context: context,
       firstDate: DateTime(1900),
       lastDate: now,
@@ -263,16 +268,16 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
     final inset = MediaQuery.viewInsetsOf(context).bottom;
     final close = IconButton(
       onPressed: () => Navigator.pop(context),
-      icon: const Icon(Icons.close_rounded),
+      icon: const JovianIcon(Icons.close_rounded),
       tooltip: context.uiLabel('关闭'),
     );
     final camera = ListTile(
-      leading: const Icon(Icons.photo_camera_outlined),
+      leading: const JovianIcon(Icons.photo_camera_outlined),
       title: const UiText('拍照识别'),
       onTap: () => _pick(ImageSource.camera),
     );
     final gallery = ListTile(
-      leading: const Icon(Icons.photo_library_outlined),
+      leading: const JovianIcon(Icons.photo_library_outlined),
       title: const UiText('从相册选择'),
       onTap: () => _pick(ImageSource.gallery),
     );
@@ -324,7 +329,7 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                   if (_camera) camera,
                   gallery,
                   ListTile(
-                    leading: const Icon(Icons.edit_outlined),
+                    leading: const JovianIcon(Icons.edit_outlined),
                     title: const UiText('手动填写'),
                     onTap: () => setState(() {
                       _notice = null;
@@ -358,12 +363,12 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                       children: [
                         if (_camera)
                           TextButton.icon(
-                            icon: const Icon(Icons.photo_camera_outlined),
+                            icon: const JovianIcon(Icons.photo_camera_outlined),
                             onPressed: () => _pick(ImageSource.camera),
                             label: const UiText('拍照识别'),
                           ),
                         TextButton.icon(
-                          icon: const Icon(Icons.photo_library_outlined),
+                          icon: const JovianIcon(Icons.photo_library_outlined),
                           onPressed: () => _pick(ImageSource.gallery),
                           label: const UiText('从相册选择'),
                         ),
@@ -383,7 +388,7 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         TextButton.icon(
-                          icon: const Icon(
+                          icon: const JovianIcon(
                             Icons.calendar_today_outlined,
                             size: 18,
                           ),
@@ -403,7 +408,7 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                           ),
                           IconButton(
                             tooltip: context.uiLabel('清除时间'),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const JovianIcon(Icons.close_rounded),
                             onPressed: () => setState(() => _when = null),
                           ),
                         ],

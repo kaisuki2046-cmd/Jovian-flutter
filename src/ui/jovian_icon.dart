@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'glyph_style.dart';
@@ -23,7 +25,7 @@ class JovianIcon extends Icon {
   @override
   Widget build(BuildContext context) {
     final symbol = _symbols[icon];
-    if (symbol == null || icon == Icons.circle || shadows != null) {
+    if (symbol == null) {
       return super.build(context);
     }
     final theme = IconTheme.of(context);
@@ -34,7 +36,9 @@ class JovianIcon extends Icon {
     final neutral = jovianGlyphColor(brightness);
     final edge = contrast == null
         ? neutral
-        : (contrast.computeLuminance() > .8 ||
+        : (icon == Icons.circle ||
+              contrast == Theme.of(context).colorScheme.error ||
+              contrast.computeLuminance() > .8 ||
               contrast.a < .75 ||
               (brightness == Brightness.dark &&
                   contrast.computeLuminance() < .14))
@@ -45,13 +49,18 @@ class JovianIcon extends Icon {
         icon == Icons.bookmark ||
         icon == Icons.push_pin ||
         icon == Icons.favorite ||
+        icon == Icons.favorite_rounded ||
+        icon == Icons.star_rounded ||
         icon == Icons.radio_button_checked ||
         icon == Icons.radio_button_checked_rounded ||
         icon == Icons.check ||
         icon == Icons.check_rounded;
-    Widget face = CustomPaint(
-      size: Size.square(dimension),
-      painter: JovianArtwork(symbol, filled, outlineColor ?? edge),
+    Widget face = _GlyphFace(
+      symbol: symbol,
+      filled: filled,
+      edge: outlineColor ?? edge,
+      brightness: brightness,
+      shadows: shadows ?? theme.shadows,
     );
     if ((theme.opacity ?? 1) < 1) {
       face = Opacity(opacity: theme.opacity!, child: face);
@@ -63,6 +72,107 @@ class JovianIcon extends Icon {
         widthFactor: 1,
         heightFactor: 1,
         child: SizedBox.square(dimension: dimension, child: face),
+      ),
+    );
+  }
+}
+
+// Keep buttons and scrolling in charge of the gesture. The icon only mirrors
+// contact, and drops the highlight as soon as the finger starts scrolling.
+class _GlyphFace extends StatefulWidget {
+  const _GlyphFace({
+    required this.symbol,
+    required this.filled,
+    required this.edge,
+    required this.brightness,
+    required this.shadows,
+  });
+
+  final JovianSymbol symbol;
+  final bool filled;
+  final Color edge;
+  final Brightness brightness;
+  final List<Shadow>? shadows;
+
+  @override
+  State<_GlyphFace> createState() => _GlyphFaceState();
+}
+
+class _GlyphFaceState extends State<_GlyphFace> {
+  PointerDownEvent? _press;
+
+  void _release(PointerEvent event) {
+    if (_press?.pointer == event.pointer) setState(() => _press = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pressed = _press != null;
+    Widget paint(Color edge, bool filled) => CustomPaint(
+      painter: JovianArtwork(widget.symbol, filled, edge, widget.brightness),
+    );
+    Widget glyph = paint(widget.edge, widget.filled || pressed);
+    if (widget.symbol == JovianSymbol.dot) return glyph;
+    final shadows = widget.shadows;
+    if (shadows != null && shadows.isNotEmpty) {
+      glyph = Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          for (final shadow in shadows)
+            Transform.translate(
+              offset: shadow.offset,
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(
+                  sigmaX: shadow.blurSigma,
+                  sigmaY: shadow.blurSigma,
+                ),
+                child: paint(shadow.color, false),
+              ),
+            ),
+          glyph,
+        ],
+      );
+    }
+    return Listener(
+      onPointerDown: (event) {
+        if (_press == null) setState(() => _press = event);
+      },
+      onPointerMove: (event) {
+        final start = _press;
+        if (start != null && (event.position - start.position).distance > 12) {
+          _release(event);
+        }
+      },
+      onPointerUp: _release,
+      onPointerCancel: _release,
+      child: AnimatedScale(
+        scale: pressed && !MediaQuery.disableAnimationsOf(context) ? 1.12 : 1,
+        duration: const Duration(milliseconds: 115),
+        curve: Curves.easeOutCubic,
+        child: glyph,
+      ),
+    );
+  }
+}
+
+/// Follow the enclosing tile so programmatic expansion and restored tiles
+/// use the same state as a tap, without a second controller.
+class JovianExpansionIcon extends StatelessWidget {
+  const JovianExpansionIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ExpansibleController.of(context);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => AnimatedRotation(
+        turns: controller.isExpanded ? .5 : 0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: JovianIcon(Icons.expand_more, selected: controller.isExpanded),
       ),
     );
   }
@@ -82,6 +192,7 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.all_inclusive_rounded: JovianSymbol.link,
   Icons.alt_route_rounded: JovianSymbol.timeline,
   Icons.arrow_back: JovianSymbol.left,
+  Icons.arrow_back_ios_new_rounded: JovianSymbol.prev,
   Icons.arrow_back_rounded: JovianSymbol.left,
   Icons.arrow_downward_rounded: JovianSymbol.south,
   Icons.arrow_forward_rounded: JovianSymbol.right,
@@ -111,6 +222,7 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.camera_alt_outlined: JovianSymbol.photo,
   Icons.camera_rounded: JovianSymbol.photo,
   Icons.campaign_outlined: JovianSymbol.bell,
+  Icons.cancel_rounded: JovianSymbol.cancel,
   Icons.chat_bubble_outline: JovianSymbol.talk,
   Icons.check: JovianSymbol.check,
   Icons.check_rounded: JovianSymbol.check,
@@ -118,7 +230,7 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.chevron_left_rounded: JovianSymbol.prev,
   Icons.chevron_right: JovianSymbol.next,
   Icons.chevron_right_rounded: JovianSymbol.next,
-  Icons.circle: JovianSymbol.circle,
+  Icons.circle: JovianSymbol.dot,
   Icons.circle_outlined: JovianSymbol.circle,
   Icons.clear_rounded: JovianSymbol.x,
   Icons.close: JovianSymbol.x,
@@ -130,6 +242,7 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.copy_rounded: JovianSymbol.copy,
   Icons.currency_yen_rounded: JovianSymbol.coins,
   Icons.dark_mode_outlined: JovianSymbol.moon,
+  Icons.delete_outline_rounded: JovianSymbol.trash,
   Icons.description_outlined: JovianSymbol.file,
   Icons.description_rounded: JovianSymbol.file,
   Icons.directions_walk_rounded: JovianSymbol.walking,
@@ -149,8 +262,10 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.extension_outlined: JovianSymbol.puzzle,
   Icons.fact_check_outlined: JovianSymbol.plan,
   Icons.favorite: JovianSymbol.heart,
+  Icons.favorite_border: JovianSymbol.heart,
   Icons.favorite_border_rounded: JovianSymbol.heart,
   Icons.favorite_rounded: JovianSymbol.heart,
+  Icons.file_download_outlined: JovianSymbol.download,
   Icons.filter_alt_outlined: JovianSymbol.filter,
   Icons.fingerprint_rounded: JovianSymbol.finger,
   Icons.flag_outlined: JovianSymbol.flag,
@@ -219,6 +334,7 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.photo_camera_outlined: JovianSymbol.photo,
   Icons.photo_library_outlined: JovianSymbol.image,
   Icons.photo_outlined: JovianSymbol.image,
+  Icons.pie_chart_outline_rounded: JovianSymbol.pie,
   Icons.place_outlined: JovianSymbol.place,
   Icons.play_arrow: JovianSymbol.play,
   Icons.play_arrow_rounded: JovianSymbol.play,
@@ -238,6 +354,8 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.redeem_outlined: JovianSymbol.gift,
   Icons.refresh: JovianSymbol.refresh,
   Icons.refresh_rounded: JovianSymbol.refresh,
+  Icons.remove_rounded: JovianSymbol.minus,
+  Icons.replay_rounded: JovianSymbol.refresh,
   Icons.reply_rounded: JovianSymbol.reply,
   Icons.rss_feed_rounded: JovianSymbol.broadcast,
   Icons.savings_outlined: JovianSymbol.coins,
@@ -273,6 +391,8 @@ final _symbols = <IconData, JovianSymbol>{
   Icons.today_outlined: JovianSymbol.calendar,
   Icons.toll_outlined: JovianSymbol.coins,
   Icons.tonality_outlined: JovianSymbol.pigment,
+  Icons.touch_app_outlined: JovianSymbol.tap,
+  Icons.touch_app_rounded: JovianSymbol.tap,
   Icons.track_changes_rounded: JovianSymbol.radar,
   Icons.tune_rounded: JovianSymbol.sliders,
   Icons.videocam_off_outlined: JovianSymbol.videoOff,

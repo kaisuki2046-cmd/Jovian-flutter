@@ -136,11 +136,14 @@ class MeihuaResult extends StatelessWidget {
         const SizedBox(height: 12),
         HexagramGroup(
           figures: figures,
-          style: compact ? HexagramStyle.ripples : null,
+          style: HexagramStyle.meihua,
+          compact: compact,
         ),
         const SizedBox(height: 12),
         Text(
-          '体卦 ${reading.body.name} · 用卦 ${reading.use.name} · 变用 ${reading.changedUse.name}',
+          compact
+              ? '体卦 ${reading.body.name}${reading.body.element} · 用卦 ${reading.use.name}${reading.use.element} · 变用 ${reading.changedUse.name}${reading.changedUse.element}'
+              : '体卦 ${reading.body.name} · 用卦 ${reading.use.name} · 变用 ${reading.changedUse.name}',
           style: caption,
           textAlign: alignment,
         ),

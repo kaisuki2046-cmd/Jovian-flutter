@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -7,8 +8,13 @@ import 'package:flutter/material.dart';
 
 import '../../../ui/interface_language.dart';
 
+part 'jelly_expression.dart';
+part 'jelly_face_motion.dart';
 part 'jelly_motion.dart';
 part 'jelly_painter.dart';
+part 'jelly_precipitation.dart';
+
+enum JellyPrecipitation { rain, storm, snow }
 
 /// Interactive regions of Jovian's original jelly octopus artwork.
 enum JellyTouchZone {
@@ -28,7 +34,11 @@ class JellyAssistant extends StatefulWidget {
     super.key,
     this.onTouch,
     this.onContact,
+    this.onExpression,
+    this.greeting,
     this.ambientMotion = true,
+    this.precipitation,
+    this.sunlit = false,
   });
 
   static const stageAspectRatio = 1.13;
@@ -37,7 +47,18 @@ class JellyAssistant extends StatefulWidget {
 
   /// The touched region and position as fractions of the assistant's bounds.
   final void Function(JellyTouchZone zone, Offset position)? onContact;
+
+  /// A null zone means the assistant switched to a happy face while idle.
+  final void Function(
+    JellyExpression face,
+    JellyTouchZone? zone,
+    Offset position,
+  )?
+  onExpression;
+  final JellyExpression? greeting;
   final bool ambientMotion;
+  final JellyPrecipitation? precipitation;
+  final bool sunlit;
 
   @override
   State<JellyAssistant> createState() => _JellyAssistantState();
@@ -59,12 +80,26 @@ class _JellyAssistantState extends State<JellyAssistant>
     animationBehavior: AnimationBehavior.preserve,
     value: 1,
   );
-  late final _repaint = Listenable.merge([_idle, _reaction]);
+  late final _cry = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3900),
+    value: 1,
+  );
+  late final _repaint = Listenable.merge([_idle, _reaction, _cry]);
   late final AppLifecycleListener _lifecycle;
   late final _imageListener = ImageStreamListener(_loaded);
+  late final _faceListener = ImageStreamListener(_faceLoaded);
   ImageStream? _stream;
-  ImageInfo? _image;
+  ImageStream? _faceStream;
+  ImageInfo? _body;
+  ImageInfo? _face;
+  ui.Image? _image;
   ui.ImageShader? _shader;
+  JellyExpression _expression = JellyExpression.laugh;
+  JellyExpression? _paintedFace;
+  Timer? _idleFaceTimer;
+  Timer? _tapWindow;
+  int _consecutiveTaps = 0;
   JellyTouchZone _zone = JellyTouchZone.forehead;
   Offset _contact = _zones[JellyTouchZone.forehead]!.center;
   _JellyPose? _previous;
@@ -77,6 +112,7 @@ class _JellyAssistantState extends State<JellyAssistant>
   @override
   void initState() {
     super.initState();
+    _expression = widget.greeting ?? JellyExpression.laugh;
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _sync());
   }
 
@@ -96,6 +132,7 @@ class _JellyAssistantState extends State<JellyAssistant>
       _stream?.removeListener(_imageListener);
       _stream = stream..addListener(_imageListener);
     }
+    _resolveFace();
     _sync();
   }
 
@@ -103,20 +140,86 @@ class _JellyAssistantState extends State<JellyAssistant>
   void didUpdateWidget(covariant JellyAssistant oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.ambientMotion != widget.ambientMotion) _sync();
+    if (widget.greeting != null && widget.greeting != oldWidget.greeting) {
+      _tapWindow?.cancel();
+      _consecutiveTaps = 0;
+      _expression = widget.greeting!;
+      _cry.value = 1;
+      _resolveFace();
+    }
   }
 
   void _loaded(ImageInfo info, bool synchronous) {
+    _body?.dispose();
+    _body = info;
+    _updatePortrait(synchronous);
+  }
+
+  void _resolveFace() {
+    final stream = _expression.asset.resolve(
+      createLocalImageConfiguration(context),
+    );
+    if (stream.key == _faceStream?.key) return;
+    _faceStream?.removeListener(_faceListener);
+    _faceStream = stream..addListener(_faceListener);
+    // Decode just the next likely reaction before another quick tap.
+    unawaited(
+      precacheImage(_expression.afterTap(_consecutiveTaps + 1).asset, context),
+    );
+  }
+
+  void _faceLoaded(ImageInfo info, bool synchronous) {
+    _face?.dispose();
+    _face = info;
+    _paintedFace = _expression;
+    _updatePortrait(synchronous);
+  }
+
+  void _updatePortrait(bool synchronous) {
+    final body = _body?.image;
+    if (body == null) return;
+    final face = _face?.image;
+    final portrait = face == null
+        ? body.clone()
+        : _paintedFace!.compose(body, face);
     _shader?.dispose();
     _image?.dispose();
-    _image = info;
+    _image = portrait;
     _shader = ui.ImageShader(
-      info.image,
+      portrait,
       TileMode.clamp,
       TileMode.clamp,
       Matrix4.identity().storage,
       filterQuality: FilterQuality.medium,
     );
     if (!synchronous && mounted) setState(() {});
+  }
+
+  void _showExpression(JellyExpression next) {
+    setState(() => _expression = next);
+    _resolveFace();
+    if (next == JellyExpression.teary && !_reduce && !_keyboardOpen) {
+      _cry.forward(from: 0);
+    } else {
+      _cry.value = 1;
+    }
+  }
+
+  void _startIdleFaces() {
+    _idleFaceTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _showExpression(_expression.nextHappy);
+      widget.onExpression?.call(_expression, null, const Offset(.5, .32));
+    });
+  }
+
+  void _tapFace() {
+    _tapWindow?.cancel();
+    _tapWindow = Timer(const Duration(milliseconds: 1200), () {
+      _consecutiveTaps = 0;
+    });
+    _showExpression(_expression.afterTap(++_consecutiveTaps));
+    _idleFaceTimer?.cancel();
+    _startIdleFaces();
   }
 
   void _sync() {
@@ -130,7 +233,16 @@ class _JellyAssistantState extends State<JellyAssistant>
     } else if (!drift) {
       _idle.stop();
     }
-    if (!visible) _reaction.value = 1;
+    if (!visible || _reduce || _keyboardOpen) _cry.value = 1;
+    if (!visible) {
+      _reaction.value = 1;
+      _tapWindow?.cancel();
+      _consecutiveTaps = 0;
+      _idleFaceTimer?.cancel();
+      _idleFaceTimer = null;
+    } else if (_idleFaceTimer == null) {
+      _startIdleFaces();
+    }
   }
 
   _JellyPose get _pose =>
@@ -142,9 +254,14 @@ class _JellyAssistantState extends State<JellyAssistant>
     idle: _idle.value,
     feedback: _reaction.value,
     reduced: _reduce,
+    blink: _idle.isAnimating && !_reaction.isAnimating
+        ? _blinkAt(_idle.value)
+        : 0,
+    cry: _cry.value,
   );
 
   void _react(JellyTouchZone zone, Offset contact, Offset position) {
+    _tapFace();
     _previous = _reaction.isAnimating ? _pose : null;
     _zone = zone;
     _contact = contact;
@@ -160,14 +277,21 @@ class _JellyAssistantState extends State<JellyAssistant>
     _reaction.forward(from: 0);
     widget.onTouch?.call(zone);
     widget.onContact?.call(zone, position);
+    widget.onExpression?.call(_expression, zone, position);
   }
 
   @override
   void dispose() {
+    _idleFaceTimer?.cancel();
+    _tapWindow?.cancel();
     _stream?.removeListener(_imageListener);
+    _faceStream?.removeListener(_faceListener);
+    _face?.dispose();
+    _body?.dispose();
     _shader?.dispose();
     _image?.dispose();
     _lifecycle.dispose();
+    _cry.dispose();
     _reaction.dispose();
     _idle.dispose();
     super.dispose();
@@ -211,11 +335,15 @@ class _JellyAssistantState extends State<JellyAssistant>
               },
               child: Stack(
                 fit: StackFit.expand,
+                clipBehavior: Clip.none,
                 children: [
                   RepaintBoundary(
                     child: CustomPaint(
+                      key: ValueKey('jelly-face-${_expression.name}'),
                       painter: _JellyStagePainter(
-                        image: _image?.image,
+                        face: _paintedFace,
+                        sunlit: widget.sunlit,
+                        image: _image,
                         imageShader: _shader,
                         frame: _frame,
                         dark: dark,
@@ -223,6 +351,26 @@ class _JellyAssistantState extends State<JellyAssistant>
                       ),
                     ),
                   ),
+                  if (widget.precipitation case final weather?
+                      when _image != null)
+                    Positioned(
+                      top: -bounds.width * .43,
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            painter: _JellyPrecipitationPainter(
+                              weather,
+                              bounds,
+                              _frame,
+                              _repaint,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   for (final entry in _zones.entries)
                     Positioned.fromRect(
                       rect: Rect.fromPoints(

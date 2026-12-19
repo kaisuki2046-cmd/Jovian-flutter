@@ -2,6 +2,7 @@ import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import 'cast_content.dart';
 import 'hexagram_card.dart';
 import 'ritual/coin_cast_ritual.dart';
@@ -149,42 +150,58 @@ class JingfangResult extends StatelessWidget {
         SizedBox(height: compact ? 14 : 8),
         HexagramGroup(
           figures: figures,
-          style: compact ? HexagramStyle.paper : null,
+          style: HexagramStyle.liuyao,
+          compact: compact,
         ),
-        if (compact) ...[const SizedBox(height: 12), const Divider(height: 1)],
-        ExpansionTile(
-          key: compact ? const PageStorageKey('report-jingfang-chart') : null,
-          title: const UiText('查看京房排盘'),
-          tilePadding: compact ? EdgeInsets.zero : null,
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          childrenPadding: EdgeInsets.fromLTRB(
-            compact ? 0 : 16,
-            0,
-            compact ? 0 : 16,
-            12,
+        if (!compact) ...[
+          ExpansionTile(
+            trailing: const JovianExpansionIcon(),
+            title: const UiText('查看京房排盘'),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            children: [JingfangChart(reading: reading)],
           ),
-          children: [
-            Text(
-              '月柱 ${reading.calendar.month} · 日辰 ${reading.calendar.day}'
-              ' · 旬空 ${reading.voidBranches.join('、')}',
-            ),
-            for (final line in base.lines.reversed)
-              _JingfangLineView(
-                line: line,
-                original: reading.originalLines[line.position - 1],
-                changed: reading.changedLines[line.position - 1],
-                coins: base.tosses[line.position - 1],
-              ),
-            for (final hidden in reading.hiddenSpirits)
-              Text(
-                '${_lineNames[hidden.position - 1]}伏神 ${hidden.stem}${hidden.branch}'
-                ' ${hidden.relative} · 飞神 '
-                '${reading.originalLines[hidden.position - 1].stem}'
-                '${reading.originalLines[hidden.position - 1].branch}',
-              ),
-          ],
+          const SizedBox(height: 6),
+          Text(base.interpretation),
+        ],
+      ],
+    );
+  }
+}
+
+class JingfangChart extends StatelessWidget {
+  const JingfangChart({
+    super.key,
+    required this.reading,
+    this.showCoins = true,
+  });
+  final JingfangReading reading;
+  final bool showCoins;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = reading.base;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '月柱 ${reading.calendar.month} · 日辰 ${reading.calendar.day}'
+          ' · 旬空 ${reading.voidBranches.join('、')}',
         ),
-        if (!compact) ...[const SizedBox(height: 6), Text(base.interpretation)],
+        for (final line in base.lines.reversed)
+          _JingfangLineView(
+            line: line,
+            original: reading.originalLines[line.position - 1],
+            changed: reading.changedLines[line.position - 1],
+            coins: showCoins ? base.tosses[line.position - 1] : null,
+          ),
+        for (final hidden in reading.hiddenSpirits)
+          Text(
+            '${_lineNames[hidden.position - 1]}伏神 ${hidden.stem}${hidden.branch}'
+            ' ${hidden.relative} · 飞神 '
+            '${reading.originalLines[hidden.position - 1].stem}'
+            '${reading.originalLines[hidden.position - 1].branch}',
+          ),
       ],
     );
   }
@@ -201,7 +218,7 @@ class _JingfangLineView extends StatelessWidget {
   final LiuYaoLine line;
   final JingfangLine original;
   final JingfangLine changed;
-  final List<int> coins;
+  final List<int>? coins;
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +228,7 @@ class _JingfangLineView extends StatelessWidget {
       original.spirit,
       if (original.isVoid) '旬空',
       if (original.monthOpposed) '月冲',
-      '投掷 ${coins.join(' + ')}',
+      if (coins case final values?) '投掷 ${values.join(' + ')}',
     ];
     return Padding(
       padding: const EdgeInsets.only(top: 10),

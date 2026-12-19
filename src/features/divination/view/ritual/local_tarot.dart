@@ -6,10 +6,10 @@ import '../../../../ui/interface_language.dart';
 import '../reading_report_dialog.dart';
 import 'guide_ritual_dialog.dart';
 
-// This practice draw stays on the device. Its state never enters
-// the signed-in controller, report history or AI request pipeline.
+// Only completed draws go into history. Paused draws stay in this widget.
 class LocalTarotEntry extends StatefulWidget {
-  const LocalTarotEntry({super.key});
+  const LocalTarotEntry({super.key, this.onReading});
+  final ValueChanged<GuideHistoryEntry>? onReading;
 
   @override
   State<LocalTarotEntry> createState() => _LocalTarotEntryState();
@@ -19,24 +19,31 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
   LocalRitualSession? _paused;
 
   Future<void> _open({bool restart = false}) async {
-    var draw = restart
+    final draw = restart
         ? LocalRitualSession.practice()
         : _paused ?? LocalRitualSession.practice();
-    await showDialog<void>(
+    final snapshot = await showDialog<GuideRitualSnapshot>(
       context: context,
       useSafeArea: false,
       barrierDismissible: false,
-      builder: (_) => _Practice(
-        draw: draw,
-        onRestart: () => draw = LocalRitualSession.practice(),
-      ),
+      builder: (_) => _Practice(draw: draw),
     );
-    if (mounted) {
-      setState(
-        () => _paused = draw.ritual.snapshot.stage == GuideStage.reading
-            ? null
-            : draw,
-      );
+    if (!mounted) return;
+    setState(() => _paused = snapshot == null ? draw : null);
+    if (snapshot == null) return;
+    final entry = GuideHistoryEntry(
+      id: draw.session,
+      updatedAt: DateTime.now(),
+      reading: OnlineReading(snapshot),
+      tarotOnly: true,
+    );
+    if (widget.onReading case final show?) {
+      show(entry);
+    } else {
+      await Navigator.of(
+        context,
+        rootNavigator: true,
+      ).push(readingReportRoute(context, entry.reading, history: entry));
     }
   }
 
@@ -61,7 +68,7 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
   );
 }
 
-/// In-memory inputs for the preview dialogs. No gateway or history.
+/// In-memory inputs for the local ritual dialogs.
 class LocalRitualSession {
   LocalRitualSession.forQuestion(String question)
     : ritual = GuideRitual(
@@ -71,7 +78,7 @@ class LocalRitualSession {
       );
 
   LocalRitualSession.practice()
-    : ritual = GuideRitual(question: '今天适合做点什么？', focus: '安排今天的生活') {
+    : ritual = GuideRitual(question: '塔罗解读', focus: '塔罗解读') {
     // Match the supplied three-card demo's local deck preparation.
     for (var step = 0; step < 6; step++) {
       ritual.toss(GuideCoinEvent(actionId: guideEventId(), step: step));
@@ -109,9 +116,8 @@ class LocalRitualSession {
 }
 
 class _Practice extends StatefulWidget {
-  const _Practice({required this.draw, required this.onRestart});
+  const _Practice({required this.draw});
   final LocalRitualSession draw;
-  final LocalRitualSession Function() onRestart;
 
   @override
   State<_Practice> createState() => _PracticeState();
@@ -119,8 +125,7 @@ class _Practice extends StatefulWidget {
 
 class _PracticeState extends State<_Practice> {
   final _changes = ValueNotifier(0);
-  late LocalRitualSession _draw = widget.draw;
-  bool _showReading = false;
+  LocalRitualSession get _draw => widget.draw;
 
   @override
   void dispose() {
@@ -134,28 +139,16 @@ class _PracticeState extends State<_Practice> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!_showReading) {
-      return GuideRitualDialog(
-        presentation: _draw.presentation,
-        changes: _changes,
-        snapshot: () => _draw.ritual.snapshot,
-        busy: () => false,
-        error: () => null,
-        retry: () => null,
-        toss: () {},
-        choose: _pick,
-        pause: () => Navigator.pop(context),
-        onComplete: () => setState(() => _showReading = true),
-      );
-    }
-    return ReadingReportDialog(
-      reading: OnlineReading(_draw.ritual.snapshot),
-      localDraw: true,
-      onReshuffle: () => setState(() {
-        _draw = widget.onRestart();
-        _showReading = false;
-      }),
-    );
-  }
+  Widget build(BuildContext context) => GuideRitualDialog(
+    presentation: _draw.presentation,
+    changes: _changes,
+    snapshot: () => _draw.ritual.snapshot,
+    busy: () => false,
+    error: () => null,
+    retry: () => null,
+    toss: () {},
+    choose: _pick,
+    pause: () => Navigator.pop(context),
+    onComplete: () => Navigator.pop(context, _draw.ritual.snapshot),
+  );
 }

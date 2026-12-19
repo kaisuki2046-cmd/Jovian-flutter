@@ -158,7 +158,12 @@ class _ZodiacCardFace extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 3),
-                child: Icon(placement.icon, size: 18, color: colors.onSurface),
+                child: JovianIcon(
+                  placement.icon,
+                  size: 18,
+                  color: colors.onSurface,
+                  selected: selected,
+                ),
               ),
               Expanded(
                 child: Column(

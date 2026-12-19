@@ -359,14 +359,44 @@ Future<void> main() async {
     ),
     'Invalid question parser output.',
   );
-  try {
-    await generateProReport(
-      tasks.first,
-      _harness(ModelProvider.deepseek, archives[1]).client,
-    );
-    throw StateError('A newly generated legacy text report was accepted.');
-  } on ModelOutputError catch (error) {
-    if (error.message != 'Invalid Pro report sections.') rethrow;
+  const footer = [
+    {'text': '综述 · 留意**下一步**。'},
+    {'text': '行动建议 · 明天确认时间。'},
+  ];
+  const split = {
+    'tarot': [_paragraph, _paragraph, _paragraph, ...footer],
+    'meihua': [_paragraph, _paragraph, ...footer],
+    'liuyao': [_paragraph, _paragraph, _paragraph, ...footer],
+  };
+  final repaired = await generateProReport(
+    tasks.first,
+    _harness(ModelProvider.deepseek, split).client,
+  );
+  for (final section in repaired.toJson().values) {
+    if ((section as List).last['text'] != '综述 · 留意**下一步**。\n行动建议 · 明天确认时间。') {
+      throw StateError('Missing overview or action in repaired report.');
+    }
+  }
+  for (final invalid in [
+    archives[1],
+    {
+      ...split,
+      'tarot': [_paragraph, _paragraph, ...footer],
+    },
+    {
+      ...split,
+      'tarot': [_paragraph, _paragraph, _paragraph, _paragraph, footer.last],
+    },
+  ]) {
+    try {
+      await generateProReport(
+        tasks.first,
+        _harness(ModelProvider.deepseek, invalid).client,
+      );
+      throw StateError('A legacy or incomplete generated report was accepted.');
+    } on ModelOutputError catch (error) {
+      if (error.message != 'Invalid Pro report sections.') rethrow;
+    }
   }
   for (final invalid in [
     {'answer': '抽到星币三正位。'},
@@ -392,7 +422,7 @@ Future<void> main() async {
     );
   }
   stdout.writeln(
-    '7 question requests, 2 guide reports and follow-ups, 4 archive formats, and 6 markup fixtures match. Five invalid outputs were rejected.',
+    '7 question requests, 2 guide reports and follow-ups, 4 archive formats, and 6 markup fixtures match. Split overviews were joined. Seven invalid outputs were rejected.',
   );
 }
 

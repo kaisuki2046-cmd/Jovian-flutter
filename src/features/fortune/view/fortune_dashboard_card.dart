@@ -17,6 +17,7 @@ class FortuneDashboardCard extends StatelessWidget {
     required this.icon,
     required this.child,
     this.iconColor,
+    this.useMaterialIcon = false,
     this.surfaceColor,
     this.featured = false,
     this.dailyTopic = false,
@@ -27,6 +28,7 @@ class FortuneDashboardCard extends StatelessWidget {
   final Widget title;
   final IconData icon;
   final Color? iconColor;
+  final bool useMaterialIcon;
   final Color? surfaceColor;
   final Widget child;
   final bool featured;
@@ -100,7 +102,9 @@ class FortuneDashboardCard extends StatelessWidget {
           ),
           child: SizedBox.square(
             dimension: _headerIconSize,
-            child: JovianIcon(icon, color: iconInk, size: 16),
+            child: useMaterialIcon
+                ? Icon(icon, color: iconInk, size: 16)
+                : JovianIcon(icon, color: iconInk, size: 16),
           ),
         ),
         Expanded(

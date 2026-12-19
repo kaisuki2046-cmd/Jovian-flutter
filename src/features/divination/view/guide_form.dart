@@ -59,6 +59,7 @@ class _GuideFormState extends State<GuideForm>
   final _scaffold = GlobalKey<ScaffoldState>();
   final _historyButton = GlobalKey();
   final _historyHighlight = ValueNotifier(0.0);
+  final _localHistory = <String, GuideHistoryEntry>{};
   bool _historyEntryOpened = false;
   final _question = TextEditingController();
   final _questionFocus = FocusNode();
@@ -102,6 +103,7 @@ class _GuideFormState extends State<GuideForm>
         oldWidget.previewOfflineRitual != widget.previewOfflineRitual) {
       unawaited(_onlineChanges?.cancel());
       _onlineChanges = null;
+      _localHistory.clear();
       _clearDraft();
       _attachOnline();
     }
@@ -459,9 +461,20 @@ class _GuideFormState extends State<GuideForm>
     _openReport(reading);
   }
 
+  void _saveTarot(GuideHistoryEntry entry) {
+    final online = widget.online;
+    if (online != null) {
+      unawaited(online.saveLocalTarot(entry));
+    } else {
+      setState(() => _localHistory[entry.id] = entry);
+    }
+    _openReport(entry.reading, freshTarot: entry);
+  }
+
   void _openReport(
     OnlineReading reading, {
     GuideHistoryEntry? archived,
+    GuideHistoryEntry? freshTarot,
     bool sample = false,
   }) {
     if (!widget.active || _reportRoute != null || _ritualRoute != null) return;
@@ -487,6 +500,7 @@ class _GuideFormState extends State<GuideForm>
           : null,
       history:
           archived ??
+          freshTarot ??
           owner?.history
               .where((entry) => identical(entry.reading, reading))
               .firstOrNull ??
@@ -560,9 +574,9 @@ class _GuideFormState extends State<GuideForm>
 
   void _selectHistory(String id) {
     final online = widget.online;
-    if (online == null || online.busy) return;
-    final entry = online.archivedHistoryEntry(id);
-    if (entry == null || _openArchivedReport(entry)) return;
+    if (online?.busy == true) return;
+    final entry = online?.archivedHistoryEntry(id) ?? _localHistory[id];
+    if (entry == null || _openArchivedReport(entry) || online == null) return;
     _previewUnfinished(
       question: entry.reading.snapshot.question,
       resume: () => _resumeHistory(id),
@@ -586,7 +600,8 @@ class _GuideFormState extends State<GuideForm>
   }
 
   bool _openArchivedReport(GuideHistoryEntry? entry) {
-    if (entry == null || entry.reading.report == null) return false;
+    if (entry == null || (entry.reading.report == null && !entry.tarotOnly))
+      return false;
     _openReport(entry.reading, archived: entry);
     return true;
   }
@@ -827,7 +842,7 @@ class _GuideFormState extends State<GuideForm>
       drawer: SwipeBack(
         onBack: returnFromHistory == null ? null : _closeHistory,
         child: GuideConversationHistory(
-          entries: online?.history ?? const [],
+          entries: online?.history ?? _localHistory.values.toList(),
           transcripts: online?.transcripts ?? const [],
           legacyConversations: online?.legacyConversations ?? const [],
           activeId:
@@ -965,6 +980,7 @@ class _GuideFormState extends State<GuideForm>
     final lastTurn = transcript.lastOrNull;
     final composerBusy = busy || _attachmentSelection != null;
     return GuideLanding(
+      active: widget.active,
       formKey: _form,
       controller: _question,
       focusNode: _questionFocus,
@@ -1022,7 +1038,7 @@ class _GuideFormState extends State<GuideForm>
             spacing: 8,
             runSpacing: 4,
             children: [
-              const LocalTarotEntry(),
+              LocalTarotEntry(key: ObjectKey(online), onReading: _saveTarot),
               if (_canPreview)
                 OutlinedButton.icon(
                   key: const ValueKey('preview-reading-report'),
@@ -1086,6 +1102,7 @@ class _GuideFormState extends State<GuideForm>
         ?.reply;
     final canContinue = online?.canContinue != false;
     return GuideLanding(
+      active: widget.active,
       controller: _question,
       pausedQuestion: ritual.question,
       historyButton: _historyAction(

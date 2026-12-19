@@ -1,4 +1,3 @@
-import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -7,16 +6,18 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/gestures.dart'
     show PointerScrollEvent, PointerScaleEvent;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/jovian_icon.dart';
+import 'tarot_cut_stage.dart';
 import 'tarot_daylight.dart';
 import 'tarot_deck.dart';
 
 part 'tarot_motion.dart';
 part 'tarot_sequence_art.dart';
 part 'tarot_sequence_panels.dart';
+part 'tarot_shuffle_guide.dart';
 
 enum _Step { shuffle, cut, help, draw }
 
@@ -25,36 +26,10 @@ enum _Step { shuffle, cut, help, draw }
 class TarotSequenceState {
   _Step _step = _Step.shuffle;
   _DeckMotion? _deck;
-  bool _cutDone = false, _touchedFan = false;
-  int _offset = 0;
+  List<int> _cuts = const [];
   List<int>? _order;
   int _hint = 0;
-  bool _dismissTips = true;
   double _angle = 1.5 * math.pi + .09, _zoom = 1;
-  static bool? _tipsSeen;
-  static const _store = FlutterSecureStorage();
-  static const _pref = 'jovian.tarot.wheel_tutorial.v1';
-
-  static Future<void> _loadTips() async {
-    if (_tipsSeen != null) return;
-    try {
-      final saved = await _store.read(key: _pref);
-      _tipsSeen ??= saved == 'seen';
-    } catch (_) {
-      // Private browsing or unavailable platform storage. Keep the session choice.
-      _tipsSeen ??= false;
-    }
-  }
-
-  static Future<void> _saveTips(bool seen) async {
-    _tipsSeen = seen;
-    if (!seen) return;
-    try {
-      await _store.write(key: _pref, value: 'seen');
-    } catch (_) {
-      // The in-memory preference remains in effect.
-    }
-  }
 }
 
 const _ink = Color(0xff302923);
@@ -114,10 +89,6 @@ class _TarotSequenceState extends State<TarotSequence>
     ..addStatusListener((status) {
       if (status == AnimationStatus.completed) _settle();
     });
-  late final _wave = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 285),
-  );
   late final _lift =
       AnimationController(
         vsync: this,
@@ -141,8 +112,12 @@ class _TarotSequenceState extends State<TarotSequence>
   double _glideFrom = 0, _glideBy = 0;
   _Move _move = _Move.idle;
   double _last = 0;
-  _CutWave? _cut;
-  int _split = 1;
+  final _cutKey = GlobalKey<TarotCutStageState>();
+  late TarotCutPhase _phase = switch (s._cuts.length) {
+    2 => TarotCutPhase.ready2,
+    3 => TarotCutPhase.done,
+    _ => TarotCutPhase.idle,
+  };
   bool _confirming = false, _pinching = false;
   bool get _ready => _move == _Move.idle && _pointer == null && widget.active;
   late final _texture = TarotBackTexture(() {
@@ -155,12 +130,19 @@ class _TarotSequenceState extends State<TarotSequence>
   _Pose? _origin;
   double _startScale = 1;
 
+  bool _guidePending = true;
+
   @override
   void initState() {
     super.initState();
-    unawaited(TarotSequenceState._loadTips());
     if (widget.selected.isNotEmpty) s._step = _Step.draw;
   }
+
+  // Only a settled, interactive deck can teach the gesture.
+  bool get _showGuide =>
+      s._step == _Step.shuffle && _ready && !widget.blocked && _guidePending;
+
+  void _acceptGuide() => _guidePending = false;
 
   @override
   void didChangeDependencies() {
@@ -178,8 +160,6 @@ class _TarotSequenceState extends State<TarotSequence>
       _started = true;
       if (s._step == _Step.shuffle && s._deck == null) {
         _play(_Move.deal, 1340);
-      } else if (s._step == _Step.cut && !s._cutDone) {
-        _automaticCut();
       }
     }
   }
@@ -188,7 +168,6 @@ class _TarotSequenceState extends State<TarotSequence>
   void dispose() {
     _lift.dispose();
     _motion.dispose();
-    _wave.dispose();
     _glide.dispose();
     _texture.dispose();
     super.dispose();
@@ -224,115 +203,68 @@ class _TarotSequenceState extends State<TarotSequence>
     _move = _Move.idle;
     if (finished == _Move.gather) {
       s._step = _Step.cut;
-      _automaticCut();
-    } else if (finished == _Move.autoCut || finished == _Move.exchange) {
-      s._cutDone = true;
-      s._offset = (s._offset + _split) % _deck.cards.length;
-      _cut = null;
     } else if (finished == _Move.depart) {
-      s._step = TarotSequenceState._tipsSeen == true ? _Step.draw : _Step.help;
-      if (s._step == _Step.draw) _play(_Move.wheel, 610);
+      s._step = _Step.help;
+      s._hint = 0;
     }
     if (mounted && !_still) setState(() {});
-  }
-
-  void _automaticCut() {
-    final n = _deck.cards.length;
-    _split = (n * (.32 + .40 * _deck.random.nextDouble())).round();
-    _cut = _CutWave(_split.toDouble());
-    _wave.value = 1;
-    _play(
-      s._cutDone ? _Move.exchange : _Move.autoCut,
-      s._cutDone ? 1410 : 2040,
-    );
   }
 
   void _next() {
     if (!_ready) return;
     setState(() {
       if (s._step == _Step.shuffle) {
+        _acceptGuide();
         _play(_Move.gather, 565);
-      } else if (s._step == _Step.cut) {
-        // Keep each position on the wheel attached to its original server slot.
-        final cards = _deck.cards;
-        s._order = List.generate(
-          cards.length,
-          (i) => cards[(i + s._offset) % cards.length].slot,
-        );
-        _play(_Move.depart, 1840);
+      } else if (s._step == _Step.cut && _phase == TarotCutPhase.done) {
+        _play(_Move.depart, 340);
       }
     });
   }
 
   void _closeHelp() {
     setState(() {
-      unawaited(TarotSequenceState._saveTips(s._dismissTips));
       s._step = _Step.draw;
-      _play(_Move.wheel, 610);
+      _play(_Move.wheel, 820);
     });
   }
 
   void _again() {
     if (!_ready) return;
     setState(() {
-      if (s._step == _Step.shuffle) {
-        _deck.direction = 1;
-        _play(_Move.mix, 1030);
-      } else {
-        _automaticCut();
-      }
+      _acceptGuide();
+      _deck.direction = 1;
+      _play(_Move.mix, 1030);
     });
   }
 
   void _start(int id, Offset p, _Layout l) {
     if (!_ready && !(_move == _Move.coast && widget.active)) return;
-    final shuffle = s._step == _Step.shuffle;
-    if (shuffle ? (p - l.pile).distance > l.side * .52 : !l.inFan(p)) return;
+    if (l.toDeck(p).distance > .57) return;
     setState(() {
       _motion.stop();
       _move = _Move.idle;
       _pointer = id;
       _previous = p;
-      if (shuffle) {
-        _deck.finger = (p - l.pile) / l.side;
-        _deck.advance(.085);
-      } else {
-        s._touchedFan = true;
-        _cut = _CutWave(l.cutAt(p));
-        _wave.forward(from: _still ? 1 : 0);
-      }
+      _acceptGuide();
+      _deck.finger = l.toDeck(p);
+      _deck.advance(.085);
     });
   }
 
   void _moveFinger(int id, Offset p, _Layout l) {
-    if (id != _pointer) return;
-    final old = _previous!;
-    if (s._step == _Step.shuffle) {
-      if ((p - l.pile).distance > l.side * .57) return;
-      _deck.drag((old - l.pile) / l.side, (p - l.pile) / l.side);
-      setState(() {});
-    } else {
-      _cut!.slide(l.cutAt(p), _wave.value);
-      _wave.forward(from: _still ? 1 : 0);
-    }
+    if (id != _pointer || l.toDeck(p).distance > .61) return;
+    _deck.drag(l.toDeck(_previous!), l.toDeck(p));
     _previous = p;
+    setState(() {});
   }
 
-  void _end(int id, {bool cancel = false}) {
+  void _end(int id) {
     if (id != _pointer) return;
     setState(() {
       _pointer = null;
       _previous = null;
-      if (_cut != null) {
-        if (cancel) {
-          _cut = null;
-          return;
-        }
-        _split = _cut!.target.round();
-        _play(_Move.exchange, 1080);
-      } else {
-        _play(_Move.coast, 235);
-      }
+      _play(_Move.coast, 235);
     });
   }
 
@@ -393,43 +325,6 @@ class _TarotSequenceState extends State<TarotSequence>
     _glide.stop();
     setState(() => s._zoom = value.clamp(1.0, _maxZoom));
   }
-
-  Widget _zoomButtons(_Layout l) => Positioned(
-    right: l.w * .055,
-    top: math.max(MediaQuery.paddingOf(context).top, l.h * .087 - 22),
-    child: Material(
-      color: const Color(0x99fffcf4),
-      shape: const StadiumBorder(side: BorderSide(color: Color(0x44746241))),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final plus in [false, true])
-            IconButton(
-              key: ValueKey(plus ? 'tarot-zoom-in' : 'tarot-zoom-out'),
-              tooltip: context.uiLabel(plus ? '放大牌轮' : '缩小牌轮'),
-              icon: Icon(
-                plus ? Icons.add_rounded : Icons.remove_rounded,
-                size: 21,
-              ),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                disabledBackgroundColor: Colors.transparent,
-                side: BorderSide.none,
-              ),
-              color: _ink,
-              disabledColor: const Color(0x55402f1b),
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed:
-                  !_ready ||
-                      widget.blocked ||
-                      (plus ? s._zoom >= _maxZoom : s._zoom <= 1)
-                  ? null
-                  : () => _zoom(plus ? _maxZoom : 1),
-            ),
-        ],
-      ),
-    ),
-  );
 
   void _rotate(int sign) =>
       setState(() => s._angle += sign * 2 * math.pi / widget.count);
@@ -557,16 +452,97 @@ class _TarotSequenceState extends State<TarotSequence>
     );
   }
 
+  Widget _cutTable(_Layout l) {
+    final touchHint = !_desktop && l.h > 455;
+    final hint = switch (_phase) {
+      TarotCutPhase.idle when touchHint => '按住牌堆，上下滑动选择切牌位置\n松手即可切牌',
+      TarotCutPhase.ready2 when touchHint => '按住上方牌堆，上下滑动选择切牌位置\n松手即可切牌',
+      TarotCutPhase.idle when !_desktop => '上下滑动选位，松手切牌',
+      TarotCutPhase.ready2 when !_desktop => '按住上方牌堆滑动，松手切牌',
+      TarotCutPhase.idle => '轻触牌堆切牌',
+      TarotCutPhase.cutting1 || TarotCutPhase.focusing1 => '将第一摞放到上方',
+      TarotCutPhase.ready2 => '轻触上方牌堆再切一次',
+      TarotCutPhase.cutting2 => '将第二摞放到下方',
+      TarotCutPhase.focusing2 || TarotCutPhase.gathering => '从上往下合牌',
+      TarotCutPhase.done => _desktop ? '切牌完成，轻触牌堆可再切一轮' : '切牌完成，按住牌堆可再切一轮',
+      TarotCutPhase.resetting => '正在整理牌堆…',
+    };
+    final enabled = _ready && !widget.blocked;
+    final stage = Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          top: math.min(l.h * .24, touchHint ? 106 : 82),
+          bottom: math.min(l.h * .2, 116),
+          child: TarotCutStage(
+            key: _cutKey,
+            cardCount: widget.count,
+            initialPiles: s._cuts,
+            backTexture: _texture.image,
+            guide:
+                _phase == TarotCutPhase.idle || _phase == TarotCutPhase.ready2
+                ? _CutGuide(key: ValueKey(_phase), still: _still)
+                : null,
+            enabled: enabled,
+            onPhaseChange: (phase) {
+              setState(() {
+                _phase = phase;
+                if (phase == TarotCutPhase.cutting1)
+                  s._cuts = _cutKey.currentState!.piles;
+                if (phase == TarotCutPhase.resetting) s._cuts = const [];
+              });
+            },
+            onCutComplete: (piles) {
+              // A recut starts with the previous result, in bottom-up order.
+              final stack =
+                  s._order?.reversed.toList() ??
+                  [for (final card in _deck.cards) card.slot];
+              s._order = tarotCutOrder(stack, piles);
+              s._cuts = piles;
+            },
+          ),
+        ),
+        _preparationHeading(l, title: '切牌', hint: hint),
+        if (_phase.canCut)
+          _centered(
+            l,
+            _phase == TarotCutPhase.done ? .837 : .908,
+            .08,
+            TextButton.icon(
+              key: const ValueKey('tarot-auto-cut'),
+              style: TextButton.styleFrom(foregroundColor: l.accent),
+              onPressed: enabled ? () => _cutKey.currentState?.autoCut() : null,
+              icon: JovianIcon(
+                Icons.auto_awesome_rounded,
+                size: 17,
+                outlineColor: l.accent,
+              ),
+              label: const UiText('自动切牌'),
+            ),
+            interactive: true,
+          ),
+        if (_phase == TarotCutPhase.done)
+          _primary(l, .924, '下一步', enabled ? _next : null),
+      ],
+    );
+    if (_move != _Move.depart) return stage;
+    return FadeTransition(
+      opacity: ReverseAnimation(_motion),
+      child: IgnorePointer(child: stage),
+    );
+  }
+
   Widget _table(_Layout l) {
+    if (s._step == _Step.cut) return _cutTable(l);
     final wash = s._step == _Step.shuffle;
-    final prep = wash || s._step == _Step.cut;
+    final guide = _showGuide;
     final held = {...widget.selected, ?_flying};
     final ready = _ready;
     final flying = _flying != null;
     final gathering = _move == _Move.gather;
     final art = RepaintBoundary(
       child: AnimatedBuilder(
-        animation: Listenable.merge([_motion, _wave]),
+        animation: _motion,
         builder: (context, _) => CustomPaint(
           painter: _TableArt(
             l,
@@ -576,167 +552,104 @@ class _TarotSequenceState extends State<TarotSequence>
             _deck,
             _move,
             _motion.value,
-            _cut,
-            _wave.value,
-            _split,
           ),
         ),
       ),
     );
-    final title = wash
-        ? '洗牌'
-        : prep
-        ? '切牌'
-        : const ['抽取第一张牌', '抽取第二张牌', '抽取第三张牌'][widget.selected.length.clamp(
-            0,
-            2,
-          )];
+    final title = const [
+      '抽取第一张牌',
+      '抽取第二张牌',
+      '抽取第三张牌',
+    ][widget.selected.length.clamp(0, 2)];
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (prep)
+        if (guide) _shuffleLight(l),
+        if (wash)
           Semantics(
+            // Retain the listener when the light behind it is removed mid-drag.
+            key: const ValueKey('tarot-preparation-surface'),
             button: true,
-            label: context.uiLabel(wash ? '在牌堆上画圈洗牌' : '切牌'),
+            label: context.uiLabel('在牌堆上画圈洗牌'),
             onTap: ready ? _again : null,
             child: Listener(
-              key: ValueKey(wash ? 'tarot-shuffle' : 'tarot-cut'),
+              key: const ValueKey('tarot-shuffle'),
               behavior: HitTestBehavior.opaque,
               onPointerDown: (e) => _start(e.pointer, e.localPosition, l),
               onPointerMove: (e) => _moveFinger(e.pointer, e.localPosition, l),
               onPointerUp: (e) => _end(e.pointer),
-              onPointerCancel: (e) => _end(e.pointer, cancel: true),
-
+              onPointerCancel: (e) => _end(e.pointer),
               child: art,
             ),
           )
         else if (s._step == _Step.draw)
           _wheel(l, held, art),
-        if (s._step == _Step.draw && !flying && _desktop) _zoomButtons(l),
-        if (!flying)
+        if (wash)
+          _preparationHeading(
+            l,
+            title: '洗牌',
+            hint: '在牌堆上画圈洗牌',
+            showSpread: !guide,
+          )
+        else if (!flying)
+          _preparationHeading(
+            l,
+            title: '请抽取三张塔罗牌',
+            hint: title,
+            excludeSemantics: true,
+          ),
+        if (guide)
+          _ShuffleGuide(layout: l, onClose: () => setState(_acceptGuide))
+        else if (wash && !gathering) ...[
           _centered(
             l,
-            wash
-                ? .161
-                : prep
-                ? .143
-                : .17,
-            .069,
-            ExcludeSemantics(
-              excluding: !prep,
-              child: AnimatedOpacity(
-                duration: Duration(milliseconds: _still ? 0 : 290),
-                opacity: prep || s._zoom < 1.04 ? 1 : 0,
-                child: _title(title, l.w * (prep ? .073 : .049)),
+            .84,
+            .064,
+            InkWell(
+              key: const ValueKey('tarot-repeat'),
+              onTap: ready ? _again : null,
+              customBorder: const StadiumBorder(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: l.accent.withValues(alpha: .55),
+                        width: .8,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: l.w * .031,
+                      vertical: l.w * .011,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        JovianIcon(
+                          Icons.touch_app_outlined,
+                          color: l.accent,
+                          size: l.w * .04,
+                        ),
+                        const SizedBox(width: 4),
+                        UiText(
+                          '再次洗牌',
+                          style: TextStyle(
+                            color: l.accent,
+                            fontSize: l.w * .033,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
+            interactive: true,
           ),
-        if (prep) ...[
-          if (wash && !gathering)
-            _centered(
-              l,
-              .255,
-              .043,
-              DecoratedBox(
-                decoration: const ShapeDecoration(
-                  color: Color(0x18907847),
-                  shape: StadiumBorder(),
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: l.w * .036,
-                    vertical: l.w * .014,
-                  ),
-                  child: UiText(
-                    '塔罗问事 · 三张牌阵',
-                    style: TextStyle(
-                      fontSize: l.w * .034,
-                      color: const Color(0xff897444),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (_move != _Move.deal)
-            _centered(
-              l,
-              wash ? .211 : .197,
-              wash ? .043 : .065,
-              UiText(
-                wash ? '在牌堆上画圈洗牌' : '轻触牌堆选切牌位置，滑动可调整\n松手即可切牌',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _ink.withValues(alpha: .82),
-                  fontSize: l.w * .041,
-                  height: 1.42,
-                  letterSpacing: .35,
-                ),
-              ),
-            ),
-          if (!wash && ready && !s._touchedFan)
-            _centered(
-              l,
-              .526,
-              .10,
-              Icon(
-                Icons.touch_app_rounded,
-                size: l.side * .105,
-                color: Colors.white,
-                shadows: const [
-                  Shadow(blurRadius: 8, color: Color(0x9035271d)),
-                ],
-              ),
-            ),
-          if (!gathering)
-            _centered(
-              l,
-              wash ? .788 : .817,
-              .064,
-              InkWell(
-                key: const ValueKey('tarot-repeat'),
-                onTap: ready ? _again : null,
-                customBorder: const StadiumBorder(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 8,
-                    horizontal: 6,
-                  ),
-                  child: DecoratedBox(
-                    decoration: const ShapeDecoration(
-                      shape: StadiumBorder(
-                        side: BorderSide(color: Color(0x88746652), width: .8),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: l.w * .031,
-                        vertical: l.w * .011,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.touch_app_outlined,
-                            color: const Color(0xff746652),
-                            size: l.w * .04,
-                          ),
-                          const SizedBox(width: 4),
-                          UiText(
-                            wash ? '再次洗牌' : '再切一次',
-                            style: TextStyle(
-                              color: const Color(0xff746652),
-                              fontSize: l.w * .033,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              interactive: true,
-            ),
-          if (!gathering) _primary(l, .881, '下一步', ready ? _next : null),
+          _primary(l, .924, '下一步', ready ? _next : null),
         ],
         if (flying)
           AnimatedBuilder(
@@ -750,11 +663,13 @@ class _TarotSequenceState extends State<TarotSequence>
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: _paper,
+    final preparing = s._step == _Step.shuffle || s._step == _Step.cut;
+    final night = _dark == true;
+    return AnimatedContainer(
+      duration: Duration(milliseconds: _still ? 0 : 240),
+      decoration: night ? _shuffleTable : _paper,
       child: SafeArea(
-        top: false,
-        bottom: false,
+        bottom: preparing,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
@@ -766,6 +681,7 @@ class _TarotSequenceState extends State<TarotSequence>
                   s._angle,
                   s._zoom,
                   s._order,
+                  night,
                 );
                 return TickerMode(
                   enabled: widget.active,
@@ -776,12 +692,8 @@ class _TarotSequenceState extends State<TarotSequence>
                     children: [
                       _table(l),
                       Positioned(
-                        left: l.w * .078 - 22,
-
-                        top: math.max(
-                          MediaQuery.paddingOf(context).top,
-                          l.h * .087 - 22,
-                        ),
+                        left: 4,
+                        top: 4,
                         child: Tooltip(
                           message: context.uiLabel('暂停仪式'),
                           child: SizedBox.square(
@@ -789,9 +701,9 @@ class _TarotSequenceState extends State<TarotSequence>
                             child: InkResponse(
                               radius: 20,
                               onTap: widget.pause,
-                              child: Icon(
+                              child: JovianIcon(
                                 Icons.close,
-                                color: _ink,
+                                color: l.ink,
                                 size: l.w * .054,
                               ),
                             ),
@@ -802,7 +714,7 @@ class _TarotSequenceState extends State<TarotSequence>
                         Align(
                           alignment: Alignment.bottomCenter,
                           child: Material(
-                            color: const Color(0xfffcf7ed),
+                            color: Theme.of(context).colorScheme.surface,
                             child: SingleChildScrollView(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,

@@ -27,6 +27,7 @@ class CoinCastScene extends StatefulWidget {
     required this.flowing,
     required this.stageHeightLimit,
     required this.stageHeadroom,
+    required this.onGroundLayout,
   });
 
   final Animation<double> progress;
@@ -39,6 +40,7 @@ class CoinCastScene extends StatefulWidget {
   final bool flowing;
   final double stageHeightLimit;
   final double stageHeadroom;
+  final ValueChanged<CoinGround> onGroundLayout;
 
   @override
   State<CoinCastScene> createState() => _CoinCastSceneState();
@@ -122,68 +124,59 @@ class _CoinCastSceneState extends State<CoinCastScene>
             heightLimit: heightLimit,
             headroom: headroom,
           );
-          final radius = BorderRadius.circular(18);
+          widget.onGroundLayout(layout.ground);
           return Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: radius,
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: SizedBox(
-                  key: const ValueKey('coin-ritual-stage'),
-                  width: width,
-                  height: layout.height,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CoinInkFloor(
-                        key: const ValueKey('coin-ritual-ink'),
-                        flowing: widget.flowing,
-                        ground: layout.ground,
-                      ),
-                      Positioned(
-                        top: layout.baseHeight * 0.12 - _lineHeight / 2,
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: Semantics(
-                            container: true,
-                            label: context.uiLabel('六次投掷'),
-                            value: lineSummary,
-                            child: RepaintBoundary(
-                              child: CustomPaint(
-                                key: const ValueKey('coin-ritual-lines'),
-                                size: Size(
-                                  64,
-                                  (coinCastLineNames.length - 1) *
-                                          _lineSpacing +
-                                      _lineHeight,
-                                ),
-                                painter: _HexagramLines(
-                                  colors: colors,
-                                  values: values,
-                                  pulse: pulse,
-                                ),
+            child: ClipRect(
+              child: SizedBox(
+                key: const ValueKey('coin-ritual-stage'),
+                width: width,
+                height: layout.height,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CoinInkFloor(
+                      key: const ValueKey('coin-ritual-ink'),
+                      flowing: widget.flowing,
+                      ground: layout.ground,
+                    ),
+                    Positioned(
+                      top: layout.baseHeight * 0.12 - _lineHeight / 2,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Semantics(
+                          container: true,
+                          label: context.uiLabel('六次投掷'),
+                          value: lineSummary,
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              key: const ValueKey('coin-ritual-lines'),
+                              size: Size(
+                                64,
+                                (coinCastLineNames.length - 1) * _lineSpacing +
+                                    _lineHeight,
+                              ),
+                              painter: _HexagramLines(
+                                colors: colors,
+                                values: values,
+                                pulse: pulse,
                               ),
                             ),
                           ),
                         ),
                       ),
-                      CoinFlightLayer(
-                        layout: layout,
-                        width: width,
-                        progress: widget.progress,
-                        style: widget.style,
-                        previousStyle: widget.previousStyle,
-                        moving: widget.moving,
-                        faces: result,
-                        previous: widget.previous,
-                      ),
-                    ],
-                  ),
+                    ),
+                    CoinFlightLayer(
+                      layout: layout,
+                      width: width,
+                      progress: widget.progress,
+                      style: widget.style,
+                      previousStyle: widget.previousStyle,
+                      moving: widget.moving,
+                      faces: result,
+                      previous: widget.previous,
+                    ),
+                  ],
                 ),
               ),
             ),

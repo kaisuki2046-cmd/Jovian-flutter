@@ -2,17 +2,21 @@ part of 'jelly_assistant.dart';
 
 class _JellyStagePainter extends CustomPainter {
   _JellyStagePainter({
+    required this.face,
     required this.image,
     required this.imageShader,
     required this.frame,
     required this.dark,
+    required this.sunlit,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
+  final JellyExpression? face;
   final ui.Image? image;
   final ui.ImageShader? imageShader;
   final _JellyFrame Function() frame;
   final bool dark;
+  final bool sunlit;
 
   late final _textureCoordinates = [
     for (final point in _points)
@@ -54,9 +58,51 @@ class _JellyStagePainter extends CustomPainter {
     _ground(canvas, ground, unit, state);
     _orbit(canvas, orbit, state, front: false);
     final picture = image;
-    if (picture != null) _drawPortrait(canvas, portrait, picture, state);
+    if (picture != null) {
+      // Isolate the portrait alpha so light follows even the deformed mesh,
+      // leaving the holes around the headphones and feet clear.
+      if (sunlit) canvas.saveLayer(portrait.inflate(unit * .15), Paint());
+      _drawPortrait(canvas, portrait, picture, state);
+      if (face case final expression? when state.blink > 0) {
+        _drawBlink(canvas, portrait, picture, expression, state);
+      }
+      if (face == JellyExpression.teary && state.cry < 1) {
+        _drawCryingMouth(canvas, portrait, state);
+      }
+      if (sunlit) {
+        _sunbeam(canvas, portrait, state);
+        canvas.restore();
+      }
+    }
     _orbit(canvas, orbit, state, front: true);
+    if (face == JellyExpression.teary && state.cry < 1) {
+      _drawTears(canvas, portrait, state);
+    }
     if (state.feedback < 1) _respond(canvas, portrait, ground, state);
+  }
+
+  void _sunbeam(Canvas c, Rect portrait, _JellyFrame state) {
+    final u = portrait.width;
+    final phase = state.idle * _turn;
+    final glow = state.reduced ? 0.0 : math.sin(phase * 2);
+    final origin = _project(
+      state.project(Offset(.79 + .045 * glow, .17)),
+      portrait,
+    );
+    final paint = Paint()
+      ..blendMode = BlendMode.srcATop
+      ..shader = ui.Gradient.radial(
+        origin,
+        u * (.72 + glow * .035),
+        const [
+          Color(0x94fff2bf),
+          Color(0x64ffda98),
+          Color(0x28ffbf85),
+          Color(0x00ffca9b),
+        ],
+        const [0, .26, .58, 1],
+      );
+    c.drawRect(portrait.inflate(u * .15), paint);
   }
 
   void _ground(Canvas canvas, Offset at, double unit, _JellyFrame state) {
@@ -306,6 +352,8 @@ class _JellyStagePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_JellyStagePainter oldDelegate) =>
+      face != oldDelegate.face ||
+      sunlit != oldDelegate.sunlit ||
       image != oldDelegate.image ||
       imageShader != oldDelegate.imageShader ||
       dark != oldDelegate.dark;

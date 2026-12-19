@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/theme.dart';
 import '../../auth/control/account_controller.dart';
 import '../../reading-profile/model/account_reading_profile.dart';
@@ -97,7 +98,7 @@ class _IdentityPreview extends StatelessWidget {
         children: [
           const CircleAvatar(
             radius: 32,
-            child: Icon(Icons.person_outline, size: 30),
+            child: JovianIcon(Icons.person_outline, size: 30),
           ),
           const SizedBox(height: 10),
           Text(

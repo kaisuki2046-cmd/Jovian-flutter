@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/http/json_client.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/message_media.dart';
 import '../control/message_workspace_controller.dart';
 import '../control/social_controller.dart';
@@ -299,27 +300,29 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.reply_rounded),
+              leading: const JovianIcon(Icons.reply_rounded),
               title: const UiText('引用回复'),
               onTap: () => Navigator.pop(context, _BubbleAction.reply),
             ),
             if (_isGroup) ...[
               ListTile(
-                leading: Icon(
+                leading: JovianIcon(
                   isPinned ? Icons.push_pin : Icons.push_pin_outlined,
                 ),
                 title: UiText(isPinned ? '取消置顶消息' : '置顶消息'),
                 onTap: () => Navigator.pop(context, _BubbleAction.pin),
               ),
               ListTile(
-                leading: Icon(isSaved ? Icons.bookmark : Icons.bookmark_border),
+                leading: JovianIcon(
+                  isSaved ? Icons.bookmark : Icons.bookmark_border,
+                ),
                 title: UiText(isSaved ? '取消收藏消息' : '收藏消息'),
                 onTap: () => Navigator.pop(context, _BubbleAction.save),
               ),
             ],
             if (message.body.isNotEmpty)
               ListTile(
-                leading: const Icon(Icons.copy_outlined),
+                leading: const JovianIcon(Icons.copy_outlined),
                 title: const UiText('复制文字'),
                 onTap: () => Navigator.pop(context, _BubbleAction.copy),
               ),
@@ -473,7 +476,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.auto_awesome_rounded, size: 13),
+                    const JovianIcon(Icons.auto_awesome_rounded, size: 13),
                     const SizedBox(width: 3),
                     Text(
                       '$streak',
@@ -490,7 +493,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
         actions: [
           IconButton(
             tooltip: context.uiLabel('发起通话'),
-            icon: Icon(
+            icon: JovianIcon(
               Icons.call_outlined,
               size: _isGroup ? 23 : layout.px(34),
             ),
@@ -510,7 +513,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
               ),
               onPressed: () =>
                   setState(() => _showGroupNavigation = !_showGroupNavigation),
-              icon: Icon(
+              icon: JovianIcon(
                 _showGroupNavigation
                     ? Icons.keyboard_arrow_up_rounded
                     : Icons.keyboard_arrow_down_rounded,
@@ -519,7 +522,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
           else
             PopupMenuButton<_ThreadAction>(
               tooltip: context.uiLabel('会话设置'),
-              icon: Icon(Icons.more_horiz_rounded, size: layout.px(34)),
+              icon: JovianIcon(Icons.more_horiz_rounded, size: layout.px(34)),
               onSelected: (action) => switch (action) {
                 _ThreadAction.pin => _changePin(),
                 _ThreadAction.members => _members(),
@@ -617,7 +620,10 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: TextButton.icon(
                     onPressed: _toLatest,
-                    icon: const Icon(Icons.arrow_downward_rounded, size: 17),
+                    icon: const JovianIcon(
+                      Icons.arrow_downward_rounded,
+                      size: 17,
+                    ),
                     label: const UiText('回到最新'),
                   ),
                 ),
@@ -757,7 +763,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
         Card(
           margin: EdgeInsets.zero,
           child: ListTile(
-            leading: const Icon(Icons.campaign_outlined),
+            leading: const JovianIcon(Icons.campaign_outlined),
             title: UiText(announcement),
           ),
         ),
@@ -808,21 +814,21 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
         child: Column(
           children: [
             ListTile(
-              leading: const Icon(Icons.groups_outlined),
+              leading: const JovianIcon(Icons.groups_outlined),
               title: const UiText('会话成员'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const JovianIcon(Icons.chevron_right_rounded),
               onTap: _members,
             ),
             SwitchListTile(
-              secondary: const Icon(Icons.push_pin_outlined),
+              secondary: const JovianIcon(Icons.push_pin_outlined),
               title: const UiText('置顶会话'),
               value: _pinned,
               onChanged: _pinning ? null : (_) => _changePin(),
             ),
             ListTile(
-              leading: const Icon(Icons.palette_outlined),
+              leading: const JovianIcon(Icons.palette_outlined),
               title: const UiText('聊天装扮'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const JovianIcon(Icons.chevron_right_rounded),
               onTap: () => openMessageCustomization(
                 context,
                 widget.workspace,
@@ -830,13 +836,13 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.auto_awesome_outlined),
+              leading: const JovianIcon(Icons.auto_awesome_outlined),
               title: const UiText('星伴关系'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const JovianIcon(Icons.chevron_right_rounded),
               onTap: _companion,
             ),
             ListTile(
-              leading: const Icon(Icons.refresh_rounded),
+              leading: const JovianIcon(Icons.refresh_rounded),
               title: const UiText('刷新聊天'),
               onTap: () {
                 _selectGroupSection(_GroupSection.chat);
@@ -1016,7 +1022,7 @@ class _MessageBubble extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.auto_awesome_outlined, size: 18),
+                      const JovianIcon(Icons.auto_awesome_outlined, size: 18),
                       const SizedBox(width: 7),
                       Flexible(child: UiText(invite.label)),
                     ],
@@ -1110,7 +1116,10 @@ class _MessageBubble extends StatelessWidget {
                               IconButton.filledTonal(
                                 tooltip: context.uiLabel('回复'),
                                 onPressed: onReply,
-                                icon: const Icon(Icons.reply_rounded, size: 17),
+                                icon: const JovianIcon(
+                                  Icons.reply_rounded,
+                                  size: 17,
+                                ),
                               )
                             else
                               TextButton.icon(
@@ -1121,7 +1130,10 @@ class _MessageBubble extends StatelessWidget {
                                     horizontal: 10,
                                   ),
                                 ),
-                                icon: const Icon(Icons.reply_rounded, size: 16),
+                                icon: const JovianIcon(
+                                  Icons.reply_rounded,
+                                  size: 16,
+                                ),
                                 label: const UiText('回复'),
                               ),
                           ],
@@ -1150,7 +1162,7 @@ class _MessageBubble extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            JovianIcon(
               mediaIcon(attachment.kind),
               color: theme.colorScheme.primary,
               size: 23,
@@ -1175,7 +1187,7 @@ class _MessageBubble extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            const Icon(Icons.chevron_right_rounded, size: 18),
+            const JovianIcon(Icons.chevron_right_rounded, size: 18),
           ],
         ),
       ),

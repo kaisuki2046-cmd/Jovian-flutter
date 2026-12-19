@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +19,13 @@ const tarotBackBounds = Rect.fromLTWH(18, 41, 436, 876);
 const _faceBounds = Rect.fromLTWH(28, 20, 436, 876);
 const tarotBackSource = Size(464, 917);
 const _faceSource = Size(482, 922);
+
+Rect tarotBackCrop(ui.Image image) => Rect.fromLTRB(
+  tarotBackBounds.left * image.width / tarotBackSource.width,
+  tarotBackBounds.top * image.height / tarotBackSource.height,
+  tarotBackBounds.right * image.width / tarotBackSource.width,
+  tarotBackBounds.bottom * image.height / tarotBackSource.height,
+);
 
 class TarotCardShape extends ShapeBorder {
   const TarotCardShape();

@@ -12,6 +12,14 @@ enum _ReportTopic {
   final String label;
   final IconData icon;
   final Color tone;
+
+  TabGlyphShape get glyph => switch (this) {
+    overview => TabGlyphShape.overview,
+    love => TabGlyphShape.romance,
+    work => TabGlyphShape.collaboration,
+    wealth => TabGlyphShape.wealth,
+    study => TabGlyphShape.study,
+  };
 }
 
 typedef _ProfileLens = ({

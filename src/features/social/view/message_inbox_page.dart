@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/theme.dart';
 import '../control/message_workspace_controller.dart';
 import '../control/social_controller.dart';
@@ -250,7 +251,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 child: IconButton(
                   tooltip: context.uiLabel('消息菜单'),
                   onPressed: () => _scaffold.currentState?.openDrawer(),
-                  icon: Icon(Icons.segment_rounded, size: iconSize),
+                  icon: JovianIcon(Icons.segment_rounded, size: iconSize),
                 ),
               ),
               SizedBox(
@@ -259,7 +260,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                   tooltip: context.uiLabel('消息装扮'),
                   onPressed: () =>
                       openMessageCustomization(context, _workspace),
-                  icon: Icon(Icons.palette_outlined, size: iconSize),
+                  icon: JovianIcon(Icons.palette_outlined, size: iconSize),
                 ),
               ),
             ],
@@ -271,7 +272,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
             child: IconButton(
               tooltip: context.uiLabel('搜索消息'),
               onPressed: () => _discover(MessageDiscoveryMode.search),
-              icon: Icon(Icons.search_rounded, size: iconSize),
+              icon: JovianIcon(Icons.search_rounded, size: iconSize),
             ),
           ),
           SizedBox(
@@ -282,7 +283,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 borderRadius: const BorderRadius.all(Radius.circular(999)),
                 child: SizedBox.square(
                   dimension: iconSize + 9,
-                  child: Icon(Icons.add_box_outlined, size: iconSize),
+                  child: JovianIcon(Icons.add_box_outlined, size: iconSize),
                 ),
               ),
               padding: EdgeInsets.zero,
@@ -534,12 +535,12 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                   tooltip: context.uiLabel('消息设置'),
                   onPressed: () =>
                       open(() => openMessageCustomization(context, _workspace)),
-                  icon: const Icon(Icons.settings_outlined),
+                  icon: const JovianIcon(Icons.settings_outlined),
                 ),
               ),
               if (widget.openAccount != null)
                 ListTile(
-                  leading: const Icon(Icons.person_outline),
+                  leading: const JovianIcon(Icons.person_outline),
                   title: const UiText('前往登录'),
                   onTap: () => open(widget.openAccount!),
                 ),
@@ -582,14 +583,14 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               ])
                 ListTile(
                   dense: true,
-                  leading: Icon(messageNoticeIcon(c)),
+                  leading: JovianIcon(messageNoticeIcon(c)),
                   title: UiText(messageNoticeTitle(c)),
                   subtitle: UiText(
                     _workspace.notices(c).first.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: const JovianIcon(Icons.chevron_right_rounded),
                   onTap: () => open(() => _notice(c)),
                 ),
               MessageSectionHeading(
@@ -667,23 +668,23 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 ],
               ),
               ListTile(
-                leading: const Icon(Icons.person_add_alt_1_outlined),
+                leading: const JovianIcon(Icons.person_add_alt_1_outlined),
                 title: const UiText('新增粉丝'),
                 onTap: () => open(widget.openFollowers),
               ),
               ListTile(
-                leading: const Icon(Icons.person_search_outlined),
+                leading: const JovianIcon(Icons.person_search_outlined),
                 title: const UiText('找用户'),
                 onTap: () => open(widget.openFindUser),
               ),
               ListTile(
-                leading: const Icon(Icons.flag_outlined),
+                leading: const JovianIcon(Icons.flag_outlined),
                 title: const UiText('我的举报'),
                 onTap: () => open(widget.openReports),
               ),
               if (widget.openModeration case final moderate?)
                 ListTile(
-                  leading: const Icon(Icons.fact_check_outlined),
+                  leading: const JovianIcon(Icons.fact_check_outlined),
                   title: const UiText('举报处理'),
                   onTap: () => open(moderate),
                 ),
@@ -702,7 +703,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     value: action,
     child: Row(
       children: [
-        Icon(icon, size: 20),
+        JovianIcon(icon, size: 20),
         const SizedBox(width: 10),
         Flexible(child: UiText(label)),
       ],

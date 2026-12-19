@@ -554,7 +554,9 @@ class _DeckArrow extends StatelessWidget {
     tooltip: context.uiLabel(back ? '上一张星座卡' : '下一张星座卡'),
     onPressed: onPressed,
     iconSize: 17,
-    icon: Icon(back ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
+    icon: JovianIcon(
+      back ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+    ),
   );
 }
 

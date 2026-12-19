@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/theme.dart';
 import '../model/message_experience.dart';
 
@@ -159,7 +160,7 @@ class MessageAvatar extends StatelessWidget {
                             fontSize: size * .39,
                           ),
                         )
-                      : Icon(icon, color: color.ink, size: size * .51),
+                      : JovianIcon(icon, color: color.ink, size: size * .51),
                 ),
         ),
       ),

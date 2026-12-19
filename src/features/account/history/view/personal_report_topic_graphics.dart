@@ -41,7 +41,7 @@ class _InsightPanel extends StatelessWidget {
                           ? MainAxisAlignment.center
                           : MainAxisAlignment.start,
                       children: [
-                        Icon(
+                        JovianIcon(
                           icon,
                           size: 17,
                           color: tone == null
@@ -61,7 +61,7 @@ class _InsightPanel extends StatelessWidget {
                     ),
                   ),
                   if (onOpen != null)
-                    Icon(
+                    JovianIcon(
                       Icons.chevron_right_rounded,
                       size: 18,
                       color: colors.onSurfaceVariant,
@@ -410,7 +410,7 @@ class _LifeStageRail extends StatelessWidget {
                             ),
                         ],
                       ),
-                      Icon(
+                      JovianIcon(
                         index == current
                             ? Icons.radio_button_checked_rounded
                             : Icons.circle,

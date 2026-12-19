@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/message_workspace_controller.dart';
 import '../control/social_controller.dart';
 import '../model/message_experience.dart';
@@ -255,7 +256,7 @@ class _MessageDiscoveryPageState extends State<MessageDiscoveryPage> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     labelText: context.uiLabel('群聊名称'),
-                    prefixIcon: const Icon(Icons.groups_outlined),
+                    prefixIcon: const JovianIcon(Icons.groups_outlined),
                   ),
                 ),
               TextField(
@@ -280,11 +281,14 @@ class _MessageDiscoveryPageState extends State<MessageDiscoveryPage> {
                   ),
                   prefixIconConstraints: searchIconConstraints,
                   suffixIconConstraints: searchIconConstraints,
-                  prefixIcon: Icon(Icons.search_rounded, size: searchIconSize),
+                  prefixIcon: JovianIcon(
+                    Icons.search_rounded,
+                    size: searchIconSize,
+                  ),
                   suffixIcon: IconButton(
                     tooltip: context.uiLabel('搜索'),
                     onPressed: query.isEmpty || _searching ? null : _search,
-                    icon: Icon(
+                    icon: JovianIcon(
                       Icons.arrow_forward_rounded,
                       size: searchIconSize,
                     ),

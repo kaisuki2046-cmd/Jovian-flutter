@@ -51,6 +51,27 @@ double tabDockBottomInsetOf(BuildContext context) {
 
 typedef _LensContact = ({double x, double travel, double? page, Duration time});
 
+/// Allows a dock to hold its page view between pages during a drag.
+class DockPagePhysics extends PageScrollPhysics {
+  const DockPagePhysics(this.isPreviewing, {super.parent});
+
+  final bool Function() isPreviewing;
+
+  @override
+  DockPagePhysics applyTo(ScrollPhysics? ancestor) =>
+      DockPagePhysics(isPreviewing, parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    // The dock supplies fractional positions until the finger is released.
+    if (isPreviewing()) return null;
+    return super.createBallisticSimulation(position, velocity);
+  }
+}
+
 class JovianTabDock extends StatefulWidget {
   const JovianTabDock({
     super.key,
@@ -61,8 +82,16 @@ class JovianTabDock extends StatefulWidget {
     this.previewPage,
     this.bodyPage,
     this.softBackdrop = false,
+    this.trayColor,
+    this.inline = false,
+    this.lensKey = const ValueKey('tab-glass-lens'),
   });
 
+  static const trayHeight = _trayHeight;
+  // Inline sections share the dock, but the parent owns their padding and
+  // screen insets. They must not expose a second app NavigationBar.
+  final bool inline;
+  final Key lensKey;
   final int selected;
   final List<NavigationDestination> destinations;
   final ValueChanged<int> select;
@@ -70,6 +99,9 @@ class JovianTabDock extends StatefulWidget {
   final ValueChanged<double?>? previewPage;
   final ValueListenable<double?>? bodyPage;
   final bool softBackdrop;
+
+  /// An opaque backing for the same glass finish when content must stay hidden.
+  final Color? trayColor;
 
   @override
   State<JovianTabDock> createState() => _JovianTabDockState();
@@ -203,6 +235,10 @@ class _JovianTabDockState extends State<JovianTabDock>
     if (previous.page == null) {
       final delta = event.localPosition - _dragOrigin;
       if (delta.dy.abs() > delta.dx.abs()) {
+        if (widget.inline && delta.dy.abs() > _dragSlop) {
+          _interruptDrag();
+          return;
+        }
         if (delta.dy.abs() > _dragSlop) _dragOrigin = event.localPosition;
         return;
       }
@@ -351,6 +387,80 @@ class _JovianTabDockState extends State<JovianTabDock>
     return widest;
   }
 
+  Widget _inlineTabs(BuildContext context) {
+    final style = NavigationBarTheme.of(context).labelTextStyle;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, item) in widget.destinations.indexed)
+          Expanded(
+            child: Semantics(
+              selected: i == widget.selected,
+              button: true,
+              child: InkWell(
+                onTap: item.enabled ? () => _select(i) : null,
+                overlayColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.focused)
+                      ? Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: .18)
+                      : Colors.transparent,
+                ),
+                borderRadius: _capsule,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 4,
+                  children: [
+                    SizedBox.square(key: _anchors[i], dimension: 24),
+                    Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style?.resolve({
+                        if (i == widget.selected) WidgetState.selected,
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _trayFrame(BuildContext context, {required Widget child}) {
+    if (widget.inline) {
+      // Claim horizontal drags before the enclosing page's swipe-back gesture.
+      // The listener still supplies the same continuous lens position as the dock.
+      return GestureDetector(
+        excludeFromSemantics: true,
+        onHorizontalDragStart: (_) {},
+        child: child,
+      );
+    }
+    final safePadding = MediaQuery.paddingOf(context);
+    final frameWidth =
+        MediaQuery.sizeOf(context).width - safePadding.horizontal;
+    final margin =
+        ((frameWidth -
+                    2 * _trayPadding -
+                    widget.destinations.length * _minSlotWidth) /
+                2)
+            .clamp(4.0, tabDockMargin);
+    return SafeArea(
+      top: false,
+      bottom: false,
+      minimum: EdgeInsets.fromLTRB(
+        margin,
+        _verticalMargin,
+        margin,
+        math.max(_bottomMargin, tabDockBottomInsetOf(context)),
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
@@ -360,24 +470,8 @@ class _JovianTabDockState extends State<JovianTabDock>
         const TabDockAppearance();
     final reduced = _reducedMotion;
     final length = widget.destinations.length;
-    final safePadding = MediaQuery.paddingOf(context);
-    final bottomInset = tabDockBottomInsetOf(context);
-    final frameWidth =
-        MediaQuery.sizeOf(context).width - safePadding.horizontal;
-    final margin =
-        ((frameWidth - 2 * _trayPadding - length * _minSlotWidth) / 2).clamp(
-          4.0,
-          tabDockMargin,
-        );
-    final dock = SafeArea(
-      top: false,
-      bottom: false,
-      minimum: EdgeInsets.fromLTRB(
-        margin,
-        _verticalMargin,
-        margin,
-        math.max(_bottomMargin, bottomInset),
-      ),
+    final dock = _trayFrame(
+      context,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final dockWidth = math.min(
@@ -419,36 +513,41 @@ class _JovianTabDockState extends State<JovianTabDock>
                         padding: const EdgeInsets.all(_trayPadding),
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: _maxLabelScale(context, slotWidth),
-                          child: NavigationBar(
-                            height: _rowHeight,
-                            backgroundColor: Colors.transparent,
-                            surfaceTintColor: Colors.transparent,
-                            indicatorColor: Colors.transparent,
-                            overlayColor: WidgetStateProperty.resolveWith(
-                              (states) => states.contains(WidgetState.focused)
-                                  ? Theme.of(
-                                      context,
-                                    ).colorScheme.primary.withValues(alpha: .18)
-                                  : Colors.transparent,
-                            ),
-                            animationDuration: reduced
-                                ? Duration.zero
-                                : _selectionDuration(tabDockSnapDuration),
-                            selectedIndex: widget.selected,
-                            onDestinationSelected: _select,
-                            destinations: [
-                              for (final (index, item)
-                                  in widget.destinations.indexed)
-                                _destination(index, item),
-                            ],
-                          ),
+                          child: widget.inline
+                              ? _inlineTabs(context)
+                              : NavigationBar(
+                                  height: _rowHeight,
+                                  backgroundColor: Colors.transparent,
+                                  surfaceTintColor: Colors.transparent,
+                                  indicatorColor: Colors.transparent,
+                                  overlayColor: WidgetStateProperty.resolveWith(
+                                    (states) =>
+                                        states.contains(WidgetState.focused)
+                                        ? Theme.of(context).colorScheme.primary
+                                              .withValues(alpha: .18)
+                                        : Colors.transparent,
+                                  ),
+                                  animationDuration: reduced
+                                      ? Duration.zero
+                                      : _selectionDuration(tabDockSnapDuration),
+                                  selectedIndex: widget.selected,
+                                  onDestinationSelected: _select,
+                                  destinations: [
+                                    for (final (index, item)
+                                        in widget.destinations.indexed)
+                                      _destination(index, item),
+                                  ],
+                                ),
                         ),
                       ),
                     ),
                     builder: (context, navigation) {
                       final contact = _contact.value;
                       final dragging = contact?.page != null;
-                      final bodyPage = widget.bodyPage?.value;
+                      final page = widget.bodyPage?.value;
+                      final bodyPage = widget.inline && page == widget.selected
+                          ? null
+                          : page;
                       final index = contact == null
                           ? bodyPage ?? widget.selected
                           : slotAt(contact.x);
@@ -480,7 +579,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                                   .01;
                           final tint = appearance.fillFor(brightness);
                           final lens = Positioned.fromRect(
-                            key: const ValueKey('tab-glass-lens'),
+                            key: widget.lensKey,
                             rect: outline.bounds,
                             child: TabLensGlass(
                               paintKey: const ValueKey('tab-glass-rim'),
@@ -498,6 +597,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                                 child: _Tray(
                                   dark: dark,
                                   softBackdrop: widget.softBackdrop,
+                                  color: widget.trayColor,
                                   selection: lens,
                                 ),
                               ),
@@ -684,29 +784,38 @@ class _Tray extends StatelessWidget {
   const _Tray({
     required this.dark,
     required this.softBackdrop,
+    required this.color,
     required this.selection,
   });
 
   final bool dark;
   final bool softBackdrop;
+  final Color? color;
   final Widget selection;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: _capsule,
-    child: BackdropFilter(
-      filter: frostedGlassBlur,
-      child: DecoratedBox(
-        key: const ValueKey('tab-dock-glass-surface'),
-        decoration: frostedGlassDecoration(
-          dark: dark,
-          borderRadius: _capsule,
-          softBackdrop: softBackdrop,
-        ),
-        child: Stack(fit: StackFit.expand, children: [selection]),
+  Widget build(BuildContext context) {
+    final glass = DecoratedBox(
+      key: const ValueKey('tab-dock-glass-surface'),
+      decoration: frostedGlassDecoration(
+        dark: dark,
+        borderRadius: _capsule,
+        softBackdrop: softBackdrop,
       ),
-    ),
-  );
+      child: Stack(fit: StackFit.expand, children: [selection]),
+    );
+    final fill = color;
+    return ClipRRect(
+      borderRadius: _capsule,
+      child: fill == null
+          ? BackdropFilter(filter: frostedGlassBlur, child: glass)
+          : ColoredBox(
+              key: const ValueKey('tab-dock-solid-surface'),
+              color: fill.withValues(alpha: 1),
+              child: glass,
+            ),
+    );
+  }
 }
 
 class _SelectionClip extends TabLensClipper {

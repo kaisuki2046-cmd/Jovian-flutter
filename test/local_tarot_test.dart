@@ -3,14 +3,104 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/ritual/local_tarot.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/tarot_cards.dart';
+import 'support/divination_service_fixture.dart';
 import 'support/tarot_gestures.dart';
 
 void main() {
+  testWidgets(
+    'completed draws are searchable and reopen the saved cards without AI',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final service = DivinationServiceFixture();
+      final store = DivinationRecoveryFixture();
+      final online = service.connect(store);
+      addTearDown(online.dispose);
+      await tester.pumpWidget(MaterialApp(home: GuideForm(online: online)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('try-tarot')));
+      await tester.pumpAndSettle();
+      await prepareTarot(tester);
+      for (final slot in [37, 58, 6]) {
+        expect(online.history, isEmpty);
+        await tester.tapAt(await wheelPoint(tester, slot));
+        await confirmTarot(tester);
+      }
+      final original = online.history.single;
+      final cards = original.reading.snapshot.chart!.tarot.cards;
+      expect(original.tarotOnly, isTrue);
+      expect(online.reading, isNull);
+      expect(find.text('塔罗解读'), findsOneWidget);
+      expect(find.text('重新洗牌'), findsNothing);
+      expect(find.text('查看详细解释'), findsNothing);
+      await tester.tap(find.byTooltip('关闭报告'));
+      await tester.pumpAndSettle();
+      expect(store.state, isNull);
+      expect(online.history, hasLength(1));
+
+      final restored = service.connect(store);
+      addTearDown(restored.dispose);
+      await restored.restore();
+      final entry = restored.history.single;
+      expect(entry.id, original.id);
+      expect(entry.tarotOnly, isTrue);
+      expect(
+        entry.reading.snapshot.chart!.chartHash,
+        original.reading.snapshot.chart!.chartHash,
+      );
+      await tester.pumpWidget(MaterialApp(home: GuideForm(online: restored)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('会话历史'));
+      await tester.pumpAndSettle();
+      final search = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == '搜索对话',
+      );
+      await tester.enterText(search, cards.first.face.card.name);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry.title));
+      await tester.pumpAndSettle();
+      expect(find.text('塔罗解读'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('reading-report-methods')),
+        findsNothing,
+      );
+      final shown = tester.widgetList<TarotTurningCard>(
+        find.byType(TarotTurningCard),
+      );
+      expect(shown.every((w) => w.revealed), isTrue);
+      expect(find.text('查看详细解释'), findsNWidgets(3));
+      await tester.tap(find.text('查看详细解释').first);
+      await tester.pumpAndSettle();
+      expect(find.text('牌面'), findsOneWidget);
+      expect(find.text(cards.first.face.traditionalMeaning), findsOneWidget);
+      expect(find.text(cards.last.face.traditionalMeaning), findsNothing);
+      expect(
+        shown.map(
+          (w) => (w.card.slot, w.card.face.card.id, w.card.face.orientation),
+        ),
+        cards.map((c) => (c.slot, c.face.card.id, c.face.orientation)),
+      );
+      for (final card in cards) {
+        expect(find.text(card.face.plainMeaning), findsWidgets);
+      }
+      expect(restored.reading, isNull);
+      expect(service.calls, isEmpty);
+    },
+  );
+
   for (final size in [const Size(320, 600), const Size(390, 844)]) {
-    testWidgets('local draw resumes, reveals and restarts at $size', (
+    testWidgets('local draw resumes, reveals and closes at $size', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -48,7 +138,7 @@ void main() {
       }
       expect(find.text('翻开三张塔罗牌'), findsNothing);
       expect(find.byType(ReadingReportDialog), findsOneWidget);
-      expect(find.text('本地牌义'), findsOneWidget);
+      expect(find.text('塔罗解读'), findsOneWidget);
       final cards = find.byType(TarotTurningCard);
       expect(
         tester.widgetList<TarotTurningCard>(cards).map((w) => w.card.slot),
@@ -71,15 +161,9 @@ void main() {
         expect(find.text(before.card.face.plainMeaning), findsWidgets);
       }
       expect(find.text('轻触牌面翻开牌'), findsNothing);
-      await press(
-        find.descendant(
-          of: find.byType(ReadingReportDialog),
-          matching: find.text('重新洗牌'),
-        ),
-      );
-      await press(find.byTooltip('暂停仪式'));
-      await press(find.text('继续抽牌'));
-      expect(find.text('洗牌'), findsOneWidget);
+      expect(find.text('重新洗牌'), findsNothing);
+      await press(find.byTooltip('关闭报告'));
+      expect(find.text('塔罗 · 试抽三张'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

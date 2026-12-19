@@ -155,13 +155,24 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
           child: object == null
               ? null
               : Center(
-                  child: Text(
-                    object.name,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: const Color(0xffffefcb),
+                  child: DecoratedBox(
+                    decoration: const ShapeDecoration(
+                      shape: StadiumBorder(),
+                      color: Color(0xd636294e),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        object.name,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(color: const Color(0xfffff3de)),
+                      ),
                     ),
                   ),
                 ),
@@ -214,7 +225,13 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(60),
       border: Border.all(color: const Color(0xb9ffdf9b)),
-      boxShadow: const [BoxShadow(color: Color(0x29ffc172), blurRadius: 22)],
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x674a275e),
+          blurRadius: 16,
+          offset: Offset(0, 5),
+        ),
+      ],
     ),
     child: Padding(
       padding: const EdgeInsets.all(3),

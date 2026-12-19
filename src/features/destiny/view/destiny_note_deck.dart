@@ -547,6 +547,7 @@ class _FortuneTopicGlyph extends CustomPainter {
       symbol,
       active,
       jovianGlyphColor(brightness),
+      brightness,
     ).paint(canvas, size);
   }
 

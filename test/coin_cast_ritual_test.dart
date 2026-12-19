@@ -48,6 +48,86 @@ Widget _rig({
 );
 
 void main() {
+  testWidgets('verses descend behind the cast and end above the shell', (
+    tester,
+  ) async {
+    final verses = find.byKey(const ValueKey('coin-ritual-verses'));
+    List<Offset> positions() {
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(verses)
+          .painter!
+          .paint(canvas, tester.getSize(verses));
+      return [
+        for (final call in canvas.invocations)
+          if (call.invocation.memberName == #drawParagraph)
+            call.invocation.positionalArguments[1] as Offset,
+      ];
+    }
+
+    Widget scene({bool reduced = false}) => _rig(
+      tosses: const [],
+      toss: () {},
+      settled: (_) {},
+      reducedMotion: reduced,
+    );
+    await tester.pumpWidget(scene());
+    final bounds = tester.getRect(verses);
+    expect(bounds.contains(tester.getCenter(find.byKey(_lines))), isTrue);
+    expect(
+      bounds.bottom,
+      lessThanOrEqualTo(tester.getTopLeft(find.byKey(_tossButton)).dy),
+    );
+    final before = positions();
+    expect(before, isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 300));
+    final after = positions();
+    expect(after, hasLength(before.length));
+    for (final (i, point) in after.indexed) {
+      expect(point.dx, before[i].dx);
+      expect(point.dy, greaterThan(before[i].dy));
+    }
+    await tester.pumpWidget(scene(reduced: true));
+    final paused = positions();
+    await tester.pump(const Duration(seconds: 2));
+    expect(positions(), paused);
+  });
+
+  testWidgets('taiji keeps turning during a toss, at rest and across a loop', (
+    tester,
+  ) async {
+    final floor = find.descendant(
+      of: find.byType(CoinInkFloor),
+      matching: find.byType(CustomPaint),
+    );
+    double taijiAngle() {
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(floor)
+          .painter!
+          .paint(canvas, tester.getSize(floor));
+      final rotations = canvas.invocations
+          .where((call) => call.invocation.memberName == #rotate)
+          .map((call) => call.invocation.positionalArguments.single as double);
+      expect(rotations, hasLength(3));
+      return rotations.last;
+    }
+
+    final tosses = <List<int>>[];
+    Widget scene() => _rig(tosses: tosses, toss: () {}, settled: (_) {});
+    await tester.pumpWidget(scene());
+    await tester.pump(const Duration(milliseconds: 143750));
+    final before = taijiAngle();
+    tosses.add([2, 3, 2]);
+    await tester.pumpWidget(scene());
+    expect(taijiAngle(), closeTo(before, 1e-6));
+    for (var step = 1; step <= 4; step++) {
+      await tester.pump(const Duration(milliseconds: 500));
+      final turn = (taijiAngle() - before) % (2 * math.pi);
+      expect(turn, closeTo(step * math.pi / 18, 1e-6));
+    }
+  });
+
   testWidgets('six casts use distinct motion styles', (tester) async {
     final styles = <CoinTossStyle>{};
     final tosses = <List<int>>[];
@@ -65,6 +145,31 @@ void main() {
       tosses.add([2, 3, 2]);
     }
     expect(styles, CoinTossStyle.values.toSet());
+  });
+
+  void expectMatchingPerspective(WidgetTester tester) {
+    final ground = tester
+        .widget<CoinInkFloor>(find.byType(CoinInkFloor))
+        .ground;
+    final shell = find.descendant(
+      of: find.byKey(_tossButton),
+      matching: find.byType(Image),
+    );
+    final size = tester.getSize(shell);
+    final discAspect = .77 * (size.height / 1041) / (size.width / 1510);
+    expect(discAspect, closeTo(math.cos(ground.tilt), .01));
+  }
+
+  testWidgets('shell engraving follows the resting coin perspective', (
+    tester,
+  ) async {
+    for (final width in [310.0, 620.0, 320.0]) {
+      await tester.pumpWidget(
+        _rig(tosses: [], toss: () {}, settled: (_) {}, width: width),
+      );
+      await tester.pump();
+      expectMatchingPerspective(tester);
+    }
   });
 
   testWidgets('entry hint rocks the shell while the button stays tappable', (
@@ -137,6 +242,7 @@ void main() {
       final button = find.byKey(_tossButton);
       final stageRect = tester.getRect(stage);
       final buttonRect = tester.getRect(button);
+      expectMatchingPerspective(tester);
       expect(stageRect.height, greaterThan(80));
       expect(buttonRect.top, greaterThanOrEqualTo(stageRect.bottom));
       expect(buttonRect.bottom, lessThan(size.height - 34));

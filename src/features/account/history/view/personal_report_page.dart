@@ -11,17 +11,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart' show JovianIcon;
-import '../../../../ui/liquid_glass.dart' show LiquidSegments;
-import '../../../../ui/reading_glass.dart' show FrostedGlass;
 import '../../../../ui/report_glass_surface.dart';
+import '../../../../ui/tab_dock.dart';
+import '../../../../ui/tab_glyph.dart';
 import '../../../../ui/theme.dart';
 import '../../../destiny/view/destiny_report_text.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../control/personal_report_loader.dart';
 import '../model/personal_report_data.dart';
-import 'shensha_letter_native.dart'
-    if (dart.library.js_interop) 'shensha_letter_web.dart';
 
 part 'personal_report_bottle.dart';
 part 'personal_report_chapters.dart';
@@ -418,7 +416,11 @@ class _ReportSheetAction extends StatelessWidget {
           shape: BoxShape.circle,
           color: colors.onSurface.withValues(alpha: .095),
         ),
-        child: SizedBox(width: 24, height: 24, child: Icon(icon, size: 15)),
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: JovianIcon(icon, size: 15),
+        ),
       ),
     );
   }
@@ -553,7 +555,7 @@ class _ReportOverviewState extends State<_ReportOverview>
         final narrow = constraints.maxWidth < 350;
         final inset = narrow ? 12.0 : 18.0;
         final gap = narrow ? 8.0 : 10.0;
-        final stripHeight = _ReportTopicStrip.heightOf(context);
+        const stripHeight = JovianTabDock.trayHeight;
         final bottomInset = widget.embedded
             ? MediaQuery.paddingOf(context).bottom
             : 0.0;
@@ -676,12 +678,14 @@ class _ReportOverviewState extends State<_ReportOverview>
               ),
             ),
             PinnedHeaderSliver(
+              // Cover the entire pinned band, including the gaps around the
+              // rounded tray, as report cards scroll behind it.
               child: ColoredBox(
-                color: colors.surface,
+                key: const ValueKey('personal-report-topic-backdrop'),
+                color: colors.surface.withValues(alpha: 1),
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(inset, 6, inset, 9),
                   child: _ReportTopicStrip(
-                    height: stripHeight,
                     selected: _topic,
                     position: _topicPosition,
                     onMove: _moveTopics,
@@ -750,7 +754,7 @@ class _ReportLabel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
       children: [
-        Icon(icon, size: 15, color: ink),
+        JovianIcon(icon, size: 15, color: ink),
         Flexible(
           child: UiText(
             label,
@@ -802,9 +806,9 @@ class _PersonalReportDetail extends StatelessWidget {
           ),
           _ReportView.elements => _ElementDetail(data: data),
           _ReportView.tenGods => _TenGodDetail(data: data),
-          _ReportView.shenSha => ShenShaLetterViewport(
-            key: const ValueKey('personal-report-shensha-letter'),
-            asset: '$_shenLetterDirectory/index.html',
+          _ReportView.shenSha => _ShenShaDeck(
+            key: const ValueKey('personal-report-shensha-deck'),
+            hits: data.shenSha,
             onBack: onBack,
           ),
           _ReportView.chapter => _ReportChapterReader(

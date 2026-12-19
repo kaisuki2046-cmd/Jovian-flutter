@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../control/reading_profile_controller.dart';
 import '../model/account_reading_profile.dart';
 import 'birth_selection.dart';
@@ -165,7 +166,7 @@ class _ReadingProfilePanelState extends State<ReadingProfilePanel>
     contentPadding: EdgeInsets.zero,
     title: Text(field.label),
     subtitle: Text(value.isEmpty ? '未填写' : field.display(value)),
-    trailing: const Icon(Icons.chevron_right),
+    trailing: const JovianIcon(Icons.chevron_right),
     onTap: disabled ? null : () => _select(field, value),
   );
 }

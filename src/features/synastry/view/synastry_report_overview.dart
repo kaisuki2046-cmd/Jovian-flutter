@@ -609,6 +609,7 @@ class _SynastryReportOverviewState extends State<SynastryReportOverview> {
                 context,
               ).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
+                trailing: const JovianExpansionIcon(),
                 key: ValueKey((title, _perspective)),
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(bottom: 4),

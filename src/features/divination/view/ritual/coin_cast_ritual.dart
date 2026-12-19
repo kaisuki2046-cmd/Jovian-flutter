@@ -10,6 +10,7 @@ import 'coin_feedback.dart'
     if (dart.library.js_interop) 'coin_feedback_web.dart';
 import 'coin_toss_button.dart';
 import 'coin_toss_motion.dart';
+import 'coin_verse_flow.dart';
 
 /// Presents coin tosses produced by the caller's existing casting flow.
 class CoinCastRitual extends StatefulWidget {
@@ -73,6 +74,16 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   var _landingPulses = 0;
   var _requestLatch = false;
   var _tappedShell = false;
+  double _shellFaceAspect = CoinGround.maxFaceAspect;
+
+  // The stage's final height also depends on wrapping text and safe areas.
+  void _matchShellToGround(CoinGround ground) {
+    final aspect = math.cos(ground.tilt);
+    if ((_shellFaceAspect - aspect).abs() < .0001) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _shellFaceAspect = aspect);
+    });
+  }
 
   bool get _available => widget.active && _foreground && _tickerEnabled;
   bool get _reduced => widget.reducedMotion ?? _systemReduced;
@@ -267,6 +278,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       flowing: _canAnimate,
       stageHeightLimit: widget.stageHeightLimit,
       stageHeadroom: widget.stageHeadroom,
+      onGroundLayout: _matchShellToGround,
     );
     return Card(
       margin: EdgeInsets.zero,
@@ -277,31 +289,49 @@ class _CoinCastRitualState extends State<CoinCastRitual>
             final fixedHeight = constraints.hasBoundedHeight;
             final compact = fixedHeight && constraints.maxHeight < 420;
             final shellHeight = fixedHeight
-                ? (constraints.maxHeight * .17).clamp(44.0, 88.0)
-                : 88.0;
+                ? (constraints.maxHeight * .19).clamp(44.0, 106.0)
+                : 106.0;
+            final inkStage = Stack(
+              fit: StackFit.passthrough,
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  left: -8,
+                  right: -8,
+                  child: CoinVerseFlow(flowing: _canAnimate),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      container: true,
+                      header: true,
+                      child: UiText(
+                        '静心凝神，每次投掷时想着问题。',
+                        style: compact
+                            ? theme.textTheme.bodyMedium
+                            : theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    SizedBox(height: compact ? 3 : 6),
+                    UiText(
+                      '六爻起卦',
+                      style: theme.textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    SizedBox(height: compact ? 6 : 10),
+                    if (fixedHeight) Expanded(child: scene) else scene,
+                    SizedBox(height: compact ? 6 : 12),
+                  ],
+                ),
+              ],
+            );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  container: true,
-                  header: true,
-                  child: UiText(
-                    '静心凝神，每次投掷时想着问题。',
-                    style: compact
-                        ? theme.textTheme.bodyMedium
-                        : theme.textTheme.titleMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                SizedBox(height: compact ? 3 : 6),
-                UiText(
-                  '六爻起卦',
-                  style: theme.textTheme.bodyMedium,
-                  textAlign: TextAlign.center,
-                ),
-                SizedBox(height: compact ? 6 : 10),
-                if (fixedHeight) Expanded(child: scene) else scene,
-                SizedBox(height: compact ? 6 : 12),
+                if (fixedHeight) Expanded(child: inkStage) else inkStage,
                 Center(
                   child: CoinTossButton(
                     label: buttonText,
@@ -312,6 +342,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                     emphasizeLabel: _showHint && !tossing,
                     tossing: tossing,
                     shellHeight: shellHeight,
+                    faceAspect: _shellFaceAspect,
                   ),
                 ),
                 const SizedBox(height: 6),

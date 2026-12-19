@@ -47,7 +47,7 @@ class _JovianShellState extends State<JovianShell> {
     initialPage: _active.index,
     keepPage: false,
   );
-  late final _pagePhysics = _DockPagePhysics(() => _dockPreview != null);
+  late final _pagePhysics = DockPagePhysics(() => _dockPreview != null);
   final _bodyPage = ValueNotifier<double?>(null);
   final _dockTarget = ValueNotifier<JovianTab?>(null);
   bool _pageDragged = false;
@@ -270,26 +270,6 @@ class _JovianShellState extends State<JovianShell> {
               ),
             ),
     );
-  }
-}
-
-class _DockPagePhysics extends PageScrollPhysics {
-  const _DockPagePhysics(this.isPreviewing, {super.parent});
-
-  final bool Function() isPreviewing;
-
-  @override
-  _DockPagePhysics applyTo(ScrollPhysics? ancestor) =>
-      _DockPagePhysics(isPreviewing, parent: buildParent(ancestor));
-
-  @override
-  Simulation? createBallisticSimulation(
-    ScrollMetrics position,
-    double velocity,
-  ) {
-    // The dock supplies fractional positions until the finger is released.
-    if (isPreviewing()) return null;
-    return super.createBallisticSimulation(position, velocity);
   }
 }
 

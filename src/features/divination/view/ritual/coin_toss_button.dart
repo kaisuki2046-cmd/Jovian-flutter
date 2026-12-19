@@ -6,6 +6,13 @@ import '../../../../ui/jovian_icon.dart';
 
 const _shellAsset =
     'src/features/divination/assets/ritual/tortoise-shell-side.png';
+// Match the shell's warm midtones to the Qianlong coin rim (#B0875B).
+const _coinBrass = ColorFilter.matrix(<double>[
+  1.04, 0, 0, 0, -15, // Red
+  .30, .70, 0, 0, -3, // Green
+  .20, 0, .70, 0, 2, // Blue
+  0, 0, 0, 1, 0, // Alpha
+]);
 const _shakeX = [0.0, -5.0, 5.0, -5.0, 4.0, -4.0, 3.0, -3.0, 2.0, -1.0, 0.0];
 const _shakeY = [
   0.0,
@@ -43,8 +50,9 @@ class CoinTossButton extends StatelessWidget {
     required this.shakeDirection,
     required this.hint,
     required this.tossing,
+    required this.faceAspect,
     this.emphasizeLabel = false,
-    this.shellHeight = 88,
+    this.shellHeight = 106,
   });
 
   final String label;
@@ -55,6 +63,7 @@ class CoinTossButton extends StatelessWidget {
   final bool tossing;
   final bool emphasizeLabel;
   final double shellHeight;
+  final double faceAspect;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +71,14 @@ class CoinTossButton extends StatelessWidget {
     final colors = theme.colorScheme;
     final enabled = onPressed != null;
     final dark = theme.brightness == Brightness.dark;
-    final shellWidth = shellHeight * (156 / 88);
+    final shellWidth = math.min(156.0, shellHeight * 1.65);
+    // Match the engraved disc to the coins without moving the button or pivot.
+    const assetHeightPerWidth = 1041 / 1510;
+    const engravedDiscAspect = .77;
+    final imageHeight =
+        shellWidth * assetHeightPerWidth * faceAspect / engravedDiscAspect;
+    final inset = (shellHeight - imageHeight) / 2;
+    final shadowInset = shellWidth * .14;
     const radius = BorderRadius.all(Radius.circular(21));
 
     return Semantics(
@@ -96,10 +112,10 @@ class CoinTossButton extends StatelessWidget {
                   child: Stack(
                     children: [
                       Positioned(
-                        left: 10,
-                        right: 10,
-                        bottom: 11,
-                        height: 12,
+                        left: shadowInset,
+                        right: shadowInset,
+                        bottom: inset + imageHeight * .05,
+                        height: imageHeight * .14,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: const BorderRadius.all(
@@ -108,28 +124,33 @@ class CoinTossButton extends StatelessWidget {
                             boxShadow: [
                               BoxShadow(
                                 color: colors.shadow.withValues(
-                                  alpha: dark ? 0.9 : 0.5,
+                                  alpha: dark ? .62 : .28,
                                 ),
-                                blurRadius: 12,
-                                spreadRadius: 1,
-                                offset: const Offset(0, 5),
+                                blurRadius: shellHeight * .09,
+                                offset: const Offset(0, 4),
                               ),
                             ],
                           ),
                         ),
                       ),
-                      Image.asset(
-                        _shellAsset,
-                        fit: BoxFit.contain,
-                        width: shellWidth,
-                        height: shellHeight,
-                        excludeFromSemantics: true,
-                        errorBuilder: (_, _, _) => SizedBox(
-                          width: shellWidth,
-                          height: shellHeight,
-                          child: JovianIcon(
-                            Icons.toll_outlined,
-                            size: shellHeight * .55,
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: inset),
+                        child: ColorFiltered(
+                          colorFilter: _coinBrass,
+                          child: Image.asset(
+                            _shellAsset,
+                            fit: BoxFit.fill,
+                            width: shellWidth,
+                            height: imageHeight,
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, _, _) => SizedBox(
+                              width: shellWidth,
+                              height: imageHeight,
+                              child: JovianIcon(
+                                Icons.toll_outlined,
+                                size: shellHeight * .55,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -160,6 +181,7 @@ class CoinTossButton extends StatelessWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 5),
                 Text(
                   label,
                   style: theme.textTheme.labelLarge?.copyWith(

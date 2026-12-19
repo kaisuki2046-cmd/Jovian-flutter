@@ -229,12 +229,14 @@ test('guide session resumes the same 78 slots and replays accepted events after 
             paragraph('牌面提示对方在**核实面试流程**。', '现状位反映当前需要检视的事项。', '可以留意对方是否询问过往项目。'),
             paragraph('影响在于是否会**补充沟通**。', '关键影响位指出当前的阻力。', '补充提问出现时可以主动说明。'),
             paragraph('趋势指向**确认反馈时间**。', '趋势位提示后续步骤。', '对方给出明确时间才算推进。'),
-            { text: '综述 · 还有**继续沟通的空间**。行动建议 · 可以**准备协作案例**。' },
+            { text: '综述 · 还有**继续沟通的空间**。' },
+            { text: '行动建议 · 可以**准备协作案例**。' },
           ],
           meihua: [
             paragraph('体用变化提示**反馈来得较快**。', '从体用关系看彼此的作用。', '可以留意电话或消息。'),
             paragraph('变卦提示**仍需确认细节**。', '变卦用于观察后续转变。', '得到回应后可问清流程。'),
-            { text: '综述 · 先看**有没有具体回应**。行动建议 · **留意来电**。' },
+            { text: '综述 · 先看**有没有具体回应**。' },
+            { text: '行动建议 · **留意来电**。' },
           ],
           liuyao: [
             paragraph('从动爻看，反馈可能**晚于预期**。', '动爻是看事情变化的线索。', '可以观察中间流程是否拖延。'),
@@ -290,7 +292,9 @@ test('guide session resumes the same 78 slots and replays accepted events after 
     assert.deepEqual(phrases(proReport.meihua[0].text), ['反馈来得较快']);
     assert.deepEqual(phrases(proReport.liuyao[0].text), ['晚于预期']);
     assert.equal(proReport.tarot[0].detail, '现状位反映当前需要检视的事项。可以留意对方是否询问过往项目。');
-    assert.deepEqual(Object.keys(proReport.tarot.at(-1)), ['text']);
+    assert.deepEqual(proReport.tarot.at(-1), { text: '综述 · 还有**继续沟通的空间**。\n行动建议 · 可以**准备协作案例**。' });
+    assert.deepEqual(proReport.meihua.at(-1), { text: '综述 · 先看**有没有具体回应**。\n行动建议 · **留意来电**。' });
+    assert.equal(proReport.liuyao.at(-1).text, '综述 · 仍有**时间不确定性**。行动建议 · **约定反馈时间**。');
     assert.deepEqual(left, right);
     assert.equal(left.chartHash, completed.chartHash);
     assert.equal(left.report, undefined);

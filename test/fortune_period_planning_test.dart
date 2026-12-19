@@ -13,10 +13,70 @@ import '../src/features/fortune/view/fortune_period_pager.dart';
 import '../src/ui/liquid_glass.dart';
 import '../src/features/fortune/view/fortune_period_palette.dart';
 import '../src/features/fortune/view/fortune_period_planning.dart';
+import '../src/features/fortune/view/fortune_topic_illustration.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/theme.dart';
 
 void main() {
+  testWidgets('daily illustrations rotate over the 24-day artwork cycle', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final assets = <String>{};
+    final palettes = <String>{};
+    for (var offset = 0; offset < 24; offset++) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: jovianTheme(Brightness.dark),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: jovianPagePadding,
+              child: FortunePeriodOverview(
+                period: FortunePeriod.day,
+                date: DateTime.utc(2026, 12, 18 + offset),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final images = [
+        for (final card in ['outing', 'romance', 'wealth'])
+          tester.widget<Image>(
+            find.descendant(
+              of: find.byKey(ValueKey('fortune-$card-card')),
+              matching: find.byType(Image),
+            ),
+          ),
+      ];
+      final paths = images.map((w) => (w.image as AssetImage).assetName);
+      assets.addAll(paths);
+      final swatches = tester.widget<FortuneColorDiamonds>(
+        find.byType(FortuneColorDiamonds),
+      );
+      palettes.add(swatches.colors.map((s) => s.label).join(','));
+      if (offset == 0) {
+        expect(paths, [
+          'src/features/fortune/assets/outing/transit.png',
+          'src/features/fortune/assets/peach_blossom/rounded.png',
+          'src/features/fortune/assets/wealth-coin.png',
+        ]);
+        expect(images.first.alignment, const Alignment(0, .75));
+        expect(swatches.colors.map((s) => s.color), [
+          const Color(0xffdfa9ba),
+          const Color(0xffd7c5aa),
+        ]);
+      }
+      expect(tester.takeException(), isNull);
+    }
+    expect(assets.where((p) => p.contains('/outing/')), hasLength(4));
+    expect(assets.where((p) => p.contains('/peach_blossom/')), hasLength(3));
+    expect(assets, hasLength(8));
+    expect(palettes, hasLength(8));
+  });
+
   testWidgets('daily cards center captions and keep headings left aligned', (
     tester,
   ) async {
@@ -136,9 +196,17 @@ void main() {
       expectOutingAlignment(tester);
       final picture = find.descendant(
         of: cards.first,
-        matching: find.byType(FortuneGlassGlyph),
+        matching: find.byType(Image),
       );
       expect(tester.getSize(picture).height, lessThanOrEqualTo(64));
+      expect(find.byType(FortuneWealthCoinArt), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(FortunePeachBlossomArt),
+          matching: find.byType(ColorFiltered),
+        ),
+        findsOneWidget,
+      );
       final swatches = find.byType(FortuneLuckyColorSwatches);
       final artwork = tester.getRect(swatches);
       final boxes = tester
@@ -182,6 +250,7 @@ void main() {
         expect(decoration.borderRadius, isNotNull);
         expect(decoration.boxShadow!.single.blurRadius, greaterThan(0));
         expect(decoration.color, shade.color);
+        expect(decoration.gradient, isNull);
         if (shade.label == '珍珠白') {
           final border = (decoration.border! as Border).top;
           expect(

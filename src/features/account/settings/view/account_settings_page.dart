@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../social/social.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
@@ -368,7 +369,7 @@ class AccountAboutPage extends StatelessWidget {
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   children: [
-                    Icon(
+                    JovianIcon(
                       Icons.auto_awesome_outlined,
                       size: 42,
                       color: Theme.of(context).colorScheme.primary,

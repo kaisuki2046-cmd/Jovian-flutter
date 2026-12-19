@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/message_workspace_controller.dart';
 import '../model/message_experience.dart';
 import 'message_attachment_view.dart';
@@ -65,7 +66,7 @@ Future<void> openMessageWallet(
         for (final entry in workspace.ledger)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.auto_awesome_outlined),
+            leading: const JovianIcon(Icons.auto_awesome_outlined),
             title: Text(entry),
           ),
       ],
@@ -90,7 +91,7 @@ Future<void> openMessageCoupons(
           Card(
             color: const Color(0xfff1e8f6),
             child: ListTile(
-              leading: const Icon(Icons.confirmation_number_outlined),
+              leading: const JovianIcon(Icons.confirmation_number_outlined),
               title: UiText(coupon),
               subtitle: const UiText('兑换 8 星点'),
               trailing: TextButton(
@@ -137,7 +138,7 @@ class _MessageTransitCodeState extends State<_MessageTransitCode> {
                 onPressed: () => setState(
                   () => _issued = DateTime.now().millisecondsSinceEpoch,
                 ),
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const JovianIcon(Icons.refresh_rounded),
                 label: const UiText('刷新出行码'),
               ),
             ],
@@ -189,20 +190,20 @@ Future<void> openMessageCollection(
           if (entries.isEmpty) ...[
             const ListTile(title: UiText('这个列表还是空的。')),
             ListTile(
-              leading: const Icon(Icons.play_circle_outline),
+              leading: const JovianIcon(Icons.play_circle_outline),
               title: const UiText('打开星轨短片'),
               onTap: () => previewOrbit(context, workspace),
             ),
           ],
           for (final entry in entries)
             ListTile(
-              leading: const Icon(Icons.slow_motion_video_rounded),
+              leading: const JovianIcon(Icons.slow_motion_video_rounded),
               title: Text(entry),
               onTap: () => previewOrbit(context, workspace),
               trailing: IconButton(
                 tooltip: context.uiLabel('移除'),
                 onPressed: () => workspace.toggleCollection(kind, entry),
-                icon: const Icon(Icons.close_rounded),
+                icon: const JovianIcon(Icons.close_rounded),
               ),
             ),
         ],
@@ -255,7 +256,10 @@ Future<void> openMessageCompanion(
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Icon(Icons.bolt_rounded, color: Color(0xfff9d7ab)),
+                      child: JovianIcon(
+                        Icons.bolt_rounded,
+                        color: Color(0xfff9d7ab),
+                      ),
                     ),
                     MessageAvatar(
                       name: name,
@@ -299,7 +303,7 @@ Future<void> openMessageCompanion(
               onPressed: workspace.claimed(id)
                   ? null
                   : () => workspace.collect(id),
-              icon: const Icon(Icons.star_outline_rounded),
+              icon: const JovianIcon(Icons.star_outline_rounded),
               label: UiText(workspace.claimed(id) ? '今日已领取' : '领取 10 星点'),
             ),
           if (openWardrobe != null)

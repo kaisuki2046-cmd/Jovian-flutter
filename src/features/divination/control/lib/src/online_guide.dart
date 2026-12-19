@@ -307,6 +307,7 @@ class GuideHistoryEntry {
     required this.id,
     required this.updatedAt,
     required this.reading,
+    this.tarotOnly = false,
     this.revealedTarotSlots,
     this.followUpAttachmentNames = const {},
     this.localAttachments = const [],
@@ -315,9 +316,16 @@ class GuideHistoryEntry {
   final String id;
   final DateTime updatedAt;
   final OnlineReading reading;
+  final bool tarotOnly;
   final Set<int>? revealedTarotSlots;
   final Map<int, List<String>> followUpAttachmentNames;
   final List<GuideReadingAttachment> localAttachments;
+
+  String get title {
+    final cards = reading.snapshot.chart?.tarot.cards;
+    if (!tarotOnly || cards == null) return reading.snapshot.question;
+    return '塔罗解读 · ${cards.map((card) => card.face.card.name).join('、')}';
+  }
 }
 
 abstract interface class GuideHistoryStore implements GuideRecoveryStore {
@@ -631,8 +639,19 @@ class OnlineGuideController {
     return null;
   }
 
+  // A standalone draw has no server session. Keep the current question and
+  // its recovery token intact when adding a finished draw to history.
+  Future<void> saveLocalTarot(GuideHistoryEntry entry) async {
+    if (_changes.isClosed || !entry.tarotOnly || _history.containsKey(entry.id))
+      return;
+    _history[entry.id] = entry;
+    _emit();
+    await _historyStore?.writeHistory(entry);
+  }
+
   Future<void> openHistory(String id) => _run(() async {
-    if (!_history.containsKey(id) || id == _threadId) return;
+    final entry = _history[id];
+    if (entry == null || entry.tarotOnly || id == _threadId) return;
     _conversationId = null;
     _previousQuestion = null;
     await _openSavedReading(id);

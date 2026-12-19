@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/frosted_glass.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/message_experience_media.dart';
 import '../control/message_media.dart';
 import '../control/message_workspace_controller.dart';
@@ -238,7 +239,7 @@ class _StoryAvatar extends StatelessWidget {
                       onTap: onAdd ?? onTap,
                       child: SizedBox.square(
                         dimension: layout.px(30),
-                        child: Icon(
+                        child: JovianIcon(
                           Icons.add_rounded,
                           size: layout.px(21),
                           color: colors.onSurface,
@@ -440,13 +441,13 @@ class _PublishStoryDialogState extends State<_PublishStoryDialog> {
             children: [
               TextButton.icon(
                 onPressed: _picking ? null : () => _pick(),
-                icon: const Icon(Icons.photo_outlined),
+                icon: const JovianIcon(Icons.photo_outlined),
                 label: const UiText('相册'),
               ),
               if (canCaptureMessagePhoto)
                 TextButton.icon(
                   onPressed: _picking ? null : () => _pick(camera: true),
-                  icon: const Icon(Icons.camera_alt_outlined),
+                  icon: const JovianIcon(Icons.camera_alt_outlined),
                   label: const UiText('拍照'),
                 ),
             ],
@@ -669,7 +670,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                     IconButton(
                       color: Colors.white,
                       tooltip: context.uiLabel('发布'),
-                      icon: const Icon(Icons.camera_alt_outlined),
+                      icon: const JovianIcon(Icons.camera_alt_outlined),
                       onPressed: () async {
                         _progress.stop();
                         await publishMessageStory(context, widget.workspace);
@@ -679,13 +680,13 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                     IconButton(
                       color: Colors.white,
                       tooltip: context.uiLabel('分享动态'),
-                      icon: const Icon(Icons.ios_share_rounded),
+                      icon: const JovianIcon(Icons.ios_share_rounded),
                       onPressed: _share,
                     ),
                     IconButton(
                       color: Colors.white,
                       tooltip: context.uiLabel('关闭'),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const JovianIcon(Icons.close_rounded),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
@@ -731,7 +732,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                           Positioned(
                             top: 62,
                             right: 26,
-                            child: Icon(
+                            child: JovianIcon(
                               Icons.nights_stay_outlined,
                               size: 154,
                               color: tone.fill.withValues(alpha: .20),
@@ -755,7 +756,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             tooltip: context.uiLabel('上一条动态'),
                             color: Colors.white70,
                             onPressed: _index == 0 ? null : () => _move(-1),
-                            icon: const Icon(Icons.chevron_left_rounded),
+                            icon: const JovianIcon(Icons.chevron_left_rounded),
                           ),
                         ),
                         Positioned(
@@ -764,7 +765,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             tooltip: context.uiLabel('下一条动态'),
                             color: Colors.white70,
                             onPressed: () => _move(1),
-                            icon: const Icon(Icons.chevron_right_rounded),
+                            icon: const JovianIcon(Icons.chevron_right_rounded),
                           ),
                         ),
                         if (story.place case final place?)
@@ -774,7 +775,7 @@ class _MessageStoryPageState extends State<_MessageStoryPage>
                             bottom: 16,
                             child: Row(
                               children: [
-                                const Icon(
+                                const JovianIcon(
                                   Icons.place_outlined,
                                   color: Colors.white70,
                                   size: 18,

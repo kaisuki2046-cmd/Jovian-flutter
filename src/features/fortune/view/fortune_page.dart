@@ -672,6 +672,7 @@ class _PreviewCard extends StatelessWidget {
           if (current.tenGod case final god?)
             Text('${context.uiLabel('与本命日干的关系')} $god'),
           ExpansionTile(
+            trailing: const JovianExpansionIcon(),
             key: const PageStorageKey('fortune-cycle-changes'),
             tilePadding: EdgeInsets.zero,
             title: const UiText('查看周期变化'),

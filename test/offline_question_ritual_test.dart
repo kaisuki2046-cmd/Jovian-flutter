@@ -39,6 +39,7 @@ void main() {
       final preview = find.byKey(const ValueKey('preview-reading-report'));
       Future<void> press(Finder f) async {
         await tester.ensureVisible(f);
+        await tester.pumpAndSettle();
         await tester.tap(f);
         await tester.pumpAndSettle();
       }
@@ -55,12 +56,16 @@ void main() {
       final first = find.byType(TarotTurningCard).first;
       await press(first);
       expect(tester.widget<TarotTurningCard>(first).revealed, isTrue);
+      Finder method(String label) => find.descendant(
+        of: find.byKey(const ValueKey('reading-report-methods')),
+        matching: find.text(label),
+      );
       for (final name in ['六爻', '梅花易数']) {
-        await press(find.widgetWithText(Tab, name));
-        await press(find.text('查看详细解释').first);
+        await press(method(name));
+        await press(find.text(name == '梅花易数' ? '展开' : '查看详细解释').first);
         expect(tester.takeException(), isNull);
       }
-      await press(find.widgetWithText(Tab, '塔罗'));
+      await press(method('塔罗'));
       expect(tester.widget<TarotTurningCard>(first).revealed, isTrue);
       await press(find.byTooltip('关闭报告'));
       expect(

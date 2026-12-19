@@ -61,49 +61,56 @@ class LegacyReadingArchiveView extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: ListView(
-                padding: jovianPagePadding,
-                children: [
-                  if (conversation.title.isNotEmpty)
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        conversation.title,
-                        style: theme.textTheme.titleLarge,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: ListView(
+                  padding: jovianPagePadding,
+                  children: [
+                    if (conversation.title.isNotEmpty)
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          conversation.title,
+                          style: theme.textTheme.titleLarge,
+                        ),
                       ),
-                    ),
-                  if (readings.isEmpty) const UiText('这条记录没有可查看的报告。'),
-                  if (resumeError case final error?)
-                    Semantics(liveRegion: true, child: UiText(error)),
-                  const SizedBox(height: 16),
-                  for (final (index, message) in readings.indexed) ...[
-                    if (stamps[index] case final sentAt?)
-                      ChatTimeLabel(sentAt: sentAt),
-                    Padding(
-                      key: ValueKey(message.id),
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _LegacyReading(
-                            message: message,
-                            openReport: openReport,
-                            expanded: index == expanded,
-                          ),
-                          if (resume case final restore?
-                              when legacyReadingNeedsResume(message))
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: OutlinedButton(
-                                onPressed: busy ? null : () => restore(message),
-                                child: const UiText('继续旧版仪式'),
-                              ),
+                    if (readings.isEmpty) const UiText('这条记录没有可查看的报告。'),
+                    if (resumeError case final error?)
+                      Semantics(liveRegion: true, child: UiText(error)),
+                    const SizedBox(height: 16),
+                    for (final (index, message) in readings.indexed) ...[
+                      if (stamps[index] case final sentAt?)
+                        ChatTimeLabel(sentAt: sentAt),
+                      Padding(
+                        key: ValueKey(message.id),
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _LegacyReading(
+                              message: message,
+                              openReport: openReport,
+                              expanded: index == expanded,
                             ),
-                        ],
+                            if (resume case final restore?
+                                when legacyReadingNeedsResume(message))
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: OutlinedButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => restore(message),
+                                  child: const UiText('继续旧版仪式'),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],
@@ -147,6 +154,7 @@ class _LegacyReading extends StatelessWidget {
       _ => '旧版综合算事',
     };
     return ExpansionTile(
+      trailing: const JovianExpansionIcon(),
       initiallyExpanded: expanded,
       title: UiText(title),
       subtitle: Text(message.text),

@@ -1,22 +1,26 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../ui/reading_glass.dart';
-
-import '../../../ui/liquid_glass.dart';
-
-import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
+import '../../../ui/tab_dock.dart';
+import '../../../ui/tab_glyph.dart';
 import 'hexagram_card.dart';
 import 'liuyao_form.dart';
 import 'meihua_page.dart';
+import 'reading_journal.dart';
 import 'reading_report.dart';
 import 'ritual/tarot_deck.dart' show TarotCardShape, tarotAspectRatio;
 import 'ritual/tarot_ritual.dart' show tarotPositionLabels;
 import 'tarot_cards.dart';
+
+part 'meihua_report.dart';
+part 'report_terms.dart';
+part 'tarot_imagery.dart';
 
 final _reportBackdrop = ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18);
 
@@ -273,10 +277,10 @@ class _ReadingReportRoute extends DialogRoute<void> {
   }
 }
 
-IconData _methodIcon(ReadingReportMethod method) => switch (method) {
-  ReadingReportMethod.tarot => Icons.style_outlined,
-  ReadingReportMethod.liuyao => Icons.segment_rounded,
-  ReadingReportMethod.meihua => Icons.scatter_plot_outlined,
+TabGlyphShape _methodGlyph(ReadingReportMethod method) => switch (method) {
+  ReadingReportMethod.tarot => TabGlyphShape.oracle,
+  ReadingReportMethod.liuyao => TabGlyphShape.liuyao,
+  ReadingReportMethod.meihua => TabGlyphShape.meihua,
 };
 
 class ReadingReportEntry extends StatelessWidget {
@@ -328,14 +332,12 @@ class ReadingReportDialog extends StatelessWidget {
     this.history,
     this.revealTarotOnOpen = false,
     this.localDraw = false,
-    this.onReshuffle,
     this.onCardRevealed,
   });
 
   final OnlineReading reading;
   final GuideHistoryEntry? history;
   final bool localDraw;
-  final VoidCallback? onReshuffle;
   final ValueChanged<int>? onCardRevealed;
   final bool revealTarotOnOpen;
 
@@ -345,201 +347,106 @@ class ReadingReportDialog extends StatelessWidget {
     final colors = theme.colorScheme;
     final snapshot = reading.snapshot;
     final report = reading.report;
-    final practice = onReshuffle != null;
-    final methods = practice
+    final tarotOnly = history?.tarotOnly == true;
+    final methods = tarotOnly
         ? const [ReadingReportMethod.tarot]
         : ReadingReportMethod.values;
-    final title = practice
-        ? '本地牌义'
+    final title = tarotOnly
+        ? '塔罗解读'
         : report == null && !localDraw
         ? '三套盘面'
         : '解读报告';
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final tabHeight = MediaQuery.textScalerOf(
-      context,
-    ).scale(32).clamp(46.0, 96.0);
     final dark = theme.brightness == Brightness.dark;
-    return DefaultTabController(
-      length: methods.length,
-      animationDuration: reduceMotion ? Duration.zero : null,
-      child: Dialog(
-        key: const ValueKey('reading-report-dialog'),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 900),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
-          side: BorderSide(color: colors.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        backgroundColor: Colors.transparent,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colors.surface.withValues(alpha: dark ? .90 : .88),
-                colors.surfaceContainerLow.withValues(alpha: .98),
+    final date = snapshot.castStartedAt ?? snapshot.chart?.castStartedAt;
+    return Dialog(
+      key: const ValueKey('reading-report-dialog'),
+      insetPadding: const EdgeInsets.all(10),
+      constraints: const BoxConstraints(maxWidth: 620, maxHeight: 900),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      clipBehavior: Clip.antiAlias,
+      backgroundColor: dark ? const Color(0xff1c1c1d) : const Color(0xfffffefa),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 7, 6, 1),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: UiText(
+                        title,
+                        style: journalHand.copyWith(fontSize: 26),
+                      ),
+                    ),
+                  ),
+                ),
+                if (date != null) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: JournalDate(date),
+                    ),
+                  ),
+                ] else
+                  const Spacer(),
+                IconButton(
+                  tooltip: context.uiLabel('关闭报告'),
+                  style: ButtonStyle(
+                    backgroundBuilder: (_, _, child) => child!,
+                  ),
+                  icon: const JovianIcon(Icons.close_rounded),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ],
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 16, 12, 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: UiText(
-                          title,
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                      ),
-                    ),
-                    IconButton.filledTonal(
-                      tooltip: context.uiLabel('关闭报告'),
-                      icon: const JovianIcon(Icons.close_rounded),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        overlayColor: Colors.transparent,
-                        foregroundColor: colors.onSurface,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
+          if (!tarotOnly && snapshot.question.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 7),
+              child: Text(
+                snapshot.question,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: journalHand.copyWith(
+                  fontSize: 16,
+                  height: 1.42,
+                  color: colors.onSurface,
                 ),
               ),
-              if (!practice && snapshot.question.trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
-                  child: Text(
-                    snapshot.question,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
+            ),
+          Expanded(
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: _ReportMethods(
+                pages: [
+                  for (final method in methods)
+                    _ReportPage(
+                      method: method,
+                      report: report,
+                      chart: snapshot.chart,
+                      localDraw: localDraw || tarotOnly,
+                      initialSlots: onCardRevealed == null
+                          ? null
+                          : history?.revealedTarotSlots,
+                      onCardRevealed: onCardRevealed,
+                      revealTarotOnOpen: revealTarotOnOpen,
+                      historyNotes: method == ReadingReportMethod.tarot
+                          ? _historyNotes()
+                          : null,
                     ),
-                  ),
-                ),
-              if (!practice)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 9),
-                  child: LayoutBuilder(
-                    builder: (context, bounds) {
-                      final showIcons =
-                          bounds.maxWidth >= 330 && tabHeight <= 50;
-                      final tabRadius = BorderRadius.circular(16);
-                      return FrostedGlass.control(
-                        borderRadius: BorderRadius.circular(19),
-                        child: Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: SlidingTabs(
-                            builder: (moving) => TabBar(
-                              labelColor: colors.onSurface,
-                              unselectedLabelColor: colors.onSurfaceVariant,
-                              labelStyle: theme.textTheme.titleSmall,
-                              labelPadding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                              ),
-                              indicatorSize: TabBarIndicatorSize.tab,
-                              splashBorderRadius: tabRadius,
-                              indicator: moving
-                                  ? LiquidIndicator(dark)
-                                  : BoxDecoration(
-                                      color: dark
-                                          ? colors.surfaceContainerHigh
-                                          : colors.surface,
-                                      borderRadius: tabRadius,
-                                      border: Border.all(
-                                        color: colors.outlineVariant,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: colors.shadow.withValues(
-                                            alpha: dark ? .21 : .08,
-                                          ),
-                                          blurRadius: 7,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
-                                    ),
-                              dividerColor: Colors.transparent,
-                              tabs: [
-                                for (final method in methods)
-                                  Tab(
-                                    height: tabHeight,
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        if (showIcons) ...[
-                                          Builder(
-                                            builder: (context) {
-                                              final tabs =
-                                                  DefaultTabController.of(
-                                                    context,
-                                                  );
-                                              return ListenableBuilder(
-                                                listenable: tabs,
-                                                builder: (_, _) => JovianIcon(
-                                                  _methodIcon(method),
-                                                  selected:
-                                                      tabs.index ==
-                                                      method.index,
-                                                  size: 16,
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                          const SizedBox(width: 6),
-                                        ],
-                                        Flexible(
-                                          child: UiText(
-                                            method.label,
-                                            textAlign: TextAlign.center,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              Expanded(
-                child: SelectionArea(
-                  child: TabBarView(
-                    children: [
-                      for (final method in methods)
-                        _ReportPage(
-                          method: method,
-                          report: report,
-                          chart: snapshot.chart,
-                          localDraw: localDraw,
-                          initialSlots: onCardRevealed == null
-                              ? null
-                              : history?.revealedTarotSlots,
-                          onCardRevealed: onCardRevealed,
-                          onReshuffle: onReshuffle,
-                          revealTarotOnOpen: revealTarotOnOpen,
-                          historyNotes: method == ReadingReportMethod.tarot
-                              ? _historyNotes()
-                              : null,
-                        ),
-                    ],
-                  ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -549,6 +456,7 @@ class ReadingReportDialog extends StatelessWidget {
     final notes = history?.localAttachments ?? const <GuideReadingAttachment>[];
     if (followUps.isEmpty && notes.isEmpty) return null;
     return ExpansionTile(
+      trailing: const JovianExpansionIcon(),
       title: const UiText('历史追问'),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
@@ -575,6 +483,140 @@ class ReadingReportDialog extends StatelessWidget {
   }
 }
 
+class _ReportMethods extends StatefulWidget {
+  const _ReportMethods({required this.pages});
+
+  final List<_ReportPage> pages;
+
+  @override
+  State<_ReportMethods> createState() => _ReportMethodsState();
+}
+
+class _ReportMethodsState extends State<_ReportMethods> {
+  final _pages = PageController(keepPage: false);
+  final _position = ValueNotifier<double?>(null);
+  late final _physics = DockPagePhysics(() => _previewing);
+  int _selected = 0;
+  bool _previewing = false;
+  bool _bodySwipe = false;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    _position.dispose();
+    super.dispose();
+  }
+
+  void _preview(double? page) {
+    if (!_pages.hasClients) return;
+    if (page == null) {
+      // A normal release already called _select. A cancellation restores the
+      // original method, including its scroll position and revealed cards.
+      if (_previewing) _select(_selected);
+      return;
+    }
+    _previewing = true;
+    _pages.jumpTo(page * _pages.position.viewportDimension);
+  }
+
+  void _select(int index) {
+    _previewing = false;
+    if (!_pages.hasClients) return;
+    setState(() {
+      _bodySwipe = false;
+      _selected = index;
+    });
+    final gap = ((_pages.page ?? index) - index).abs();
+    if (gap < .005 ||
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context)) {
+      _pages.jumpToPage(index);
+      _position.value = null;
+      return;
+    }
+    _position.value = _pages.page;
+    _pages.animateToPage(
+      index,
+      duration: tabDockSnapDuration,
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool _trackPages(ScrollNotification notification) {
+    final metrics = notification.metrics;
+    if (notification.depth != 0 || metrics is! PageMetrics) return false;
+    if (notification is ScrollUpdateNotification) {
+      _position.value = metrics.page;
+    } else if (notification is ScrollEndNotification && !_previewing) {
+      _position.value = null;
+      final page = metrics.page;
+      if (page != null && page.round() != _selected) {
+        setState(() {
+          _selected = page.round();
+          _bodySwipe = true;
+        });
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = widget.pages;
+    if (pages.length == 1) return SelectionArea(child: pages.single);
+    final behavior = ScrollConfiguration.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 9),
+          child: JovianTabDock(
+            key: const ValueKey('reading-report-methods'),
+            lensKey: const ValueKey('reading-report-method-lens'),
+            inline: true,
+            trayColor: Theme.of(context).colorScheme.surfaceContainer,
+            selected: _selected,
+            selectionFromBodySwipe: _bodySwipe,
+            bodyPage: _position,
+            previewPage: _preview,
+            select: _select,
+            destinations: [
+              for (final page in pages)
+                NavigationDestination(
+                  label: context.uiLabel(page.method.label),
+                  icon: TabGlyph(_methodGlyph(page.method)),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SelectionArea(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _trackPages,
+              child: PageView(
+                key: const ValueKey('reading-report-pager'),
+                controller: _pages,
+                pageSnapping: false,
+                physics: _physics,
+                scrollBehavior: behavior.copyWith(
+                  dragDevices: {
+                    ...behavior.dragDevices,
+                    PointerDeviceKind.mouse,
+                  },
+                ),
+                children: [
+                  for (final (index, page) in pages.indexed)
+                    TickerMode(enabled: index == _selected, child: page),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ReportPage extends StatefulWidget {
   const _ReportPage({
     required this.method,
@@ -584,7 +626,6 @@ class _ReportPage extends StatefulWidget {
     required this.localDraw,
     this.initialSlots,
     this.onCardRevealed,
-    this.onReshuffle,
     this.historyNotes,
   });
 
@@ -596,7 +637,6 @@ class _ReportPage extends StatefulWidget {
   final bool localDraw;
   final Set<int>? initialSlots;
   final ValueChanged<int>? onCardRevealed;
-  final VoidCallback? onReshuffle;
 
   @override
   State<_ReportPage> createState() => _ReportPageState();
@@ -608,7 +648,6 @@ class _ReportPageState extends State<_ReportPage>
         SingleTickerProviderStateMixin<_ReportPage> {
   final _revealed = <int>{};
   AnimationController? _tarotCue;
-  TabController? _tabs;
   bool _motionOff = true;
 
   @override
@@ -635,12 +674,8 @@ class _ReportPageState extends State<_ReportPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (widget.method != ReadingReportMethod.tarot) return;
-    final tabs = DefaultTabController.of(context);
-    if (_tabs != tabs) {
-      _tabs?.removeListener(_syncTarotCue);
-      _tabs = tabs..addListener(_syncTarotCue);
-    }
     _motionOff =
+        !TickerMode.valuesOf(context).enabled ||
         MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     _syncTarotCue();
@@ -656,7 +691,6 @@ class _ReportPageState extends State<_ReportPage>
     final cardCount = widget.chart?.tarot.cards.length ?? 0;
     if (widget.revealTarotOnOpen ||
         _motionOff ||
-        _tabs?.index != widget.method.index ||
         _revealed.length >= cardCount) {
       _tarotCue?.stop();
       return;
@@ -673,7 +707,6 @@ class _ReportPageState extends State<_ReportPage>
 
   @override
   void dispose() {
-    _tabs?.removeListener(_syncTarotCue);
     _tarotCue?.dispose();
     super.dispose();
   }
@@ -684,103 +717,57 @@ class _ReportPageState extends State<_ReportPage>
     final method = widget.method;
     final chart = widget.chart;
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final outline = BorderSide(color: colors.outlineVariant);
     final current = widget.report;
     final structured = current is ProParagraphReport ? current : null;
-    final tarotCardCount = method == ReadingReportMethod.tarot
-        ? chart?.tarot.cards.length ?? 0
-        : 0;
-    final hasTarotCards = tarotCardCount > 0;
-    final chartNote = switch (method) {
-      ReadingReportMethod.tarot => null,
-      ReadingReportMethod.liuyao => chart?.liuyao.base.interpretation,
-      ReadingReportMethod.meihua => chart?.meihua.interpretation,
-    };
-    final details = [
-      if (chartNote != null && chartNote.trim().isNotEmpty) chartNote,
-    ];
+    if (method == ReadingReportMethod.meihua && chart != null) {
+      return _MeihuaReportPage(chart: chart, report: current);
+    }
+    final tarot = method == ReadingReportMethod.tarot;
+    final cards = tarot ? chart?.tarot.cards.length ?? 0 : 0;
+    final hasEntries = structured != null || cards > 0;
+    final showHint = !widget.revealTarotOnOpen && _revealed.length < cards;
     return SingleChildScrollView(
       key: PageStorageKey(('report-page', method)),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 26),
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!widget.revealTarotOnOpen &&
-              hasTarotCards &&
-              _revealed.length < tarotCardCount)
+          if (showHint)
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              padding: const EdgeInsets.only(bottom: 9),
               child: UiText(
                 '轻触牌面翻开牌',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                style: journalHand.copyWith(
+                  fontSize: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
-          if (structured == null && chart != null && !hasTarotCards)
+          if (hasEntries) _sections(context, structured, chart),
+          if (method == ReadingReportMethod.liuyao && chart != null) ...[
+            const SizedBox(height: 14),
             _ReportFigure(method: method, chart: chart),
-          if (current != null || hasTarotCards) ...[
-            if (structured == null && chart != null && !hasTarotCards)
-              const SizedBox(height: 20),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface.withValues(alpha: .96),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.fromBorderSide(outline),
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.shadow.withValues(alpha: dark ? .19 : .05),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(17, 17, 17, 19),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: UiText(
-                          '简要解读',
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                      const SizedBox(height: 11),
-                      const Divider(height: 1),
-                      const SizedBox(height: 13),
-                      if (structured != null || hasTarotCards)
-                        _sections(context, structured, chart),
-                      if (structured == null && current != null) ...[
-                        if (hasTarotCards) const SizedBox(height: 16),
-                        ReadingReportSection(report: current, method: method),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (structured != null &&
-              chart != null &&
-              method != ReadingReportMethod.tarot) ...[
-            const SizedBox(height: 18),
-            _ReportFigure(method: method, chart: chart),
-          ],
-          if (details.isNotEmpty)
             _ReportDetailsDisclosure(
               key: PageStorageKey(('report-details', method)),
-              paragraphs: details,
+              child: JingfangChart(reading: chart.liuyao, showCoins: false),
             ),
-          if (widget.onReshuffle case final restart) ...[
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: restart, child: const UiText('重新洗牌')),
+          ],
+          if (structured != null) ...[
+            if (!tarot) const SizedBox(height: 10),
+            JournalMemo(
+              key: ValueKey(('report-memo', method)),
+              child: ReadingReportSection(
+                report: structured,
+                method: method,
+                paragraphIndex: structured.sections[method.name]!.length - 1,
+              ),
+            ),
+          ] else if (current != null) ...[
+            const SizedBox(height: 12),
+            JournalMemo(
+              child: ReadingReportSection(report: current, method: method),
+            ),
           ],
           if (widget.historyNotes case final notes?) ...[
             const SizedBox(height: 18),
@@ -801,26 +788,27 @@ class _ReportPageState extends State<_ReportPage>
     final count = paragraphs == null
         ? chart!.tarot.cards.length
         : paragraphs.length - 1;
-    final tarot = method == ReadingReportMethod.tarot;
     final motionOff = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final artWidth = tarot
-            ? (constraints.maxWidth * .36).clamp(55.0, 132.0)
-            : (constraints.maxWidth * .31).clamp(55.0, 108.0);
+        final artWidth = (constraints.maxWidth * .31).clamp(55.0, 132.0);
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 16,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var index = 0; index < count; index++)
+            for (var index = 0; index < count; index++) ...[
               _entry(context, report, chart, index, artWidth, motionOff),
-            if (report != null) ...[
-              const Divider(height: 1),
-              ReadingReportSection(
-                report: report,
-                method: method,
-                paragraphIndex: count,
-              ),
+              if (chart != null &&
+                  (method != ReadingReportMethod.tarot ||
+                      widget.revealTarotOnOpen ||
+                      _revealed.contains(index)))
+                _ReportDetailsDisclosure(
+                  key: PageStorageKey(('report-reading-detail', method, index)),
+                  child: ReadingReportDetails(
+                    facts: method == ReadingReportMethod.tarot
+                        ? _tarotTerms(chart.tarot.cards[index].face)
+                        : _liuyaoTerms(chart.liuyao, paragraphs![index].text),
+                  ),
+                ),
             ],
           ],
         );
@@ -849,96 +837,94 @@ class _ReportPageState extends State<_ReportPage>
     final label = tarot
         ? tarotPositionLabels[index]
         : basis ?? '${context.uiLabel('解读')} ${index + 1}';
-    final figure = chart == null || basis == null
+    final figure = chart == null || method != ReadingReportMethod.liuyao
         ? null
-        : _hexagramFor(method, chart, basis);
-    final art = card != null
-        ? AspectRatio(
-            aspectRatio: tarotAspectRatio,
-            child: _ReportTarotCue(
-              index: index,
-              motion: _motionOff || revealed ? null : _tarotCue,
-              child: RepaintBoundary(
-                child: TarotTurningCard(
-                  card: card,
-                  revealed: revealed,
-                  reducedMotion: motionOff,
-                ),
-              ),
-            ),
-          )
-        : figure != null
-        ? HexagramGroup(
-            figures: [figure],
-            style: method == ReadingReportMethod.liuyao
-                ? HexagramStyle.paper
-                : HexagramStyle.ripples,
-          )
-        : SizedBox(
-            height: 72,
-            child: JovianIcon(_methodIcon(method), size: 24),
-          );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        SizedBox(
-          key: ValueKey(('report-reading-entry', method, index)),
-          width: artWidth,
-          child: tarot && !widget.revealTarotOnOpen
-              ? Semantics(
-                  label: context.uiLabel(label),
-                  expanded: revealed,
-                  button: true,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: revealed ? null : () => _revealCard(index),
-                    child: art,
-                  ),
-                )
-              : art,
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 5),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 5,
-              children: [
-                UiText(label, style: theme.textTheme.labelMedium),
-                if (card != null && revealed) ...[
-                  Text(card.face.card.name, style: theme.textTheme.titleSmall),
-                  UiText(
-                    card.face.orientation == TarotOrientation.reversed
-                        ? '逆位'
-                        : '正位',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-                if (widget.localDraw && revealed && card != null)
-                  Text(card.face.plainMeaning),
-                if (revealed && report != null) ...[
-                  const SizedBox(height: 3),
-                  ReadingReportSection(
-                    report: report,
-                    method: method,
-                    paragraphIndex: index,
-                  ),
-                  if (!tarot)
-                    if (paragraph?.detail case final detail?)
-                      _ReportDetailsDisclosure(
-                        key: PageStorageKey((
-                          'report-reading-detail',
-                          method,
-                          index,
-                        )),
-                        paragraphs: [detail],
-                      ),
-                ],
-              ],
+        : _liuyaoFigure(chart, basis ?? '本卦');
+    final Widget art;
+    if (card != null) {
+      art = AspectRatio(
+        aspectRatio: tarotAspectRatio,
+        child: _ReportTarotCue(
+          index: index,
+          motion: _motionOff || revealed ? null : _tarotCue,
+          child: RepaintBoundary(
+            child: TarotTurningCard(
+              card: card,
+              revealed: revealed,
+              reducedMotion: motionOff,
             ),
           ),
         ),
+      );
+    } else if (figure != null) {
+      art = BrushHexagram(
+        figure: figure,
+        index: index,
+        style: HexagramStyle.liuyao,
+      );
+    } else {
+      art = const SizedBox.shrink();
+    }
+    return JournalEntry(
+      width: artWidth,
+      title: label,
+      index: index,
+      open: revealed,
+      figure: Column(
+        children: [
+          SizedBox(
+            key: ValueKey(('report-reading-entry', method, index)),
+            width: artWidth,
+            child: card != null && !widget.revealTarotOnOpen
+                ? Semantics(
+                    label: context.uiLabel(label),
+                    expanded: revealed,
+                    button: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: revealed ? null : () => _revealCard(index),
+                      child: art,
+                    ),
+                  )
+                : art,
+          ),
+          if (card != null && revealed) ...[
+            const SizedBox(height: 7),
+            Text(
+              card.face.card.name,
+              textAlign: TextAlign.center,
+              style: journalHand.copyWith(fontSize: 17),
+            ),
+            UiText(
+              card.face.orientation == TarotOrientation.reversed ? '逆位' : '正位',
+              style: journalHand.copyWith(
+                fontSize: 14,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (figure != null) ...[
+            const SizedBox(height: 9),
+            Text(
+              figure.hexagram.name,
+              textAlign: TextAlign.center,
+              style: journalHand.copyWith(fontSize: 17),
+            ),
+          ],
+        ],
+      ),
+      writing: [
+        if (widget.localDraw && revealed && card != null)
+          Text(
+            card.face.plainMeaning,
+            style: readingBodyStyle(theme.textTheme),
+          ),
+        if (revealed && report != null)
+          ReadingReportSection(
+            report: report,
+            method: method,
+            paragraphIndex: index,
+          ),
       ],
     );
   }
@@ -1015,9 +1001,14 @@ class _ReportTarotCue extends StatelessWidget {
 }
 
 class _ReportDetailsDisclosure extends StatefulWidget {
-  const _ReportDetailsDisclosure({super.key, required this.paragraphs});
+  const _ReportDetailsDisclosure({
+    super.key,
+    required this.child,
+    this.compact = false,
+  });
 
-  final List<String> paragraphs;
+  final Widget child;
+  final bool compact;
 
   @override
   State<_ReportDetailsDisclosure> createState() =>
@@ -1054,7 +1045,13 @@ class _ReportDetailsDisclosureState extends State<_ReportDetailsDisclosure> {
               turns: Tween<double>(begin: 0, end: .5).animate(animation),
               child: const JovianIcon(Icons.expand_more_rounded),
             ),
-            label: const UiText('查看详细解释'),
+            label: widget.compact
+                ? Text(
+                    context.uiLanguage == InterfaceLanguage.chinese
+                        ? (_controller.isExpanded ? '收起' : '展开')
+                        : (_controller.isExpanded ? 'Collapse' : 'Expand'),
+                  )
+                : const UiText('查看详细解释'),
             style: TextButton.styleFrom(
               textStyle: theme.textTheme.labelSmall,
               iconSize: 14,
@@ -1062,13 +1059,13 @@ class _ReportDetailsDisclosureState extends State<_ReportDetailsDisclosure> {
               foregroundColor: theme.colorScheme.onSurfaceVariant,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               minimumSize: const Size(0, 30),
-            ),
+            ).copyWith(backgroundBuilder: (_, _, child) => child!),
           ),
         ),
       ),
       bodyBuilder: (context, _) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: ReadingReportDetails(paragraphs: widget.paragraphs),
+        child: widget.child,
       ),
     );
   }
@@ -1083,35 +1080,15 @@ String? _hexagramBasis(String paragraph) {
   return _figureBasis.firstMatch(opening)?.group(0);
 }
 
-HexagramFigure? _hexagramFor(
-  ReadingReportMethod method,
-  GuideChart chart,
-  String basis,
-) {
-  if (method == ReadingReportMethod.liuyao) {
-    final base = chart.liuyao.base;
-    if (basis == '互卦' || basis.contains('体用')) return null;
-    final changed = basis == '变卦';
-    return (
-      label: basis,
-      hexagram: changed ? base.changed : base.primary,
-      moving: changed ? const [] : base.moving,
-    );
-  }
-  final reading = chart.meihua;
-  final hexagram = switch (basis) {
-    '变卦' => reading.changed,
-    '互卦' => reading.nuclear,
-    '本卦' || '本卦与体用' || '体用' || '动爻' || '动爻与变卦' => reading.primary,
-    _ => null,
-  };
-  return hexagram == null
-      ? null
-      : (
-          label: basis,
-          hexagram: hexagram,
-          moving: basis == '变卦' || basis == '互卦' ? const [] : [reading.moving],
-        );
+HexagramFigure? _liuyaoFigure(GuideChart chart, String basis) {
+  final base = chart.liuyao.base;
+  if (basis == '互卦' || basis.contains('体用')) return null;
+  final changed = basis == '变卦';
+  return (
+    label: basis,
+    hexagram: changed ? base.changed : base.primary,
+    moving: changed ? const [] : base.moving,
+  );
 }
 
 class _ReportFigure extends StatelessWidget {
@@ -1124,9 +1101,7 @@ class _ReportFigure extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final radius = BorderRadius.circular(24);
-    final chartContent = method == ReadingReportMethod.liuyao
+    return method == ReadingReportMethod.liuyao
         ? JingfangResult(reading: chart.liuyao, compact: true)
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1144,110 +1119,5 @@ class _ReportFigure extends StatelessWidget {
               ),
             ],
           );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        for (final (inset, bottom, fill) in [
-          (25.0, 0.0, colors.surfaceContainerHighest),
-          (12.0, 5.0, colors.surfaceContainerHigh),
-        ])
-          Positioned(
-            left: inset,
-            right: inset,
-            height: 28,
-            bottom: bottom,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: radius,
-                border: Border.all(color: colors.outlineVariant),
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 11),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              boxShadow: [
-                BoxShadow(
-                  color: colors.shadow.withValues(alpha: dark ? .28 : .12),
-                  blurRadius: 18,
-                  offset: const Offset(0, 7),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: radius,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(
-                    color: colors.outline.withValues(alpha: .37),
-                  ),
-                  gradient: RadialGradient(
-                    center: const Alignment(-.64, -.82),
-                    radius: 1.32,
-                    colors: [colors.surface, colors.surfaceContainerHighest],
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: CustomPaint(
-                          painter: _ReportContours(
-                            colors.outline.withValues(alpha: dark ? .13 : .18),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(13, 16, 13, 14),
-                        child: chartContent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
   }
-}
-
-class _ReportContours extends CustomPainter {
-  const _ReportContours(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ink = Paint()
-      ..color = color
-      ..isAntiAlias = true
-      ..strokeWidth = .65
-      ..style = PaintingStyle.stroke;
-    canvas.save();
-    canvas.translate(size.width * .73, size.height * .28);
-    canvas.rotate(-.36);
-    for (var index = 0; index < 7; index++) {
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: const Offset(36, -12),
-          width: size.width * (.50 + .18 * index),
-          height: size.width * (.21 + .075 * index),
-        ),
-        ink,
-      );
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_ReportContours oldDelegate) => color != oldDelegate.color;
 }

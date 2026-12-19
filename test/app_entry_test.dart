@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -20,6 +20,9 @@ import '../src/features/account/settings/model/agreements.dart';
 import '../src/features/destiny/view/destiny_page.dart';
 import '../src/features/social/view/message_inbox_page.dart';
 import '../src/shared/http/json_client.dart';
+import '../src/ui/tab_dock.dart';
+import '../src/ui/tab_glyph.dart';
+import '../src/ui/theme.dart' show jovianTheme;
 
 void main() {
   for (final (mode, themeColor) in const [
@@ -819,6 +822,60 @@ void main() {
   });
 
   testWidgets(
+    'the open report keeps its opaque glass tray in sync with the theme',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 760);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final platform = tester.binding.platformDispatcher;
+      platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(platform.clearAccessibilityFeaturesTestValue);
+      final strip = find.byKey(const ValueKey('personal-report-topic-strip'));
+      final tray = find.descendant(
+        of: strip,
+        matching: find.byKey(const ValueKey('tab-dock-solid-surface')),
+      );
+      final glass = find.descendant(
+        of: tray,
+        matching: find.byKey(const ValueKey('tab-dock-glass-surface')),
+      );
+      for (final (index, brightness) in [
+        Brightness.light,
+        Brightness.dark,
+        Brightness.light,
+      ].indexed) {
+        final theme = jovianTheme(brightness);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: const Scaffold(body: PersonalReportPage(account: null)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (index == 0) {
+          await tester.dragFrom(const Offset(190, 640), const Offset(0, -900));
+          await tester.pumpAndSettle();
+        }
+
+        expect(Theme.of(tester.element(strip)).brightness, brightness);
+        final backing = tester.widget<ColoredBox>(tray).color;
+        expect(backing, theme.colorScheme.surfaceContainer);
+        expect(backing.a, 1);
+        final finish =
+            tester.widget<DecoratedBox>(glass).decoration as BoxDecoration;
+        expect(finish.border, isNotNull);
+        expect(finish.color!.a, inExclusiveRange(0, 1));
+        final label = find.descendant(of: strip, matching: find.text('情感'));
+        final ink = tester.widget<Text>(label).style!.color!;
+        expect(ThemeData.estimateBrightnessForColor(ink), isNot(brightness));
+      }
+    },
+  );
+
+  testWidgets(
     'report pages follow drags below the pinned topics and accept taps',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
@@ -851,6 +908,26 @@ void main() {
       final strip = find.byKey(const ValueKey('personal-report-topic-strip'));
       final thumb = find.byKey(const ValueKey('personal-report-topic-thumb'));
       final pages = find.byKey(const ValueKey('personal-report-topic-content'));
+      final dock = tester.widget<JovianTabDock>(strip);
+      expect(dock.inline, isTrue);
+      expect(dock.destinations.map((item) => (item.icon as TabGlyph).shape), [
+        TabGlyphShape.overview,
+        TabGlyphShape.romance,
+        TabGlyphShape.collaboration,
+        TabGlyphShape.wealth,
+        TabGlyphShape.study,
+      ]);
+      expect(
+        find.descendant(of: strip, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: strip,
+          matching: find.byKey(const ValueKey('tab-dock-artwork')),
+        ),
+        findsOneWidget,
+      );
       Finder topicLabel(String name) =>
           find.descendant(of: strip, matching: find.text(name));
       Offset topicCenter(String name) => tester.getCenter(topicLabel(name));
@@ -862,6 +939,14 @@ void main() {
       final pinnedTop = tester.getTopLeft(strip).dy;
       expect(pinnedTop, lessThan(initialTop));
       expect(pinnedTop, lessThan(tester.getTopLeft(sheet).dy + 68));
+      final backdrop = find.byKey(
+        const ValueKey('personal-report-topic-backdrop'),
+      );
+      final band = tester.getRect(backdrop);
+      expect(tester.widget<ColoredBox>(backdrop).color.a, 1);
+      expect(band.width, tester.getSize(sheet).width);
+      expect(band.top, lessThan(pinnedTop));
+      expect(band.bottom, greaterThan(tester.getBottomLeft(strip).dy));
       final overviewTitle = find.text('我的命盘综述');
       final overviewLeft = tester.getTopLeft(overviewTitle).dx;
       final bodyDrag = await tester.startGesture(const Offset(250, 225));
@@ -923,6 +1008,7 @@ void main() {
       );
       expect(find.text('我的事业画像'), findsOneWidget);
       expect(tester.getTopLeft(strip).dy, pinnedTop);
+      expect(tester.getRect(backdrop), band);
       final release = Offset.lerp(topicCenter('财富'), topicCenter('学业'), .2)!;
       await drag.moveTo(release);
       await tester.pump();
@@ -985,7 +1071,7 @@ void main() {
   );
 
   testWidgets(
-    'report uses chart data for ten gods and opens the original shen sha letters',
+    'report uses chart data for ten gods and opens matching illustrated shen sha cards',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -1073,44 +1159,45 @@ void main() {
       expect(find.text('40%'), findsNothing);
       await _backFromReport(tester);
       final cover = find.byKey(const ValueKey('personal-report-shensha-cover'));
-      const directory = 'src/features/account/history/assets/assistant-letter';
-      final coverImages = find.descendant(
-        of: cover,
-        matching: find.byType(Image),
+      const directory = 'src/features/account/history/assets/shensha';
+      final images = tester.widgetList<Image>(
+        find.descendant(of: cover, matching: find.byType(Image)),
       );
       expect(
-        tester.widgetList<Image>(coverImages).map((image) {
-          final sized = image.image as ResizeImage;
-          return (sized.imageProvider as AssetImage).assetName;
+        images.map((image) {
+          final provider = image.image as ResizeImage;
+          return (provider.imageProvider as AssetImage).assetName;
         }),
-        unorderedEquals([
-          for (final letter in ['peach', 'huagai', 'lu'])
-            '$directory/assets/card-$letter-framed.png',
-        ]),
+        unorderedEquals(
+          [
+            'blossom',
+            'canopy',
+            'canopy',
+          ].map((name) => '$directory/$name.webp'),
+        ),
       );
 
       await _press(tester, '神煞');
-      final viewport = find.byKey(
-        const ValueKey('personal-report-shensha-letter'),
-      );
-      expect(viewport, findsOneWidget);
-      expect(find.text('神煞').hitTestable(), findsOneWidget);
-      expect(find.text('我的报告').hitTestable(), findsNothing);
-      final sheet = tester.getSize(
-        find.byKey(const ValueKey('personal-report-sheet')),
-      );
-      final letter = tester.getSize(viewport);
-      expect(letter.width, sheet.width);
-      expect(letter.height, greaterThan(sheet.height * .85));
-      final original = await tester.runAsync(
-        () => rootBundle.loadString('$directory/index.html'),
-      );
-      expect(original, contains('神煞卡牌'));
-      expect(original, contains('月德贵人'));
-      expect(original, contains('我的收藏'));
-      expect(original, contains('518,400 种干支组合等权估算'));
-      expect(original, contains('福星贵人'));
-      expect(original, isNot(contains('Aqua Lab 官方动画')));
+      final deck = find.byKey(const ValueKey('personal-report-shensha-deck'));
+      expect(deck, findsOneWidget);
+      expect(find.text('1 / 4'), findsOneWidget);
+      await tester.tap(find.text('查看详情'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('在人群里比较容易被留意'), findsOneWidget);
+      expect(find.text('年柱 · 日柱'), findsWidgets);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('收藏'));
+      await tester.pumpAndSettle();
+      expect(find.text('已收藏'), findsOneWidget);
+      final cards = find.descendant(of: deck, matching: find.byType(PageView));
+      await tester.drag(cards, const Offset(400, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('4 / 4'), findsOneWidget);
+      await tester.tap(find.byTooltip('下一张神煞卡'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 4'), findsOneWidget);
+      expect(find.text('已收藏'), findsOneWidget);
       await _backFromReport(tester);
       await _press(tester, '星座');
       expect(find.text('太阳天秤'), findsOneWidget);

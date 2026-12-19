@@ -129,7 +129,7 @@ class _GroupMarkedMessageState extends State<_GroupMarkedMessage> {
   Widget _item(BuildContext context, ConversationMessage? message) => Card(
     margin: EdgeInsets.zero,
     child: ListTile(
-      leading: Icon(
+      leading: JovianIcon(
         widget.pinned ? Icons.push_pin_outlined : Icons.bookmark_border,
       ),
       title: message == null
@@ -143,7 +143,7 @@ class _GroupMarkedMessageState extends State<_GroupMarkedMessage> {
       trailing: IconButton(
         tooltip: context.uiLabel(widget.pinned ? '取消置顶消息' : '取消收藏消息'),
         onPressed: widget.remove,
-        icon: const Icon(Icons.close_rounded, size: 18),
+        icon: const JovianIcon(Icons.close_rounded, size: 18),
       ),
       onTap: message == null ? null : widget.open,
     ),
@@ -172,7 +172,7 @@ class _GroupImagePreviewState extends State<_GroupImagePreview> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final placeholder = Center(
-      child: Icon(Icons.photo_outlined, color: colors.onSurfaceVariant),
+      child: JovianIcon(Icons.photo_outlined, color: colors.onSurfaceVariant),
     );
     return SizedBox.square(
       dimension: widget.size,

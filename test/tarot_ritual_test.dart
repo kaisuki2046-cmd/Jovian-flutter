@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/gestures.dart'
     show PointerScrollEvent, PointerScaleEvent;
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/features/divination/view/ritual/tarot_deck.dart';
+import '../src/features/divination/view/ritual/tarot_cut_stage.dart';
 import '../src/features/divination/view/ritual/local_tarot.dart';
 import '../src/ui/swipe_back.dart';
 import '../src/features/divination/view/ritual/tarot_preparation.dart';
@@ -34,12 +36,6 @@ class _DeckCanvas extends TestRecordingCanvas {
     centers.add(position);
     angles.add(radians);
   }
-
-  Iterable<double> get gaps sync* {
-    for (var i = 1; i < angles.length; i++) {
-      yield angles[i] - angles[i - 1];
-    }
-  }
 }
 
 _DeckCanvas _frame(WidgetTester tester, Finder table) {
@@ -56,77 +52,110 @@ _DeckCanvas _frame(WidgetTester tester, Finder table) {
 }
 
 void main() {
-  testWidgets(
-    'loose cards cross and the moving cut narrows before packets swap',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: LocalTarotEntry())),
-      );
-      await tester.tap(find.byKey(const ValueKey('try-tarot')));
-      await tester.pumpAndSettle();
-      final shuffle = find.byKey(const ValueKey('tarot-shuffle'));
-      final cut = find.byKey(const ValueKey('tarot-cut'));
-      final next = find.byKey(const ValueKey('tarot-next'));
-      final before = _frame(tester, shuffle);
-      final hand = await tester.startGesture(const Offset(260, 470));
-      await hand.moveTo(const Offset(135, 400));
-      await tester.pump(const Duration(milliseconds: 16));
-      final after = _frame(tester, shuffle);
-      // Rigid rotation preserves the distances between adjacent layers.
-      final changing = <int>[
-        for (int i = 1; i < 78; i++)
-          if (((after.centers[i] - after.centers[i - 1]).distance -
-                      (before.centers[i] - before.centers[i - 1]).distance)
-                  .abs() >
-              12)
-            i,
-      ];
-      expect(changing.length, greaterThan(20));
-      expect(tester.widget<InkWell>(next).onTap, isNull);
-      await hand.up();
-      await tester.pumpAndSettle();
-      await tester.tap(next);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 270));
-      expect(shuffle, findsOneWidget);
-      expect(next, findsNothing);
-      await tester.pumpAndSettle();
-      final arc = _frame(tester, cut);
-      expect(arc.gaps.every((g) => g > 0 && g < .014), isTrue);
-      expect(arc.angles.first, closeTo(-arc.angles.last, .00001));
-      for (var i = 0; i < 39; i++) {
-        final left = arc.centers[i], right = arc.centers[77 - i];
-        expect(left.dx + right.dx, closeTo(390, .01));
-        expect(left.dy, closeTo(right.dy, .01));
-      }
-      final finger = await tester.startGesture(const Offset(95, 435));
-      await finger.moveTo(const Offset(165, 435));
-      await tester.pump();
-      final sweeping = _frame(tester, cut);
-      await tester.pump(const Duration(milliseconds: 330));
-      final resting = _frame(tester, cut);
-      int openGaps(_DeckCanvas f) => f.gaps.where((g) => g > .022).length;
-      expect(openGaps(sweeping), greaterThan(openGaps(resting)));
-      expect(openGaps(resting), inInclusiveRange(1, 4));
-      await finger.up();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 510));
-      final crossing = _frame(tester, cut);
-      // The rear packet is painted first. Exactly one seam must reverse,
-      // and the packets must overlap across a substantial part of this arc.
-      final arcSweep = arc.angles.last - arc.angles.first;
-      final overlap = crossing.gaps.where((g) => g < 0);
-      expect(overlap, hasLength(1));
-      expect(-overlap.single, greaterThan(arcSweep * .25));
-      await tester.pumpAndSettle();
-      expect(_frame(tester, cut).angles, arc.angles);
-      expect(tester.widget<InkWell>(next).onTap, isNotNull);
-    },
-  );
+  testWidgets('loose cards cross, then two cuts are required before drawing', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: LocalTarotEntry())),
+    );
+    await tester.tap(find.byKey(const ValueKey('try-tarot')));
+    await tester.pumpAndSettle();
+    final shuffle = find.byKey(const ValueKey('tarot-shuffle'));
+    final cut = find.byKey(const ValueKey('tarot-cut'));
+    final next = find.byKey(const ValueKey('tarot-next'));
+    expect(find.byKey(const ValueKey('tarot-shuffle-guide')), findsOneWidget);
+    final before = _frame(tester, shuffle);
+    final hand = await tester.startGesture(const Offset(260, 470));
+    await hand.moveTo(const Offset(135, 400));
+    await tester.pump(const Duration(milliseconds: 16));
+    final after = _frame(tester, shuffle);
+    // Rigid rotation preserves the distances between adjacent layers.
+    final changing = <int>[
+      for (int i = 1; i < 78; i++)
+        if (((after.centers[i] - after.centers[i - 1]).distance -
+                    (before.centers[i] - before.centers[i - 1]).distance)
+                .abs() >
+            12)
+          i,
+    ];
+    expect(changing.length, greaterThan(20));
+    expect(tester.widget<InkWell>(next).onTap, isNull);
+    await hand.up();
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 270));
+    expect(shuffle, findsOneWidget);
+    expect(next, findsNothing);
+    await tester.pumpAndSettle();
+    expect(cut, findsOneWidget);
+    final stage = tester.state<TarotCutStageState>(find.byType(TarotCutStage));
+    final target = find.byKey(const ValueKey('tarot-cut-pile'));
+    final guide = find.byKey(const ValueKey('tarot-cut-guide'));
+    expect(guide, findsOneWidget);
+    expect(tester.getRect(guide), tester.getRect(target));
+    expect(stage.phase, TarotCutPhase.idle);
+    expect(stage.piles, [78]);
+    expect(find.text('按住牌堆，上下滑动选择切牌位置\n松手即可切牌'), findsOneWidget);
+    expect(find.text('自动切牌'), findsOneWidget);
+    expect(next, findsNothing);
+    final initial = tester.getCenter(target);
+    await tester.tap(target);
+    await tester.pump();
+    expect(target, findsNothing);
+    expect(guide, findsNothing);
+    expect(stage.phase, TarotCutPhase.cutting1);
+    await tester.pump(const Duration(milliseconds: 930));
+    expect(stage.phase, TarotCutPhase.focusing1);
+    await tester.tapAt(initial);
+    await tester.pumpAndSettle();
+    expect(stage.phase, TarotCutPhase.ready2);
+    expect(stage.piles, [39, 39]);
+    expect(find.text('按住上方牌堆，上下滑动选择切牌位置\n松手即可切牌'), findsOneWidget);
+    expect(tester.getRect(guide), tester.getRect(target));
+    expect(tester.getCenter(target).dy, lessThan(initial.dy));
+    expect(next, findsNothing);
+    await tester.tap(target);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 870));
+    await tester.pump(const Duration(milliseconds: 930));
+    expect(stage.phase, TarotCutPhase.gathering);
+    expect(target, findsNothing);
+    expect(next, findsNothing);
+    await tester.pumpAndSettle();
+    expect(stage.phase, TarotCutPhase.done);
+    expect(guide, findsNothing);
+    expect(stage.piles, [19, 39, 20]);
+    expect(tester.widget<InkWell>(next).onTap, isNotNull);
+    expect(find.text('重新切牌'), findsNothing);
+    await tester.tap(target);
+    await tester.pump();
+    expect(stage.phase, TarotCutPhase.cutting1);
+    expect(next, findsNothing);
+    await tester.tap(find.byTooltip('暂停仪式'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继续抽牌'));
+    await tester.pumpAndSettle();
+    final continued = tester.state<TarotCutStageState>(
+      find.byType(TarotCutStage),
+    );
+    expect(continued.phase, TarotCutPhase.ready2);
+    expect(continued.piles, [39, 39]);
+    expect(next, findsNothing);
+    await tester.tap(find.text('自动切牌'));
+    await tester.pump();
+    expect(continued.phase, TarotCutPhase.resetting);
+    expect(next, findsNothing);
+    await tester.pumpAndSettle();
+    expect(continued.phase, TarotCutPhase.done);
+    expect(continued.piles[1], isNot(39));
+    expect(continued.piles[1] + continued.piles[2], isNot(39));
+    expect(tester.widget<InkWell>(next).onTap, isNotNull);
+  });
 
   testWidgets('preparation announces each saved animation phase in English', (
     tester,
@@ -511,29 +540,45 @@ void main() {
         await tester.tap(next);
         await tester.pumpAndSettle();
         expect(cut, findsOneWidget);
-        expect(enabled(), isTrue);
-        final finger = await tester.startGesture(center - delta);
-        await finger.moveTo(center + delta);
-        await tester.pump();
-        expect(enabled(), isFalse);
-        await finger.up();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 405));
-        expect(enabled(), isFalse);
+        final target = find.byKey(const ValueKey('tarot-cut-pile'));
+        final stage = tester.state<TarotCutStageState>(
+          find.byType(TarotCutStage),
+        );
+        final first = await tester.startGesture(tester.getCenter(target));
+        await first.moveBy(Offset(size.width * .2, 0));
+        await first.up();
         await tester.pumpAndSettle();
-        expect(enabled(), isTrue);
+        expect(stage.phase, TarotCutPhase.ready2);
+        final pausedPiles = stage.piles;
         expect(back, 0);
-        await tester.tap(repeat);
-        await tester.pump();
-        expect(enabled(), isFalse);
+        await tester.tap(find.byTooltip('暂停仪式'));
         await tester.pumpAndSettle();
-        expect(enabled(), isTrue);
-        final cancelled = await tester.startGesture(center);
+        await tester.tap(find.text('继续抽牌'));
+        await tester.pumpAndSettle();
+        final resumed = tester.state<TarotCutStageState>(
+          find.byType(TarotCutStage),
+        );
+        expect(resumed.piles, pausedPiles);
+        final cancelled = await tester.startGesture(tester.getCenter(target));
         await cancelled.cancel();
         await tester.pumpAndSettle();
-        expect(enabled(), isTrue);
-        await tester.tap(cut);
+        expect(resumed.phase, TarotCutPhase.ready2);
+        await tester.tap(target);
         await tester.pumpAndSettle();
+        expect(enabled(), isTrue);
+        await tester.tap(find.text('自动切牌'));
+        await tester.pump();
+        expect(resumed.phase, TarotCutPhase.cutting1);
+        expect(target, findsNothing);
+        expect(next, findsNothing);
+        await tester.pumpAndSettle();
+        expect(resumed.phase, TarotCutPhase.done);
+        expect(enabled(), isTrue);
+        for (var cutIndex = 0; cutIndex < 2; cutIndex++) {
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+          if (cutIndex == 0) expect(next, findsNothing);
+        }
         expect(enabled(), isTrue);
         await tester.tap(find.byTooltip('暂停仪式'));
         await tester.pumpAndSettle();
@@ -546,118 +591,119 @@ void main() {
     );
   }
 
-  testWidgets(
-    'wheel supports desktop zoom, pinch, rotation, resize and one selection per tap',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final service = DivinationServiceFixture()..failReport = false;
-      final online = service.connect(DivinationRecoveryFixture());
-      addTearDown(online.dispose);
-      await tester.pumpWidget(MaterialApp(home: GuideForm(online: online)));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), '我这次面试后续会怎样？');
-      await tester.pump();
-      await tester.tap(find.byTooltip('发送消息'));
-      await tester.pumpAndSettle();
-      await prepareTarot(tester);
-      final wheel = find.byKey(const ValueKey('tarot-wheel'));
-      final center = tester.getCenter(wheel);
-      final zoomIn = find.byKey(const ValueKey('tarot-zoom-in'));
-      final zoomOut = find.byKey(const ValueKey('tarot-zoom-out'));
-      expect(zoomIn, findsOneWidget);
-      expect(tester.widget<IconButton>(zoomOut).onPressed, isNull);
-      await tester.tap(zoomIn);
-      await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(zoomIn).onPressed, isNull);
-      expect(tester.widget<IconButton>(zoomOut).onPressed, isNotNull);
-      await tester.tap(zoomOut);
-      await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(zoomIn).onPressed, isNotNull);
-      expect(tester.widget<IconButton>(zoomOut).onPressed, isNull);
-      expect(service.calls, isNot(contains('POST /reading/pick')));
-      tester.binding.handlePointerEvent(
-        PointerScrollEvent(
-          position: center,
-          scrollDelta: const Offset(0, -120),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(zoomIn).onPressed, isNull);
-      tester.binding.handlePointerEvent(
-        PointerScaleEvent(position: center, scale: .7),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(zoomOut).onPressed, isNull);
-      final a = await tester.startGesture(center - const Offset(80, 50));
-      final b = await tester.startGesture(center - const Offset(80, -50));
-      await a.moveBy(const Offset(0, -30));
-      await tester.pump();
-      await b.moveBy(const Offset(0, 30));
-      await tester.pump();
-      await a.up();
-      await b.up();
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<AnimatedOpacity>(
-              find
-                  .ancestor(
-                    of: find.text('抽取第一张牌'),
-                    matching: find.byType(AnimatedOpacity),
-                  )
-                  .first,
-            )
-            .opacity,
-        0,
-      );
-      expect(find.bySemanticsLabel('78 张塔罗牌阵'), findsOneWidget);
-      final first = find
-          .byWidgetPredicate((w) => w.key.toString().contains('tarot-slot-'))
-          .first;
-      final key = tester.widget(first).key!;
-      final before = tester.getCenter(first);
-      await tester.dragFrom(center, const Offset(10, -92));
-      await tester.pumpAndSettle();
-      final after = find.byKey(key);
-      if (after.evaluate().isNotEmpty)
-        expect(tester.getCenter(after), isNot(before));
-      expect(service.calls, isNot(contains('POST /reading/pick')));
-      tester.view.physicalSize = const Size(844, 390);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('暂停仪式').hitTestable(), findsOneWidget);
-      expect(wheel, findsOneWidget);
-      tester.view.physicalSize = const Size(390, 844);
-      await tester.pumpAndSettle();
-      await tester.tapAt(await wheelPoint(tester, 40));
-      await tester.pump();
-      await tester.tapAt(center);
-      await tester.pump(const Duration(milliseconds: 340));
-      final flight = find.byKey(const ValueKey('tarot-selected-back'));
-      expect(tester.getSize(flight).width, lessThan(390 * .36));
-      expect(find.text('确定'), findsNothing);
-      await tester.pumpAndSettle();
-      expect(tester.getSize(flight).width, closeTo(390 * .66, 1));
-      expect(find.byType(TarotBackArt), findsOneWidget);
-      expect(find.text('确定'), findsOneWidget);
-      expect(find.text('换一张'), findsOneWidget);
-      expect(service.calls, isNot(contains('POST /reading/pick')));
-      await tester.tap(find.text('换一张'));
-      await tester.pumpAndSettle();
-      expect(flight, findsNothing);
-      expect(find.bySemanticsLabel('78 张塔罗牌阵'), findsOneWidget);
-      expect(service.calls, isNot(contains('POST /reading/pick')));
-      await tester.tapAt(await wheelPoint(tester, 41));
-      await confirmTarot(tester);
-      expect(find.bySemanticsLabel('77 张塔罗牌阵'), findsOneWidget);
-      expect(
-        service.calls.where((call) => call == 'POST /reading/pick'),
-        hasLength(1),
-      );
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+  testWidgets('wheel zoom uses gestures and keyboard with the heading pinned', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final service = DivinationServiceFixture()..failReport = false;
+    final online = service.connect(DivinationRecoveryFixture());
+    addTearDown(online.dispose);
+    await tester.pumpWidget(MaterialApp(home: GuideForm(online: online)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '我这次面试后续会怎样？');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送消息'));
+    await tester.pumpAndSettle();
+    await prepareTarot(tester);
+    final wheel = find.byKey(const ValueKey('tarot-wheel'));
+    final center = tester.getCenter(wheel);
+    final zoomIn = find.byKey(const ValueKey('tarot-zoom-in'));
+    final zoomOut = find.byKey(const ValueKey('tarot-zoom-out'));
+    expect(zoomIn, findsNothing);
+    expect(zoomOut, findsNothing);
+    expect(tester.getTopLeft(find.byTooltip('暂停仪式')).dy, lessThanOrEqualTo(5));
+    final prompt = find.text('请抽取三张塔罗牌');
+    final step = find.text('抽取第一张牌');
+    expect(
+      tester.getBottomLeft(prompt).dy,
+      lessThan(tester.getTopLeft(step).dy),
+    );
+    final heading = tester.getRect(step);
+    expect(heading.bottom, lessThan(90));
+    final targets = find.byWidgetPredicate(
+      (w) => w.key.toString().contains('tarot-slot-'),
+    );
+    double leftEdge() => targets
+        .evaluate()
+        .map((element) => tester.getCenter(find.byKey(element.widget.key!)).dx)
+        .reduce((a, b) => a < b ? a : b);
+    final initial = leftEdge();
+    await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+    await tester.pumpAndSettle();
+    final enlarged = leftEdge();
+    expect(enlarged, greaterThan(initial + 10));
+    await tester.sendKeyEvent(LogicalKeyboardKey.minus);
+    await tester.pumpAndSettle();
+    expect(leftEdge(), closeTo(initial, .1));
+    expect(service.calls, isNot(contains('POST /reading/pick')));
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, -120)),
+    );
+    await tester.pumpAndSettle();
+    expect(leftEdge(), closeTo(enlarged, .1));
+    tester.binding.handlePointerEvent(
+      PointerScaleEvent(position: center, scale: .7),
+    );
+    await tester.pumpAndSettle();
+    expect(leftEdge(), closeTo(initial, .1));
+    final a = await tester.startGesture(center - const Offset(80, 50));
+    final b = await tester.startGesture(center - const Offset(80, -50));
+    await a.moveBy(const Offset(0, -30));
+    await tester.pump();
+    await b.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(leftEdge(), closeTo(enlarged, .1));
+    expect(tester.getRect(step), heading);
+    expect(prompt, findsOneWidget);
+    expect(find.bySemanticsLabel('78 张塔罗牌阵'), findsOneWidget);
+    final first = targets.first;
+    final key = tester.widget(first).key!;
+    final before = tester.getCenter(first);
+    await tester.dragFrom(center, const Offset(10, -92));
+    await tester.pumpAndSettle();
+    final after = find.byKey(key);
+    if (after.evaluate().isNotEmpty)
+      expect(tester.getCenter(after), isNot(before));
+    expect(service.calls, isNot(contains('POST /reading/pick')));
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('暂停仪式').hitTestable(), findsOneWidget);
+    expect(wheel, findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tapAt(await wheelPoint(tester, 40));
+    await tester.pump();
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 340));
+    final flight = find.byKey(const ValueKey('tarot-selected-back'));
+    expect(tester.getSize(flight).width, lessThan(390 * .36));
+    expect(find.text('确定'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(flight).width, closeTo(390 * .66, 1));
+    expect(find.byType(TarotBackArt), findsOneWidget);
+    expect(find.text('确定'), findsOneWidget);
+    expect(find.text('换一张'), findsOneWidget);
+    expect(service.calls, isNot(contains('POST /reading/pick')));
+    await tester.tap(find.text('换一张'));
+    await tester.pumpAndSettle();
+    expect(flight, findsNothing);
+    expect(find.bySemanticsLabel('78 张塔罗牌阵'), findsOneWidget);
+    expect(service.calls, isNot(contains('POST /reading/pick')));
+    await tester.tapAt(await wheelPoint(tester, 41));
+    await confirmTarot(tester);
+    expect(find.bySemanticsLabel('77 张塔罗牌阵'), findsOneWidget);
+    expect(find.text('请抽取三张塔罗牌'), findsOneWidget);
+    expect(find.text('抽取第二张牌'), findsOneWidget);
+    expect(
+      service.calls.where((call) => call == 'POST /reading/pick'),
+      hasLength(1),
+    );
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

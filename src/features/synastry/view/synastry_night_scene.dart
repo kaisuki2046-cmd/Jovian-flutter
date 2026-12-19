@@ -1,10 +1,13 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/reading_theme.dart';
 
+part 'synastry_fish.dart';
+part 'synastry_garden.dart';
 part 'synastry_orbit_items.dart';
 
 const _tau = math.pi * 2;
@@ -85,8 +88,7 @@ void _spark(Canvas c, Offset at, double radius, Color color) {
   c.drawPath(star, Paint()..color = color);
 }
 
-// The pigment, grain and fine stippling are drawn once on their own layer.
-// The orbit and its reflection can move independently of this layer.
+// Static fallback while the illustrated garden is decoding.
 class SynastryNightSky extends CustomPainter {
   const SynastryNightSky();
 
@@ -244,21 +246,13 @@ class SynastryNightOrbit extends StatelessWidget {
   );
 }
 
-// Coordinates in a 384-unit-wide scene. The near row is about twice
-// the size of the far row. Keep the hoop inside the screen at its widest.
+// Project the pond and its ripples in a 384-unit-wide scene.
 class _OrbitView {
   _OrbitView(Size size) : radiusY = size.height * 192 / size.width - 65;
 
   final double radiusY;
   static const lens = .34;
-  late final figureSize = 1.0 + ((radiusY - 103) / 940).clamp(0.0, .095);
   double zoom(double z) => 1 / (1 - lens * z);
-
-  Offset project(double angle, double radius, double lift) {
-    final z = radius * math.sin(angle);
-    return Offset(131 * radius * math.cos(angle), radiusY * (z - lens) - lift) *
-        zoom(z);
-  }
 
   // A circular wave on the pond projects to an ellipse whose centre
   // advances towards the viewer as it expands. The back edge is compressed.
@@ -290,10 +284,25 @@ class _Shore extends CustomPainter {
     final cy = lake.center.dy;
     final rx = lake.width / 2, ry = lake.height / 2;
     final r = math.Random(63).nextDouble;
-    _wash(c, Offset(0, cy - 14), 190, view.radiusY, const Color(0x77253f72));
-    _wash(c, Offset(0, cy), 170, ry * 1.7, const Color(0x80483947));
-    _wash(c, Offset(0, cy - 9), 157, ry * 1.48, const Color(0x9ccc9156));
-    _wash(c, Offset(0, cy - 15), 133, ry * 1.34, const Color(0xb6ffda85));
+    // The portraits and this pool of light share the same origin. The
+    // halo stays circular even when the orbit flattens on a short phone.
+    c.drawCircle(
+      Offset.zero,
+      172,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          172,
+          const [
+            Color(0xfffffff1),
+            Color(0xfffff6d9),
+            Color(0xcbffdecd),
+            Color(0x76ffc3db),
+            Color(0x009f89e3),
+          ],
+          const [0, .37, .59, .78, 1],
+        ),
+    );
 
     // Uneven banks: short hatching follows the tangent to the shoreline.
     for (int layer = 0; layer < 5; layer++) {
@@ -310,10 +319,10 @@ class _Shore extends CustomPainter {
         _pen(
           const [
             Color(0x29ffdb90),
-            Color(0x33705c52),
+            Color(0x33bf7b99),
             Color(0x34f7bf70),
             Color(0x36ffeaad),
-            Color(0x490c1935),
+            Color(0x367962b0),
           ][layer],
           .35 + .18 * layer,
         ),
@@ -338,10 +347,10 @@ class _Shore extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0xff493e38),
-            Color(0xff1c3545),
-            Color(0xff0d2039),
-            Color(0xff243957),
+            Color(0x96ffe0ec),
+            Color(0x66fff9d6),
+            Color(0x73ffc7c5),
+            Color(0x9bbc9bde),
           ],
         ).createShader(lake),
     );
@@ -405,7 +414,6 @@ class _Orbit extends CustomPainter {
         c.drawCircle(point, .6 + .74 * strength, Paint()..color = col);
       }
     }
-    _dance(c, orbit, view, ink);
   }
 
   @override
@@ -440,7 +448,7 @@ void _water(
   );
   c.save();
   c.clipPath(Path()..addOval(lake));
-  _wash(c, middle, 105, ry, ink.dark.withValues(alpha: .66));
+  _wash(c, middle, 105, ry, _paper.withValues(alpha: .62));
   _wash(
     c,
     middle.translate(0, ry * .2),

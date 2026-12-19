@@ -25,10 +25,17 @@ GuideHistoryEntry? decodeGuideHistory(String? text) {
             } &&
             final Map value when isGuideThreadId(id)) {
       final saved = OnlineReading.fromJson(reading);
+      final tarotOnly = value['tarotOnly'] == true;
+      if (tarotOnly &&
+          (saved.snapshot.stage != GuideStage.reading ||
+              saved.snapshot.chart?.tarot.cards.length != 3 ||
+              saved.report != null))
+        return null;
       return GuideHistoryEntry(
         id: id,
         updatedAt: DateTime.fromMillisecondsSinceEpoch(updated),
         reading: saved,
+        tarotOnly: tarotOnly,
         revealedTarotSlots: _readRevealedSlots(
           saved.snapshot,
           value['revealedTarotSlots'],
@@ -57,6 +64,7 @@ String encodeGuideHistory(GuideHistoryEntry entry) => jsonEncode({
   'id': entry.id,
   'updatedAt': entry.updatedAt.millisecondsSinceEpoch,
   'reading': entry.reading.toJson(),
+  if (entry.tarotOnly) 'tarotOnly': true,
   if (entry.revealedTarotSlots case final slots?)
     'revealedTarotSlots': slots.toList(),
   if (entry.followUpAttachmentNames.isNotEmpty)

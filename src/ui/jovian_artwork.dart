@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'glass_glyph.dart';
 import 'glyph_style.dart';
+import 'tab_glyph.dart';
 
 enum JovianSymbol {
   natal,
@@ -116,6 +118,7 @@ enum JovianSymbol {
   check,
   radio,
   circle,
+  dot,
   refresh,
   stop,
   pause,
@@ -131,28 +134,37 @@ enum JovianSymbol {
   south,
   diagonal,
   swap,
+  trash,
+  download,
+  pie,
+  tap,
+  cancel,
+  minus,
 }
 
-/// One outline and one set of flat colour separations for every symbol.
-/// The dock paints these directly, including the part under its moving lens.
+/// Utility icons use the dock's 24-unit coordinate system and glass finish.
 class JovianArtwork extends CustomPainter {
-  const JovianArtwork(this.symbol, this.selected, this.edge);
+  const JovianArtwork(this.symbol, this.selected, this.edge, this.brightness);
 
   final JovianSymbol symbol;
   final bool selected;
   final Color edge;
+  final Brightness brightness;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 24, size.height / 24);
-    _Drawing(canvas, selected, edge).draw(symbol);
+    _Drawing(canvas, selected, edge, brightness, symbol).draw();
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(JovianArtwork old) =>
-      old.symbol != symbol || old.selected != selected || old.edge != edge;
+      old.symbol != symbol ||
+      old.selected != selected ||
+      old.edge != edge ||
+      old.brightness != brightness;
 }
 
 const _red = Color(0xffdf5236),
@@ -167,20 +179,75 @@ const _red = Color(0xffdf5236),
     _paper = Color(0xfffffdf2);
 
 class _Drawing {
-  _Drawing(this.c, this.on, this.edge);
+  _Drawing(this.c, this.on, this.edge, this.brightness, this.symbol);
+  final Brightness brightness;
+  final JovianSymbol symbol;
   final Canvas c;
   final bool on;
   final Color edge;
 
-  Paint _paint(Color color, [double stroke = 0]) => stroke == 0 && on
-      ? (Paint()..color = color)
-      : jovianGlyphOutline(
-          on ? color : edge,
-          width: stroke == 0 ? 1.62 : stroke,
-        );
+  void tab(TabGlyphShape shape) {
+    TabGlyph(
+      shape,
+      color: edge,
+    ).artwork(brightness, filled: on).paint(c, const Size.square(24));
+  }
 
-  void disk(double x, double y, double r, Color color, [double stroke = 0]) =>
+  Paint _paint(Color color, [double stroke = 0]) {
+    if (!on)
+      return jovianGlyphOutline(edge, width: stroke == 0 ? 1.55 : stroke);
+    if (stroke == 0) return Paint()..color = color;
+    return jovianGlyphOutline(color, width: stroke)
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(color, Colors.white, .24)!,
+          color,
+          Color.lerp(color, Colors.black, .13)!,
+        ],
+      ).createShader(const Rect.fromLTWH(0, 0, 24, 24));
+  }
+
+  // The silhouettes are fixed in glyph coordinates. Cache the path operations
+  // once per symbol, regardless of output size, colour or device density.
+  static final _panes = <(JovianSymbol, int), GlassGlyphLayers>{};
+  int _pane = 0;
+
+  void path(Path p, Color color, [double stroke = 0]) {
+    if (!on ||
+        stroke != 0 ||
+        color == _paper ||
+        p.getBounds().shortestSide < 5) {
+      c.drawPath(p, _paint(color, stroke));
+      return;
+    }
+    final layers = _panes.putIfAbsent((
+      symbol,
+      _pane++,
+    ), () => GlassGlyphLayers(p.shift(const Offset(-.85, -1.15)), p, Path()));
+    layers.paintSurface(
+      c,
+      dark: brightness == Brightness.dark,
+      base: color,
+      top: Color.lerp(color, Colors.white, .32)!,
+      shade: Color.lerp(color, Colors.black, .16)!,
+      glass: color,
+      shadow: _pane == 1,
+    );
+  }
+
+  void disk(double x, double y, double r, Color color, [double stroke = 0]) {
+    if (!on || stroke != 0 || r < 2.5) {
       c.drawCircle(Offset(x, y), r, _paint(color, stroke));
+      return;
+    }
+    path(
+      Path()..addOval(Rect.fromCircle(center: Offset(x, y), radius: r)),
+      color,
+    );
+  }
+
   void dot(double x, double y, double r, Color color) =>
       c.drawCircle(Offset(x, y), r, Paint()..color = on ? color : edge);
   void box(
@@ -191,12 +258,18 @@ class _Drawing {
     double r,
     Color color, [
     double stroke = 0,
-  ]) => c.drawRRect(
-    RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)),
-    _paint(color, stroke),
-  );
-  void path(Path p, Color color, [double stroke = 0]) =>
-      c.drawPath(p, _paint(color, stroke));
+  ]) {
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(x, y, w, h),
+      Radius.circular(r),
+    );
+    if (!on || stroke != 0) {
+      c.drawRRect(rect, _paint(color, stroke));
+      return;
+    }
+    path(Path()..addRRect(rect), color);
+  }
+
   void stroke(List<double> xy, Color color, [double width = 1.65]) {
     final p = Path()..moveTo(xy[0], xy[1]);
     for (int i = 2; i < xy.length; i += 2) {
@@ -314,91 +387,17 @@ class _Drawing {
     );
   }
 
-  void draw(JovianSymbol s) {
+  void draw() {
+    final s = symbol;
     switch (s) {
       case JovianSymbol.sun:
         sun();
       case JovianSymbol.natal:
-        // A birth planet and its tilted orbit. Break the back arc at the limb.
-        tilt(-.40, () {
-          const orbit = JovianPastels.petal;
-          disk(11.9, 12.35, 7.65, JovianPastels.sky);
-          if (on) {
-            path(
-              Path()
-                ..moveTo(4.45, 14.1)
-                ..cubicTo(8.6, 18.45, 17.6, 17.3, 19.52, 11.9)
-                ..arcTo(
-                  const Rect.fromLTWH(4.25, 4.7, 15.3, 15.3),
-                  -.06,
-                  2.98,
-                  false,
-                )
-                ..close(),
-              JovianPastels.blue,
-            );
-          }
-          path(
-            Path()
-              ..moveTo(4.75, 9.65)
-              ..cubicTo(-1.6, 11.4, .52, 15.65, 11.9, 15.65)
-              ..cubicTo(23.25, 15.65, 25.45, 11.4, 19.08, 9.65),
-            orbit,
-            on ? 2.1 : 1.55,
-          );
-        });
-        path(
-          jovianGlyphSpark(18.75, 4.55, 3.42),
-          JovianPastels.lilac,
-          on ? 0 : 1.22,
-        );
-        if (on) {
-          path(jovianGlyphSpark(9.35, 10.2, 2.73), JovianPastels.pearl);
-          dot(13.05, 8.25, .83, const Color(0xffd8faff));
-        }
+        tab(TabGlyphShape.chart);
       case JovianSymbol.match:
-        path(
-          Path()
-            ..moveTo(14.4, 3.6)
-            ..cubicTo(5.4, 4.3, 4.4, 17.2, 15.65, 19.7)
-            ..cubicTo(8.9, 23.35, 1.2, 18.78, 1.8, 11.15)
-            ..cubicTo(2.2, 5.8, 8.1, 1.1, 14.4, 3.6)
-            ..close(),
-          JovianPastels.lilac,
-        );
-        heart(15.62, 11.95, 6.62, JovianPastels.blush);
-        if (on) {
-          path(jovianGlyphSpark(18.7, 4.15, 2.48), JovianPastels.sky);
-          dot(13.35, 10.18, .95, const Color(0xffffe0ea));
-        }
+        tab(TabGlyphShape.match);
       case JovianSymbol.cards:
-        tilt(.21, () {
-          if (on) {
-            box(7.2, 2.2, 13.4, 17.8, 2.45, JovianPastels.violet);
-          } else {
-            path(
-              Path()
-                ..moveTo(8.1, 2.75)
-                ..lineTo(17.9, 2.75)
-                ..quadraticBezierTo(20.4, 2.75, 20.4, 5.25)
-                ..lineTo(20.4, 17.5)
-                ..quadraticBezierTo(20.4, 19.3, 19.1, 19.8),
-              edge,
-              1.52,
-            );
-          }
-        });
-        tilt(-.13, () {
-          // The selected face is one continuous fill right to the edge.
-          box(3.7, 3.65, 13.8, 17.85, 2.5, JovianPastels.lilac);
-          path(
-            jovianGlyphSpark(10.6, 12.55, 5.25),
-            JovianPastels.pearl,
-            on ? 0 : 1.38,
-          );
-          dot(6.62, 6.87, .88, JovianPastels.mist);
-          dot(14.55, 18.25, .88, JovianPastels.mist);
-        });
+        tab(TabGlyphShape.oracle);
       case JovianSymbol.mail:
         if (on)
           tilt(
@@ -421,74 +420,13 @@ class _Drawing {
           stroke([2.6, 6.2, 11.5, 13.2, 20.4, 6.2], edge, 1.36);
         }
       case JovianSymbol.profile:
-        // A soft, four-footed face with over-ear headphones.
-        arc(12, 11.5, 9, 3.17, 6.25, JovianPastels.blue, on ? 2.5 : 1.6);
-        path(
-          Path()
-            ..moveTo(4.55, 14)
-            ..cubicTo(3.3, 2.25, 20.7, 2.25, 19.45, 14)
-            ..lineTo(19.45, 18.2)
-            ..quadraticBezierTo(18, 22, 15.65, 18.8)
-            ..quadraticBezierTo(14.05, 22.1, 12, 18.8)
-            ..quadraticBezierTo(9.95, 22.1, 8.35, 18.8)
-            ..quadraticBezierTo(6, 22, 4.55, 18.2)
-            ..close(),
-          const Color(0xffa0d9ed),
-        );
-        if (on) box(5.9, 9.1, 12.2, 7.75, 3.85, JovianPastels.pearl);
-        box(1.2, 10, 3.4, 6.45, 1.7, JovianPastels.blue);
-        box(19.4, 10, 3.4, 6.45, 1.7, JovianPastels.blue);
-        smile(12, 12.1, 3.05);
+        tab(TabGlyphShape.profile);
       case JovianSymbol.heart:
-        // A single, plump heart with a rounded point and one reflected glint.
-        path(
-          Path()
-            ..moveTo(12, 6.3)
-            ..cubicTo(8.15, .94, 1.92, 3.88, 1.92, 9.02)
-            ..cubicTo(1.92, 13.68, 7.67, 18.14, 11.14, 20.52)
-            ..quadraticBezierTo(12, 21.14, 12.86, 20.52)
-            ..cubicTo(16.33, 18.14, 22.08, 13.68, 22.08, 9.02)
-            ..cubicTo(22.08, 3.88, 15.85, .94, 12, 6.3)
-            ..close(),
-          const Color(0xffee88aa),
-        );
-        if (on) {
-          path(
-            Path()
-              ..moveTo(5.37, 9.16)
-              ..quadraticBezierTo(5.43, 7.15, 7.54, 6.98),
-            const Color(0xffffdae6),
-            1.9,
-          );
-        }
+        tab(TabGlyphShape.romance);
       case JovianSymbol.hands:
-        // Interlocking friendship bracelets, with a different cut at each wrist.
-        tilt(-.62, () {
-          path(
-            Path()
-              ..moveTo(10, 8.5)
-              ..lineTo(8.5, 8.5)
-              ..cubicTo(0, 8.5, 0, 17.7, 8.5, 17.7)
-              ..lineTo(11, 17.7)
-              ..quadraticBezierTo(16, 17.7, 16, 13.5),
-            JovianPastels.teal,
-            on ? 3.75 : 1.95,
-          );
-          path(
-            Path()
-              ..moveTo(14, 15.5)
-              ..lineTo(15.5, 15.5)
-              ..cubicTo(24, 15.5, 24, 6.3, 15.5, 6.3)
-              ..lineTo(13, 6.3)
-              ..quadraticBezierTo(8, 6.3, 8, 10.5),
-            JovianPastels.mint,
-            on ? 3.75 : 1.95,
-          );
-        });
+        tab(TabGlyphShape.friendship);
       case JovianSymbol.people:
-        person(6.8, 8.3, 2.95, JovianPastels.blush, JovianPastels.petal);
-        person(16.3, 7.3, 3.3, JovianPastels.lilac, JovianPastels.violet);
-        if (on) heart(11.5, 16.7, 3.85, JovianPastels.pearl);
+        tab(TabGlyphShape.family);
       case JovianSymbol.person:
         person(12, 7.1, 4.25, _blue, _honey);
       case JovianSymbol.newPerson:
@@ -522,36 +460,13 @@ class _Drawing {
         stroke([2, 11, 12, 2.5, 22, 11], _red, on ? 3 : 1.6);
         box(10, 13, 4, 7, 1, _cocoa);
       case JovianSymbol.work:
+        tab(TabGlyphShape.collaboration);
       case JovianSymbol.bag:
-        box(
-          8.15,
-          3.2,
-          7.7,
-          6.3,
-          2.2,
-          s == JovianSymbol.work ? JovianPastels.blue : _cocoa,
-          1.85,
-        );
-        box(
-          2.2,
-          7,
-          19.6,
-          13.6,
-          2.5,
-          s == JovianSymbol.work ? const Color(0xff80b2e5) : _red,
-        );
-        if (s == JovianSymbol.work) {
-          path(
-            Path()
-              ..moveTo(2.55, 11.2)
-              ..quadraticBezierTo(12, 16.4, 21.45, 11.2),
-            JovianPastels.pearl,
-            1.26,
-          );
-          box(10.4, 12.2, 3.2, 3.45, .8, JovianPastels.violet);
-        } else
-          arc(12, 11, 4.4, 0, math.pi, _cream);
+        box(8.15, 3.2, 7.7, 6.3, 2.2, _cocoa, 1.85);
+        box(2.2, 7, 19.6, 13.6, 2.5, _red);
+        arc(12, 11, 4.4, 0, math.pi, _cream);
       case JovianSymbol.talk:
+        tab(TabGlyphShape.message);
       case JovianSymbol.write:
         path(
           Path()
@@ -569,13 +484,7 @@ class _Drawing {
             ..close(),
           _honey,
         );
-        if (s == JovianSymbol.write) {
-          badge(12, 11, true);
-        } else {
-          for (final x in [7.6, 12.0, 16.4]) {
-            dot(x, 11, 1.19, _cocoa);
-          }
-        }
+        badge(12, 11, true);
       case JovianSymbol.moon:
         path(
           Path()
@@ -588,9 +497,7 @@ class _Drawing {
         );
         path(jovianGlyphSpark(17.7, 6.7, 3.4), _red, on ? 0 : 1.3);
       case JovianSymbol.spark:
-        path(jovianGlyphSpark(9.9, 13.35, 8.05), _honey);
-        path(jovianGlyphSpark(18.35, 5.55, 3.75), _red, on ? 0 : 1.25);
-        dot(19, 18.6, 1.55, _jade);
+        tab(TabGlyphShape.overview);
       case JovianSymbol.star:
         final a = <double>[];
         for (var j = 0; j < 10; j++) {
@@ -654,19 +561,7 @@ class _Drawing {
           }
         });
       case JovianSymbol.book:
-        path(
-          Path()
-            ..moveTo(2, 4.75)
-            ..quadraticBezierTo(8, 3, 12, 6.4)
-            ..quadraticBezierTo(16, 3, 22, 4.75)
-            ..lineTo(22, 19)
-            ..quadraticBezierTo(16, 17.4, 12, 20.5)
-            ..quadraticBezierTo(8, 17.4, 2, 19)
-            ..close(),
-          _honey,
-        );
-        stroke([12, 6.4, 12, 20], _cocoa, 1.4);
-        if (on) shape([15.5, 4.7, 19, 4.1, 19, 12, 17.2, 10.5, 15.5, 12], _red);
+        tab(TabGlyphShape.study);
       case JovianSymbol.calendar:
       case JovianSymbol.week:
         box(2.8, 4.7, 18.4, 16.3, 2.3, _cream);
@@ -707,12 +602,7 @@ class _Drawing {
         box(13.5, 10.6, 8.2, 5.85, 2.4, _honey);
         dot(16.6, 13.55, .93, _cocoa);
       case JovianSymbol.coins:
-        disk(12, 12, 9.6, _honey);
-        if (on) disk(12, 12, 7.45, _cream);
-        stroke([8.4, 7.1, 12, 11, 15.6, 7.1], _red);
-        stroke([8.6, 12, 15.4, 12], _red, 1.4);
-        stroke([8.6, 15, 15.4, 15], _red, 1.4);
-        stroke([12, 11, 12, 17.7], _red);
+        tab(TabGlyphShape.wealth);
       case JovianSymbol.love:
         heart(12.2, 7.25, 5.5, _rose);
         path(
@@ -1231,13 +1121,16 @@ class _Drawing {
         if (s == JovianSymbol.plusCircle) disk(12, 12, 9.35, _red);
         if (s == JovianSymbol.plusBox) box(2.9, 2.9, 18.2, 18.2, 4, _red);
         final p = s == JovianSymbol.plus ? 4.6 : 7.45;
-        stroke([p, 12, 24 - p, 12], _cream, 1.95);
-        stroke([12, p, 12, 24 - p], _cream, 1.95);
+        final ink = s == JovianSymbol.plus ? _blue : _paper;
+        stroke([p, 12, 24 - p, 12], ink, 1.95);
+        stroke([12, p, 12, 24 - p], ink, 1.95);
       case JovianSymbol.check:
         stroke([3.95, 12.2, 9.55, 17.7, 20.5, 6.5], _jade, 2.5);
       case JovianSymbol.radio:
         disk(12, 12, 9.2, _jade);
         disk(12, 12, 4.1, _paper);
+      case JovianSymbol.dot:
+        dot(12, 12, 10, edge);
       case JovianSymbol.circle:
         disk(12, 12, 9.3, _cocoa);
       case JovianSymbol.refresh:
@@ -1290,6 +1183,65 @@ class _Drawing {
       case JovianSymbol.swap:
         stroke([3, 8, 21, 8, 17, 4], _red);
         stroke([21, 16, 3, 16, 7, 20], _blue);
+      case JovianSymbol.minus:
+        stroke([5, 12, 19, 12], _blue, 1.9);
+      case JovianSymbol.cancel:
+        disk(12, 12, 9.5, _red);
+        stroke([9, 9, 15, 15], _paper);
+        stroke([9, 15, 15, 9], _paper);
+      case JovianSymbol.trash:
+        box(5, 6, 14, 15, 2, _red);
+        stroke([3, 6, 21, 6], _red);
+        stroke([9, 5, 9, 3, 15, 3, 15, 5], _red);
+        for (final x in [10.0, 14.0]) {
+          stroke([x, 10, x, 17], _paper);
+        }
+      case JovianSymbol.download:
+        stroke([12, 3, 12, 15], _blue, 2);
+        stroke([7, 10, 12, 15, 17, 10], _blue, 2);
+        stroke([4, 16, 4, 20, 20, 20, 20, 16], _blue, 2);
+      case JovianSymbol.pie:
+        path(
+          Path()
+            ..moveTo(10.8, 13.2)
+            ..arcTo(
+              const Rect.fromLTWH(2.1, 4.5, 17.4, 17.4),
+              0,
+              math.pi * 1.5,
+              false,
+            )
+            ..close(),
+          _blue,
+        );
+        path(
+          Path()
+            ..moveTo(13.5, 10.5)
+            ..arcTo(
+              const Rect.fromLTWH(5.1, 2.1, 16.8, 16.8),
+              -math.pi / 2,
+              math.pi / 2,
+              false,
+            )
+            ..close(),
+          _rose,
+        );
+      case JovianSymbol.tap:
+        arc(10, 7, 5.1, 2.65, 6.75, _blue);
+        path(
+          Path()
+            ..moveTo(8.25, 14)
+            ..lineTo(8.25, 7)
+            ..cubicTo(8.25, 4.6, 11.75, 4.6, 11.75, 7)
+            ..lineTo(11.75, 11)
+            ..lineTo(18, 12.5)
+            ..quadraticBezierTo(20, 13, 19.5, 15.5)
+            ..lineTo(18.25, 21.5)
+            ..lineTo(10, 21.5)
+            ..lineTo(4.6, 15)
+            ..quadraticBezierTo(3.7, 12, 6.5, 13)
+            ..close(),
+          _blue,
+        );
     }
   }
 }

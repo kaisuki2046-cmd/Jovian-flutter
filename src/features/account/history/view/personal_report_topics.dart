@@ -144,18 +144,12 @@ class _ReportTopicPagesState extends State<_ReportTopicPages> {
 
 class _ReportTopicStrip extends StatefulWidget {
   const _ReportTopicStrip({
-    required this.height,
     required this.selected,
     required this.position,
     required this.onMove,
     required this.onChoose,
     required this.onStep,
   });
-
-  static double heightOf(BuildContext context) =>
-      math.max(48.0, MediaQuery.textScalerOf(context).scale(12) + 32) + 7;
-
-  final double height;
 
   final _ReportTopic selected;
   final Animation<double> position;
@@ -170,7 +164,6 @@ class _ReportTopicStrip extends StatefulWidget {
 class _ReportTopicStripState extends State<_ReportTopicStrip> {
   static const _topics = _ReportTopic.values;
   final _focus = FocusNode();
-  double _startX = 0;
   bool _dragging = false;
 
   @override
@@ -179,21 +172,23 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
     super.dispose();
   }
 
-  void _track(double x, double slotWidth) {
-    if (!_dragging) {
-      if ((x - _startX).abs() < _topicDragThreshold) return;
-      _focus.requestFocus();
-      setState(() => _dragging = true);
+  void _preview(double? page) {
+    if (page == null) {
+      // A committed release has already called _select. Only a cancelled
+      // gesture should return to the page where the drag began.
+      if (_dragging) widget.onChoose(widget.selected);
+      _dragging = false;
+      return;
     }
-    widget.onMove(x / slotWidth - .5);
+    if (!_dragging) _focus.requestFocus();
+    _dragging = true;
+    widget.onMove(page);
   }
 
-  void _finish({required bool commit}) {
-    if (!_dragging) return;
-    setState(() => _dragging = false);
-    widget.onChoose(
-      commit ? _topics[widget.position.value.round()] : widget.selected,
-    );
+  void _select(int index) {
+    _dragging = false;
+    _focus.requestFocus();
+    widget.onChoose(_topics[index]);
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -214,132 +209,32 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final focusOutline =
-        _focus.hasFocus &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    return Focus(
-      focusNode: _focus,
-      onFocusChange: (_) => setState(() {}),
-      onKeyEvent: _handleKey,
-      child: Semantics(
-        container: true,
-        label: context.uiLabel('报告主题'),
-        hint: context.uiLabel('点按或拖动切换主题'),
-        child: SizedBox(
-          key: const ValueKey('personal-report-topic-strip'),
-          height: widget.height,
-          child: FrostedGlass.control(
-            child: Padding(
-              padding: const EdgeInsets.all(3.5),
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  final slotWidth = bounds.maxWidth / _topics.length;
-                  return MouseRegion(
-                    cursor: _dragging
-                        ? SystemMouseCursors.grabbing
-                        : SystemMouseCursors.grab,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      dragStartBehavior: DragStartBehavior.down,
-                      onHorizontalDragStart: (details) =>
-                          _startX = details.localPosition.dx,
-                      onHorizontalDragUpdate: (details) =>
-                          _track(details.localPosition.dx, slotWidth),
-                      onHorizontalDragEnd: (_) => _finish(commit: true),
-                      onHorizontalDragCancel: () => _finish(commit: false),
-                      child: AnimatedBuilder(
-                        animation: widget.position,
-                        builder: (context, _) {
-                          final position = widget.position.value;
-                          final highlighted = _topics[position.round()];
-                          final tone = Color.lerp(
-                            _topics[position.floor()].tone,
-                            _topics[position.ceil()].tone,
-                            position - position.floor(),
-                          )!;
-                          return LiquidSegments(
-                            thumbKey: const ValueKey(
-                              'personal-report-topic-thumb',
-                            ),
-                            position: position,
-                            count: _topics.length,
-                            tint: tone,
-                            focused: focusOutline,
-                            restingColor: tone.withValues(alpha: .20),
-                            child: Row(
-                              children: [
-                                for (final topic in _topics)
-                                  Expanded(
-                                    child: Semantics(
-                                      selected: widget.selected == topic,
-                                      button: true,
-                                      child: InkWell(
-                                        overlayColor:
-                                            const WidgetStatePropertyAll(
-                                              Colors.transparent,
-                                            ),
-                                        borderRadius: BorderRadius.circular(18),
-                                        onTap: () {
-                                          if (!_focus.hasFocus) {
-                                            _focus.requestFocus();
-                                          }
-                                          widget.onChoose(topic);
-                                        },
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          spacing: 3,
-                                          children: [
-                                            JovianIcon(
-                                              topic.icon,
-                                              size: 17,
-                                              selected: topic == highlighted,
-                                              color: topic == highlighted
-                                                  ? colors.onSurface
-                                                  : colors.onSurfaceVariant,
-                                            ),
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 3,
-                                                  ),
-                                              child: FittedBox(
-                                                fit: BoxFit.scaleDown,
-                                                child: UiText(
-                                                  topic.label,
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight:
-                                                        topic == highlighted
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w500,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  );
-                },
-              ),
+  Widget build(BuildContext context) => Focus(
+    focusNode: _focus,
+    onKeyEvent: _handleKey,
+    child: Semantics(
+      container: true,
+      label: context.uiLabel('报告主题'),
+      hint: context.uiLabel('点按或拖动切换主题'),
+      child: JovianTabDock(
+        key: const ValueKey('personal-report-topic-strip'),
+        inline: true,
+        trayColor: Theme.of(context).colorScheme.surfaceContainer,
+        lensKey: const ValueKey('personal-report-topic-thumb'),
+        selected: widget.selected.index,
+        bodyPage: widget.position,
+        previewPage: _preview,
+        select: _select,
+        destinations: [
+          for (final topic in _topics)
+            NavigationDestination(
+              label: context.uiLabel(topic.label),
+              icon: TabGlyph(topic.glyph),
             ),
-          ),
-        ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _TopicReport extends StatelessWidget {

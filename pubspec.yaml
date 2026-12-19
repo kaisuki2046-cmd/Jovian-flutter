@@ -39,6 +39,12 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   fonts:
+    - family: JovianRitualCursive
+      fonts:
+        - asset: src/features/divination/assets/ritual/LiuJianMaoCao-Verses.ttf
+    - family: JovianJournal
+      fonts:
+        - asset: src/features/divination/assets/MaShanZheng-Regular.ttf
     - family: PlayfulPen
       fonts:
         - asset: src/features/synastry/assets/PlayfulPen.ttf
@@ -66,8 +72,7 @@ flutter:
     - src/ui/assets/NotoSansSC-OFL.txt
     - src/ui/assets/JovianSerif-OFL.txt
     - src/ui/assets/JovianSynastrySerif-OFL.txt
-    - src/features/account/history/assets/assistant-letter/index.html
-    - src/features/account/history/assets/assistant-letter/assets/
+    - src/features/account/history/assets/shensha/
     - src/features/account/history/assets/zodiac/
     - src/features/account/reading-profile/assets/
     - src/features/destiny/assets/birth_places.json
@@ -82,6 +87,7 @@ flutter:
     - src/features/fortune/assets/calendar-assistant-hand-drawn.png
     - src/features/fortune/assets/note_stickers/
     - src/features/fortune/assets/outing/
+    - src/features/fortune/assets/peach_blossom/
     - src/features/fortune/assets/wealth-coin.png
     - src/features/fortune/assets/Fredoka-OFL.txt
     - src/features/social/assets/orbit.mp4

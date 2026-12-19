@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/theme.dart';
 import '../../../../ui/uid_copy_button.dart';
 
@@ -46,7 +47,7 @@ class ProfileDashboard extends StatelessWidget {
           child: IconButton(
             tooltip: context.uiLabel('设置'),
             onPressed: openSettings,
-            icon: const Icon(Icons.settings_outlined),
+            icon: const JovianIcon(Icons.settings_outlined),
             iconSize: actions.iconSize,
           ),
         ),
@@ -365,7 +366,7 @@ class _ProfileTags extends StatelessWidget {
           TextButton.icon(
             onPressed: onEdit,
             style: style,
-            icon: const Icon(Icons.add, size: 14),
+            icon: const JovianIcon(Icons.add, size: 14),
             label: const UiText('添加标签'),
           ),
         for (final tag in tags)
@@ -440,7 +441,7 @@ class _Shortcut extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 3,
             children: [
-              Icon(icon, size: 19),
+              JovianIcon(icon, size: 19),
               UiText(
                 label,
                 textAlign: TextAlign.center,

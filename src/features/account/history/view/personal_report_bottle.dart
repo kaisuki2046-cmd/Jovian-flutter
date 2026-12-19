@@ -36,7 +36,7 @@ class _SymbolCover extends StatelessWidget {
         Row(
           children: [
             Expanded(child: _ReportLabel(title, icon)),
-            Icon(
+            JovianIcon(
               Icons.chevron_right_rounded,
               size: 15,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -527,7 +527,7 @@ class _TenGodMark extends StatelessWidget {
         ),
         child: god == ReportGod.peer
             ? CustomPaint(painter: _PeerMark(color))
-            : Icon(icon, size: 17, color: color),
+            : JovianIcon(icon, size: 17, color: color),
       ),
     );
   }

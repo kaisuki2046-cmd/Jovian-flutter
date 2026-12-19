@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/report_body.dart';
 import '../../../../ui/theme.dart';
 import '../../../destiny/destiny.dart'
@@ -249,10 +250,10 @@ class _Category extends StatelessWidget {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
-                    leading: const Icon(Icons.description_outlined),
+                    leading: const JovianIcon(Icons.description_outlined),
                     title: Text(entry.title),
                     subtitle: Text(_date(context, entry.savedAt)),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const JovianIcon(Icons.chevron_right),
                     onTap: () => _read(context, entry),
                   ),
                 ),

@@ -53,9 +53,10 @@ Future<void> prepareTarot(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(next);
   await tester.pumpAndSettle();
-  final cut = find.byKey(const ValueKey('tarot-cut'));
-  await tester.drag(cut, Offset(r.width * .12, 0));
-  await tester.pumpAndSettle();
+  for (var cut = 0; cut < 2; cut++) {
+    await tester.tap(find.byKey(const ValueKey('tarot-cut-pile')));
+    await tester.pumpAndSettle();
+  }
   await tester.tap(next);
   await tester.pumpAndSettle();
   if (next.evaluate().isNotEmpty) {

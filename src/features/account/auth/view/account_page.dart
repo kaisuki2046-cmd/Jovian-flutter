@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
+import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/theme.dart';
 import '../../model/account_section.dart';
 import '../../settings/model/agreements.dart';
@@ -287,7 +288,7 @@ class _AccountPageState extends State<AccountPage> {
           children: [
             TextButton.icon(
               onPressed: disabled ? null : _returnToLanding,
-              icon: const Icon(Icons.arrow_back_rounded),
+              icon: const JovianIcon(Icons.arrow_back_rounded),
               label: const UiText('返回'),
             ),
             if (_pane == _WelcomePane.phone && _registrationAvailable)
@@ -321,7 +322,7 @@ class _AccountPageState extends State<AccountPage> {
               radius: 23,
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
               foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
-              child: const Icon(Icons.person_outline),
+              child: const JovianIcon(Icons.person_outline),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -431,7 +432,7 @@ class _AccountPageState extends State<AccountPage> {
               onPressed: disabled
                   ? null
                   : () => setState(() => _passwordVisible = !_passwordVisible),
-              icon: Icon(
+              icon: JovianIcon(
                 _passwordVisible
                     ? Icons.visibility_off_outlined
                     : Icons.visibility_outlined,
@@ -721,7 +722,7 @@ class _AccountPageState extends State<AccountPage> {
                   IconButton(
                     tooltip: context.uiLabel('关闭'),
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const JovianIcon(Icons.close_rounded),
                   ),
                 ],
               ),
@@ -1051,7 +1052,7 @@ class _WelcomeBrand extends StatelessWidget {
                   radius: 25,
                   backgroundColor: theme.colorScheme.primaryContainer,
                   foregroundColor: theme.colorScheme.onPrimaryContainer,
-                  child: const Icon(Icons.public, size: 30),
+                  child: const JovianIcon(Icons.public, size: 30),
                 ),
                 Transform.rotate(
                   angle: -.38,

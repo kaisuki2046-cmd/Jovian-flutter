@@ -1,6 +1,6 @@
 part of 'tarot_sequence.dart';
 
-enum _Move { idle, deal, mix, coast, gather, autoCut, exchange, depart, wheel }
+enum _Move { idle, deal, mix, coast, gather, depart, wheel }
 
 double _window(double t, double start, double end) =>
     ((t - start) / (end - start)).clamp(0.0, 1.0);
@@ -10,16 +10,20 @@ double _window(double t, double start, double end) =>
 class _LooseCard {
   _LooseCard(this.slot, math.Random random)
     : bearing = random.nextDouble() * 2 * math.pi,
-      radius = .31 * math.sqrt(random.nextDouble()),
+      radius = .324 * math.pow(random.nextDouble(), .43),
       rotation = random.nextDouble() * 2 * math.pi,
       phase = random.nextDouble() * 2 * math.pi,
       speed = (.55 + random.nextDouble() * 1.15) * (slot % 5 == 0 ? -.62 : 1);
 
   final int slot;
   final double radius, speed;
+  double get stagger => phase / (2 * math.pi);
   double bearing, rotation, phase;
   Offset drift = Offset.zero;
-  late Offset position = Offset.fromDirection(bearing, radius);
+  late Offset position = Offset.fromDirection(
+    bearing + .18 * math.sin(phase),
+    radius * (.9 + .1 * math.cos(bearing * 3 + slot)),
+  );
 
   void stir(Offset finger, Offset drag, double impulse, double direction) {
     final reach = (1 - (position - finger).distance / .43).clamp(0.0, 1.0);
@@ -45,10 +49,10 @@ class _LooseCard {
 }
 
 class _DeckMotion {
-  _DeckMotion(int count, int seed) : random = math.Random(seed) {
+  _DeckMotion(int count, int seed) {
+    final random = math.Random(seed);
     cards = List.generate(count, (i) => _LooseCard(i, random))..shuffle(random);
   }
-  final math.Random random;
   late final List<_LooseCard> cards;
   Offset finger = Offset.zero;
   double direction = 1;
@@ -87,28 +91,4 @@ class _DeckMotion {
       cards[i + 1] = a;
     }
   }
-}
-
-/// The opening follows the touch with a short delay. A fast swipe widens
-/// several adjacent seams. At rest the opening contracts onto the cut point.
-class _CutWave {
-  _CutWave(this.target) : _from = target;
-  double target, _from;
-  double _width = .65;
-  double center(double t) =>
-      ui.lerpDouble(_from, target, Curves.easeOutCubic.transform(t))!;
-  double width(double t) =>
-      ui.lerpDouble(_width, .65, Curves.easeOut.transform(t))!;
-  void slide(double index, double t) {
-    _from = center(t) + .45 * (index - target);
-    _width = math.min(
-      2.25,
-      math.max(width(t), (index - _from).abs() * .15 + .6),
-    );
-    target = index;
-  }
-
-  // A smooth step distributed around the touched edge, measured in radians.
-  static double shift(int i, double center, double width) =>
-      .15 * (1 / (1 + math.exp((center - .5 - i) / width)) - .5);
 }

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/reading_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
@@ -147,7 +148,7 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
                       IconButton(
                         style: bareIconStyle,
                         tooltip: context.uiLabel('删除合盘记录'),
-                        icon: const Icon(
+                        icon: const JovianIcon(
                           Icons.delete_outline_rounded,
                           size: 20,
                         ),
@@ -179,7 +180,10 @@ class _ArtworkState extends State<_Artwork> {
 
   @override
   Widget build(BuildContext context) {
-    const fallback = Icon(Icons.auto_awesome_rounded, color: Color(0xffcb9451));
+    const fallback = JovianIcon(
+      Icons.auto_awesome_rounded,
+      color: Color(0xffcb9451),
+    );
     final entry = widget.entry;
     return SizedBox.square(
       dimension: 60,

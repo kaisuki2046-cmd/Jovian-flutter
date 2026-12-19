@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/message_workspace_controller.dart';
 import 'message_design.dart';
 import 'message_service_views.dart';
@@ -21,12 +22,12 @@ Future<void> openMessageCall(
         children: [
           const MessageSectionHeading('发起通话'),
           ListTile(
-            leading: const Icon(Icons.call_outlined),
+            leading: const JovianIcon(Icons.call_outlined),
             title: const UiText('语音通话'),
             onTap: () => Navigator.pop(context, false),
           ),
           ListTile(
-            leading: const Icon(Icons.videocam_outlined),
+            leading: const JovianIcon(Icons.videocam_outlined),
             title: const UiText('视频通话'),
             onTap: () => Navigator.pop(context, true),
           ),
@@ -115,7 +116,7 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
           if (_connected && widget.video)
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Icon(
+              child: JovianIcon(
                 _camera ? Icons.videocam_outlined : Icons.videocam_off_outlined,
                 size: 34,
                 color: Colors.white70,
@@ -129,13 +130,15 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
                 IconButton.filledTonal(
                   tooltip: context.uiLabel(_microphone ? '静音' : '打开麦克风'),
                   onPressed: () => setState(() => _microphone = !_microphone),
-                  icon: Icon(_microphone ? Icons.mic_none : Icons.mic_off),
+                  icon: JovianIcon(
+                    _microphone ? Icons.mic_none : Icons.mic_off,
+                  ),
                 ),
                 if (widget.video)
                   IconButton.filledTonal(
                     tooltip: context.uiLabel(_camera ? '关闭摄像头' : '打开摄像头'),
                     onPressed: () => setState(() => _camera = !_camera),
-                    icon: Icon(
+                    icon: JovianIcon(
                       _camera
                           ? Icons.videocam_outlined
                           : Icons.videocam_off_outlined,
@@ -144,7 +147,7 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
                 IconButton.filledTonal(
                   tooltip: context.uiLabel(_speaker ? '关闭扬声器' : '扬声器'),
                   onPressed: () => setState(() => _speaker = !_speaker),
-                  icon: Icon(
+                  icon: JovianIcon(
                     _speaker
                         ? Icons.volume_up_rounded
                         : Icons.volume_down_outlined,
@@ -155,7 +158,7 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
           else
             FilledButton.tonalIcon(
               onPressed: _connect,
-              icon: const Icon(Icons.call),
+              icon: const JovianIcon(Icons.call),
               label: const UiText('模拟接听'),
             ),
           const SizedBox(height: 14),
@@ -165,7 +168,7 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
               backgroundColor: const Color(0xffa63852),
               foregroundColor: Colors.white,
             ),
-            icon: const Icon(Icons.call_end_rounded),
+            icon: const JovianIcon(Icons.call_end_rounded),
             label: const UiText('挂断'),
           ),
           const SizedBox(height: 22),
@@ -188,7 +191,7 @@ Future<String?> promptMessageLocation(BuildContext context) {
         onChanged: (value) => place = value.trim(),
         decoration: InputDecoration(
           hintText: context.uiLabel('输入地点名称或地址'),
-          prefixIcon: const Icon(Icons.place_outlined),
+          prefixIcon: const JovianIcon(Icons.place_outlined),
         ),
       ),
       actions: [
@@ -294,7 +297,7 @@ Future<void> showLocationMessage(BuildContext context, String place) =>
         title: const UiText('共享位置'),
         content: Row(
           children: [
-            const Icon(Icons.place_outlined, color: messageAccent),
+            const JovianIcon(Icons.place_outlined, color: messageAccent),
             const SizedBox(width: 8),
             Flexible(child: Text(place)),
           ],

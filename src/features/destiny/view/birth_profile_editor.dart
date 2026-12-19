@@ -2,6 +2,7 @@ import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../model/birth_profile_draft.dart';
 import 'birth_display_labels.dart';
 import 'birth_place_picker.dart';
@@ -177,7 +178,7 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
           spacing: 4,
           children: [
             Expanded(child: Text(value ?? context.uiLabel(hint))),
-            const Icon(Icons.chevron_right, size: 18),
+            const JovianIcon(Icons.chevron_right, size: 18),
           ],
         ),
       ),

@@ -82,7 +82,13 @@ void main() {
     await tester.pumpAndSettle();
     Brightness dock() =>
         Theme.of(tester.element(find.byType(NavigationBar))).brightness;
+    final garden = find.image(
+      const AssetImage(SynastryPlayfulGarden.asset),
+      skipOffstage: false,
+    );
     expect(dock(), Brightness.light);
+    expect(garden, findsNothing);
+    expect(find.byType(SynastryFishSchool), findsNothing);
     final entry = tester.getRect(items);
     expect(find.byKey(const ValueKey('synastry-mode-switch')), findsNothing);
     expect(find.text('邀请好友合盘').hitTestable(), findsOneWidget);
@@ -90,6 +96,7 @@ void main() {
     await tester.tap(items);
     await tester.pumpAndSettle();
     expect(dock(), Brightness.dark);
+    expect(garden, findsOneWidget);
     expect(items, findsNothing);
     expect(find.text('邀请好友合盘'), findsNothing);
     expect(tester.getRect(people).topLeft, entry.topLeft);
@@ -107,8 +114,18 @@ void main() {
       lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy),
     );
     final still = tester.widget<SynastryNightOrbit>(orbit).clock.value;
+    final fish = tester.widget<SynastryFishSchool>(
+      find.byType(SynastryFishSchool),
+    );
+    expect(fish.clock.value, still);
+    final sky = tester.widget<SynastryPlayfulGarden>(
+      find.byType(SynastryPlayfulGarden),
+    );
+    final stillSky = sky.clock.value;
     await tester.pump(const Duration(seconds: 2));
     expect(tester.widget<SynastryNightOrbit>(orbit).clock.value, still);
+    expect(fish.clock.value, still);
+    expect(sky.clock.value, stillSky);
     await tester.tap(find.byKey(const ValueKey(JovianTab.destiny)));
     await tester.pumpAndSettle();
     expect(dock(), Brightness.light);
@@ -118,6 +135,8 @@ void main() {
     await tester.tap(people);
     await tester.pumpAndSettle();
     expect(orbit, findsNothing);
+    expect(garden, findsNothing);
+    expect(find.byType(SynastryFishSchool), findsNothing);
     expect(dock(), Brightness.light);
     expect(tester.takeException(), isNull);
   });
@@ -128,13 +147,43 @@ void main() {
     await showPage(tester, size: const Size(430, 932));
     await tester.tap(items);
     await tester.pumpAndSettle();
-    for (final size in const [Size(430, 932), Size(360, 720), Size(844, 390)]) {
+    for (final size in const [
+      Size(430, 932),
+      Size(360, 720),
+      Size(320, 680),
+      Size(844, 390),
+    ]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
       final orbit = tester.getRect(find.byType(SynastryNightOrbit));
+      final swimmers = tester.getRect(
+        find.byKey(const ValueKey('synastry-swimmers')),
+      );
+      expect(swimmers.width, closeTo(size.width, .01));
+      expect(swimmers.center, orbit.center);
+      expect(swimmers.bottom, lessThan(tester.getTopLeft(go).dy));
+      final painting = tester.getRect(
+        find.image(
+          AssetImage(
+            size.width > size.height
+                ? SynastryPlayfulGarden.wideAsset
+                : SynastryPlayfulGarden.asset,
+          ),
+        ),
+      );
+      expect(painting.center.dx, closeTo(orbit.center.dx, .01));
+      expect(painting.contains(orbit.center), isTrue);
+      expect(painting.width, greaterThanOrEqualTo(size.width));
+      final dusk = tester.getRect(
+        find.byKey(const ValueKey('synastry-garden-dusk')),
+      );
+      expect(dusk.width, size.width);
+      expect(dusk.bottom, closeTo(size.height - 80, .01));
       expect(orbit.width, lessThanOrEqualTo(size.width - 12));
       if (size.height > size.width) {
+        expect(painting.width, size.width);
         expect(orbit.height, greaterThan(orbit.width));
+        expect(dusk.contains(tester.getCenter(go)), isTrue);
       }
       expect(orbit.top, greaterThanOrEqualTo(tester.getBottomLeft(people).dy));
       expect(orbit.bottom, lessThan(tester.getTopLeft(go).dy));
@@ -146,7 +195,7 @@ void main() {
   });
 
   testWidgets(
-    'the orbit pauses during editing and continues from the same beat',
+    'the garden and orbit pause during editing and resume from the same beat',
     (tester) async {
       await showPage(tester, motion: true);
       await tester.tap(items);
@@ -155,14 +204,26 @@ void main() {
       final clock = tester
           .widget<SynastryNightOrbit>(find.byType(SynastryNightOrbit))
           .clock;
+      final garden = tester
+          .widget<SynastryPlayfulGarden>(find.byType(SynastryPlayfulGarden))
+          .clock;
+      final fish = tester.widget<SynastryFishSchool>(
+        find.byType(SynastryFishSchool),
+      );
+      expect(fish.clock, same(clock));
+      final button = tester.getRect(go);
       await tester.pump(const Duration(milliseconds: 240));
       await tester.pump(const Duration(milliseconds: 180));
       expect(clock.value, greaterThan(0));
+      expect(garden.value, greaterThan(0));
+      expect(tester.getRect(go), button);
       await tester.tap(add);
       await tester.pumpAndSettle();
       final at = clock.value;
+      final gardenAt = garden.value;
       await tester.pump(const Duration(seconds: 1));
       expect(clock.value, at);
+      expect(garden.value, gardenAt);
       await tester.tap(find.byTooltip('关闭'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 480));
@@ -170,6 +231,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 130));
       expect(clock.value, greaterThan(at));
       expect(clock.value - at, lessThan(.04));
+      expect(garden.value, greaterThan(gardenAt));
+      expect(garden.value - gardenAt, lessThan(.04));
       expect(tester.takeException(), isNull);
     },
   );
@@ -238,7 +301,7 @@ void main() {
       expect(find.text('我的键盘'), findsOneWidget);
       expect(find.text('开始合盘'), findsOneWidget);
       expect(tester.getCenter(go), startPosition);
-      expect(tester.getCenter(edit), right.center);
+      expect((tester.getCenter(edit) - right.center).distance, lessThan(.01));
       await tester.tap(go);
       await tester.pumpAndSettle();
       expect(find.text('手动填写 A 方资料'), findsOneWidget);

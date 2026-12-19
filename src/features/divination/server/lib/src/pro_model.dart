@@ -117,6 +117,30 @@ Map<String, Object> rawChartInput(
   };
 }
 
+// Some responses put the second line of the overview in its own entry.
+Object? _joinOverview(Object? entries) {
+  if (entries is! List || entries.length < 4 || entries.length > 5) {
+    return entries;
+  }
+  String? textOnly(Object? entry) => switch (entry) {
+    {'text': String text} when entry.length == 1 => text.trim(),
+    _ => null,
+  };
+  final overview = textOnly(entries[entries.length - 2]);
+  final action = textOnly(entries.last);
+  if (overview == null ||
+      action == null ||
+      !RegExp(r'^综述\s*[·：:]\s*\S').hasMatch(overview) ||
+      overview.contains('行动建议') ||
+      !RegExp(r'^行动建议\s*[·：:]\s*\S').hasMatch(action)) {
+    return entries;
+  }
+  return [
+    ...entries.take(entries.length - 2),
+    {'text': '$overview\n$action'},
+  ];
+}
+
 Future<ProReport> generateProReport(
   GuideRitualSnapshot task,
   StructuredModelClient client, {
@@ -135,8 +159,11 @@ Future<ProReport> generateProReport(
     instructions: _proInstructions,
     timeout: timeout,
   );
+  final report = output is Map<String, dynamic>
+      ? output.map((key, entries) => MapEntry(key, _joinOverview(entries)))
+      : output;
   try {
-    return parseProReport(output, allowLegacy: false);
+    return parseProReport(report, allowLegacy: false);
   } on FormatException catch (error) {
     throw ModelOutputError(error.message);
   }

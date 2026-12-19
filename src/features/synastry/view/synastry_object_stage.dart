@@ -105,6 +105,13 @@ class _SynastryObjectStageState extends State<SynastryObjectStage>
           Positioned.fill(
             child: SynastryNightOrbit(clock: clock, paired: !empty),
           ),
+          Positioned.fill(
+            child: SynastryFishSchool(
+              clock: clock,
+              radius: _diameter / 2,
+              paired: !empty,
+            ),
+          ),
           ScaleTransition(
             scale: reduced
                 ? const AlwaysStoppedAnimation(1.0)

@@ -5,34 +5,51 @@ import 'package:material_ui/material_ui.dart';
 import '../src/features/fortune/view/fortune_example_orbit.dart';
 import '../src/features/fortune/view/fortune_glass_glyph.dart';
 import '../src/features/fortune/view/fortune_period_palette.dart';
+import '../src/ui/tab_glyph.dart';
 
 void main() {
   final day = fortunePeriodColors(FortunePeriod.day, Brightness.light).orbit;
 
-  test('every fortune pane diffuses its backing under neutral white frost', () {
+  test('fortune and dock artwork share the tinted pane and light rim', () {
     for (final theme in Brightness.values) {
-      for (final motif in FortuneMotif.values) {
-        final painter = FortuneGlyphPainter(motif, theme);
+      final painters = {
+        for (final motif in FortuneMotif.values)
+          motif: FortuneGlyphPainter(motif, theme),
+        for (final shape in TabGlyphShape.values)
+          shape: TabGlyph(shape, selected: true).artwork(theme),
+      };
+      for (final entry in painters.entries) {
         expect(
-          (Canvas canvas) => painter.paint(canvas, const Size.square(64)),
+          (Canvas canvas) => entry.value.paint(canvas, const Size.square(64)),
           paints
-            ..clipPath()
-            ..path(hasMaskFilter: true)
+            ..path(hasMaskFilter: true) // Ground shadow
+            ..path(hasMaskFilter: false) // Exposed back
+            ..path(hasMaskFilter: false) // Back gradient
+            ..path(hasMaskFilter: true) // Frosted overlap
             ..something((method, arguments) {
               if (method != #drawPath) return false;
               final paint = arguments.last as Paint;
               final color = paint.color;
               return paint.shader == null &&
                   paint.maskFilter == null &&
-                  color.r == 1 &&
-                  color.g == 1 &&
-                  color.b == 1 &&
-                  color.a >= .30 &&
-                  color.a < .60;
+                  (color.r != color.g || color.r != color.b) &&
+                  (color.a - (theme == Brightness.dark ? .62 : .47)).abs() <
+                      .01;
             })
-            ..path(hasMaskFilter: true)
+            ..path(hasMaskFilter: false) // Front gradient
+            ..something((method, arguments) {
+              if (method != #drawPath) return false;
+              final paint = arguments.last as Paint;
+              final rim = paint.color;
+              final alpha = theme == Brightness.dark ? .68 : .84;
+              return paint.shader == null &&
+                  rim.r == 1 &&
+                  rim.g == 1 &&
+                  rim.b == 1 &&
+                  (rim.a - alpha).abs() < .01;
+            })
             ..restore(),
-          reason: '$motif in $theme',
+          reason: '${entry.key} in $theme',
         );
       }
     }

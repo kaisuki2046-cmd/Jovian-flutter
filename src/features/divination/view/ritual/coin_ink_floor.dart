@@ -19,10 +19,11 @@ class _CoinInkFloorState extends State<CoinInkFloor>
     with SingleTickerProviderStateMixin {
   late final _current = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 32),
+    // Whole turns keep all three layers continuous across the loop boundary.
+    duration: const Duration(seconds: 144),
   );
   ColorScheme? _colors;
-  List<ui.Picture> _brushwork = const [];
+  _InkDials? _dials;
 
   @override
   void initState() {
@@ -35,11 +36,9 @@ class _CoinInkFloorState extends State<CoinInkFloor>
     super.didChangeDependencies();
     final colors = Theme.of(context).colorScheme;
     if (colors == _colors) return;
-    for (final picture in _brushwork) {
-      picture.dispose();
-    }
+    _dials?.dispose();
     _colors = colors;
-    _brushwork = _InkArrangement.recordBrushwork(colors);
+    _dials = _InkDials(colors);
   }
 
   @override
@@ -56,9 +55,7 @@ class _CoinInkFloorState extends State<CoinInkFloor>
   @override
   void dispose() {
     _current.dispose();
-    for (final picture in _brushwork) {
-      picture.dispose();
-    }
+    _dials?.dispose();
     super.dispose();
   }
 
@@ -66,109 +63,331 @@ class _CoinInkFloorState extends State<CoinInkFloor>
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _InkArrangement(widget.ground, _colors!, _current, _brushwork),
+        painter: _InkArrangement(widget.ground, _current, _dials!),
       ),
     );
   }
 }
 
-typedef _BrushStroke = ({Path path, double opacity});
-
 class _InkArrangement extends CustomPainter {
-  _InkArrangement(this.ground, this.colors, this.flow, this.brushwork)
-    : super(repaint: flow);
+  _InkArrangement(this.ground, this.flow, this.dials) : super(repaint: flow);
 
   final CoinGround ground;
-  final ColorScheme colors;
   final Animation<double> flow;
-  final List<ui.Picture> brushwork;
-
-  static const _taijiRadius = .416;
-  // One bit per line, from the outside edge toward the center.
-  static const _trigrams = [7, 6, 2, 4, 0, 1, 5, 3];
-  static final _taiji = _taijiPath();
-  static final _wash = _makeBrushwork();
-
-  static List<ui.Picture> recordBrushwork(ColorScheme colors) {
-    final density = colors.brightness == Brightness.dark ? .80 : 1.0;
-    final ink = colors.onSurface;
-    final paint = Paint();
-    return _wash
-        .map((layer) {
-          final recorder = ui.PictureRecorder();
-          final canvas = Canvas(recorder);
-          for (final stroke in layer) {
-            canvas.drawPath(
-              stroke.path,
-              paint..color = ink.withValues(alpha: stroke.opacity * density),
-            );
-          }
-          return recorder.endRecording();
-        })
-        .toList(growable: false);
-  }
+  final _InkDials dials;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final angle = -2 * math.pi * flow.value;
-    final ink = colors.onSurface;
-    final dark = colors.brightness == Brightness.dark;
+    final phase = 2 * math.pi * flow.value;
     canvas.save();
+    // Rotate within the coin plane, before projecting it into the scene.
     canvas.transform(ground.transform.storage);
     canvas.scale(ground.radius);
+    // Expand towards the open space above the coins. Keep the foreground
+    // point inside the stage even when the shorter layouts tilt the floor.
+    canvas.translate(0, -.19);
+    canvas.scale(1.04, 1.16);
+    canvas.save();
+    canvas.rotate(phase * 3);
+    canvas.drawPicture(dials.sun);
+    canvas.restore();
+    canvas.save();
+    canvas.rotate(math.pi / 4 - phase * 2);
+    canvas.drawPicture(dials.moon);
+    canvas.restore();
+    canvas.scale(1.05);
+    canvas.drawPicture(dials.bagua);
+    canvas.rotate(phase * 8);
+    canvas.drawPicture(dials.taiji);
+    canvas.restore();
+  }
 
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = .0045
-      ..color = ink.withValues(alpha: dark ? .18 : .21);
-    canvas.drawCircle(Offset.zero, .946, ring);
-    canvas.drawCircle(Offset.zero, .798, ring..strokeWidth = .003);
+  @override
+  bool shouldRepaint(_InkArrangement old) =>
+      old.ground != ground || old.dials != dials || old.flow != flow;
+}
 
-    final brush = Paint();
-    for (final (index, layer) in brushwork.indexed) {
-      canvas.save();
-      canvas.rotate(angle + math.sin(angle + index * 1.7) * .12);
-      canvas.drawPicture(layer);
-      canvas.restore();
+// Record each wash once. The dry brush and ink flecks stay attached to the
+// paper as it turns, so animation ticks only need to position the layers.
+class _InkDials {
+  _InkDials(ColorScheme colors)
+    : _paper = colors.surfaceContainerLow,
+      _ink = colors.onSurface,
+      _density = colors.brightness == Brightness.dark ? .78 : 1.0 {
+    sun = _record((canvas) => _square(canvas, lunar: false));
+    moon = _record((canvas) => _square(canvas, lunar: true));
+    bagua = _record(_octagon);
+    taiji = _record(_taiji);
+  }
+
+  final Color _paper, _ink;
+  final double _density;
+  late final ui.Picture sun, moon, bagua, taiji;
+
+  void dispose() {
+    sun.dispose();
+    moon.dispose();
+    bagua.dispose();
+    taiji.dispose();
+  }
+
+  static ui.Picture _record(void Function(Canvas) draw) {
+    final recorder = ui.PictureRecorder();
+    draw(Canvas(recorder));
+    return recorder.endRecording();
+  }
+
+  Color _tone(double opacity) => _ink.withValues(alpha: opacity * _density);
+  Paint _fill(double opacity) => Paint()..color = _tone(opacity);
+  Paint _line(double width, double opacity) => _fill(opacity)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width;
+
+  void _square(Canvas canvas, {required bool lunar}) {
+    final random = math.Random(lunar ? 23 : 86);
+    final side = lunar ? .661 : .697;
+    final tip = side * math.sqrt2;
+    final rim = Rect.fromLTRB(-side, -side, side, side);
+    final frame = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rim)
+      ..addRect(rim.deflate(.114));
+    final wash = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [_tone(.27), _tone(.08), _tone(.22), _tone(.09), _tone(.25)],
+        stops: const [0, .32, .58, .76, 1],
+      ).createShader(rim);
+    canvas.drawPath(frame, wash);
+    canvas.drawRect(rim.deflate(.012), _line(.009, .18));
+    canvas.drawRect(rim.deflate(.026), _line(.008, 1)..color = _paper);
+    canvas.drawRect(rim.deflate(.102), _line(.008, .20));
+
+    for (var edge = 0; edge < 4; edge++) {
+      _dryBrush(canvas, random, side);
+      canvas.rotate(math.pi / 2);
     }
 
-    canvas.save();
-    canvas.rotate(angle - .22);
-    final pigment = ink.withValues(alpha: dark ? .78 : .94);
-    canvas.drawCircle(Offset.zero, _taijiRadius, brush..color = colors.surface);
-    canvas.drawPath(_taiji, brush..color = pigment);
-    canvas.drawCircle(const Offset(0, .208), .048, brush);
-    canvas.drawCircle(
-      const Offset(0, -.208),
-      .048,
-      brush..color = colors.surface,
-    );
-    canvas.drawCircle(
-      Offset.zero,
-      _taijiRadius,
-      ring..color = ink.withValues(alpha: .30),
-    );
-    canvas.restore();
+    // Each point holds a different seal on the two wheels. The pale gutter
+    // between seals keeps their silhouettes legible as they cross.
+    canvas.rotate(math.pi / 4);
+    final seal = Path()
+      ..addPolygon([
+        Offset(0, -tip + .036),
+        Offset(.195, -tip + .231),
+        Offset(-.195, -tip + .231),
+      ], true);
+    final cut = Paint()..color = _paper;
+    final keyline = _line(.008, 1)..color = _paper;
+    final center = Offset(0, -tip + .119);
+    final sealInk = _paperWash(.31);
+    for (var point = 0; point < 4; point++) {
+      canvas.drawPath(seal, sealInk);
+      canvas.drawPath(seal, keyline);
+      canvas.drawCircle(center, .044, keyline);
+      if (lunar) {
+        canvas.drawCircle(center, .032, cut);
+        canvas.drawCircle(
+          center.translate(.014, -.010),
+          .029,
+          Paint()..color = Color.alphaBlend(_tone(.34), _paper),
+        );
+      } else {
+        for (final x in [-.014, .014]) {
+          for (final y in [-.014, .014]) {
+            canvas.drawCircle(center.translate(x, y), .010, cut);
+          }
+        }
+      }
+      canvas.drawLine(
+        center.translate(0, .044),
+        center.translate(0, .094),
+        keyline,
+      );
+      for (final sign in [-1, 1]) {
+        final curl = Path()
+          ..moveTo(sign * .116, -tip + .208)
+          ..quadraticBezierTo(sign * .067, -tip + .145, 0, -tip + .202)
+          ..quadraticBezierTo(
+            sign * .058,
+            -tip + .171,
+            sign * .065,
+            -tip + .208,
+          )
+          ..close();
+        canvas.drawPath(curl, cut);
+      }
+      canvas.rotate(math.pi / 2);
+    }
+  }
 
-    ring
-      ..color = ink.withValues(alpha: dark ? .51 : .57)
-      ..strokeWidth = .010;
+  void _dryBrush(Canvas canvas, math.Random random, double side) {
+    final paper = Paint();
+    for (var i = 0; i < 24; i++) {
+      final start = -side + random.nextDouble() * .24;
+      final end = side - random.nextDouble() * .56;
+      final y = -side + .16 * random.nextDouble() - .045;
+      final w = (.003 + random.nextDouble() * .014) * (i < 6 ? 2.7 : .8);
+      final streak = Path()
+        ..moveTo(start, y)
+        ..quadraticBezierTo(-.25, y - w, end, y + .007)
+        ..quadraticBezierTo(.15, y + w, start, y);
+      final color = i.isEven ? _tone(.10) : _paper.withValues(alpha: .37);
+      canvas.drawPath(streak, paper..color = color);
+    }
+    for (var i = 0; i < 44; i++) {
+      final x = (random.nextDouble() * 2 - 1) * side;
+      final y = -side + (random.nextDouble() - .50) * .19;
+      final radius = .0015 + .0075 * math.pow(random.nextDouble(), 3);
+      canvas.drawCircle(
+        Offset(x, y),
+        radius,
+        paper..color = _tone(.06 + .21 * random.nextDouble()),
+      );
+    }
+  }
+
+  Paint _paperWash(double strength) => Paint()
+    ..shader = ui.Gradient.linear(
+      const Offset(-.11, -.05),
+      const Offset(.09, .05),
+      [
+        for (final weight in [1.13, .70, 1.0, .82, 1.06])
+          Color.alphaBlend(_tone(strength * weight), _paper),
+      ],
+      const [0, .22, .47, .65, 1],
+      ui.TileMode.mirror,
+    );
+
+  // One bit per line, from the outside edge toward the center.
+  static const _trigrams = [7, 6, 2, 4, 0, 1, 5, 3];
+  static const _taijiRadius = .293;
+
+  void _octagon(Canvas canvas) {
+    // The paper underneath the trigrams masks the moving inner edges.
+    Path octagon(double apothem) => Path()
+      ..addPolygon([
+        for (var i = 0; i < 8; i++)
+          Offset.fromDirection(
+            (2 * i + 1) * math.pi / 8,
+            apothem / math.cos(math.pi / 8),
+          ),
+      ], true);
+    final paper = Paint()..color = _paper;
+    canvas.drawPath(octagon(.686), paper);
+    canvas.drawPath(octagon(.675), _line(.009, .32));
+    canvas.drawPath(octagon(.646), _line(.032, .19));
+    canvas.drawPath(octagon(.565), _line(.008, .26));
+    canvas.drawPath(octagon(.546), _line(.014, .20));
+    _ringWash(canvas);
+
+    final bar = _line(.016, 1)..color = _paper;
+    final tablet = Rect.fromCenter(
+      center: const Offset(0, -.618),
+      width: .232,
+      height: .116,
+    );
+    final pigment = _paperWash(.40);
     for (final (index, pattern) in _trigrams.indexed) {
       canvas.save();
       canvas.rotate(index * math.pi / 4);
+      canvas.drawRect(tablet.inflate(.009), paper);
+      canvas.drawRect(tablet, pigment);
       for (var line = 0; line < 3; line++) {
-        final y = -.908 + line * .031;
+        final y = -.648 + line * .030;
         if ((pattern & (1 << (2 - line))) != 0) {
-          canvas.drawLine(Offset(-.063, y), Offset(.063, y), ring);
+          canvas.drawLine(Offset(-.076, y), Offset(.076, y), bar);
         } else {
-          canvas.drawLine(Offset(-.063, y), Offset(-.016, y), ring);
-          canvas.drawLine(Offset(.016, y), Offset(.063, y), ring);
+          canvas.drawLine(Offset(-.076, y), Offset(-.018, y), bar);
+          canvas.drawLine(Offset(.018, y), Offset(.076, y), bar);
         }
+      }
+      // Leave narrow paper gaps between the eight arcs.
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset.zero, radius: .465),
+        -5 * math.pi / 8 + .026,
+        math.pi / 4 - .052,
+        false,
+        _line(.043, .27),
+      );
+      if (index.isOdd) {
+        canvas.translate(0, -.504);
+        canvas.drawCircle(Offset.zero, .080, paper);
+        canvas.drawCircle(Offset.zero, .071, pigment);
+        final cloud = Path()
+          ..moveTo(-.046, .014)
+          ..cubicTo(-.026, -.044, .003, .026, .035, -.038)
+          ..cubicTo(.030, .020, -.014, -.008, -.046, .014);
+        canvas.drawPath(cloud, paper);
+        canvas.translate(.010, .024);
+        canvas.drawPath(cloud, paper);
+      } else {
+        canvas.drawCircle(const Offset(0, -.510), .014, _fill(.42));
       }
       canvas.restore();
     }
-    canvas.restore();
+
+    canvas.drawCircle(Offset.zero, .500, _line(.007, .27));
+    canvas.drawCircle(Offset.zero, .424, _line(.011, .27));
+    canvas.drawCircle(Offset.zero, .395, _line(.028, .18));
+    canvas.drawCircle(Offset.zero, .375, _line(.006, .34));
+    final ray = Path()
+      ..addPolygon(const [
+        Offset(-.023, -_taijiRadius - .016),
+        Offset(0, -.370),
+        Offset(.023, -_taijiRadius - .016),
+      ], true);
+    for (var i = 0; i < 32; i++) {
+      canvas.drawPath(ray, _fill(i.isEven ? .31 : .22));
+      canvas.drawLine(
+        const Offset(0, -.375),
+        const Offset(0, -.415),
+        _line(.006, .30),
+      );
+      canvas.rotate(math.pi / 16);
+    }
+  }
+
+  void _taiji(Canvas canvas) {
+    final paper = Paint()..color = _paper;
+    canvas.drawCircle(Offset.zero, _taijiRadius, paper);
+    canvas.drawPath(_taijiPath(), _paperWash(.39));
+    const eye = _taijiRadius * .13;
+    canvas.drawCircle(const Offset(0, _taijiRadius / 2), eye, _fill(.39));
+    canvas.drawCircle(const Offset(0, -_taijiRadius / 2), eye, paper);
+    canvas.drawCircle(Offset.zero, _taijiRadius, _line(.011, .32));
+  }
+
+  void _ringWash(Canvas canvas) {
+    final random = math.Random(123);
+    final brush = Paint();
+    for (var i = 0; i < 56; i++) {
+      final radius = (i < 24 ? .25 : .58) + .25 * random.nextDouble();
+      final width = i.isEven
+          ? .003 + .009 * random.nextDouble()
+          : .02 + .067 * random.nextDouble();
+      final start = 2 * math.pi * random.nextDouble();
+      final length = 1.3 + 3 * random.nextDouble();
+      final inside = <Offset>[];
+      final outside = <Offset>[];
+      for (var sample = 0; sample <= 48; sample++) {
+        final t = sample / 48;
+        final ray = Offset.fromDirection(start + t * length);
+        final distance =
+            radius +
+            .07 * t +
+            .014 * math.sin(12 * t) +
+            .016 * random.nextDouble();
+        final w = width * math.sin(math.pi * t);
+        inside.add(ray * (distance - w));
+        outside.add(ray * (distance + w));
+      }
+      canvas.drawPath(
+        Path()..addPolygon([...inside, ...outside.reversed], true),
+        brush..color = _tone(.022 + .057 * random.nextDouble()),
+      );
+    }
   }
 
   static Path _taijiPath() {
@@ -195,72 +414,4 @@ class _InkArrangement extends CustomPainter {
       )
       ..close();
   }
-
-  static List<List<_BrushStroke>> _makeBrushwork() {
-    final random = math.Random(86);
-    final layers = <List<_BrushStroke>>[];
-    for (final (start, arc, radius, spread, strength) in const [
-      (-2.72, 4.06, .45, .20, .47),
-      (1.56, 3.10, .49, .22, .34),
-      (-.90, 4.70, .59, .32, .21),
-      (2.72, 2.40, .62, .33, .24),
-      (-2.24, 2.30, .72, .23, .13),
-    ]) {
-      final strokes = <_BrushStroke>[];
-      for (var strand = 0; strand < 23; strand++) {
-        final broad = strand < 4;
-        final strandWidth = broad
-            ? .013 + random.nextDouble() * .031
-            : .002 + random.nextDouble() * .005;
-        final startOffset = random.nextDouble() * .52;
-        final length = arc * (.55 + random.nextDouble() * .45);
-        final radiusOffset = (random.nextDouble() - .46) * .13;
-        final ripple = random.nextDouble() * math.pi * 2;
-        final left = <Offset>[];
-        final right = <Offset>[];
-        for (var sample = 0; sample <= 62; sample++) {
-          final t = sample / 62;
-          final angle = start + startOffset + length * t;
-          final center =
-              radius +
-              radiusOffset +
-              spread * t +
-              .023 * math.sin(angle * 2 + ripple) +
-              .012 * math.sin(angle * 5 - ripple);
-          final taper = math.pow(math.sin(t * math.pi), .68).toDouble();
-          final width =
-              strandWidth * taper * (.69 + .31 * math.sin(9 * t + ripple));
-          final radial = Offset(math.cos(angle), math.sin(angle));
-          left.add(radial * (center - width));
-          right.add(radial * (center + width));
-        }
-        final stroke = Path()..addPolygon([...left, ...right.reversed], true);
-        strokes.add((
-          path: stroke,
-          opacity:
-              strength *
-              (broad ? .38 : .34) *
-              (.42 + random.nextDouble() * .58),
-        ));
-      }
-      for (var dot = 0; dot < 16; dot++) {
-        final angle = start + random.nextDouble() * arc;
-        final depth = radius + spread * .33 + random.nextDouble() * .19;
-        final center = Offset(math.cos(angle), math.sin(angle)) * depth;
-        final dotRadius =
-            .002 + .009 * random.nextDouble() * random.nextDouble();
-        strokes.add((
-          path: Path()
-            ..addOval(Rect.fromCircle(center: center, radius: dotRadius)),
-          opacity: strength * (.30 + random.nextDouble() * .46),
-        ));
-      }
-      layers.add(strokes);
-    }
-    return layers;
-  }
-
-  @override
-  bool shouldRepaint(_InkArrangement old) =>
-      old.ground != ground || old.colors != colors || old.flow != flow;
 }

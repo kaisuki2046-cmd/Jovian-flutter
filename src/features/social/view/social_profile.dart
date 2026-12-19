@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../../../ui/uid_copy_button.dart';
 
 import '../../account/account.dart';
@@ -191,10 +192,10 @@ class SocialProfileTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+          leading: const CircleAvatar(child: JovianIcon(Icons.person_outline)),
           title: _ProfileName(profile),
           subtitle: profile.uid == null ? null : Text('UID ${profile.uid}'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const JovianIcon(Icons.chevron_right),
           onTap: onTap,
         ),
         if (followAction case final action?)
@@ -392,7 +393,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                     children: [
                       const CircleAvatar(
                         radius: 24,
-                        child: Icon(Icons.person_outline),
+                        child: JovianIcon(Icons.person_outline),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -404,6 +405,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                       if (!_own)
                         PopupMenuButton<String>(
                           enabled: !_busy,
+                          icon: const JovianIcon(Icons.more_horiz_rounded),
                           tooltip: context.uiLabel('更多操作'),
                           onSelected: (action) =>
                               action == 'block' ? _block() : _report(),
@@ -572,6 +574,7 @@ class _ReportDialogState extends State<_ReportDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           DropdownButtonFormField<SocialReportReason>(
+            icon: const JovianIcon(Icons.expand_more),
             isExpanded: true,
             decoration: InputDecoration(labelText: context.uiLabel('举报原因')),
             items: [

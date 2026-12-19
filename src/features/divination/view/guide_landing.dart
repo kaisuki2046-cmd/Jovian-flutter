@@ -15,6 +15,7 @@ import '../../../ui/tab_dock.dart'
 import 'guide_assistant_sprite.dart' show guideMotionEnabled;
 import 'guide_assistant_speech.dart';
 import 'guide_glow.dart';
+import 'guide_weather.dart';
 
 /// The landing screen from the supplied design, hosted by the guide scaffold.
 class GuideLanding extends StatelessWidget {
@@ -37,6 +38,7 @@ class GuideLanding extends StatelessWidget {
     this.hasAttachments = false,
     this.pausedQuestion,
     this.ambientMotion = true,
+    this.active = true,
     this.title = '想问什么？',
     this.hintText = '输入你想测算的问题…',
   });
@@ -55,6 +57,7 @@ class GuideLanding extends StatelessWidget {
   final bool canSendText, hasAttachments;
   final String? pausedQuestion;
   final bool ambientMotion;
+  final bool active;
   final String title;
   final String hintText;
 
@@ -66,9 +69,29 @@ class GuideLanding extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GuideWeatherStage(
+    active: active,
+    ambientMotion: ambientMotion,
+    builder: _landing,
+  );
+
+  Widget _landing(
+    BuildContext context,
+    GuideWeather weather,
+    Widget weatherButton,
+  ) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? const Color(0xffffedf6) : const Color(0xff302334);
+    final deepSky = weather.sky.deepSky;
+    final skyInk = deepSky ? Colors.white : ink;
+    final buttonTheme = OutlinedButtonTheme.of(context);
+    final detailsTheme = !dark && deepSky
+        ? OutlinedButtonThemeData(
+            style: (buttonTheme.style ?? const ButtonStyle()).copyWith(
+              backgroundColor: const WidgetStatePropertyAll(Color(0xa6ffffff)),
+            ),
+          )
+        : buttonTheme;
     final muted = dark ? const Color(0xffd0baca) : const Color(0xff6a5268);
     final accent = dark ? const Color(0xffedb2d0) : const Color(0xff733f62);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -121,7 +144,13 @@ class GuideLanding extends StatelessWidget {
                   math.min(glow.width, width - 2 * jovianPageGutter),
                 ),
                 height: glowHeight,
-                child: _LandingGlow(dark: dark, ambientMotion: ambientMotion),
+                child: Opacity(
+                  opacity: .42,
+                  child: _LandingGlow(
+                    dark: dark,
+                    ambientMotion: ambientMotion && active,
+                  ),
+                ),
               ),
               Positioned(
                 top: contentTop,
@@ -160,7 +189,16 @@ class GuideLanding extends StatelessWidget {
                                         fontFamilyFallback: const [
                                           'JovianSansSC',
                                         ],
-                                        color: ink,
+                                        color: skyInk,
+                                        shadows: deepSky
+                                            ? const [
+                                                Shadow(
+                                                  color: Color(0x66788ca5),
+                                                  blurRadius: 6,
+                                                  offset: Offset(0, 2),
+                                                ),
+                                              ]
+                                            : null,
                                         fontSize: width < 350 ? 30 : 35,
                                         fontWeight: FontWeight.w600,
                                         height: 1.19,
@@ -210,9 +248,12 @@ class GuideLanding extends StatelessWidget {
                                   if (details.isNotEmpty)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 8),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: details,
+                                      child: OutlinedButtonTheme(
+                                        data: detailsTheme,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: details,
+                                        ),
                                       ),
                                     ),
                                 ],
@@ -224,24 +265,27 @@ class GuideLanding extends StatelessWidget {
                       ),
                     ),
                     Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: assistantWidth,
-                            ),
-                            child: IgnorePointer(
-                              ignoring: keyboard > 0,
-                              child: GuideAssistantSpeech(
-                                ambientMotion: ambientMotion,
-                                enabled: keyboard == 0 && !isSending,
-                                insets: EdgeInsets.fromLTRB(
-                                  safeSides.left,
-                                  contentTop,
-                                  safeSides.right,
-                                  dockSpace,
+                      child: ClipRect(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: assistantWidth,
+                              ),
+                              child: IgnorePointer(
+                                ignoring: keyboard > 0,
+                                child: GuideAssistantSpeech(
+                                  weather: weather,
+                                  ambientMotion: ambientMotion && active,
+                                  enabled: keyboard == 0 && !isSending,
+                                  insets: EdgeInsets.fromLTRB(
+                                    safeSides.left,
+                                    contentTop,
+                                    safeSides.right,
+                                    dockSpace,
+                                  ),
                                 ),
                               ),
                             ),
@@ -275,19 +319,20 @@ class GuideLanding extends StatelessWidget {
                                   SizedBox(
                                     width: actions.width,
                                     child: IconTheme.merge(
-                                      data: IconThemeData(color: ink),
+                                      data: IconThemeData(color: skyInk),
                                       child: button,
                                     ),
                                   ),
                               ],
                             ),
+                            Expanded(child: Center(child: weatherButton)),
                             SizedBox(
                               width: actions.width,
                               child: IconButton(
                                 style: bareIconStyle,
                                 tooltip: context.uiLabel('新对话'),
                                 onPressed: onNewQuestion,
-                                color: ink,
+                                color: skyInk,
                                 iconSize: actions.iconSize,
                                 icon: const JovianIcon(
                                   Icons.add_comment_outlined,
@@ -353,70 +398,73 @@ class _Composer extends StatelessWidget {
   Widget build(BuildContext context) => FrostedGlass.control(
     key: const ValueKey('guide-composer-glass'),
     softBackdrop: true,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-      child: Row(
-        key: const ValueKey('guide-composer-row'),
-        children: [
-          SizedBox(
-            width: _actionWidth,
-            child: IconTheme.merge(
-              data: IconThemeData(color: ink),
-              child: actionButton ?? const SizedBox.shrink(),
+    child: ColoredBox(
+      color: dark ? Colors.transparent : const Color(0x98ffffff),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+        child: Row(
+          key: const ValueKey('guide-composer-row'),
+          children: [
+            SizedBox(
+              width: _actionWidth,
+              child: IconTheme.merge(
+                data: IconThemeData(color: ink),
+                child: actionButton ?? const SizedBox.shrink(),
+              ),
             ),
-          ),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: Listenable.merge([focusNode]),
-              builder: (context, _) => Semantics(
-                label: context.uiLabel('你的问题'),
-                child: TextFormField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  readOnly: busy,
-                  canRequestFocus: !busy,
-                  minLines: 1,
-                  maxLines: 3,
-                  maxLength: guideQuestionMaxLength,
-                  validator: (value) => validateGuideQuestion(value ?? ''),
-                  textInputAction: TextInputAction.send,
-                  keyboardType: TextInputType.text,
-                  onFieldSubmitted: send,
-                  cursorColor: accent,
-                  textAlign: TextAlign.center,
-                  style: _questionStyle(ink),
-                  decoration: InputDecoration(
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 13,
-                    ),
-                    hint: focusNode?.hasFocus == true
-                        ? null
-                        : FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.center,
-                            child: Text(
-                              context.uiLabel(hint),
-                              textAlign: TextAlign.center,
-                              softWrap: false,
-                              style: _questionStyle(muted),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: Listenable.merge([focusNode]),
+                builder: (context, _) => Semantics(
+                  label: context.uiLabel('你的问题'),
+                  child: TextFormField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    readOnly: busy,
+                    canRequestFocus: !busy,
+                    minLines: 1,
+                    maxLines: 3,
+                    maxLength: guideQuestionMaxLength,
+                    validator: (value) => validateGuideQuestion(value ?? ''),
+                    textInputAction: TextInputAction.send,
+                    keyboardType: TextInputType.text,
+                    onFieldSubmitted: send,
+                    cursorColor: accent,
+                    textAlign: TextAlign.center,
+                    style: _questionStyle(ink),
+                    decoration: InputDecoration(
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 13,
+                      ),
+                      hint: focusNode?.hasFocus == true
+                          ? null
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.center,
+                              child: Text(
+                                context.uiLabel(hint),
+                                textAlign: TextAlign.center,
+                                softWrap: false,
+                                style: _questionStyle(muted),
+                              ),
                             ),
-                          ),
-                    hintMaxLines: 1,
-                    counterText: '',
-                    errorMaxLines: 3,
-                    hintStyle: _questionStyle(muted),
+                      hintMaxLines: 1,
+                      counterText: '',
+                      errorMaxLines: 3,
+                      hintStyle: _questionStyle(muted),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          SizedBox(width: _actionWidth, child: _trailingAction(context)),
-        ],
+            SizedBox(width: _actionWidth, child: _trailingAction(context)),
+          ],
+        ),
       ),
     ),
   );

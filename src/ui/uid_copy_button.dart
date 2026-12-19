@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'interface_language.dart';
+import 'jovian_icon.dart';
 
 class UidCopyButton extends StatelessWidget {
   const UidCopyButton({super.key, required this.uid});
@@ -47,7 +48,7 @@ class UidCopyButton extends StatelessWidget {
                       'UID $uid',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const Icon(Icons.copy_outlined, size: 14),
+                    const JovianIcon(Icons.copy_outlined, size: 14),
                   ],
                 ),
               ),

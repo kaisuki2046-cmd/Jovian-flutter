@@ -68,7 +68,7 @@ Future<void> _showSheet(
                 ),
                 IconButton(
                   tooltip: '关闭',
-                  icon: const Icon(Icons.close_rounded, color: _ink),
+                  icon: const JovianIcon(Icons.close_rounded, color: _ink),
                   onPressed: () => Navigator.pop(sheet),
                 ),
               ],
@@ -138,7 +138,7 @@ class _SouvenirState extends State<_Souvenir> {
                 child: Row(
                   children: [
                     Expanded(child: Text(option.label, style: _type(15))),
-                    Icon(Icons.send_outlined, color: s.accent, size: 18),
+                    JovianIcon(Icons.send_outlined, color: s.accent, size: 18),
                   ],
                 ),
               ),

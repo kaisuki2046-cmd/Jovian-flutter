@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/jovian_icon.dart';
 import '../control/playful_download.dart';
 import '../model/playful_sample.dart';
 import '../model/playful_rarity.dart';
@@ -165,7 +166,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                       IconButton(
                         tooltip: widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(
+                        icon: const JovianIcon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 19,
                           color: _ink,
@@ -187,7 +188,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                           padding: const EdgeInsets.symmetric(horizontal: 13),
                           minimumSize: const Size(68, 34),
                         ),
-                        icon: const Icon(Icons.ios_share_rounded, size: 17),
+                        icon: const JovianIcon(Icons.ios_share_rounded, size: 17),
                         label: Text('分享', style: _type(14)),
                       ),
                     ],
@@ -209,7 +210,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      const Icon(
+                                      const JovianIcon(
                                         Icons.auto_awesome,
                                         color: _ink,
                                         size: 16,
@@ -235,7 +236,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                         ),
                                       ),
                                       const SizedBox(width: 7),
-                                      const Icon(
+                                      const JovianIcon(
                                         Icons.auto_awesome,
                                         color: _ink,
                                         size: 16,
@@ -243,24 +244,10 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                     ],
                                   ),
                                   SizedBox(height: gap * .8),
-                                  Transform.rotate(
-                                    angle: -.038,
-                                    child: _Highlight(
-                                      sample.title,
-                                      short ? 32 : 38,
-                                      _sun,
-                                      pen: true,
-                                    ),
-                                  ),
+                                  _StampedTitle(sample, compact: short),
                                   SizedBox(height: gap),
                                   _Illustration(sample),
-                                  SizedBox(
-                                    height: short ? 58 : 68,
-                                    child: FittedBox(
-                                      child: _RarityStamp(sample),
-                                    ),
-                                  ),
-                                  SizedBox(height: gap * .45),
+                                  SizedBox(height: gap * 1.25),
                                   Text(
                                     outcome.setup,
                                     style: _type(16),
@@ -277,7 +264,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                   SizedBox(height: gap * .5),
                                   Row(
                                     children: [
-                                      const Icon(
+                                      const JovianIcon(
                                         Icons.pie_chart_outline_rounded,
                                         size: 22,
                                         color: _ink,
@@ -311,7 +298,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                                 color: sample.accent,
                                               ),
                                             ),
-                                            Icon(
+                                            JovianIcon(
                                               _expanded
                                                   ? Icons.expand_less_rounded
                                                   : Icons.expand_more_rounded,
@@ -390,7 +377,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                             color: sample.accent,
                                           ),
                                         ),
-                                        Icon(
+                                        JovianIcon(
                                           Icons.chevron_right_rounded,
                                           color: sample.accent,
                                           size: 18,
@@ -474,7 +461,7 @@ class _Details extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(
+                  JovianIcon(
                     index == selected
                         ? Icons.radio_button_checked
                         : Icons.radio_button_off,
@@ -511,7 +498,7 @@ class _Meter extends StatelessWidget {
     padding: EdgeInsets.symmetric(vertical: short ? 2 : 4),
     child: Row(
       children: [
-        Icon(
+        JovianIcon(
           [
             Icons.favorite_border_rounded,
             Icons.bolt_rounded,
@@ -581,7 +568,7 @@ class _YellowButton extends StatelessWidget {
         minimumSize: const Size(double.infinity, 52),
       ),
       onPressed: onPressed,
-      icon: Icon(icon, size: 21),
+      icon: JovianIcon(icon, size: 21),
       label: Text(label, style: _type(17, weight: FontWeight.w800)),
     ),
   );

@@ -20,7 +20,7 @@ enum ReadingReportMethod {
 
 final _actionHeading = RegExp(r'(?:^|[。！？!?；;.,，\s])行动建议(?=\s*[·•・:：])');
 final _basisHeading = RegExp(
-  r'^\s*(?:现状|关键影响|趋势|本卦(?:与体用)?|互卦|变卦|体用|世应|世爻|应爻|动爻(?:与变卦)?)\s*[·•・:：]',
+  r'^\s*(?:(?:现状|关键影响|趋势)\s*[·•・:：]|[本互变体用之]卦|体用|世应|[世应动初二三四五上]爻)',
 );
 final _sentenceEnd = RegExp(r'(?:[。！？!?]+|\.(?=\s|$)|\r?\n)[」』”’）)]*');
 final _overviewHeading = RegExp(r'^(综述|小结)(?=\s*[·•・:：])');
@@ -41,10 +41,11 @@ final _readingCue = RegExp(
 final _han = RegExp(r'[\u3400-\u9fff]');
 const _boldStyle = TextStyle(fontWeight: FontWeight.w700);
 
-TextStyle? _readingBody(TextTheme theme) => theme.bodyMedium?.copyWith(
-  fontSize: (theme.bodyMedium?.fontSize ?? 14) + 1,
-  height: 1.62,
-);
+TextStyle readingBodyStyle(TextTheme theme) =>
+    (theme.bodyMedium ?? const TextStyle()).copyWith(
+      fontSize: (theme.bodyMedium?.fontSize ?? 14) + 1,
+      height: 1.62,
+    );
 
 class ReadingReportSection extends StatelessWidget {
   const ReadingReportSection({
@@ -61,12 +62,17 @@ class ReadingReportSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final basisColor = theme.colorScheme.onSurfaceVariant;
     final bodyColor = theme.brightness == Brightness.dark
         ? const Color(0xffededed)
         : const Color(0xff191814);
-    final bodyStyle = _readingBody(theme.textTheme)?.copyWith(color: bodyColor);
-    final overviewStyle = TextStyle(fontSize: (bodyStyle?.fontSize ?? 15) + 2);
+    final bodyStyle = readingBodyStyle(
+      theme.textTheme,
+    ).copyWith(color: bodyColor);
+    final basisStyle = TextStyle(
+      fontSize: bodyStyle.fontSize! - 2,
+      color: Color.lerp(theme.colorScheme.onSurfaceVariant, Colors.white, .17),
+    );
+    final overviewStyle = TextStyle(fontSize: bodyStyle.fontSize! + 2);
     final current = report;
     return DefaultTextStyle.merge(
       style: bodyStyle,
@@ -83,7 +89,7 @@ class ReadingReportSection extends StatelessWidget {
                 if (paragraphIndex == null || paragraphIndex == index)
                   ..._readingParagraph(
                     splitProText(paragraph.text),
-                    basisColor,
+                    basisStyle: basisStyle,
                     overviewStyle: overviewStyle,
                     hasBasis: paragraph.detail != null,
                   ),
@@ -93,13 +99,13 @@ class ReadingReportSection extends StatelessWidget {
                 if (line.trim().isNotEmpty)
                   ..._readingParagraph(
                     splitProText(line.trim()),
-                    basisColor,
+                    basisStyle: basisStyle,
                     overviewStyle: overviewStyle,
                   ),
             ],
             LegacyProReport(:final sections) => _readingParagraph(
               _archivedParts(sections[method.name]!),
-              basisColor,
+              basisStyle: basisStyle,
               overviewStyle: overviewStyle,
             ),
           },
@@ -113,23 +119,37 @@ class ReadingReportSection extends StatelessWidget {
 }
 
 class ReadingReportDetails extends StatelessWidget {
-  const ReadingReportDetails({super.key, required this.paragraphs});
+  const ReadingReportDetails({super.key, required this.facts});
 
-  final List<String> paragraphs;
+  final List<(String, String)> facts;
 
   @override
-  Widget build(BuildContext context) => DefaultTextStyle.merge(
-    style: _readingBody(Theme.of(context).textTheme),
-    textAlign: TextAlign.start,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final valueStyle = theme.textTheme.bodyMedium?.copyWith(height: 1.55);
+    final labelStyle = valueStyle?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w600,
+    );
+    return Table(
+      columnWidths: const {0: IntrinsicColumnWidth()},
       children: [
-        for (final paragraph in paragraphs)
-          _render(splitProText(paragraph), supplementEmphasis: true),
+        for (final (label, value) in facts)
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 12, bottom: 6),
+                child: Text(label, style: labelStyle),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(value, style: valueStyle),
+              ),
+            ],
+          ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 class GuideFollowUpReply extends StatefulWidget {
@@ -267,9 +287,9 @@ class _EvidenceSource extends StatelessWidget {
       ).showSnackBar(SnackBar(content: Text(message)));
 }
 
-List<Widget> _readingParagraph(
-  List<ProTextPart> parts,
-  Color basisColor, {
+List<Text> _readingParagraph(
+  List<ProTextPart> parts, {
+  required TextStyle basisStyle,
   required TextStyle overviewStyle,
   bool hasBasis = false,
 }) {
@@ -294,12 +314,9 @@ List<Widget> _readingParagraph(
         TextSpan(
           children: [
             if (basisEnd > 0)
-              TextSpan(
-                text: summary.substring(0, basisEnd),
-                style: TextStyle(color: basisColor),
-              ),
+              TextSpan(text: summary.substring(0, basisEnd), style: basisStyle),
             if (overview != null)
-              ..._overviewSpans(summary, overview.end)
+              ..._overviewSpans(parts, summary, overview.end)
             else
               ..._emphasizedSpans(parts, summary, basisEnd),
           ],
@@ -309,25 +326,28 @@ List<Widget> _readingParagraph(
     if (action != null)
       Text.rich(
         TextSpan(
-          children: _overviewSpans(plain.substring(actionStart), '行动建议'.length),
+          children: _overviewSpans(
+            parts,
+            plain,
+            '行动建议'.length,
+            start: actionStart,
+          ),
         ),
         style: overviewStyle,
       ),
   ];
 }
 
-List<TextSpan> _overviewSpans(String text, int labelEnd) {
-  final separator = RegExp(
-    r'^\s*[·•・:：]\s*',
-  ).firstMatch(text.substring(labelEnd));
-  final bodyStart = labelEnd + (separator?.end ?? 0);
+List<TextSpan> _overviewSpans(
+  List<ProTextPart> parts,
+  String text,
+  int labelLength, {
+  int start = 0,
+}) {
+  final labelEnd = start + labelLength;
   return [
-    TextSpan(text: text.substring(0, labelEnd), style: _boldStyle),
-    TextSpan(text: text.substring(labelEnd, bodyStart)),
-    TextSpan(
-      text: text.substring(bodyStart),
-      style: const TextStyle(decoration: TextDecoration.underline),
-    ),
+    TextSpan(text: text.substring(start, labelEnd), style: _boldStyle),
+    ..._readingSpans(parts, labelEnd, text.length),
   ];
 }
 
@@ -450,13 +470,7 @@ List<ProTextPart> _archivedParts(LegacyProSection section) {
   ];
 }
 
-Widget _render(List<ProTextPart> parts, {bool supplementEmphasis = false}) {
+Text _render(List<ProTextPart> parts) {
   final plain = parts.map((part) => part.text).join();
-  return Text.rich(
-    TextSpan(
-      children: supplementEmphasis
-          ? _emphasizedSpans(parts, plain, 0)
-          : _readingSpans(parts, 0, plain.length),
-    ),
-  );
+  return Text.rich(TextSpan(children: _readingSpans(parts, 0, plain.length)));
 }

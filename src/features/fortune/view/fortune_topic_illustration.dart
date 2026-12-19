@@ -20,11 +20,24 @@ class FortunePeachBlossomArt extends StatelessWidget {
   Widget build(BuildContext context) {
     const flowers = _Blossom.values;
     final flower = flowers[fortuneDayOrdinal(date) % flowers.length];
-    return SizedBox.square(
-      dimension: height,
-      child: CustomPaint(
+    return ColorFiltered(
+      // Bring out the pink petals while keeping the pale stamens and alpha.
+      colorFilter: const ColorFilter.matrix([
+        1.04, 0, 0, 0, 0, // Red
+        -.20, 1.20, 0, 0, 1, // Green
+        -.075, 0, 1.075, 0, 3, // Blue
+        0, 0, 0, 1, 0, // Alpha
+      ]),
+      child: Image.asset(
+        'src/features/fortune/assets/peach_blossom/${flower.name}.png',
         key: ValueKey('peach-blossom-${flower.name}'),
-        painter: _PeachBlossomPainter(flower),
+        height: height,
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => SizedBox(
+          height: height,
+          child: CustomPaint(painter: _PeachBlossomPainter(flower)),
+        ),
       ),
     );
   }
@@ -51,7 +64,13 @@ class _PeachBlossomPainter extends CustomPainter {
       oldDelegate.flower != flower;
 }
 
-void _paintRing(Canvas canvas, int color, int count, double degrees, Path path) {
+void _paintRing(
+  Canvas canvas,
+  int color,
+  int count,
+  double degrees,
+  Path path,
+) {
   final paint = Paint()..color = Color(color);
   canvas.save();
   canvas.rotate(degrees * math.pi / 180);

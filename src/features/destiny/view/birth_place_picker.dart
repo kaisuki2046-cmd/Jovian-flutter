@@ -2,12 +2,14 @@ import 'package:jovian_destiny/jovian_destiny.dart' show BirthPlace;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 
 Future<BirthPlace?> pickBirthPlace(
   BuildContext context,
   List<BirthPlace> places,
   BirthPlace? current, {
   String? countryCode,
+  String title = '选择出生地点',
 }) {
   final available = places
       .where(
@@ -19,6 +21,7 @@ Future<BirthPlace?> pickBirthPlace(
   return showDialog<BirthPlace>(
     context: context,
     builder: (_) => _BirthPlacePicker(
+      title: title,
       places: available,
       current: countryCode == null || current?.countryCode == countryCode
           ? current
@@ -37,11 +40,13 @@ bool birthPlaceMatches(BirthPlace place, String query) =>
 
 class _BirthPlacePicker extends StatefulWidget {
   const _BirthPlacePicker({
+    required this.title,
     required this.places,
     required this.current,
     this.country,
   });
 
+  final String title;
   final List<BirthPlace> places;
   final BirthPlace? current;
   final String? country;
@@ -119,7 +124,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
             for (final name in browseOptions)
               ListTile(
                 title: Text(name),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const JovianIcon(Icons.chevron_right),
                 onTap: () => _browse(name),
               ),
           ]
@@ -133,7 +138,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                 }),
                 selected: _selected?.id == place.id,
                 trailing: _selected?.id == place.id
-                    ? const Icon(Icons.check)
+                    ? const JovianIcon(Icons.check)
                     : null,
                 onTap: () => setState(() => _selected = place),
               ),
@@ -188,7 +193,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                             Semantics(
                               header: true,
                               child: UiText(
-                                '选择出生地点',
+                                widget.title,
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
@@ -196,7 +201,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                             TextField(
                               decoration: InputDecoration(
                                 labelText: context.uiLabel('搜索城市'),
-                                prefixIcon: const Icon(Icons.search),
+                                prefixIcon: const JovianIcon(Icons.search),
                               ),
                               onChanged: (value) =>
                                   setState(() => _query = value),
@@ -206,7 +211,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
                                 child: TextButton.icon(
-                                  icon: const Icon(Icons.arrow_back),
+                                  icon: const JovianIcon(Icons.arrow_back),
                                   label: Text(_path.join(' · ')),
                                   onPressed: () => _browse(null),
                                 ),

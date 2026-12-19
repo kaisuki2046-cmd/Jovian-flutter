@@ -1,29 +1,73 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show MatrixUtils;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/frosted_glass.dart' show frostedGlassBlur;
 import '../../../ui/interface_language.dart';
+import '../requests/guide_forecast.dart';
+import 'guide_weather.dart';
 import 'jelly_assistant.dart';
 
 const _lines = {
-  JellyTouchZone.leftCheek: ['想看眼下的局面？塔罗可以从三张牌聊起。', '塔罗的三张牌，分别看现状、关键影响和趋势。'],
-  JellyTouchZone.rightCheek: ['六爻要投六次铜钱，一次定一爻。', '投铜钱时，记得在心里想着你的问题。'],
-  JellyTouchZone.forehead: ['挑一件最想弄清的事，问具体一点就好。', '不知道怎么问？点加号看看快捷提问。'],
-  JellyTouchZone.feet: ['梅花易数会从起卦时的信息里找线索。', '报告里可以切换塔罗、六爻和梅花易数。'],
+  JellyExpression.laugh: ['嘿嘿，又见到你啦！', '今天也想和你聊聊天！'],
+  JellyExpression.wink: ['眨个眼，给你一点好运！', '嘘，悄悄许个愿吧！'],
+  JellyExpression.surprise: ['咦，你发现我的痒痒肉了！', '哇，吓得我耳机都歪啦！'],
+  JellyExpression.puzzled: ['咦？怎么一直戳我呀？', '你在给我发摩斯密码吗？'],
+  JellyExpression.teary: ['呜呜，轻一点嘛……', '眼泪都要变成小海洋啦……'],
+  JellyExpression.angry: ['别戳我啦！', '哼！再戳我就要喷墨啦！'],
+  JellyExpression.love: ['送你一颗小心心！', '八只手一起抱抱你！'],
+  JellyExpression.excited: ['快看！我的眼睛会发光！', '好耶！有新鲜事要告诉我吗？'],
+  JellyExpression.listening: ['我在听呢，慢慢说。', '戴好耳机啦，说给我听吧！'],
+  JellyExpression.sleepy: ['哈欠……再眯五分钟嘛。', '刚才梦见自己会飞了……'],
+  JellyExpression.uneven: ['嘿嘿，猜猜我在想什么？', '这可是我的拿手鬼脸！'],
 };
+
+typedef _Greeting = ({JellyExpression face, String line});
+
+_Greeting? _weatherGreeting(GuideWeather weather) {
+  final live = weather.live;
+  if (!weather.preview && live == null) return null;
+  final cold = live != null && live.temperature <= 10;
+  return switch (weather.sky) {
+    GuideSky.storm => (face: JellyExpression.surprise, line: '打雷啦，等雨小点再出门吧！'),
+    GuideSky.rain when cold => (
+      face: JellyExpression.love,
+      line: '天冷又下雨，穿暖点，记得带伞！',
+    ),
+    GuideSky.rain => (face: JellyExpression.love, line: '滴答滴答，出门记得带伞呀！'),
+    GuideSky.snow => (face: JellyExpression.excited, line: '下雪啦！围好围巾，小心脚滑。'),
+    _ when cold => (face: JellyExpression.love, line: '天冷啦，记得多加件衣服！'),
+    _ when live != null && live.temperature >= 30 => (
+      face: JellyExpression.wink,
+      line: '天气好热，记得多喝水呀！',
+    ),
+    _ when live?.windy == true => (
+      face: JellyExpression.surprise,
+      line: '风好大，快把帽子扶好！',
+    ),
+    _ when live?.label == '有雾' => (
+      face: JellyExpression.puzzled,
+      line: '雾蒙蒙的，路上慢点走呀。',
+    ),
+    GuideSky.sun => (face: JellyExpression.excited, line: '阳光正好，一起晒晒太阳吧！'),
+    GuideSky.overcast => (face: JellyExpression.love, line: '天阴了，借你一点好心情！'),
+    GuideSky.clouds => (face: JellyExpression.laugh, line: '那朵云好像一只小章鱼！'),
+    GuideSky.moon => (face: JellyExpression.sleepy, line: '月亮出来啦，今晚早点睡哦。'),
+  };
+}
 
 class GuideAssistantSpeech extends StatefulWidget {
   const GuideAssistantSpeech({
     super.key,
     required this.ambientMotion,
+    required this.weather,
     required this.enabled,
     required this.insets,
   });
 
   final bool ambientMotion, enabled;
+  final GuideWeather weather;
   final EdgeInsets insets;
 
   @override
@@ -33,7 +77,9 @@ class GuideAssistantSpeech extends StatefulWidget {
 class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
     with SingleTickerProviderStateMixin {
   final _portal = OverlayPortalController();
-  final _nextLine = <JellyTouchZone, int>{};
+  final _nextLine = <JellyExpression, int>{};
+  _Greeting? _announced;
+  JellyExpression? _greetingFace;
   late final _visibility = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 200),
@@ -43,36 +89,92 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
   late final _lift = _fade.drive(
     Tween(begin: const Offset(0, .09), end: Offset.zero),
   );
-  ({JellyTouchZone zone, Offset position, String line})? _reply;
+  ({JellyTouchZone? zone, Offset position, String line})? _reply;
   Timer? _timer;
 
   void _onVisibility(AnimationStatus status) {
     if (status == AnimationStatus.dismissed) _portal.hide();
   }
 
-  void _speak(JellyTouchZone zone, Offset position) {
+  void _speak(JellyExpression face, JellyTouchZone? zone, Offset position) {
     if (!widget.enabled) return;
-    final options = _lines[zone]!;
-    final i = _nextLine[zone] ?? 0;
-    _nextLine[zone] = (i + 1) % options.length;
+    final options = _lines[face]!;
+    final i = _nextLine[face] ?? 0;
+    _nextLine[face] = (i + 1) % options.length;
+    _say(options[i], zone: zone, position: position);
+  }
+
+  void _say(
+    String line, {
+    JellyTouchZone? zone,
+    Offset position = const Offset(.5, .32),
+    JellyExpression? greeting,
+  }) {
     final reduceMotion =
         MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     _timer?.cancel();
-    setState(() => _reply = (zone: zone, position: position, line: options[i]));
+    setState(() {
+      _greetingFace = greeting;
+      _reply = (zone: zone, position: position, line: line);
+    });
     if (!_portal.isShowing) _portal.show();
     if (reduceMotion) {
       _visibility.value = 1;
-    } else {
+    } else if (!_visibility.isCompleted) {
       _visibility.forward(from: .25);
     }
-    _timer = Timer(const Duration(seconds: 4), () {
+    _timer = Timer(Duration(seconds: greeting == null ? 4 : 6), () {
+      if (zone != null && _showPendingWeather()) return;
       if (reduceMotion) {
         _visibility.value = 0;
       } else {
         _visibility.reverse();
       }
     });
+  }
+
+  bool get _visible =>
+      widget.enabled &&
+      TickerMode.valuesOf(context).enabled &&
+      ModalRoute.isCurrentOf(context) != false;
+
+  bool _showPendingWeather() {
+    final greeting = _weatherGreeting(widget.weather);
+    if (!_visible || greeting == null || greeting == _announced) return false;
+    // Keep live weather pending until the last tap's bubble has finished.
+    // Changing the preview explicitly takes effect immediately.
+    if (!widget.weather.preview &&
+        _reply?.zone != null &&
+        _timer?.isActive == true) {
+      return false;
+    }
+    _announced = greeting;
+    _say(greeting.line, greeting: greeting.face);
+    return true;
+  }
+
+  void _syncGreeting() {
+    final greeting = _weatherGreeting(widget.weather);
+    if (greeting == null) {
+      _announced = null;
+      if (_greetingFace != null) {
+        _timer?.cancel();
+        _reply = null;
+        _greetingFace = null;
+      }
+      return;
+    }
+    if (!_visible || greeting == _announced) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showPendingWeather();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncGreeting();
   }
 
   @override
@@ -83,6 +185,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
       _reply = null;
       _visibility.stop();
     }
+    _syncGreeting();
   }
 
   @override
@@ -94,10 +197,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
 
   @override
   Widget build(BuildContext context) {
-    final visible =
-        widget.enabled &&
-        TickerMode.valuesOf(context).enabled &&
-        ModalRoute.isCurrentOf(context) != false;
+    final visible = _visible;
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _portal,
       overlayChildBuilder: (context, info) {
@@ -107,8 +207,16 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
       },
       child: JellyAssistant(
         key: const ValueKey('guide-assistant-head'),
+        greeting: _greetingFace,
+        sunlit: widget.weather.sky == GuideSky.sun,
+        precipitation: switch (widget.weather.sky) {
+          GuideSky.rain => JellyPrecipitation.rain,
+          GuideSky.storm => JellyPrecipitation.storm,
+          GuideSky.snow => JellyPrecipitation.snow,
+          _ => null,
+        },
         ambientMotion: widget.ambientMotion,
-        onContact: visible ? _speak : null,
+        onExpression: visible ? _speak : null,
       ),
     );
   }
@@ -116,7 +224,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
   Widget _placeBubble(
     BuildContext context,
     OverlayChildLayoutInfo info,
-    ({JellyTouchZone zone, Offset position, String line}) reply,
+    ({JellyTouchZone? zone, Offset position, String line}) reply,
   ) {
     const gutter = 12.0;
     const horizontalPadding = 15.0;
@@ -169,6 +277,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
 
     final relativeX = (anchor.dx - stage.center.dx) / stage.width;
     final shift = switch (reply.zone) {
+      null => 0.0,
       JellyTouchZone.leftCheek => -46.0,
       JellyTouchZone.rightCheek => 46.0,
       JellyTouchZone.forehead => relativeX > 0 ? 31.0 : -31.0,

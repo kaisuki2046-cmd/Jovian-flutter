@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 import '../requests/object_doodle.dart';
 
 class ObjectDoodlePanel extends StatefulWidget {
@@ -57,7 +58,7 @@ class _DoodlePanelState extends State<ObjectDoodlePanel> {
                   () =>
                       drawing = widget.session.load(widget.photo, retry: true),
                 ),
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const JovianIcon(Icons.refresh_rounded),
                 label: const UiText('重新生成手绘'),
               ),
             ],

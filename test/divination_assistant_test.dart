@@ -482,7 +482,7 @@ void main() {
         await tester.pump();
       }
 
-      expect(bubble, findsNothing);
+      expect(find.text('我们算事是西式塔罗加东方六爻哟！'), findsOneWidget);
       await touch('左脸颊');
       expect(find.text('眨个眼，给你一点好运！'), findsOneWidget);
       expect(find.byKey(const ValueKey('jelly-face-wink')), findsOneWidget);

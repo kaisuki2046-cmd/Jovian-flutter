@@ -43,7 +43,7 @@ void main() {
       expect(online.reading, isNull);
       expect(find.text('塔罗解读'), findsOneWidget);
       expect(find.text('重新洗牌'), findsNothing);
-      expect(find.text('查看详细解释'), findsNothing);
+      expect(find.text('更多'), findsNothing);
       await tester.tap(find.byTooltip('关闭报告'));
       await tester.pumpAndSettle();
       expect(store.state, isNull);
@@ -79,12 +79,17 @@ void main() {
         find.byType(TarotTurningCard),
       );
       expect(shown.every((w) => w.revealed), isTrue);
-      expect(find.text('查看详细解释'), findsNWidgets(3));
-      await tester.tap(find.text('查看详细解释').first);
+      expect(find.text('更多'), findsNWidgets(3));
+      await tester.tap(find.text('更多').first);
       await tester.pumpAndSettle();
       expect(find.text('牌面'), findsOneWidget);
       expect(find.text(cards.first.face.traditionalMeaning), findsOneWidget);
       expect(find.text(cards.last.face.traditionalMeaning), findsNothing);
+      expect(find.text('更多'), findsNWidgets(2));
+      await tester.tap(find.text('收起'));
+      await tester.pumpAndSettle();
+      expect(find.text(cards.first.face.traditionalMeaning), findsNothing);
+      expect(find.text('更多'), findsNWidgets(3));
       expect(
         shown.map(
           (w) => (w.card.slot, w.card.face.card.id, w.card.face.orientation),
@@ -93,6 +98,13 @@ void main() {
       );
       for (final card in cards) {
         expect(find.text(card.face.plainMeaning), findsWidgets);
+        expect(
+          tester
+              .widget<Text>(find.text(card.face.plainMeaning).first)
+              .style
+              ?.fontWeight,
+          FontWeight.w500,
+        );
       }
       expect(restored.reading, isNull);
       expect(service.calls, isEmpty);
@@ -126,7 +138,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await press(find.text('塔罗 · 试抽三张'));
+      await press(find.text('每日塔罗'));
       await prepareTarot(tester);
       for (final slot in [37, 58, 6]) {
         await tester.tapAt(await wheelPoint(tester, slot));
@@ -163,7 +175,7 @@ void main() {
       expect(find.text('轻触牌面翻开牌'), findsNothing);
       expect(find.text('重新洗牌'), findsNothing);
       await press(find.byTooltip('关闭报告'));
-      expect(find.text('塔罗 · 试抽三张'), findsOneWidget);
+      expect(find.text('每日塔罗'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

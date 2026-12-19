@@ -36,7 +36,7 @@ Future<List<TextSpan>> _render(
 }
 
 void main() {
-  testWidgets('三份旧报告的综述只留白话判断，两行都只加粗标签，不改存档', (tester) async {
+  testWidgets('三份旧报告的综述只留白话判断，综述和行动建议整行轻加粗，不改存档', (tester) async {
     const action = '行动建议 · 今晚先**核对安排**。';
     for (final (method, source, expected) in [
       (
@@ -75,12 +75,8 @@ void main() {
       );
       for (final (title, prose) in [('综述', expected), ('行动建议', '今晚先核对安排。')]) {
         final widget = tester.widget<Text>(find.text('$title · $prose'));
-        final parts = (widget.textSpan! as TextSpan).children!.cast<TextSpan>();
-        expect(parts.first.text, title);
-        expect(parts.first.style?.fontWeight, FontWeight.w700);
-        expect(widget.style?.fontWeight, FontWeight.w400);
-        expect(parts.last.style?.fontWeight, isNull);
-        expect(parts.length, 2);
+        expect(widget.style?.fontWeight, FontWeight.w500);
+        expect(widget.style?.shadows, isNotEmpty);
       }
       expect(report.sections[method.name]!.last.text, raw);
     }
@@ -99,7 +95,7 @@ void main() {
     expect(spans[1].text, more);
     expect(spans[1].style, spans.first.style);
     expect(spans[2].text, '说明双方仍需协调时间。');
-    expect(spans[2].style?.fontWeight, FontWeight.w700);
+    expect(spans[2].style?.fontWeight, FontWeight.w500);
   });
 
   testWidgets('六爻按整句显示动生、动化和六亲，不在一句中截断字号', (tester) async {
@@ -129,7 +125,7 @@ void main() {
       expect(spans[i].style!.fontWeight, isNull);
     }
     for (final i in [2, 4]) {
-      expect(spans[i].style?.fontWeight, FontWeight.w700);
+      expect(spans[i].style?.fontWeight, FontWeight.w500);
       expect(spans[i].style?.fontSize, isNull);
     }
   });
@@ -146,11 +142,46 @@ void main() {
       spans.where((s) => s.style == spans.first.style).map((s) => s.text),
       ['本卦水雷屯。', '体卦为震木，用卦为坎水，水生木，用生体', '互卦山地剥，变卦水地比，'],
     );
-    expect(spans.singleWhere((s) => s.text == '说明').style, isNull);
-    expect(
-      spans.singleWhere((s) => s.text == '能得到支持').style?.fontWeight,
-      FontWeight.w700,
+    final prose = spans.where((s) => s.style != spans.first.style);
+    expect(prose.map((s) => s.text), [
+      '双方已有分工。',
+      '说明能得到支持。',
+      '下一步还要看对方能否如约到场。',
+    ]);
+    for (final span in prose) {
+      expect(span.style?.fontWeight, FontWeight.w500);
+      expect(span.style?.shadows, isNotEmpty);
+    }
+  });
+
+  testWidgets('梅花易数解释中单独出现的术语与上下文同字号同字重', (tester) async {
+    const opening = '本卦风泽中孚，体卦兑金，用卦巽木，体克用。';
+    const prose = '你对今天的事情有较强的掌控力。但体克用也意味着消耗，需注意别因过度主导而忽略他人感受。';
+    for (final savedText in [false, true]) {
+      final spans = await _render(
+        tester,
+        ReadingReportMethod.meihua,
+        opening + prose.replaceFirst('体克用', '**体克用**'),
+        savedText: savedText,
+      );
+      expect(spans.map((s) => s.text), [opening, prose]);
+      expect(spans.first.style!.fontSize, isNotNull);
+      expect(spans.last.style!.fontSize, isNull);
+      expect(spans.last.style!.fontWeight, FontWeight.w500);
+    }
+    final spans = await _render(
+      tester,
+      ReadingReportMethod.meihua,
+      '体克用也意味着消耗。你可以先听听对方的想法。',
     );
+    expect(spans.single.style!.fontWeight, FontWeight.w500);
+    final titled = await _render(
+      tester,
+      ReadingReportMethod.meihua,
+      '互卦 · 途中衔接值得留意。若换乘时间太短，会比较疲惫。',
+    );
+    expect(titled.first.text, '互卦 · 途中衔接值得留意。');
+    expect(titled.first.style!.fontSize, isNotNull);
   });
 
   testWidgets('补充的干支、带括号的五行和动爻与前后正文分开', (tester) async {
@@ -180,7 +211,7 @@ void main() {
       savedText: true,
     );
     expect(spans[1].text, advice);
-    expect(spans[1].style?.fontWeight, FontWeight.w700);
+    expect(spans[1].style?.fontWeight, FontWeight.w500);
     expect(spans[2].style, spans.first.style);
     final changes = await _render(
       tester,
@@ -195,6 +226,7 @@ void main() {
       '现状 · 星币三正位。青龙是对方的代号。',
     );
     expect(tarot.last.text, '青龙是对方的代号。');
-    expect(tarot.last.style, isNull);
+    expect(tarot.last.style?.fontWeight, FontWeight.w500);
+    expect(tarot.last.style?.fontSize, isNull);
   });
 }

@@ -18,7 +18,6 @@ import '../src/features/divination/view/composer_attachment.dart';
 import '../src/features/divination/view/composer_attachment_view.dart';
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/liuyao_form.dart';
-import '../src/features/divination/view/meihua_page.dart';
 import '../src/features/divination/view/reading_report.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/tarot_cards.dart';
@@ -550,7 +549,7 @@ void main() {
       expect(find.text('确认的关注点'), findsOneWidget);
       expect(find.text(divinationFixtureFocus), findsOneWidget);
       expect(find.text('解读暂不可用，可以稍后重试。'), findsOneWidget);
-      expect(find.text('查看三套盘面'), findsOneWidget);
+      expect(find.text('查看两套盘面'), findsOneWidget);
       final generating = Completer<void>();
       service.reportReply = generating.future;
       final retry = find.text('重试');
@@ -1401,14 +1400,6 @@ void main() {
           liuyaoAdvice,
           liuyaoDetail,
         ),
-        (
-          ReadingReportMethod.meihua,
-          meihuaBasis,
-          meihuaReading,
-          meihuaOverview,
-          meihuaAdvice,
-          meihuaDetail,
-        ),
       ];
       for (final (index, (method, basis, reading, overview, advice, detail))
           in cases.indexed) {
@@ -1416,12 +1407,8 @@ void main() {
           await tester.drag(viewer, const Offset(-265, 0));
           await tester.pumpAndSettle();
         }
-        if (index == 2) {
-          Focus.of(tester.element(find.text('梅花易数'))).requestFocus();
-          await tester.pump();
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-          await tester.pumpAndSettle();
-        }
+        expect(find.text('梅花易数'), findsNothing);
+        expect(find.text(meihuaReading), findsNothing);
         final entry = find.byKey(ValueKey(('report-reading-entry', method, 0)));
         if (method == ReadingReportMethod.tarot) {
           expect(find.text('轻触牌面翻开牌'), findsOneWidget);
@@ -1442,18 +1429,8 @@ void main() {
         } else {
           expect(find.text('轻触牌面翻开牌'), findsNothing);
           expect(find.text(reading), findsOneWidget);
-          if (method == ReadingReportMethod.meihua) {
-            expect(
-              find.byKey(const ValueKey('meihua-report-clock')),
-              findsOneWidget,
-            );
-            expect(
-              find.byKey(ValueKey(('report-reading-entry', method, 2))),
-              findsNothing,
-            );
-          } else {
-            expect(find.byType(JingfangResult), findsOneWidget);
-          }
+          expect(find.byType(JingfangResult), findsNothing);
+          expect(find.byType(JingfangChart), findsNothing);
           expect(
             find.descendant(of: entry, matching: find.byType(InkWell)),
             findsNothing,
@@ -1483,74 +1460,36 @@ void main() {
         for (final run in span.children!.skip(1)) {
           expect(run.style?.color, isNull);
           expect(run.style?.backgroundColor, isNull);
+          expect(run.style?.fontWeight, FontWeight.w500);
+          expect(run.style?.shadows, isNotEmpty);
         }
         expect(first.style?.fontWeight, isNull);
+        expect(first.style?.shadows, isNull);
         expect(
           DefaultTextStyle.of(context).style.fontSize,
           Theme.of(context).textTheme.bodyMedium!.fontSize! + 1,
         );
         expect(
           tester.getTopLeft(paragraph).dx,
-          greaterThan(
-            tester
-                .getTopRight(
-                  method == ReadingReportMethod.meihua
-                      ? find.byKey(const ValueKey(('meihua-report-facts', 0)))
-                      : entry,
-                )
-                .dx,
-          ),
+          greaterThan(tester.getTopRight(entry).dx),
         );
-        if (method == ReadingReportMethod.meihua) {
-          final facts = find.byKey(const ValueKey(('meihua-report-facts', 0)));
-          expect(
-            find.descendant(of: facts, matching: find.text('变卦')),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(of: facts, matching: find.text('体卦')),
-            findsNothing,
-          );
-          await tester.ensureVisible(find.text(advice, skipOffstage: false));
-          await tester.pumpAndSettle();
-        }
         expect(
           tester.getTopLeft(find.text(advice)).dy,
           greaterThan(tester.getBottomLeft(find.text(overview)).dy),
         );
         expect(
-          span.children!
-              .cast<TextSpan>()
-              .where((part) => part.style?.fontWeight == FontWeight.w700)
-              .map((part) => part.text),
-          switch (index) {
-            0 => ['核实安排', '留意后续通知'],
-            1 => [liuyaoReading.substring(liuyaoBasis.length)],
-            _ => ['职位要求仍需核对'],
-          },
+          span.children!.skip(1).map((part) => part.toPlainText()).join(),
+          reading.substring(basis.length),
         );
         for (final text in [overview, advice]) {
           final block = tester.widget<Text>(find.text(text));
-          final heading = block.textSpan! as TextSpan;
           expect(
             block.style?.fontSize,
             DefaultTextStyle.of(context).style.fontSize! + 2,
           );
-          final label = heading.children!.first as TextSpan;
-          final body = heading.children!.last as TextSpan;
-          expect(label.style?.fontWeight, FontWeight.w700);
-          expect(block.style?.fontWeight, FontWeight.w400);
-          expect(body.style?.decoration, isNull);
-          expect(body.style?.fontWeight, isNull);
-        }
-        if (method == ReadingReportMethod.meihua) {
-          await tester.ensureVisible(
-            find.byKey(
-              ValueKey(('report-reading-entry', method, 0)),
-              skipOffstage: false,
-            ),
-          );
-          await tester.pumpAndSettle();
+          expect(block.style?.fontWeight, FontWeight.w500);
+          expect(block.style?.shadows, isNotEmpty);
+          expect(block.style?.decoration, isNull);
         }
         if (index == 0) {
           expect(
@@ -1559,7 +1498,7 @@ void main() {
                 .map((card) => card.revealed),
             [true, false, false],
           );
-          expect(find.text('查看详细解释'), findsOneWidget);
+          expect(find.text('更多'), findsOneWidget);
           expect(
             find.byKey(PageStorageKey(('report-reading-detail', method, 1))),
             findsNothing,
@@ -1570,12 +1509,7 @@ void main() {
           final fold = find.byKey(
             PageStorageKey(('report-reading-detail', method, 0)),
           );
-          final label = find.descendant(
-            of: fold,
-            matching: find.text(
-              method == ReadingReportMethod.meihua ? '展开' : '查看详细解释',
-            ),
-          );
+          final label = find.descendant(of: fold, matching: find.text('更多'));
           final button = find.ancestor(
             of: label,
             matching: find.byWidgetPredicate((widget) => widget is TextButton),
@@ -1601,12 +1535,21 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(button);
           await tester.pumpAndSettle();
+          expect(
+            find.descendant(of: fold, matching: find.text('收起')),
+            findsOneWidget,
+          );
           expect(find.text(detail), findsNothing);
           final technical = find.descendant(
             of: fold,
             matching: find.byType(ReadingReportDetails),
           );
           final facts = tester.widget<ReadingReportDetails>(technical).facts;
+          for (final cell in tester.widgetList<Text>(
+            find.descendant(of: technical, matching: find.byType(Text)),
+          )) {
+            expect(cell.style?.fontWeight, FontWeight.w500);
+          }
           switch (method) {
             case ReadingReportMethod.tarot:
               final face = chartData.tarot.cards.first.face;
@@ -1624,11 +1567,7 @@ void main() {
               );
               expect(facts.map((fact) => fact.$1), containsAll(['卦宫', '世应']));
             case ReadingReportMethod.meihua:
-              expect(
-                facts.map((fact) => fact.$1),
-                containsAll(['动爻', '变卦', '变用']),
-              );
-              expect(facts.last.$2, contains(chartData.meihua.changedRelation));
+              fail('梅花易数不再是算事报告分页');
           }
         }
         final nextReading = switch (method) {
@@ -1648,12 +1587,8 @@ void main() {
         expect(find.text(reading), findsOneWidget);
         expect(find.text(nextReading), findsOneWidget);
         expect(find.text(detail), findsNothing);
-        final chartNote = switch (index) {
-          1 => chartData.liuyao.base.interpretation,
-          2 => chartData.meihua.interpretation,
-          _ => null,
-        };
-        if (chartNote != null) {
+        if (method == ReadingReportMethod.liuyao) {
+          final chartNote = chartData.liuyao.base.interpretation;
           final chartDetails = find.byKey(
             PageStorageKey(('report-details', method)),
             skipOffstage: false,
@@ -1662,7 +1597,7 @@ void main() {
           await tester.pumpAndSettle();
           final label = find.descendant(
             of: chartDetails,
-            matching: find.text('查看详细解释'),
+            matching: find.text('卦象'),
           );
           expect(find.text(chartNote), findsNothing);
           await tester.ensureVisible(label);
@@ -1670,18 +1605,18 @@ void main() {
           await tester.tap(label);
           await tester.pumpAndSettle();
           expect(find.text(chartNote), findsNothing);
-          if (method == ReadingReportMethod.meihua) {
-            expect(find.byType(MeihuaResult), findsOneWidget);
-          } else {
-            expect(find.byType(JingfangChart), findsOneWidget);
-            expect(
-              find.textContaining('月柱 ${chartData.liuyao.calendar.month}'),
-              findsOneWidget,
-            );
-          }
+          expect(find.byType(JingfangResult), findsOneWidget);
+          expect(find.byType(JingfangChart), findsOneWidget);
+          expect(
+            find.textContaining('月柱 ${chartData.liuyao.calendar.month}'),
+            findsOneWidget,
+          );
         }
       }
-      await _tap(tester, '塔罗');
+      Focus.of(tester.element(find.text('塔罗'))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
       expect(find.text(tarotDetail), findsNothing);
       expect(
         tester
@@ -1711,7 +1646,7 @@ void main() {
   );
 
   testWidgets(
-    'keeps the opening, closing and three original sections of a legacy report',
+    'legacy reports keep their opening and closing around the two visible sections',
     (tester) async {
       final service = DivinationServiceFixture()
         ..failReport = false
@@ -1729,11 +1664,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('这是原报告的开头。'), findsOneWidget);
       expect(find.text('塔罗正文。'), findsOneWidget);
-      expect(find.text('查看详细解释'), findsNothing);
+      expect(find.text('更多'), findsNothing);
       await _tap(tester, '六爻');
       expect(find.text('六爻正文。'), findsOneWidget);
-      await _tap(tester, '梅花易数');
-      expect(find.text('梅花正文。'), findsOneWidget);
+      expect(find.text('梅花易数'), findsNothing);
+      expect(find.text('梅花正文。'), findsNothing);
       expect(find.text('这是原报告的结尾。'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -1815,11 +1750,18 @@ void main() {
     expect(opened, divinationFixtureEvidenceUrl);
     await _tap(tester, '复制参考链接');
     expect(copied, divinationFixtureEvidenceUrl);
-    await _tap(tester, '梅花易数');
-    expect(find.text('梅花对照报告。'), findsOneWidget);
-    await tester.ensureVisible(find.byType(MeihuaResult, skipOffstage: false));
+    expect(find.text('梅花易数'), findsNothing);
+    await _tap(tester, '六爻');
+    expect(find.text('六爻对照报告。'), findsOneWidget);
+    await tester.ensureVisible(find.text('卦象'));
     await tester.pumpAndSettle();
-    expect(find.byType(MeihuaResult), findsOneWidget);
+    await tester.tap(find.text('卦象'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byType(JingfangResult, skipOffstage: false),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(JingfangResult), findsOneWidget);
     await _closeReport(tester);
     expect(find.byTooltip('关闭会话历史').hitTestable(), findsOneWidget);
     expect(service.calls, isEmpty);

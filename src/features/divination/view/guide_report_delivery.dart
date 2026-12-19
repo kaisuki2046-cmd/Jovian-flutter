@@ -16,7 +16,7 @@ const _progressWidth = 156.0;
 const _tipInterval = Duration(seconds: 10);
 const _readingTips = [
   '六爻用三枚铜钱投六次，从下往上排成一卦。',
-  '梅花易数可以从时间或数字取数，再由数字推得卦象。',
+  '报告里可以切换塔罗和六爻。',
   '同一张塔罗牌放在不同牌位，解读的重点也会随之改变。',
 ];
 

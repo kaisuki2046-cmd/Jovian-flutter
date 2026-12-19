@@ -3,11 +3,10 @@ import 'dart:math' as math;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/swipe_back.dart';
 import '../../../../ui/interface_language.dart';
 
-import 'coin_cast_ritual.dart';
+import 'coin_cast_dialog.dart';
 import 'tarot_sequence.dart';
 
 class GuideRitualPresentation {
@@ -142,8 +141,6 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
     final error = widget.error();
     final retry = widget.retry();
     final permission = widget.openAiPermissions?.call();
-    final viewportHeight = MediaQuery.sizeOf(context).height;
-    final extraStageHeight = math.min(96.0, viewportHeight * 0.09);
     final notices = <Widget>[
       if (error != null && !finished && !cardInFlight)
         Semantics(
@@ -158,15 +155,6 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
       if (!busy && retry != null && !finished && !cardInFlight)
         TextButton(onPressed: retry, child: const UiText('重试仪式同步')),
     ];
-    final pauseButton = IconButton(
-      tooltip: context.uiLabel('暂停仪式'),
-      style: IconButton.styleFrom(
-        overlayColor: Colors.transparent,
-        foregroundColor: fullPage ? theme.colorScheme.onSurface : null,
-      ),
-      icon: const JovianIcon(Icons.close),
-      onPressed: widget.pause,
-    );
     const key = ValueKey('guide-ritual-dialog');
     if (snapshot != null && fullPage) {
       return Dialog.fullscreen(
@@ -187,79 +175,20 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
         ),
       );
     }
-    final castPanel = casting
-        ? CoinCastRitual(
-            tosses: snapshot.tosses,
-            pending: busy,
-            active: _active,
-            reducedMotion: motionOff,
-            showFirstTossHint: !presentation.tappedShell,
-            motionSeed: presentation.coinSeed ?? presentation.seed,
-            stageHeightLimit: math.max(144, viewportHeight * .37),
-            stageHeadroom: extraStageHeight,
-            onToss: () {
-              presentation.tappedShell = true;
-              widget.toss();
-            },
-            onSettled: _settle,
-          )
-        : null;
-
-    return SafeArea(
-      child: Dialog(
-        key: key,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 900),
-        child: Column(
-          key: const ValueKey('guide-ritual-surface'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-              child: Row(
-                children: [
-                  const SizedBox(width: 48),
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      header: true,
-                      child: UiText(
-                        casting ? '投掷铜钱' : '选择三张塔罗牌',
-                        style: theme.textTheme.headlineSmall,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 48, child: pauseButton),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: castPanel == null
-                  ? SingleChildScrollView(
-                      key: const ValueKey('cards'),
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [...notices, const UiText('这次算事的进度暂时无法读取。')],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ...notices,
-                          Expanded(child: castPanel),
-                        ],
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
+    return CoinCastDialog(
+      tosses: snapshot?.tosses,
+      pending: busy,
+      active: _active,
+      notices: notices,
+      closeLabel: '暂停仪式',
+      onClose: widget.pause,
+      showFirstTossHint: !presentation.tappedShell,
+      motionSeed: presentation.coinSeed ?? presentation.seed,
+      onToss: () {
+        presentation.tappedShell = true;
+        widget.toss();
+      },
+      onSettled: _settle,
     );
   }
 }

@@ -9,6 +9,22 @@ const journalHand = TextStyle(
   letterSpacing: .15,
 );
 
+// Both bundled fonts only provide regular weight. Reinforce the strokes
+// symmetrically without blurring the text or changing the line breaks.
+TextStyle journalEmphasis(Color ink) {
+  final edge = ink.withValues(alpha: .52);
+  return TextStyle(
+    fontWeight: FontWeight.w500,
+    shadows: [
+      Shadow(color: edge, offset: const Offset(-.14, 0)),
+      Shadow(color: edge, offset: const Offset(.14, 0)),
+    ],
+  );
+}
+
+TextStyle journalHeading(BuildContext context) =>
+    journalHand.merge(journalEmphasis(Theme.of(context).colorScheme.onSurface));
+
 Color journalRule(BuildContext context) =>
     Theme.of(context).colorScheme.onSurface.withValues(
       alpha: Theme.of(context).brightness == Brightness.dark ? .29 : .26,
@@ -38,7 +54,7 @@ class JournalDate extends StatelessWidget {
       child: Text(
         '${local.year}.${two(local.month)}.${two(local.day)}  $day',
         key: const ValueKey('report-date'),
-        style: journalHand.copyWith(fontSize: 16),
+        style: journalHeading(context).copyWith(fontSize: 16),
       ),
     );
   }
@@ -49,16 +65,12 @@ class JournalWriting extends StatelessWidget {
     super.key,
     required this.child,
     this.tinted = true,
-    this.divided = true,
-    this.figureWidth = 0,
-    this.padding = const EdgeInsets.fromLTRB(11, 2, 8, 8),
+    required this.figureWidth,
   });
 
   final Widget child;
   final bool tinted;
-  final bool divided;
   final double figureWidth;
-  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -75,15 +87,13 @@ class JournalWriting extends StatelessWidget {
                       0xffffdf64,
                     ).withValues(alpha: dark ? .0225 : .055)
                   : null,
-              border: divided
-                  ? Border(
-                      left: BorderSide(color: journalRule(context), width: .8),
-                    )
-                  : null,
+              border: Border(
+                left: BorderSide(color: journalRule(context), width: .8),
+              ),
             ),
           ),
         ),
-        Padding(padding: padding, child: child),
+        child,
       ],
     );
   }
@@ -112,6 +122,7 @@ class JournalEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final titleStyle = journalHeading(context).copyWith(fontSize: 19);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -140,15 +151,7 @@ class JournalEntry extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: UiText(
-                              title,
-                              style: journalHand.copyWith(
-                                fontSize: 19,
-                                fontWeight: open
-                                    ? FontWeight.w700
-                                    : FontWeight.w400,
-                              ),
-                            ),
+                            child: UiText(title, style: titleStyle),
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -214,7 +217,10 @@ class JournalMemo extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('tips', style: journalHand.copyWith(fontSize: 18, height: 1.35)),
+          Text(
+            'tips',
+            style: journalHeading(context).copyWith(fontSize: 18, height: 1.35),
+          ),
           const SizedBox(height: 7),
           child,
         ],

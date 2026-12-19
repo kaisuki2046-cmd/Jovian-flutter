@@ -53,7 +53,10 @@ void main() {
     }
 
     await show(ReadingReportDialog(reading: reading, revealTarotOnOpen: true));
-    for (final method in ReadingReportMethod.values) {
+    for (final method in const [
+      ReadingReportMethod.tarot,
+      ReadingReportMethod.liuyao,
+    ]) {
       await tester.tap(find.text(method.label));
       await tester.pumpAndSettle();
       await checkScroll(find.byKey(PageStorageKey(('report-page', method))));

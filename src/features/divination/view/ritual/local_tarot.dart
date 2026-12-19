@@ -56,7 +56,7 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
       OutlinedButton.icon(
         key: const ValueKey('try-tarot'),
         icon: const JovianIcon(Icons.auto_awesome_outlined, size: 18),
-        label: UiText(_paused == null ? '塔罗 · 试抽三张' : '继续抽牌'),
+        label: UiText(_paused == null ? '每日塔罗' : '继续抽牌'),
         onPressed: () => _open(),
       ),
       if (_paused != null)

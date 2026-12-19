@@ -103,11 +103,14 @@ class HexagramGroup extends StatelessWidget {
             Column(
               spacing: 5,
               children: [
-                UiText(figure.label, style: journalHand.copyWith(fontSize: 17)),
+                UiText(
+                  figure.label,
+                  style: journalHeading(context).copyWith(fontSize: 17),
+                ),
                 BrushHexagram(figure: figure, style: style, index: index),
                 Text(
                   figure.hexagram.name,
-                  style: journalHand.copyWith(fontSize: 18),
+                  style: journalHeading(context).copyWith(fontSize: 18),
                   textAlign: TextAlign.center,
                 ),
                 Text(
@@ -140,11 +143,13 @@ class BrushHexagram extends StatelessWidget {
     required this.figure,
     required this.style,
     this.index = 0,
+    this.maxWidth = 98,
   });
 
   final HexagramFigure figure;
   final HexagramStyle style;
   final int index;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +169,7 @@ class BrushHexagram extends StatelessWidget {
       excludeSemantics: true,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 98),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: AspectRatio(
             aspectRatio: 1.23,
             child: RepaintBoundary(

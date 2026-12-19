@@ -1,143 +1,41 @@
 part of 'reading_report_dialog.dart';
 
-class _MeihuaReportPage extends StatelessWidget {
-  const _MeihuaReportPage({required this.chart, required this.report});
-
-  static const method = ReadingReportMethod.meihua;
-  final GuideChart chart;
-  final ProReport? report;
-
-  @override
-  Widget build(BuildContext context) {
-    final current = report;
-    final structured = current is ProParagraphReport ? current : null;
-    final reading = chart.meihua;
-    final figure = _ReportFigure(method: method, chart: chart);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: LayoutBuilder(
-        builder: (context, size) {
-          final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
-          final stacked = size.maxWidth < 238 || size.maxWidth < 202 * scale;
-          return SingleChildScrollView(
-            key: const PageStorageKey(('report-page', method)),
-            padding: const EdgeInsets.only(top: 9, bottom: 22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: _MeihuaDial(
-                    diameter: math.min(268, size.maxWidth * .91),
-                    primary: reading.primary,
-                    moving: reading.moving,
-                    time: chart.castStartedAt.toLocal(),
-                  ),
-                ),
-                const SizedBox(height: 23),
-                if (current != null) ..._paragraphs(context, current, stacked),
-                const SizedBox(height: 12),
-                if (structured == null)
-                  figure
-                else
-                  _ReportDetailsDisclosure(
-                    key: const PageStorageKey(('report-details', method)),
-                    child: figure,
-                  ),
-                if (structured != null)
-                  JournalMemo(
-                    key: const ValueKey(('report-memo', method)),
-                    child: ReadingReportSection(
-                      report: structured,
-                      method: method,
-                      paragraphIndex:
-                          structured.sections[method.name]!.length - 1,
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
+JournalEntry _meihuaEntry(
+  MeihuaReading reading,
+  ProReport report,
+  int index,
+  int count,
+  double width,
+) {
+  const method = ReadingReportMethod.meihua;
+  final paragraph = report is ProParagraphReport
+      ? report.sections[method.name]![index]
+      : null;
+  final basis = _basisFor(reading, paragraph?.text, index, count);
+  return JournalEntry(
+    width: width,
+    index: index,
+    title: index == 0 ? '简要解读' : _hexagramBasis(paragraph!.text) ?? '解读',
+    open: true,
+    figure: _MeihuaFacts(
+      key: ValueKey(('meihua-report-facts', index)),
+      reading: reading,
+      basis: basis,
+    ),
+    writing: [
+      ReadingReportSection(
+        key: ValueKey(('report-reading-entry', method, index)),
+        report: report,
+        method: method,
+        paragraphIndex: paragraph == null ? null : index,
       ),
-    );
-  }
-
-  Iterable<Widget> _paragraphs(
-    BuildContext context,
-    ProReport current,
-    bool stacked,
-  ) sync* {
-    final paragraphs = current is ProParagraphReport
-        ? current.sections[method.name]!
-        : null;
-    final count = paragraphs == null ? 1 : paragraphs.length - 1;
-    final theme = Theme.of(context);
-    final caption = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    for (var i = 0; i < count; i++) {
-      final paragraph = paragraphs?[i];
-      final basis = _basisFor(chart.meihua, paragraph?.text, i, count);
-      final facts = _MeihuaFacts(
-        key: ValueKey(('meihua-report-facts', i)),
-        reading: chart.meihua,
-        stacked: stacked,
-        basis: basis,
-      );
-      final writing = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (paragraph != null) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: UiText(
-                    i == 0 ? '简要解读' : _hexagramBasis(paragraph.text) ?? '解读',
-                    style: caption,
-                  ),
-                ),
-                Text((i + 1).toString().padLeft(2, '0'), style: caption),
-              ],
-            ),
-            const SizedBox(height: 5),
-          ],
-          ReadingReportSection(
-            key: ValueKey(('report-reading-entry', method, i)),
-            report: current,
-            method: method,
-            paragraphIndex: paragraph == null ? null : i,
-          ),
-          if (paragraph != null)
-            _ReportDetailsDisclosure(
-              key: PageStorageKey(('report-reading-detail', method, i)),
-              compact: true,
-              child: ReadingReportDetails(
-                facts: _meihuaTerms(chart.meihua, basis),
-              ),
-            ),
-        ],
-      );
-      // The fact and its explanation share one row, including expanded detail.
-      final gap = i < count - 1 ? 15.0 : 0.0;
-      final notes = JournalWriting(
-        divided: !stacked,
-        padding: EdgeInsets.fromLTRB(11, 5, 8, stacked ? 4 : gap + 4),
-        child: writing,
-      );
-      if (stacked) {
-        yield facts;
-        yield notes;
-        yield SizedBox(height: gap);
-      } else {
-        yield Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(flex: 35, child: facts),
-            Expanded(flex: 65, child: notes),
-          ],
-        );
-      }
-    }
-  }
+      if (paragraph != null)
+        _ReportDetailsDisclosure(
+          key: PageStorageKey(('report-reading-detail', method, index)),
+          child: ReadingReportDetails(facts: _meihuaTerms(reading, basis)),
+        ),
+    ],
+  );
 }
 
 enum _MeihuaBasis { primary, body, use, nuclear, changed }
@@ -174,104 +72,123 @@ Set<_MeihuaBasis> _basisFor(
 }
 
 class _MeihuaFacts extends StatelessWidget {
-  const _MeihuaFacts({
-    super.key,
-    required this.reading,
-    required this.stacked,
-    required this.basis,
-  });
+  const _MeihuaFacts({super.key, required this.reading, required this.basis});
 
   final Set<_MeihuaBasis> basis;
   final MeihuaReading reading;
-  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget fact(String label, String name, int pattern, int lines) => Padding(
-      padding: const EdgeInsets.only(right: 9, bottom: 17),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+    Widget fact(String label, String name, int pattern, int lines) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _MeihuaSymbol(pattern: pattern, lines: lines, width: 17),
-                const SizedBox(width: 7),
-                Text(
-                  name,
-                  style: journalHand.copyWith(fontSize: 17, height: 1.4),
-                ),
-              ],
-            ),
+        ),
+        const SizedBox(height: 6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _MeihuaSymbol(pattern: pattern, lines: lines, width: 17),
+              const SizedBox(width: 7),
+              Text(
+                name,
+                style: journalHeading(
+                  context,
+                ).copyWith(fontSize: 17, height: 1.4),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
-    final items = [
-      if (basis.contains(_MeihuaBasis.primary))
-        fact(
-          context.uiLabel('本卦'),
-          reading.primary.name,
-          reading.primary.pattern,
-          6,
-        ),
-      if (basis.contains(_MeihuaBasis.body))
-        fact(
-          context.uiLabel('体卦'),
-          '${reading.body.name}${reading.body.element}',
-          reading.body.pattern,
-          3,
-        ),
-      if (basis.contains(_MeihuaBasis.use))
-        fact(
-          context.uiLanguage == InterfaceLanguage.chinese
-              ? '用卦'
-              : 'Use trigram',
-          '${reading.use.name}${reading.use.element}',
-          reading.use.pattern,
-          3,
-        ),
-      if (basis.contains(_MeihuaBasis.nuclear))
-        fact(
-          context.uiLabel('互卦'),
-          reading.nuclear.name,
-          reading.nuclear.pattern,
-          6,
-        ),
-      if (basis.contains(_MeihuaBasis.changed))
-        fact(
-          context.uiLabel('变卦'),
-          reading.changed.name,
-          reading.changed.pattern,
-          6,
-        ),
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(top: 2),
-      child: stacked
-          ? Wrap(
-              children: [
-                for (final item in items)
-                  FractionallySizedBox(widthFactor: .5, child: item),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: items,
-            ),
+    Widget hexagram(String label, Hexagram value) =>
+        fact(context.uiLabel(label), value.name, value.pattern, 6);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 17,
+      children: [
+        if (basis.contains(_MeihuaBasis.primary))
+          hexagram('本卦', reading.primary),
+        if (basis.contains(_MeihuaBasis.body))
+          fact(
+            context.uiLabel('体卦'),
+            '${reading.body.name}${reading.body.element}',
+            reading.body.pattern,
+            3,
+          ),
+        if (basis.contains(_MeihuaBasis.use))
+          fact(
+            context.uiLanguage == InterfaceLanguage.chinese
+                ? '用卦'
+                : 'Use trigram',
+            '${reading.use.name}${reading.use.element}',
+            reading.use.pattern,
+            3,
+          ),
+        if (basis.contains(_MeihuaBasis.nuclear))
+          hexagram('互卦', reading.nuclear),
+        if (basis.contains(_MeihuaBasis.changed))
+          hexagram('变卦', reading.changed),
+      ],
     );
   }
+}
+
+class _MeihuaSymbol extends StatelessWidget {
+  const _MeihuaSymbol({
+    required this.pattern,
+    required this.lines,
+    required this.width,
+  });
+  final int pattern;
+  final int lines;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final unit = width / 14;
+    Widget stroke(double fraction) => ColoredBox(
+      color: ink,
+      child: SizedBox(width: width * fraction, height: unit),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: unit * 1.15,
+      children: [
+        // Bit zero is the bottom line of both trigrams and hexagrams.
+        for (var bit = lines - 1; bit >= 0; bit--)
+          if (pattern & (1 << bit) != 0)
+            stroke(1)
+          else
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                stroke(.42),
+                SizedBox(width: width * .16),
+                stroke(.42),
+              ],
+            ),
+      ],
+    );
+  }
+}
+
+// 圆盘显示第一张牌的选定时间。自动算事没有选牌记录，沿用原起卦时间。
+DateTime? _firstTarotPickTime(List<GuideCardEvent> events) {
+  if (events.isEmpty) return null;
+  final millis = int.tryParse(events.first.epochMs);
+  if (millis == null || millis <= 0 || millis > 8640000000000000) return null;
+  return DateTime.fromMillisecondsSinceEpoch(millis);
 }
 
 class _MeihuaDial extends StatelessWidget {
@@ -323,10 +240,9 @@ class _MeihuaDial extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                       primary.name,
-                      style: journalHand.copyWith(
-                        fontSize: 21,
-                        letterSpacing: 1.4,
-                      ),
+                      style: journalHeading(
+                        context,
+                      ).copyWith(fontSize: 21, letterSpacing: 1.4),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -405,44 +321,4 @@ class _DayDialPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DayDialPainter old) =>
       old.ink != ink || old.minutes != minutes;
-}
-
-class _MeihuaSymbol extends StatelessWidget {
-  const _MeihuaSymbol({
-    required this.pattern,
-    required this.lines,
-    required this.width,
-  });
-  final int pattern;
-  final int lines;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = Theme.of(context).colorScheme.onSurface;
-    final unit = width / 14;
-    Widget stroke(double fraction) => ColoredBox(
-      color: ink,
-      child: SizedBox(width: width * fraction, height: unit),
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: unit * 1.15,
-      children: [
-        // Bit zero is the bottom line of both trigrams and hexagrams.
-        for (var bit = lines - 1; bit >= 0; bit--)
-          if (pattern & (1 << bit) != 0)
-            stroke(1)
-          else
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                stroke(.42),
-                SizedBox(width: width * .16),
-                stroke(.42),
-              ],
-            ),
-      ],
-    );
-  }
 }

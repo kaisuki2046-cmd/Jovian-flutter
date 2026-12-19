@@ -285,7 +285,12 @@ class GuideLanding extends StatelessWidget {
                                 child: GuideAssistantSpeech(
                                   weather: weather,
                                   ambientMotion: ambientMotion && active,
-                                  enabled: keyboard == 0 && !isSending,
+                                  enabled:
+                                      active && keyboard == 0 && !isSending,
+                                  greetOnOpen:
+                                      active &&
+                                      pausedQuestion == null &&
+                                      backButton == null,
                                   insets: EdgeInsets.fromLTRB(
                                     safeSides.left,
                                     contentTop,

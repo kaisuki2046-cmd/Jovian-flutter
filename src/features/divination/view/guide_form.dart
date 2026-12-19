@@ -20,6 +20,7 @@ import 'guide_conversation.dart';
 import 'guide_landing.dart';
 import 'guide_report_delivery.dart';
 import 'legacy_reading_archive_view.dart';
+import 'liuyao_form.dart';
 import 'offline_report_sample.dart';
 import 'reading_report_dialog.dart';
 import 'ritual/guide_ritual_dialog.dart';
@@ -1039,6 +1040,20 @@ class _GuideFormState extends State<GuideForm>
             runSpacing: 4,
             children: [
               LocalTarotEntry(key: ObjectKey(online), onReading: _saveTarot),
+              OutlinedButton.icon(
+                key: const ValueKey('try-liuyao'),
+                icon: const JovianIcon(Icons.toll_outlined, size: 18),
+                label: const UiText('每日六爻'),
+                onPressed: () {
+                  _questionFocus.unfocus();
+                  showDialog<void>(
+                    context: context,
+                    barrierDismissible: false,
+                    useSafeArea: false,
+                    builder: (_) => const LiuYaoForm.daily(),
+                  );
+                },
+              ),
               if (_canPreview)
                 OutlinedButton.icon(
                   key: const ValueKey('preview-reading-report'),
@@ -1159,7 +1174,7 @@ class _GuideFormState extends State<GuideForm>
       if (ritual.chart != null)
         TextButton(
           onPressed: () => _openReport(reading),
-          child: const UiText('查看三套盘面'),
+          child: const UiText('查看两套盘面'),
         ),
     ];
   }

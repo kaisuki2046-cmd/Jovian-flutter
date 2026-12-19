@@ -165,7 +165,7 @@ void main() {
 
     final next = find.byKey(const ValueKey('tarot-next'));
     for (var round = 0; round < 2; round++) {
-      await press(find.text(round == 0 ? '塔罗 · 试抽三张' : '重新洗牌'));
+      await press(find.text(round == 0 ? '每日塔罗' : '重新洗牌'));
       expect(find.byKey(const ValueKey('tarot-shuffle-guide')), findsOneWidget);
       await press(next);
       await press(next);

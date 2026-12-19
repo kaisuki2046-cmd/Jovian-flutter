@@ -138,12 +138,23 @@ Iterable<TextRange> _liuyaoBasis(String text, int start) sync* {
   }
 }
 
-// Only join terms across technical connectors. This keeps the explanation in
-// "用生体说明…" at body size even when the model omitted the comma.
+// 单个术语嵌在解释里时，整句保留正文字号，例如「但体克用也意味着消耗」。
+bool _inlineMeihuaTerm(String text) {
+  final terms = _meihuaWords.allMatches(text).take(2).toList();
+  return terms.length == 1 && text.trim() != terms.single[0];
+}
+
 Iterable<TextRange> _meihuaBasis(String text, int start) sync* {
   var previousEnd = start > 0 ? start : -1;
   for (final clause in _clause.allMatches(text, start)) {
     final raw = clause.group(0)!;
+    // 「水生木，用生体说明…」中的用生体仍是紧接前项的盘面依据。
+    final continuation =
+        clause.start > 0 &&
+        previousEnd == clause.start &&
+        '，,、'.contains(text[clause.start - 1]) &&
+        _meihuaWords.matchAsPrefix(raw) != null;
+    if (!continuation && _inlineMeihuaTerm(raw)) continue;
     int? from, factEnd;
     var last = 0;
     for (final word in _meihuaWords.allMatches(raw)) {

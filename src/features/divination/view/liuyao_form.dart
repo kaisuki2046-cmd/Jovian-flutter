@@ -3,16 +3,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
+import '../../../ui/swipe_back.dart';
 import 'cast_content.dart';
 import 'hexagram_card.dart';
+import 'reading_journal.dart';
+import 'ritual/coin_cast_dialog.dart';
 import 'ritual/coin_cast_ritual.dart';
 
 const _lineNames = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
 
 class LiuYaoForm extends StatefulWidget {
-  const LiuYaoForm({super.key, this.active = true});
+  const LiuYaoForm({super.key, this.active = true}) : _daily = false;
+
+  const LiuYaoForm.daily({super.key}) : active = true, _daily = true;
 
   final bool active;
+  final bool _daily;
 
   @override
   State<LiuYaoForm> createState() => _LiuYaoFormState();
@@ -56,6 +62,19 @@ class _LiuYaoFormState extends State<LiuYaoForm>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (widget._daily) {
+      final reading = _reading;
+      return BlockSwipeBack(
+        child: reading == null
+            ? CoinCastDialog(
+                tosses: _tosses,
+                onToss: _toss,
+                onSettled: _settle,
+                onClose: () => Navigator.of(context).pop(),
+              )
+            : _DailyLiuYaoReport(reading: reading.base),
+      );
+    }
     final text = Theme.of(context).textTheme;
     return CastContent(
       children: [
@@ -77,6 +96,86 @@ class _LiuYaoFormState extends State<LiuYaoForm>
             active: widget.active,
           ),
       ],
+    );
+  }
+}
+
+List<HexagramFigure> _figures(LiuYaoReading base) => [
+  (label: '本卦', hexagram: base.primary, moving: base.moving),
+  if (base.moving.isNotEmpty)
+    (label: '变卦', hexagram: base.changed, moving: const []),
+];
+
+class _DailyLiuYaoReport extends StatelessWidget {
+  const _DailyLiuYaoReport({required this.reading});
+
+  final LiuYaoReading reading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final heading = journalHeading(context);
+    return SafeArea(
+      child: Dialog(
+        key: const ValueKey('daily-liuyao-report'),
+        insetPadding: const EdgeInsets.all(14),
+        constraints: const BoxConstraints(maxWidth: 460),
+        backgroundColor: theme.brightness == Brightness.dark
+            ? const Color(0xff1c1c1d)
+            : const Color(0xfffffefa),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: Row(
+                children: [
+                  const SizedBox(width: 48),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: UiText(
+                        '每日六爻',
+                        style: heading.copyWith(fontSize: 22),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: context.uiLabel('关闭报告'),
+                    icon: const JovianIcon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    HexagramGroup(
+                      figures: _figures(reading),
+                      style: HexagramStyle.liuyao,
+                      compact: true,
+                    ),
+                    const Divider(height: 36),
+                    UiText('卦象解读', style: heading.copyWith(fontSize: 18)),
+                    const SizedBox(height: 8),
+                    Text(
+                      reading.interpretation,
+                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.7),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -129,11 +228,6 @@ class JingfangResult extends StatelessWidget {
             color: theme.colorScheme.onSurfaceVariant,
           )
         : null;
-    final figures = <HexagramFigure>[
-      (label: '本卦', hexagram: base.primary, moving: base.moving),
-      if (base.moving.isNotEmpty)
-        (label: '变卦', hexagram: base.changed, moving: const []),
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -149,7 +243,7 @@ class JingfangResult extends StatelessWidget {
         ),
         SizedBox(height: compact ? 14 : 8),
         HexagramGroup(
-          figures: figures,
+          figures: _figures(base),
           style: HexagramStyle.liuyao,
           compact: compact,
         ),

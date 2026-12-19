@@ -479,9 +479,10 @@ void main() {
     expect(find.byKey(const ValueKey('guide-ritual-dialog')), findsNothing);
     expect(find.byKey(const ValueKey('reading-report-dialog')), findsOneWidget);
     expect(find.text('塔罗对照报告。'), findsOneWidget);
-    await tester.tap(find.text('梅花易数'));
+    expect(find.text('梅花易数'), findsNothing);
+    await tester.tap(find.text('六爻'));
     await tester.pumpAndSettle();
-    expect(find.text('梅花取数来自三次抽牌的点击时刻。'), findsOneWidget);
+    expect(find.text('六爻对照报告。'), findsOneWidget);
     expect(
       service.calls.where((call) => call == 'POST /reading/toss'),
       hasLength(6),

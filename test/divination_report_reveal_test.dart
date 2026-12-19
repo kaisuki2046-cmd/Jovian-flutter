@@ -42,14 +42,13 @@ void main() {
       expect(dock().destinations.map((tab) => (tab.icon as TabGlyph).shape), [
         TabGlyphShape.oracle,
         TabGlyphShape.liuyao,
-        TabGlyphShape.meihua,
       ]);
       Offset center(String label) => tester.getCenter(
         find.descendant(of: strip, matching: find.text(label)),
       );
       final tarot = center('塔罗');
       final lines = center('六爻');
-      final plum = center('梅花易数');
+      expect(find.text('梅花易数'), findsNothing);
       final halfway = Offset.lerp(tarot, lines, .5)!;
       final cancelled = await tester.startGesture(tarot);
       await cancelled.moveTo(halfway);
@@ -64,17 +63,17 @@ void main() {
       expect(dock().selected, 0);
 
       final drag = await tester.startGesture(tarot);
-      await drag.moveTo(Offset.lerp(lines, plum, .76)!);
+      await drag.moveTo(Offset.lerp(tarot, lines, .76)!);
       await tester.pump();
-      expect(pages.page, closeTo(1.76, .01));
+      expect(pages.page, closeTo(.76, .01));
       await drag.up();
       await tester.pumpAndSettle();
-      expect(pages.page, 2);
-      expect(dock().selected, 2);
+      expect(pages.page, 1);
+      expect(dock().selected, 1);
       await tester.drag(viewer, const Offset(258, 0));
       await tester.pumpAndSettle();
-      expect(dock().selected, 1);
-      expect(tester.getCenter(lens).dx, closeTo(lines.dx, 1));
+      expect(dock().selected, 0);
+      expect(tester.getCenter(lens).dx, closeTo(tarot.dx, 1));
       expect(tester.takeException(), isNull);
     },
   );

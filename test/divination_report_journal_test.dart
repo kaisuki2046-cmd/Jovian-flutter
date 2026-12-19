@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/hexagram_card.dart';
@@ -34,6 +36,60 @@ class _InkRecording extends TestRecordingCanvas {
 }
 
 void main() {
+  testWidgets('新报告和历史报告只显示塔罗、六爻，六爻仍用首次投掷时间', (tester) async {
+    final firstToss = DateTime(2026, 12, 16, 10, 20);
+    final ritual = GuideRitual(
+      question: '这周出行顺利吗？',
+      focus: '出行安排',
+      tarotFirst: true,
+      now: () => firstToss,
+    );
+    final session = guideEventId();
+    for (final (step, slot) in [17, 4, 31].indexed) {
+      final picked = DateTime(2026, 12, 16, 9, 5 + step, 59, 999);
+      ritual.pick(
+        GuideCardEvent(
+          actionId: guideEventId(),
+          step: step,
+          slot: slot,
+          epochMs: picked.millisecondsSinceEpoch.toString(),
+          monotonicMs: step * 60000,
+          clockSessionId: session,
+        ),
+      );
+    }
+    for (var step = 0; step < 6; step++) {
+      ritual.toss(GuideCoinEvent(actionId: guideEventId(), step: step));
+    }
+    final live = OnlineReading(
+      ritual.snapshot,
+      report: offlineReportSample().report,
+    );
+    for (final reading in [live, OnlineReading.fromJson(live.toJson())]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReadingReportDialog(
+              key: ObjectKey(reading),
+              reading: reading,
+              revealTarotOnOpen: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('梅花易数'), findsNothing);
+      await tester.tap(find.text('六爻'));
+      await tester.pumpAndSettle();
+      final date = tester.widget<JournalDate>(find.byType(JournalDate)).date;
+      expect(date.isAtSameMomentAs(firstToss), isTrue);
+      expect(
+        reading.snapshot.chart!.castStartedAt.isAtSameMomentAs(firstToss),
+        isTrue,
+      );
+    }
+  });
+
   for (final dark in [false, true]) {
     testWidgets(
       'journal keeps the cast date and plain brush diagrams, dark=$dark',
@@ -69,7 +125,11 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('重新洗牌'), findsNothing);
-        for (final method in ReadingReportMethod.values) {
+        (double, double, double, double, double)? tarotColumns;
+        for (final method in const [
+          ReadingReportMethod.tarot,
+          ReadingReportMethod.liuyao,
+        ]) {
           final button = find.descendant(
             of: find.byKey(const ValueKey('reading-report-methods')),
             matching: find.text(method.label),
@@ -107,20 +167,35 @@ void main() {
               ),
               findsWidgets,
             );
-            if (method != ReadingReportMethod.meihua) {
-              final area = tester.getRect(background);
-              final entries = find.descendant(
-                of: paper,
-                matching: find.byType(JournalEntry),
-              );
-              expect(entries, findsNWidgets(3));
-              expect(area.left, greaterThan(tester.getTopRight(entry).dx));
-              expect(area.top, tester.getTopLeft(entries.first).dy);
-              expect(
-                area.bottom,
-                greaterThanOrEqualTo(tester.getBottomLeft(entries.last).dy),
-              );
-            }
+            final area = tester.getRect(background);
+            final entries = find.descendant(
+              of: paper,
+              matching: find.byType(JournalEntry),
+            );
+            expect(entries, findsNWidgets(3));
+            final first = tester.widget<JournalEntry>(entries.first);
+            final figure = tester.getRect(find.byWidget(first.figure));
+            final writing = tester.getRect(
+              find.descendant(
+                of: entries.first,
+                matching: find.byType(ReadingReportSection),
+              ),
+            );
+            final columns = (
+              figure.left,
+              figure.width,
+              area.left,
+              writing.left,
+              writing.width,
+            );
+            if (method == ReadingReportMethod.tarot) tarotColumns = columns;
+            expect(columns, tarotColumns);
+            expect(area.left, greaterThan(figure.right));
+            expect(area.top, tester.getTopLeft(entries.first).dy);
+            expect(
+              area.bottom,
+              greaterThanOrEqualTo(tester.getBottomLeft(entries.last).dy),
+            );
           }
 
           expect(
@@ -132,7 +207,7 @@ void main() {
             findsOneWidget,
           );
           if (method == ReadingReportMethod.tarot) {
-            expect(find.text('查看详细解释'), findsNothing);
+            expect(find.text('更多'), findsNothing);
             expect(
               tester
                   .widgetList<JournalWriting>(find.byType(JournalWriting))
@@ -142,7 +217,7 @@ void main() {
             await tester.tap(entry);
             await tester.pumpAndSettle();
             checkWritingPaper();
-            expect(find.text('查看详细解释'), findsOneWidget);
+            expect(find.text('更多'), findsOneWidget);
             expect(
               find.text(chart.tarot.cards.first.face.card.name),
               findsOneWidget,
@@ -150,130 +225,52 @@ void main() {
             continue;
           }
           checkWritingPaper();
-          final meihua = method == ReadingReportMethod.meihua;
-          if (meihua) {
-            final clock = find.byKey(const ValueKey('meihua-report-clock'));
-            final dialInk = tester.widget<BrushHexagram>(
-              find.descendant(of: clock, matching: find.byType(BrushHexagram)),
+          expect(
+            find.byKey(const ValueKey('meihua-report-clock')),
+            findsNothing,
+          );
+          final chartDetails = find.byKey(
+            PageStorageKey(('report-details', method)),
+          );
+          final showChart = find.descendant(
+            of: chartDetails,
+            matching: find.byType(TextButton),
+          );
+          expect(
+            find.descendant(of: showChart, matching: find.text('卦象')),
+            findsOneWidget,
+          );
+          expect(find.byType(HexagramGroup), findsNothing);
+          await tester.ensureVisible(showChart);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getCenter(showChart).dx,
+            closeTo(tester.getCenter(memo).dx, .01),
+          );
+          if (dark) {
+            final label = find.descendant(
+              of: showChart,
+              matching: find.text('卦象'),
             );
-            expect(dialInk.style, HexagramStyle.liuyao);
-            expect(dialInk.figure.hexagram, chart.meihua.primary);
-            expect(dialInk.figure.moving, [chart.meihua.moving]);
-            Finder facts(int index) =>
-                find.byKey(ValueKey(('meihua-report-facts', index)));
-            expect(
-              find.descendant(
-                of: clock,
-                matching: find.text('${two(date.hour)}:${two(date.minute)} 起卦'),
-              ),
-              findsOneWidget,
-            );
-            expect(
-              find.descendant(
-                of: clock,
-                matching: find.text(chart.meihua.primary.name),
-              ),
-              findsOneWidget,
-            );
-            for (final (index, label) in [
-              (0, '体卦'),
-              (0, '用卦'),
-              (1, chart.meihua.nuclear.name),
-              (2, chart.meihua.changed.name),
-            ]) {
-              expect(
-                find.descendant(of: facts(index), matching: find.text(label)),
-                findsOneWidget,
-              );
-            }
-            final entries = [
-              for (var i = 0; i < 3; i++)
-                find.byKey(ValueKey(('report-reading-entry', method, i))),
-            ];
-            for (final (i, row) in entries.indexed) {
-              final left = tester.getRect(facts(i));
-              final right = tester.getRect(row);
-              if (left.right <= right.left) {
-                expect(right.top - left.top, inInclusiveRange(0, 35));
-              } else {
-                expect(right.top - left.bottom, inInclusiveRange(0, 35));
-              }
-              expect(
-                tester.widget<ReadingReportSection>(row).paragraphIndex,
-                i,
-              );
-              if (i > 0)
-                expect(
-                  tester.getTopLeft(row).dy,
-                  greaterThan(tester.getBottomLeft(entries[i - 1]).dy),
-                );
-              expect(
-                tester.getBottomLeft(row).dy,
-                lessThan(tester.getTopLeft(memo).dy),
-              );
-              final toggle = find.descendant(
-                of: find.byKey(
-                  PageStorageKey(('report-reading-detail', method, i)),
-                ),
-                matching: find.text('展开'),
-              );
-              await tester.ensureVisible(toggle);
-              await tester.pumpAndSettle();
-              await tester.tap(toggle);
-              await tester.pumpAndSettle();
-              expect(find.byType(ReadingReportDetails), findsNWidgets(i + 1));
-              final terms = tester
-                  .widget<ReadingReportDetails>(
-                    find.byType(ReadingReportDetails).at(i),
-                  )
-                  .facts;
-              expect(
-                terms.map((item) => item.$1),
-                contains(['生克', '上互', '变用'][i]),
-              );
-            }
-            expect(find.text('收起'), findsNWidgets(3));
-            await tester.ensureVisible(memo);
-            await tester.pumpAndSettle();
-            expect(find.textContaining('行动建议 · 每天只提前约好'), findsOneWidget);
-            final chartDetails = find.byKey(
-              PageStorageKey(('report-details', method)),
-            );
-            final showChart = find.descendant(
-              of: chartDetails,
-              matching: find.text('查看详细解释'),
-            );
-            await tester.ensureVisible(showChart);
-            await tester.pumpAndSettle();
-            await tester.tap(showChart);
-            await tester.pumpAndSettle();
-            expect(find.text(chart.meihua.interpretation), findsNothing);
-            expect(find.text(chart.meihua.nuclear.theme), findsNothing);
-            expect(
-              find.text(
-                '${chart.meihua.relation} → ${chart.meihua.changedRelation}',
-              ),
-              findsOneWidget,
-            );
+            Focus.of(tester.element(label)).requestFocus();
+            await tester.pump();
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           } else {
-            expect(
-              find.byKey(const ValueKey('meihua-report-clock')),
-              findsNothing,
-            );
-            expect(find.byType(JournalEntry), findsNWidgets(3));
+            await tester.tap(showChart);
           }
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: chartDetails,
+              matching: find.byType(HexagramGroup),
+            ),
+            findsOneWidget,
+          );
           final images = find.byType(BrushHexagram);
-          final expected = method == ReadingReportMethod.liuyao
-              ? [
-                  chart.liuyao.base.primary,
-                  if (chart.liuyao.base.moving.isNotEmpty)
-                    chart.liuyao.base.changed,
-                ]
-              : [
-                  chart.meihua.primary,
-                  chart.meihua.nuclear,
-                  chart.meihua.changed,
-                ];
+          final expected = [
+            chart.liuyao.base.primary,
+            if (chart.liuyao.base.moving.isNotEmpty) chart.liuyao.base.changed,
+          ];
           final panel = find.descendant(
             of: find.byType(HexagramGroup),
             matching: images,
@@ -284,12 +281,7 @@ void main() {
                 .map((w) => w.figure.hexagram),
             expected,
           );
-          if (!meihua) {
-            expect(
-              find.descendant(of: entry, matching: images),
-              findsOneWidget,
-            );
-          }
+          expect(find.descendant(of: entry, matching: images), findsOneWidget);
           expect(
             find.ancestor(of: images, matching: find.byType(Card)),
             findsNothing,
@@ -316,17 +308,15 @@ void main() {
               }
             }
           }
-          if (meihua) {
-            expect(tester.takeException(), isNull);
-            continue;
-          }
+          await tester.ensureVisible(showChart);
+          await tester.pumpAndSettle();
+          await tester.tap(showChart);
+          await tester.pumpAndSettle();
+          expect(find.byType(HexagramGroup), findsNothing);
           final detail = find.byKey(
             PageStorageKey(('report-reading-detail', method, 0)),
           );
-          final toggle = find.descendant(
-            of: detail,
-            matching: find.text('查看详细解释'),
-          );
+          final toggle = find.descendant(of: detail, matching: find.text('更多'));
           await tester.ensureVisible(toggle);
           await tester.tap(toggle);
           await tester.pumpAndSettle();

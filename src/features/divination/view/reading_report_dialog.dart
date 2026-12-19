@@ -277,6 +277,9 @@ class _ReadingReportRoute extends DialogRoute<void> {
   }
 }
 
+// Older snapshots can also contain a Meihua section. Keep it in storage only.
+const _reportMethods = [ReadingReportMethod.tarot, ReadingReportMethod.liuyao];
+
 TabGlyphShape _methodGlyph(ReadingReportMethod method) => switch (method) {
   ReadingReportMethod.tarot => TabGlyphShape.oracle,
   ReadingReportMethod.liuyao => TabGlyphShape.liuyao,
@@ -315,8 +318,7 @@ class ReadingReportEntry extends StatelessWidget {
         title: UiText(label, style: theme.textTheme.titleMedium),
         subtitle: Text(
           [
-            for (final method in ReadingReportMethod.values)
-              context.uiLabel(method.label),
+            for (final method in _reportMethods) context.uiLabel(method.label),
           ].join(' · '),
         ),
         trailing: const JovianIcon(Icons.chevron_right_rounded),
@@ -350,11 +352,11 @@ class ReadingReportDialog extends StatelessWidget {
     final tarotOnly = history?.tarotOnly == true;
     final methods = tarotOnly
         ? const [ReadingReportMethod.tarot]
-        : ReadingReportMethod.values;
+        : _reportMethods;
     final title = tarotOnly
         ? '塔罗解读'
         : report == null && !localDraw
-        ? '三套盘面'
+        ? '两套盘面'
         : '解读报告';
     final dark = theme.brightness == Brightness.dark;
     final date = snapshot.castStartedAt ?? snapshot.chart?.castStartedAt;
@@ -380,7 +382,7 @@ class ReadingReportDialog extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: UiText(
                         title,
-                        style: journalHand.copyWith(fontSize: 26),
+                        style: journalHeading(context).copyWith(fontSize: 26),
                       ),
                     ),
                   ),
@@ -413,11 +415,9 @@ class ReadingReportDialog extends StatelessWidget {
                 snapshot.question,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: journalHand.copyWith(
-                  fontSize: 16,
-                  height: 1.42,
-                  color: colors.onSurface,
-                ),
+                style: journalHeading(
+                  context,
+                ).copyWith(fontSize: 16, height: 1.42, color: colors.onSurface),
               ),
             ),
           Expanded(
@@ -431,7 +431,7 @@ class ReadingReportDialog extends StatelessWidget {
                     _ReportPage(
                       method: method,
                       report: report,
-                      chart: snapshot.chart,
+                      snapshot: snapshot,
                       localDraw: localDraw || tarotOnly,
                       initialSlots: onCardRevealed == null
                           ? null
@@ -621,7 +621,7 @@ class _ReportPage extends StatefulWidget {
   const _ReportPage({
     required this.method,
     required this.report,
-    required this.chart,
+    required this.snapshot,
     required this.revealTarotOnOpen,
     required this.localDraw,
     this.initialSlots,
@@ -631,7 +631,8 @@ class _ReportPage extends StatefulWidget {
 
   final ReadingReportMethod method;
   final ProReport? report;
-  final GuideChart? chart;
+  final GuideRitualSnapshot snapshot;
+  GuideChart? get chart => snapshot.chart;
   final bool revealTarotOnOpen;
   final Widget? historyNotes;
   final bool localDraw;
@@ -719,12 +720,14 @@ class _ReportPageState extends State<_ReportPage>
     final theme = Theme.of(context);
     final current = widget.report;
     final structured = current is ProParagraphReport ? current : null;
-    if (method == ReadingReportMethod.meihua && chart != null) {
-      return _MeihuaReportPage(chart: chart, report: current);
-    }
+    final meihua = method == ReadingReportMethod.meihua && chart != null;
     final tarot = method == ReadingReportMethod.tarot;
     final cards = tarot ? chart?.tarot.cards.length ?? 0 : 0;
-    final hasEntries = structured != null || cards > 0;
+    final count = structured != null
+        ? structured.sections[method.name]!.length - 1
+        : meihua && current != null
+        ? 1
+        : cards;
     final showHint = !widget.revealTarotOnOpen && _revealed.length < cards;
     return SingleChildScrollView(
       key: PageStorageKey(('report-page', method)),
@@ -732,25 +735,41 @@ class _ReportPageState extends State<_ReportPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (meihua) ...[
+            const SizedBox(height: 7),
+            LayoutBuilder(
+              builder: (context, size) => Center(
+                child: _MeihuaDial(
+                  diameter: math.min(268, size.maxWidth * .91),
+                  primary: chart.meihua.primary,
+                  moving: chart.meihua.moving,
+                  time:
+                      _firstTarotPickTime(widget.snapshot.cardEvents) ??
+                      chart.castStartedAt.toLocal(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 23),
+          ],
           if (showHint)
             Padding(
               padding: const EdgeInsets.only(bottom: 9),
               child: UiText(
                 '轻触牌面翻开牌',
                 textAlign: TextAlign.center,
-                style: journalHand.copyWith(
+                style: journalHeading(context).copyWith(
                   fontSize: 16,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
-          if (hasEntries) _sections(context, structured, chart),
-          if (method == ReadingReportMethod.liuyao && chart != null) ...[
-            const SizedBox(height: 14),
-            _ReportFigure(method: method, chart: chart),
+          if (count > 0) _sections(context, structured, chart, count),
+          if (!tarot && chart != null) ...[
+            const SizedBox(height: 12),
             _ReportDetailsDisclosure(
               key: PageStorageKey(('report-details', method)),
-              child: JingfangChart(reading: chart.liuyao, showCoins: false),
+              hexagrams: true,
+              child: _ReportFigure(method: method, chart: chart),
             ),
           ],
           if (structured != null) ...[
@@ -763,7 +782,7 @@ class _ReportPageState extends State<_ReportPage>
                 paragraphIndex: structured.sections[method.name]!.length - 1,
               ),
             ),
-          ] else if (current != null) ...[
+          ] else if (current != null && !meihua) ...[
             const SizedBox(height: 12),
             JournalMemo(
               child: ReadingReportSection(report: current, method: method),
@@ -782,19 +801,15 @@ class _ReportPageState extends State<_ReportPage>
     BuildContext context,
     ProParagraphReport? report,
     GuideChart? chart,
+    int count,
   ) {
     final method = widget.method;
-    final paragraphs = report?.sections[method.name];
-    final count = paragraphs == null
-        ? chart!.tarot.cards.length
-        : paragraphs.length - 1;
     final motionOff = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final artWidth = (constraints.maxWidth * .31).clamp(55.0, 132.0);
         return JournalWriting(
           figureWidth: artWidth + JournalEntry.figureGap,
-          padding: EdgeInsets.zero,
           tinted:
               method != ReadingReportMethod.tarot ||
               widget.revealTarotOnOpen ||
@@ -803,7 +818,16 @@ class _ReportPageState extends State<_ReportPage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var index = 0; index < count; index++)
-                _entry(context, report, chart, index, artWidth, motionOff),
+                if (method == ReadingReportMethod.meihua && chart != null)
+                  _meihuaEntry(
+                    chart.meihua,
+                    widget.report!,
+                    index,
+                    count,
+                    artWidth,
+                  )
+                else
+                  _entry(context, report, chart, index, artWidth, motionOff),
             ],
           ),
         );
@@ -856,6 +880,7 @@ class _ReportPageState extends State<_ReportPage>
         figure: figure,
         index: index,
         style: HexagramStyle.liuyao,
+        maxWidth: double.infinity,
       );
     } else {
       art = const SizedBox.shrink();
@@ -888,7 +913,7 @@ class _ReportPageState extends State<_ReportPage>
             Text(
               card.face.card.name,
               textAlign: TextAlign.center,
-              style: journalHand.copyWith(fontSize: 17),
+              style: journalHeading(context).copyWith(fontSize: 17),
             ),
             UiText(
               card.face.orientation == TarotOrientation.reversed ? '逆位' : '正位',
@@ -899,11 +924,11 @@ class _ReportPageState extends State<_ReportPage>
             ),
           ],
           if (figure != null) ...[
-            const SizedBox(height: 9),
+            const SizedBox(height: 7),
             Text(
               figure.hexagram.name,
               textAlign: TextAlign.center,
-              style: journalHand.copyWith(fontSize: 17),
+              style: journalHeading(context).copyWith(fontSize: 17),
             ),
           ],
         ],
@@ -912,7 +937,9 @@ class _ReportPageState extends State<_ReportPage>
         if (widget.localDraw && revealed && card != null)
           Text(
             card.face.plainMeaning,
-            style: readingBodyStyle(theme.textTheme),
+            style: readingBodyStyle(
+              theme.textTheme,
+            ).merge(journalEmphasis(theme.colorScheme.onSurface)),
           ),
         if (revealed && report != null)
           ReadingReportSection(
@@ -1008,11 +1035,11 @@ class _ReportDetailsDisclosure extends StatefulWidget {
   const _ReportDetailsDisclosure({
     super.key,
     required this.child,
-    this.compact = false,
+    this.hexagrams = false,
   });
 
   final Widget child;
-  final bool compact;
+  final bool hexagrams;
 
   @override
   State<_ReportDetailsDisclosure> createState() =>
@@ -1037,7 +1064,9 @@ class _ReportDetailsDisclosureState extends State<_ReportDetailsDisclosure> {
           ? AnimationStyle.noAnimation
           : null,
       headerBuilder: (context, animation) => Align(
-        alignment: AlignmentDirectional.centerEnd,
+        alignment: widget.hexagrams
+            ? Alignment.center
+            : AlignmentDirectional.centerEnd,
         child: Semantics(
           expanded: _controller.isExpanded,
           child: TextButton.icon(
@@ -1049,13 +1078,13 @@ class _ReportDetailsDisclosureState extends State<_ReportDetailsDisclosure> {
               turns: Tween<double>(begin: 0, end: .5).animate(animation),
               child: const JovianIcon(Icons.expand_more_rounded),
             ),
-            label: widget.compact
-                ? Text(
-                    context.uiLanguage == InterfaceLanguage.chinese
-                        ? (_controller.isExpanded ? '收起' : '展开')
-                        : (_controller.isExpanded ? 'Collapse' : 'Expand'),
-                  )
-                : const UiText('查看详细解释'),
+            label: UiText(
+              widget.hexagrams
+                  ? '卦象'
+                  : _controller.isExpanded
+                  ? '收起'
+                  : '更多',
+            ),
             style: TextButton.styleFrom(
               textStyle: theme.textTheme.labelSmall,
               iconSize: 14,
@@ -1106,7 +1135,14 @@ class _ReportFigure extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return method == ReadingReportMethod.liuyao
-        ? JingfangResult(reading: chart.liuyao, compact: true)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              JingfangResult(reading: chart.liuyao, compact: true),
+              const SizedBox(height: 10),
+              JingfangChart(reading: chart.liuyao, showCoins: false),
+            ],
+          )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

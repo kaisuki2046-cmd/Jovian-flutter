@@ -64,9 +64,11 @@ class GuideAssistantSpeech extends StatefulWidget {
     required this.weather,
     required this.enabled,
     required this.insets,
+    this.greetOnOpen = false,
   });
 
   final bool ambientMotion, enabled;
+  final bool greetOnOpen;
   final GuideWeather weather;
   final EdgeInsets insets;
 
@@ -79,6 +81,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
   final _portal = OverlayPortalController();
   final _nextLine = <JellyExpression, int>{};
   _Greeting? _announced;
+  bool _introShown = false;
   JellyExpression? _greetingFace;
   late final _visibility = AnimationController(
     vsync: this,
@@ -109,6 +112,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
     JellyTouchZone? zone,
     Offset position = const Offset(.5, .32),
     JellyExpression? greeting,
+    bool intro = false,
   }) {
     final reduceMotion =
         MediaQuery.disableAnimationsOf(context) ||
@@ -124,8 +128,9 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
     } else if (!_visibility.isCompleted) {
       _visibility.forward(from: .25);
     }
-    _timer = Timer(Duration(seconds: greeting == null ? 4 : 6), () {
-      if (zone != null && _showPendingWeather()) return;
+    final seconds = intro ? 8 : (greeting == null ? 4 : 6);
+    _timer = Timer(Duration(seconds: seconds), () {
+      if ((intro || zone != null) && _showPendingWeather()) return;
       if (reduceMotion) {
         _visibility.value = 0;
       } else {
@@ -142,10 +147,10 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
   bool _showPendingWeather() {
     final greeting = _weatherGreeting(widget.weather);
     if (!_visible || greeting == null || greeting == _announced) return false;
-    // Keep live weather pending until the last tap's bubble has finished.
+    // Let the opening line or the last tap's bubble finish before live weather.
     // Changing the preview explicitly takes effect immediately.
     if (!widget.weather.preview &&
-        _reply?.zone != null &&
+        _greetingFace == null &&
         _timer?.isActive == true) {
       return false;
     }
@@ -155,6 +160,14 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
   }
 
   void _syncGreeting() {
+    if (widget.greetOnOpen && !_introShown && _visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.greetOnOpen || _introShown || !_visible) return;
+        _introShown = true;
+        _say('我们算事是西式塔罗加东方六爻哟！', intro: true);
+      });
+      return;
+    }
     final greeting = _weatherGreeting(widget.weather);
     if (greeting == null) {
       _announced = null;
@@ -180,9 +193,11 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
   @override
   void didUpdateWidget(covariant GuideAssistantSpeech oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.greetOnOpen) _introShown = false;
     if (!widget.enabled && oldWidget.enabled) {
       _timer?.cancel();
       _reply = null;
+      _greetingFace = null;
       _visibility.stop();
     }
     _syncGreeting();
@@ -268,7 +283,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
       textDirection: Directionality.of(context),
       textScaler: textScaler,
       locale: locale,
-    )..layout(maxWidth: math.min(212, safe.width - horizontalPadding * 2));
+    )..layout(maxWidth: math.min(248, safe.width - horizontalPadding * 2));
     final width = textPainter.width.ceilToDouble() + horizontalPadding * 2;
     final height =
         textPainter.height.ceilToDouble() + verticalPadding * 2 + tailHeight;

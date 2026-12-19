@@ -60,11 +60,10 @@ void main() {
         of: find.byKey(const ValueKey('reading-report-methods')),
         matching: find.text(label),
       );
-      for (final name in ['六爻', '梅花易数']) {
-        await press(method(name));
-        await press(find.text(name == '梅花易数' ? '展开' : '查看详细解释').first);
-        expect(tester.takeException(), isNull);
-      }
+      expect(method('梅花易数'), findsNothing);
+      await press(method('六爻'));
+      await press(find.text('更多').first);
+      expect(tester.takeException(), isNull);
       await press(method('塔罗'));
       expect(tester.widget<TarotTurningCard>(first).revealed, isTrue);
       await press(find.byTooltip('关闭报告'));

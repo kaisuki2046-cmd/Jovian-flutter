@@ -243,7 +243,7 @@ class _CombinedReport extends StatelessWidget {
           Text(snapshot.focus),
         if (report != null || snapshot.chart != null)
           ReadingReportEntry(
-            label: report != null ? '查看解读报告' : '查看三套盘面',
+            label: report != null ? '查看解读报告' : '查看两套盘面',
             onPressed: () => openReport(reading),
           ),
         if (reading.followUps.isNotEmpty)

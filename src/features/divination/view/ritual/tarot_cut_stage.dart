@@ -17,17 +17,15 @@ const _dragPerCard = 2.5;
 const _minimumTravel = 120.0;
 const _tickInterval = Duration(milliseconds: 50);
 const _autoAimMs = 220;
-const _flashMs = 70;
-const _liftMs = _flashMs + 60;
+const _flashMs = 60;
+const _liftMs = _flashMs + 50;
 const _fallMs = 310;
-const _landMs = 270;
-const _focusMs = 700;
-const _focusLagMs = 80;
+const _landMs = 140;
 const _resetMs = 600;
-const _holdMs = 155;
-const _placeMs = 310;
-const _settleMs = 50;
-const _centerMs = 280;
+const _holdMs = 60;
+const _placeMs = 210;
+const _settleMs = 20;
+const _centerMs = 180;
 const _gatherMs = _holdMs + 2 * _placeMs + _settleMs + _centerMs;
 const _reducedMs = 90;
 const _cutMs = _liftMs + _fallMs + _landMs;
@@ -40,10 +38,7 @@ const _yaw = 5 * math.pi / 180;
 const _fov = 35 * math.pi / 180;
 const _tilt = 36.0;
 const _focusTilt = 32.0;
-const _upperFraming = .295;
-const _overviewFraming = .415;
-const _push = .115;
-const _pullback = .075;
+const _focusPerspective = .22;
 const _dim = .18;
 const _desaturate = .32;
 const _ease = Curves.easeInOutCubic;
@@ -65,10 +60,8 @@ List<T> tarotCutOrder<T>(List<T> shuffled, List<int> piles) {
 enum TarotCutPhase {
   idle,
   cutting1,
-  focusing1,
   ready2,
   cutting2,
-  focusing2,
   gathering,
   done,
   resetting;
@@ -84,6 +77,7 @@ class TarotCutStage extends StatefulWidget {
     this.cardCount = 78,
     this.initialPiles = const [],
     this.backTexture,
+    this.verticalInset = 0,
     this.guide,
     this.enabled = true,
     this.onPhaseChange,
@@ -94,6 +88,8 @@ class TarotCutStage extends StatefulWidget {
   final int cardCount;
   final List<int> initialPiles;
   final ui.Image? backTexture;
+  // Reserve space for the controls without clipping the soft table shadows.
+  final double verticalInset;
   final Widget? guide;
   final bool enabled;
   final ValueChanged<TarotCutPhase>? onPhaseChange;
@@ -108,6 +104,8 @@ class TarotCutStage extends StatefulWidget {
 
 class TarotCutStageState extends State<TarotCutStage>
     with SingleTickerProviderStateMixin {
+  // Remember the last automatic seam across new deals and remounted dialogs.
+  static final _lastAutoFirstBySize = <int, int>{};
   final _random = math.Random.secure();
   late final _clock =
       AnimationController(
@@ -219,6 +217,9 @@ class TarotCutStageState extends State<TarotCutStage>
 
   void autoCut() {
     if (!_interactive || _pointer != null) return;
+    final lastAuto = _lastAutoFirstBySize[widget.cardCount];
+    final previous = _middle > 0 ? _middle : lastAuto;
+    final maxFirst = widget.cardCount - 2 * _minimum;
     // Sample pairs of absolute seams uniformly. Choosing the first seam
     // independently would favour a very thin last packet.
     final manual = {
@@ -226,19 +227,28 @@ class TarotCutStageState extends State<TarotCutStage>
       if (!_automatic && _bottom > 0) _middle + _top,
     };
     final pairs = [
-      for (var a = _minimum; a <= widget.cardCount - 2 * _minimum; a++)
-        for (var b = a + _minimum; b <= widget.cardCount - _minimum; b++)
-          (first: a, second: b),
+      for (var a = _minimum; a <= maxFirst; a++)
+        // Even the short-deck fallback must change the first seam whenever
+        // possible. At exactly 18 cards the only valid split is 6 / 6 / 6.
+        if (a != previous || maxFirst == _minimum)
+          for (var b = a + _minimum; b <= widget.cardCount - _minimum; b++)
+            (first: a, second: b),
     ];
-    final fresh = manual.isEmpty
-        ? pairs
-        : pairs
-              .where(
-                (p) => !manual.contains(p.first) && !manual.contains(p.second),
-              )
-              .toList();
-    // Very short decks may not have two fresh legal seams.
-    final choices = fresh.isEmpty ? pairs : fresh;
+    final fresh = pairs
+        .where((p) => !manual.contains(p.first) && !manual.contains(p.second))
+        .toList();
+    final legal = fresh.isEmpty ? pairs : fresh;
+    // A one-card shift is barely visible. Prefer at least six cards of
+    // separation, including after a manual cut interrupts automatic rounds.
+    const visibleGap = 6;
+    final spaced = legal
+        .where(
+          (p) =>
+              (previous == null || (p.first - previous).abs() >= visibleGap) &&
+              (lastAuto == null || (p.first - lastAuto).abs() >= visibleGap),
+        )
+        .toList();
+    final choices = spaced.isEmpty ? legal : spaced;
     _autoCuts = choices[_random.nextInt(choices.length)];
     if (_phase == TarotCutPhase.ready2) {
       _play(TarotCutPhase.resetting, _resetMs);
@@ -248,11 +258,12 @@ class TarotCutStageState extends State<TarotCutStage>
   }
 
   void _split(int below, {required bool second}) {
-    if (!second) _bottom = _middle = 0;
     _blade = below;
     if (second) {
       _bottom = _top - below;
     } else {
+      if (_automatic) _lastAutoFirstBySize[widget.cardCount] = below;
+      _bottom = 0;
       _middle = below;
     }
     _play(
@@ -288,16 +299,12 @@ class TarotCutStageState extends State<TarotCutStage>
     if (status != AnimationStatus.completed) return;
     switch (_phase) {
       case TarotCutPhase.cutting1:
-        _play(TarotCutPhase.focusing1, _focusMs);
-      case TarotCutPhase.focusing1:
         if (_autoCuts case final cuts?) {
           _split(cuts.second - cuts.first, second: true);
         } else {
           _enter(TarotCutPhase.ready2);
         }
       case TarotCutPhase.cutting2:
-        _play(TarotCutPhase.focusing2, _focusMs);
-      case TarotCutPhase.focusing2:
         _play(TarotCutPhase.gathering, _gatherMs);
       case TarotCutPhase.gathering:
         _enter(TarotCutPhase.done);
@@ -371,7 +378,11 @@ class TarotCutStageState extends State<TarotCutStage>
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.basic,
             onEnter: (e) {
-              if (_pointer == null) show(mouseCut(e.localPosition));
+              // The camera can put the second packet under a stationary
+              // cursor. Keep the hint until the user actually moves or taps.
+              if (_pointer == null && _phase != TarotCutPhase.ready2) {
+                show(mouseCut(e.localPosition));
+              }
             },
             onHover: (e) {
               if (_pointer == null) show(mouseCut(e.localPosition));
@@ -439,7 +450,9 @@ class TarotCutStageState extends State<TarotCutStage>
           animation: _clock,
           builder: (context, _) {
             final scene = _Scene(
-              constraints.biggest,
+              EdgeInsets.symmetric(
+                vertical: widget.verticalInset,
+              ).deflateRect(Offset.zero & constraints.biggest),
               _phase,
               _progress,
               _bottom,
@@ -459,7 +472,9 @@ class TarotCutStageState extends State<TarotCutStage>
                 if (_interactive) _target(scene.packets.last),
                 if (_interactive && _blade == null && widget.guide != null)
                   Positioned.fromRect(
-                    rect: scene.packets.last.bounds,
+                    rect: _phase == TarotCutPhase.ready2
+                        ? scene.packets.last.sideGuide(_centerCut)
+                        : scene.packets.last.slideGuide,
                     child: IgnorePointer(child: widget.guide),
                   ),
               ],

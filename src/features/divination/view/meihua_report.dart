@@ -118,27 +118,21 @@ class _MeihuaReportPage extends StatelessWidget {
       );
       // The fact and its explanation share one row, including expanded detail.
       final gap = i < count - 1 ? 15.0 : 0.0;
+      final notes = JournalWriting(
+        divided: !stacked,
+        padding: EdgeInsets.fromLTRB(11, 5, 8, stacked ? 4 : gap + 4),
+        child: writing,
+      );
       if (stacked) {
         yield facts;
-        yield writing;
+        yield notes;
         yield SizedBox(height: gap);
       } else {
         yield Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(flex: 35, child: facts),
-            Expanded(
-              flex: 65,
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: journalRule(context), width: .8),
-                  ),
-                ),
-                padding: EdgeInsets.only(left: 14, bottom: gap),
-                child: writing,
-              ),
-            ),
+            Expanded(flex: 65, child: notes),
           ],
         );
       }

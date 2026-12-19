@@ -1525,7 +1525,7 @@ void main() {
               .map((part) => part.text),
           switch (index) {
             0 => ['核实安排', '留意后续通知'],
-            1 => ['先确认反馈人', '反馈时间仍未明确'],
+            1 => [liuyaoReading.substring(liuyaoBasis.length)],
             _ => ['职位要求仍需核对'],
           },
         );
@@ -1539,6 +1539,7 @@ void main() {
           final label = heading.children!.first as TextSpan;
           final body = heading.children!.last as TextSpan;
           expect(label.style?.fontWeight, FontWeight.w700);
+          expect(block.style?.fontWeight, FontWeight.w400);
           expect(body.style?.decoration, isNull);
           expect(body.style?.fontWeight, isNull);
         }

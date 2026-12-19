@@ -224,30 +224,55 @@ class _CircleGesture extends CustomPainter {
 /// Follow the active packet after the camera moves for the second cut.
 /// Painting the demonstration never changes the blade or the deck order.
 class _CutGuide extends StatelessWidget {
-  const _CutGuide({super.key, required this.still});
-  final bool still;
+  const _CutGuide({super.key, required this.still, required this.second});
+  final bool still, second;
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
+  Widget build(BuildContext context) => Stack(
     key: const ValueKey('tarot-cut-guide'),
-    child: TweenAnimationBuilder<double>(
-      duration: still ? Duration.zero : const Duration(milliseconds: 3200),
-      tween: Tween(begin: 0, end: 1),
-      builder: (_, progress, _) => CustomPaint(painter: _CutGesture(progress)),
-    ),
+    clipBehavior: Clip.none,
+    children: [
+      // The guide box spans the paper edge. Leave room for the wrist beyond it.
+      Positioned.fill(
+        bottom: second ? 0 : -_CutGesture.handRoom,
+        child: RepaintBoundary(
+          child: TweenAnimationBuilder<double>(
+            duration: still
+                ? Duration.zero
+                : const Duration(milliseconds: 3200),
+            tween: Tween(begin: 0, end: 1),
+            builder: (_, progress, _) =>
+                CustomPaint(painter: _CutGesture(progress, second)),
+          ),
+        ),
+      ),
+    ],
   );
 }
 
 class _CutGesture extends CustomPainter {
-  const _CutGesture(this.progress);
+  const _CutGesture(this.progress, this.second);
+  static const handRoom = 60.0;
   final double progress;
+  final bool second;
 
   @override
   void paint(Canvas canvas, Size size) {
     final unit = (size.width / 275).clamp(.7, 1.15);
-    final travel = math.min(size.height * .22, 36 * unit);
-    final center = Offset(size.width * .55, size.height * .58);
-    final dy = math.sin(progress * math.pi * 4) * travel;
+    if (second) {
+      final press = (1 - math.cos(progress * math.pi * 4)) / 2;
+      canvas.save();
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.rotate(-.23);
+      canvas.scale(unit * (1 - .08 * press));
+      _paintFinger(canvas, press);
+      canvas.restore();
+      return;
+    }
+    final center = Offset(size.width / 2, (size.height - handRoom) / 2);
+    final travel = math.max(0.0, center.dy - 1.5 * unit);
+    final head = math.min(5 * unit, travel * .65);
+    final dy = math.sin(progress * math.pi * 4) * travel * .85;
     final ink = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
@@ -259,12 +284,12 @@ class _CutGesture extends CustomPainter {
       ..lineTo(0, travel);
     for (final sign in [-1, 1]) {
       final end = sign * travel;
-      path.moveTo(-4 * unit, end - sign * 5 * unit);
+      path.moveTo(-.8 * head, end - sign * head);
       path.lineTo(0, end);
-      path.lineTo(4 * unit, end - sign * 5 * unit);
+      path.lineTo(.8 * head, end - sign * head);
     }
     canvas.save();
-    canvas.translate(center.dx - 21 * unit, center.dy);
+    canvas.translate(center.dx, center.dy);
     canvas.drawPath(
       path,
       Paint()
@@ -283,7 +308,8 @@ class _CutGesture extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CutGesture old) => progress != old.progress;
+  bool shouldRepaint(_CutGesture old) =>
+      progress != old.progress || second != old.second;
 }
 
 void _paintFinger(Canvas canvas, double pulse) {

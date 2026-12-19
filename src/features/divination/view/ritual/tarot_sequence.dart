@@ -460,10 +460,10 @@ class _TarotSequenceState extends State<TarotSequence>
       TarotCutPhase.idle when !_desktop => '上下滑动选位，松手切牌',
       TarotCutPhase.ready2 when !_desktop => '按住上方牌堆滑动，松手切牌',
       TarotCutPhase.idle => '轻触牌堆切牌',
-      TarotCutPhase.cutting1 || TarotCutPhase.focusing1 => '将第一摞放到上方',
+      TarotCutPhase.cutting1 => '将第一摞放到上方',
       TarotCutPhase.ready2 => '轻触上方牌堆再切一次',
       TarotCutPhase.cutting2 => '将第二摞放到下方',
-      TarotCutPhase.focusing2 || TarotCutPhase.gathering => '从上往下合牌',
+      TarotCutPhase.gathering => '从上往下合牌',
       TarotCutPhase.done => _desktop ? '切牌完成，轻触牌堆可再切一轮' : '切牌完成，按住牌堆可再切一轮',
       TarotCutPhase.resetting => '正在整理牌堆…',
     };
@@ -471,36 +471,36 @@ class _TarotSequenceState extends State<TarotSequence>
     final stage = Stack(
       fit: StackFit.expand,
       children: [
-        Positioned.fill(
-          top: math.min(l.h * .24, touchHint ? 106 : 82),
-          bottom: math.min(l.h * .2, 116),
-          child: TarotCutStage(
-            key: _cutKey,
-            cardCount: widget.count,
-            initialPiles: s._cuts,
-            backTexture: _texture.image,
-            guide:
-                _phase == TarotCutPhase.idle || _phase == TarotCutPhase.ready2
-                ? _CutGuide(key: ValueKey(_phase), still: _still)
-                : null,
-            enabled: enabled,
-            onPhaseChange: (phase) {
-              setState(() {
-                _phase = phase;
-                if (phase == TarotCutPhase.cutting1)
-                  s._cuts = _cutKey.currentState!.piles;
-                if (phase == TarotCutPhase.resetting) s._cuts = const [];
-              });
-            },
-            onCutComplete: (piles) {
-              // A recut starts with the previous result, in bottom-up order.
-              final stack =
-                  s._order?.reversed.toList() ??
-                  [for (final card in _deck.cards) card.slot];
-              s._order = tarotCutOrder(stack, piles);
-              s._cuts = piles;
-            },
-          ),
+        TarotCutStage(
+          key: _cutKey,
+          verticalInset: math.min(l.h * .16, 106.0),
+          cardCount: widget.count,
+          initialPiles: s._cuts,
+          backTexture: _texture.image,
+          guide: _phase == TarotCutPhase.idle || _phase == TarotCutPhase.ready2
+              ? _CutGuide(
+                  key: ValueKey(_phase),
+                  still: _still,
+                  second: _phase == TarotCutPhase.ready2,
+                )
+              : null,
+          enabled: enabled,
+          onPhaseChange: (phase) {
+            setState(() {
+              _phase = phase;
+              if (phase == TarotCutPhase.cutting1)
+                s._cuts = _cutKey.currentState!.piles;
+              if (phase == TarotCutPhase.resetting) s._cuts = const [];
+            });
+          },
+          onCutComplete: (piles) {
+            // A recut starts with the previous result, in bottom-up order.
+            final stack =
+                s._order?.reversed.toList() ??
+                [for (final card in _deck.cards) card.slot];
+            s._order = tarotCutOrder(stack, piles);
+            s._cuts = piles;
+          },
         ),
         _preparationHeading(l, title: '切牌', hint: hint),
         if (_phase.canCut)

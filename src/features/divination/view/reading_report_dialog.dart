@@ -792,25 +792,20 @@ class _ReportPageState extends State<_ReportPage>
     return LayoutBuilder(
       builder: (context, constraints) {
         final artWidth = (constraints.maxWidth * .31).clamp(55.0, 132.0);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var index = 0; index < count; index++) ...[
-              _entry(context, report, chart, index, artWidth, motionOff),
-              if (chart != null &&
-                  (method != ReadingReportMethod.tarot ||
-                      widget.revealTarotOnOpen ||
-                      _revealed.contains(index)))
-                _ReportDetailsDisclosure(
-                  key: PageStorageKey(('report-reading-detail', method, index)),
-                  child: ReadingReportDetails(
-                    facts: method == ReadingReportMethod.tarot
-                        ? _tarotTerms(chart.tarot.cards[index].face)
-                        : _liuyaoTerms(chart.liuyao, paragraphs![index].text),
-                  ),
-                ),
+        return JournalWriting(
+          figureWidth: artWidth + JournalEntry.figureGap,
+          padding: EdgeInsets.zero,
+          tinted:
+              method != ReadingReportMethod.tarot ||
+              widget.revealTarotOnOpen ||
+              _revealed.isNotEmpty,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < count; index++)
+                _entry(context, report, chart, index, artWidth, motionOff),
             ],
-          ],
+          ),
         );
       },
     );
@@ -924,6 +919,15 @@ class _ReportPageState extends State<_ReportPage>
             report: report,
             method: method,
             paragraphIndex: index,
+          ),
+        if (revealed && chart != null)
+          _ReportDetailsDisclosure(
+            key: PageStorageKey(('report-reading-detail', method, index)),
+            child: ReadingReportDetails(
+              facts: card != null
+                  ? _tarotTerms(card.face)
+                  : _liuyaoTerms(chart.liuyao, paragraph!.text),
+            ),
           ),
       ],
     );

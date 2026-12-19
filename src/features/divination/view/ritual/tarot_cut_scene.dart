@@ -1,77 +1,80 @@
 part of 'tarot_cut_stage.dart';
 
 double _mix(double a, double b, double t) => a + (b - a) * t;
+double _travel(double t) => t * t * (3 - 2 * t);
 double _span(double value, num start, num end) =>
     ((value - start) / (end - start)).clamp(0.0, 1.0);
 
 class _Camera {
   _Camera(
-    this.size,
+    this.viewport,
     this.target,
     this.height,
     this.elevation,
-    this.lensY,
     this.distance,
+    this.perspective,
   );
-  final Size size;
-  final double target, height, elevation, lensY, distance;
+  final Rect viewport;
+  final double target, height, elevation, distance, perspective;
 
   // World axes are horizontal, depth toward the viewer, and height off the
   // table. Project the actual extruded faces, shadows and floor in one camera.
-  static double _focal(Size size) =>
-      math.max(size.height, size.width * 1.1) / (2 * math.tan(_fov / 2));
+  static double _focal(Rect viewport) =>
+      math.max(viewport.height, viewport.width * 1.1) /
+      (2 * math.tan(_fov / 2));
+  late final double _scale = _focal(viewport) / distance;
   late final Matrix4 projection =
-      Matrix4.translationValues(size.width / 2, size.height * lensY, 0)
-        ..scaleByDouble(_focal(size) / distance, _focal(size) / distance, 1, 1)
-        ..multiply(Matrix4.identity()..setEntry(3, 2, -1 / distance))
+      Matrix4.translationValues(viewport.center.dx, viewport.center.dy, 0)
+        ..scaleByDouble(_scale, _scale, 1, 1)
+        ..multiply(Matrix4.identity()..setEntry(3, 2, -perspective / distance))
         ..rotateX((90 - elevation) * math.pi / 180)
         ..translateByDouble(0, -target, -height, 1);
 
   factory _Camera.fit(
-    Size size,
+    Rect viewport,
     double target,
     double height,
     double tilt,
-    double lensY,
     double fullHeight, {
     bool single = false,
     double frontSlot = _slot,
+    double perspective = 1,
   }) {
-    final focal = _focal(size);
+    final focal = _focal(viewport);
     final sin = math.sin(tilt * math.pi / 180);
     final cos = math.cos(tilt * math.pi / 180);
     final edge = _depth / 2 + _width / 2 * math.sin(_yaw) + .15;
     final far = single ? -edge : -_slot - edge;
     final near = single ? edge : frontSlot + edge;
     final width = _width / 2 + _depth / 2 * math.sin(_yaw) + .08;
-    final horizontal = width * focal / (size.width * (single ? .44 : .475));
+    final horizontal = width * focal / (viewport.width * (single ? .44 : .475));
+    final room = viewport.height * .488;
     var distance = 0.0;
     // Solve the perspective divide at the extreme corners, including a near
     // pile as thick as the full deck. Moving the focus must never crop a pile.
     for (final z in [far - target, near - target]) {
       for (final y in [-height, fullHeight - height]) {
-        final shift = z * cos + y * sin;
+        final shift = (z * cos + y * sin) * perspective;
         final projected = z * sin - y * cos;
-        final room = size.height * ((projected < 0 ? lensY : 1 - lensY) - .012);
         distance = math.max(
           distance,
           shift + math.max(horizontal, projected.abs() * focal / room),
         );
       }
     }
-    return _Camera(size, target, height, tilt, lensY, distance);
+    return _Camera(viewport, target, height, tilt, distance, perspective);
   }
 
   _Camera dolly(double newDistance) =>
-      _Camera(size, target, height, elevation, lensY, newDistance);
+      _Camera(viewport, target, height, elevation, newDistance, perspective);
 
   _Camera toward(_Camera next, double t) => _Camera(
-    size,
+    viewport,
     _mix(target, next.target, t),
     _mix(height, next.height, t),
     _mix(elevation, next.elevation, t),
-    _mix(lensY, next.lensY, t),
     _mix(distance, next.distance, t),
+    _mix(perspective, next.perspective, t),
   );
 
   Matrix4 plane(double depth, double altitude, double shake) =>
@@ -155,11 +158,27 @@ class _ProjectedPile {
 
   Offset bladePoint(double x, int below) =>
       Offset(x, _mix(_frontY(base, x), _frontY(face, x), below / count));
+
+  // Measure the paper thickness at the arrow itself, not at the corners.
+  Rect get slideGuide => Rect.fromLTRB(
+    bounds.left,
+    _frontY(face, bounds.center.dx),
+    bounds.right,
+    _frontY(base, bounds.center.dx),
+  );
+
+  // Aim a little to the right on the sloping paper edge. The fingertip and
+  // the first visible cut line share the same seam, even on a thin packet.
+  Rect sideGuide(int below) => Rect.fromCenter(
+    center: bladePoint(bounds.left + bounds.width * .65, below),
+    width: bounds.width * .7,
+    height: math.max(96.0, bounds.height),
+  );
 }
 
 class _Scene {
   _Scene(
-    Size size,
+    Rect viewport,
     TarotCutPhase phase,
     double t,
     int bottom,
@@ -170,11 +189,10 @@ class _Scene {
   ) {
     final totalHeight = (top + bottom + middle) * _paper + _releaseHeight;
     final initial = _Camera.fit(
-      size,
+      viewport,
       0,
       totalHeight / 2,
       _tilt,
-      .5,
       totalHeight,
       single: true,
     );
@@ -190,40 +208,27 @@ class _Scene {
       return;
     }
 
-    // The first shot contains only the far and middle slots. Keep the same
-    // focal distance as the second cut lifts off from that far packet.
+    // A longer lens keeps the foreground packet from limiting the close-up.
+    // Include the lifted cards until the second cut actually moves them.
     final aimed = _Camera.fit(
-      size,
+      viewport,
       -_slot,
-      (top + bottom) * _paper / 2,
+      _releaseHeight + (top + bottom) * _paper / 2,
       _focusTilt,
-      _upperFraming,
       totalHeight + .9,
       frontSlot: 0,
+      perspective: _focusPerspective,
     );
-    final twoShot = _Camera.fit(
-      size,
-      -_slot / 2,
-      totalHeight * .35,
-      _tilt,
-      .49,
-      totalHeight,
-      frontSlot: 0,
-    );
-    final landing = twoShot.dolly(
-      math.max(twoShot.distance, aimed.distance / (1 - _push) - _slot * .4),
-    );
-    final wide = _Camera.fit(
-      size,
+    // Return to the middle packet once, then hold this view for both moves.
+    final overview = _Camera.fit(
+      viewport,
       0,
-      totalHeight * .31,
-      _tilt,
-      _overviewFraming,
+      _releaseHeight + middle * _paper / 2,
+      _focusTilt,
       totalHeight,
+      perspective: _focusPerspective,
     );
-    final overview = wide.dolly(wide.distance * (1 + _pullback));
     final motion = _ease.transform(t);
-    final focus = _ease.transform(_span(t * _focusMs, _focusLagMs, _focusMs));
     switch (phase) {
       case TarotCutPhase.cutting1:
       case TarotCutPhase.cutting2:
@@ -243,22 +248,23 @@ class _Scene {
           flash = math.sin(math.pi * ms / _flashMs);
           break;
         }
-        final follow = _ease.transform(_span(ms, _flashMs, _liftMs + _fallMs));
-        camera = first
-            ? initial.toward(landing, follow)
-            : aimed.toward(wide, follow);
-        final dim = _ease.transform(_span(t, .265, .835));
-        _add(middle, 0, blur: first ? 0 : 1 - dim);
-        if (!first) _add(top, -_slot, blur: dim);
         final split = _span(ms, _flashMs, _liftMs);
         final move = _span(ms, _liftMs, _liftMs + _fallMs);
         final impact = _span(ms, _liftMs + _fallMs, _cutMs);
+        // Track the lifted packet with its own travel curve. By touchdown
+        // the lens is already on the next target and only the cards settle.
+        final follow = _travel(move);
+        camera = first
+            ? initial.toward(aimed, follow)
+            : aimed.toward(overview, follow);
+        _add(middle, 0, blur: first ? follow : 1 - follow);
+        if (!first) _add(top, -_slot, blur: follow * (1 - _travel(impact)));
         final bounce = reduced
             ? 0.0
-            : math.sin(impact * math.pi * 3) * math.pow(1 - impact, 2);
+            : math.sin(impact * math.pi * 2) * math.pow(1 - impact, 2);
         final shake = reduced
             ? 0.0
-            : math.sin(impact * math.pi * 4) * math.pow(1 - impact, 3) * .09;
+            : math.sin(impact * math.pi * 2) * math.pow(1 - impact, 3) * .05;
         _transfer(
           lifted,
           source,
@@ -270,18 +276,11 @@ class _Scene {
           shake: shake,
           reduced: reduced,
         );
-      case TarotCutPhase.focusing1:
       case TarotCutPhase.ready2:
-        final ready = phase == TarotCutPhase.ready2;
-        camera = ready ? aimed : landing.toward(aimed, motion);
-        _add(middle, 0, blur: ready ? 1 : focus);
+        camera = aimed;
+        _add(middle, 0, blur: 1);
         _add(top, -_slot);
         if (blade != null) bladeTarget = packets.last;
-      case TarotCutPhase.focusing2:
-        camera = wide.toward(overview, motion);
-        _add(bottom, _slot);
-        _add(middle, 0);
-        _add(top, -_slot, blur: 1 - focus);
       case TarotCutPhase.gathering:
         _gather(t, top, middle, bottom, overview, initial, reduced);
       case TarotCutPhase.resetting:
@@ -357,10 +356,9 @@ class _Scene {
       toHeight,
       descent * descent,
     );
-    final travel = t * t * (3 - 2 * t);
     _add(
       count,
-      _mix(from, to, travel) + .11 * bounce,
+      _mix(from, to, _travel(t)) + .11 * bounce,
       lift: altitude,
       shake: shake,
       squeeze: 1 - .064 * bounce,

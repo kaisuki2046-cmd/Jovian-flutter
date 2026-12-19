@@ -198,6 +198,97 @@ void main() {
   );
 
   testWidgets(
+    'moving the second stack under a parked mouse keeps the hint visible',
+    (tester) async {
+      const guide = ValueKey('test-cut-guide');
+      await mount(
+        tester,
+        const TarotCutStage(guide: SizedBox.expand(key: guide)),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(4, 4));
+      addTearDown(mouse.removePointer);
+      final center = tester.getCenter(target);
+      await mouse.down(center);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(record(tester).stacks, hasLength(2));
+      expect(find.byKey(guide), findsOneWidget);
+      expect(record(tester).blade, isEmpty);
+      await mouse.moveTo(center + const Offset(1, 0));
+      await tester.pump();
+      expect(find.byKey(guide), findsNothing);
+      checkBlade(tester);
+    },
+  );
+
+  testWidgets(
+    'first cut arrow spans the visible paper at its horizontal position',
+    (tester) async {
+      const guide = ValueKey('test-slide-guide');
+      for (final count in [24, 78]) {
+        await mount(
+          tester,
+          TarotCutStage(
+            key: UniqueKey(),
+            cardCount: count,
+            guide: const SizedBox.expand(key: guide),
+          ),
+        );
+        for (final size in const [
+          Size(320, 372),
+          Size(390, 646),
+          Size(560, 197),
+        ]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          final arrow = tester.getRect(find.byKey(guide));
+          final touch = await tester.startGesture(arrow.center);
+          await tester.pump();
+          final paper = record(tester).paperClips.single;
+          const delta = Offset(0, .5);
+          expect(paper.contains(arrow.topCenter - delta), isFalse);
+          expect(paper.contains(arrow.topCenter + delta), isTrue);
+          expect(paper.contains(arrow.bottomCenter - delta), isTrue);
+          expect(paper.contains(arrow.bottomCenter + delta), isFalse);
+          await touch.cancel();
+          await tester.pumpAndSettle();
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'second cut hint lands on the actual paper seam at each stack thickness',
+    (tester) async {
+      const guide = ValueKey('test-cut-guide');
+      for (final count in [12, 39, 72]) {
+        final key = GlobalKey<TarotCutStageState>();
+        await mount(
+          tester,
+          TarotCutStage(
+            key: key,
+            initialPiles: [78 - count, count],
+            guide: const SizedBox.expand(key: guide),
+          ),
+        );
+        final tip = tester.getCenter(find.byKey(guide));
+        final finger = await tester.startGesture(tip);
+        await tester.pump();
+        expect(record(tester).paperClips.single.contains(tip), isTrue);
+        checkBlade(tester, tip);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(key.currentState!.piles, [
+          count ~/ 2,
+          78 - count,
+          (count / 2).round(),
+        ]);
+      }
+    },
+  );
+
+  testWidgets(
     'touch aims from the middle, slides by card, cancels sideways and flashes only on paper',
     (tester) async {
       final key = GlobalKey<TarotCutStageState>();
@@ -275,8 +366,7 @@ void main() {
         final (l, r) = record(tester).blade.last;
         expect(l.dy, lessThan(r.dy));
         checkBlade(tester);
-        await tester.pump(const Duration(milliseconds: 741));
-        await tester.pump(const Duration(milliseconds: 701));
+        await tester.pump(const Duration(milliseconds: 591));
       }
       expect(calls, isEmpty);
       await tester.pumpAndSettle();
@@ -304,6 +394,60 @@ void main() {
   );
 
   testWidgets(
+    'consecutive auto cuts move the first seam even after reset or a new deal',
+    (tester) async {
+      final completed = <List<int>>[];
+      Future<TarotCutStageState> deal() async {
+        final key = GlobalKey<TarotCutStageState>();
+        await mount(
+          tester,
+          TarotCutStage(key: key, onCutComplete: completed.add),
+          reduce: true,
+        );
+        return key.currentState!;
+      }
+
+      var state = await deal();
+      for (var round = 0; round < 100; round++) {
+        if (round == 30) {
+          state.reset();
+          await tester.pumpAndSettle();
+        }
+        if (round == 60) state = await deal();
+        state.autoCut();
+        expect(state.phase, TarotCutPhase.cutting1);
+        final first = state.piles.first;
+        if (completed.isNotEmpty) {
+          expect((first - completed.last[1]).abs(), greaterThanOrEqualTo(6));
+        }
+        await tester.pumpAndSettle();
+        expect(completed, hasLength(round + 1));
+        expect(completed.last[1], first);
+        expect(completed.last.reduce((a, b) => a + b), 78);
+        expect(completed.last, everyElement(greaterThanOrEqualTo(6)));
+      }
+    },
+  );
+
+  testWidgets(
+    'short decks always change the first cut when another seam is legal',
+    (tester) async {
+      final key = GlobalKey<TarotCutStageState>();
+      await mount(
+        tester,
+        TarotCutStage(key: key, cardCount: 19, initialPiles: const [6, 6, 7]),
+        reduce: true,
+      );
+      final state = key.currentState!;
+      for (final expected in [7, 6, 7, 6]) {
+        state.autoCut();
+        await tester.pumpAndSettle();
+        expect(state.piles[1], expected);
+      }
+    },
+  );
+
+  testWidgets(
     'the minimum size deck can auto cut repeatedly with reduced motion',
     (tester) async {
       final key = GlobalKey<TarotCutStageState>();
@@ -324,39 +468,59 @@ void main() {
   );
 
   testWidgets(
-    'the first pile waits above the middle, then all three collect downwards before the callback',
+    'the second cut fills the centre, then the camera holds on the middle stack during assembly',
     (tester) async {
       final key = GlobalKey<TarotCutStageState>();
       final calls = <List<int>>[];
       await mount(tester, TarotCutStage(key: key, onCutComplete: calls.add));
       final initial = record(tester).stacks.single;
       await tester.tap(target);
-      await tester.pumpAndSettle();
+      final size = tester.getSize(surface);
+      final center = size.center(Offset.zero);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 265));
+      final moving = record(tester).stacks;
+      expect(moving, hasLength(2));
+      expect(moving.first.center.dy, greaterThan(center.dy + 60));
+      expect((moving.last.center.dy - center.dy).abs(), lessThan(70));
+      await tester.pump(const Duration(milliseconds: 155));
+      final atTouchdown = record(tester).stacks;
+      expect((atTouchdown.last.center - center).distance, lessThan(3));
+      // The controller completes on the first frame past the 560 ms cut.
+      await tester.pump(const Duration(milliseconds: 141));
+      expect(key.currentState!.phase, TarotCutPhase.ready2);
       final first = record(tester).stacks;
+      expect(first, atTouchdown);
       expect(first.last.bottom, lessThan(first.first.top));
-      expect(
-        first.first.center.dy,
-        lessThan(tester.getSize(surface).height * .75),
-      );
+      expect((first.last.center - center).distance, lessThan(3));
+      expect(first.last.width, greaterThan(size.width * .8));
+      expect(tester.getRect(target), first.last);
       await tester.tap(target);
       await tester.pump();
-      // Each controller completes on the first frame past its duration.
-      await tester.pump(const Duration(milliseconds: 711));
-      await tester.pump(const Duration(milliseconds: 701));
+      expect(record(tester).stacks.last, first.last);
+      await tester.pump(const Duration(milliseconds: 420));
+      // The moving packet is painted last. Compare by table position when
+      // the top packet takes over for the first gathering movement.
+      final landed = record(tester).stacks
+        ..sort((a, b) => b.center.dy.compareTo(a.center.dy));
+      expect((landed[1].center - center).distance, lessThan(3));
+      await tester.pump(const Duration(milliseconds: 141));
       expect(key.currentState!.phase, TarotCutPhase.gathering);
       checkLayout(tester, 3);
       final three = record(tester).stacks;
+      expect(three, landed);
       await tester.tapAt(three.last.center);
-      await tester.pump(const Duration(milliseconds: 490));
+      await tester.pump(const Duration(milliseconds: 280));
       final two = record(tester).stacks;
       expect(two, hasLength(2));
       expect(two.first, three.first);
       expect(two.last.bottom, closeTo(three[1].bottom, 1));
-      await tester.pump(const Duration(milliseconds: 340));
+      // Sample just past the second placement, before the return gains speed.
+      await tester.pump(const Duration(milliseconds: 221));
       final combined = record(tester).stacks.single;
       expect(combined.bottom, closeTo(three.first.bottom, 1));
-      // Both placements and the return to centre take 1105 ms in total.
-      await tester.pump(const Duration(milliseconds: 274));
+      // Both placements and the return to centre take 680 ms in total.
+      await tester.pump(const Duration(milliseconds: 178));
       expect(calls, isEmpty);
       await tester.pump(const Duration(milliseconds: 2));
       expect(key.currentState!.phase, TarotCutPhase.done);
@@ -395,7 +559,7 @@ void main() {
         expect(state.piles.fold<int>(0, (n, v) => n + v), 78);
         expect(state.piles.every((n) => n >= 6), isTrue);
         await tester.tapAt(hit);
-        await tester.pump(const Duration(milliseconds: 850));
+        await tester.pump(const Duration(milliseconds: 330));
         await tester.tapAt(hit);
         expect(target, findsNothing);
         await tester.pumpAndSettle();
@@ -407,10 +571,8 @@ void main() {
       ]);
       expect(phases, [
         TarotCutPhase.cutting1,
-        TarotCutPhase.focusing1,
         TarotCutPhase.ready2,
         TarotCutPhase.cutting2,
-        TarotCutPhase.focusing2,
         TarotCutPhase.gathering,
         TarotCutPhase.done,
       ]);
@@ -456,6 +618,10 @@ void main() {
         tester.view.physicalSize = size;
         await tester.pumpAndSettle();
         checkLayout(tester, piles.length == 2 ? 2 : 1);
+        if (piles.length == 2) {
+          final delta = tester.getCenter(target) - size.center(Offset.zero);
+          expect(delta.distance, lessThan(3), reason: '$size, $piles');
+        }
       }
     }
   });

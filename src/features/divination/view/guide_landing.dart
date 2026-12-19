@@ -69,11 +69,17 @@ class GuideLanding extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => GuideWeatherStage(
-    active: active,
-    ambientMotion: ambientMotion,
-    builder: _landing,
-  );
+  Widget build(BuildContext context) {
+    // Keep the assistant's speech above the page but below the history drawer
+    // and its scrim, including while the drawer is sliding.
+    return Overlay.wrap(
+      child: GuideWeatherStage(
+        active: active,
+        ambientMotion: ambientMotion,
+        builder: _landing,
+      ),
+    );
+  }
 
   Widget _landing(
     BuildContext context,

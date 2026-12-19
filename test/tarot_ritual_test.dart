@@ -97,7 +97,14 @@ void main() {
     final target = find.byKey(const ValueKey('tarot-cut-pile'));
     final guide = find.byKey(const ValueKey('tarot-cut-guide'));
     expect(guide, findsOneWidget);
-    expect(tester.getRect(guide), tester.getRect(target));
+    expect(
+      tester.getCenter(guide).dy,
+      greaterThan(tester.getCenter(target).dy),
+    );
+    expect(
+      tester.getRect(guide).bottom,
+      lessThan(tester.getRect(target).bottom),
+    );
     expect(stage.phase, TarotCutPhase.idle);
     expect(stage.piles, [78]);
     expect(find.text('按住牌堆，上下滑动选择切牌位置\n松手即可切牌'), findsOneWidget);
@@ -109,20 +116,25 @@ void main() {
     expect(target, findsNothing);
     expect(guide, findsNothing);
     expect(stage.phase, TarotCutPhase.cutting1);
-    await tester.pump(const Duration(milliseconds: 930));
-    expect(stage.phase, TarotCutPhase.focusing1);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(stage.phase, TarotCutPhase.cutting1);
     await tester.tapAt(initial);
     await tester.pumpAndSettle();
     expect(stage.phase, TarotCutPhase.ready2);
     expect(stage.piles, [39, 39]);
     expect(find.text('按住上方牌堆，上下滑动选择切牌位置\n松手即可切牌'), findsOneWidget);
-    expect(tester.getRect(guide), tester.getRect(target));
-    expect(tester.getCenter(target).dy, lessThan(initial.dy));
+    final screen = tester.getCenter(
+      find.byKey(const ValueKey('guide-ritual-surface')),
+    );
+    final fingertip = tester.getCenter(guide);
+    expect((tester.getCenter(target) - screen).distance, lessThan(3));
+    expect(fingertip.dx, greaterThan(screen.dx));
+    expect(fingertip.dy, greaterThan(screen.dy));
+    expect(tester.getRect(target).contains(fingertip), isTrue);
     expect(next, findsNothing);
-    await tester.tap(target);
+    await tester.tapAt(fingertip);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 870));
-    await tester.pump(const Duration(milliseconds: 930));
+    await tester.pump(const Duration(milliseconds: 561));
     expect(stage.phase, TarotCutPhase.gathering);
     expect(target, findsNothing);
     expect(next, findsNothing);

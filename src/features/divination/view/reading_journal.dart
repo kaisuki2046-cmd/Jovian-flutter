@@ -44,7 +44,54 @@ class JournalDate extends StatelessWidget {
   }
 }
 
+class JournalWriting extends StatelessWidget {
+  const JournalWriting({
+    super.key,
+    required this.child,
+    this.tinted = true,
+    this.divided = true,
+    this.figureWidth = 0,
+    this.padding = const EdgeInsets.fromLTRB(11, 2, 8, 8),
+  });
+
+  final Widget child;
+  final bool tinted;
+  final bool divided;
+  final double figureWidth;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // One piece of paper behind the whole column, including the space between rows.
+    return Stack(
+      children: [
+        Positioned.fill(
+          left: figureWidth,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tinted
+                  ? const Color(
+                      0xffffdf64,
+                    ).withValues(alpha: dark ? .0225 : .055)
+                  : null,
+              border: divided
+                  ? Border(
+                      left: BorderSide(color: journalRule(context), width: .8),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        Padding(padding: padding, child: child),
+      ],
+    );
+  }
+}
+
 class JournalEntry extends StatelessWidget {
+  static const figureGap = 12.0;
+
   const JournalEntry({
     super.key,
     required this.figure,
@@ -71,59 +118,52 @@ class JournalEntry extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 9, 12, 9),
+            padding: const EdgeInsets.fromLTRB(0, 9, figureGap, 9),
             child: SizedBox(width: width, child: figure),
           ),
           Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: journalRule(context), width: .8),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 12, bottom: 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          CustomPaint(
-                            size: const Size.square(14),
-                            painter: _Tick(theme.colorScheme.onSurface, open),
-                          ),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: UiText(
-                                title,
-                                style: journalHand.copyWith(
-                                  fontSize: 19,
-                                  fontWeight: open
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 2, 8, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        CustomPaint(
+                          size: const Size.square(14),
+                          painter: _Tick(theme.colorScheme.onSurface, open),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: UiText(
+                              title,
+                              style: journalHand.copyWith(
+                                fontSize: 19,
+                                fontWeight: open
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            (index + 1).toString().padLeft(2, '0'),
-                            style: journalHand.copyWith(
-                              fontSize: 14,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          (index + 1).toString().padLeft(2, '0'),
+                          style: journalHand.copyWith(
+                            fontSize: 14,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    ...writing,
-                  ],
-                ),
+                  ),
+                  ...writing,
+                ],
               ),
             ),
           ),

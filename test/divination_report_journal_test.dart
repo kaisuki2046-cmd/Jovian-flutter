@@ -84,6 +84,45 @@ void main() {
             skipOffstage: false,
           );
           expect(memo, findsOneWidget);
+          void checkWritingPaper() {
+            final paper = find
+                .byWidgetPredicate((w) => w is JournalWriting && w.tinted)
+                .first;
+            final background = find
+                .descendant(of: paper, matching: find.byType(DecoratedBox))
+                .first;
+            final box = tester.widget<DecoratedBox>(background);
+            final tint = (box.decoration as BoxDecoration).color!;
+            expect(tint.r, greaterThan(tint.g));
+            expect(tint.g, greaterThan(tint.b));
+            expect(tint.a, closeTo(dark ? .0225 : .055, .0001));
+            expect(
+              find.ancestor(of: memo, matching: find.byType(JournalWriting)),
+              findsNothing,
+            );
+            expect(
+              find.descendant(
+                of: paper,
+                matching: find.byType(ReadingReportSection),
+              ),
+              findsWidgets,
+            );
+            if (method != ReadingReportMethod.meihua) {
+              final area = tester.getRect(background);
+              final entries = find.descendant(
+                of: paper,
+                matching: find.byType(JournalEntry),
+              );
+              expect(entries, findsNWidgets(3));
+              expect(area.left, greaterThan(tester.getTopRight(entry).dx));
+              expect(area.top, tester.getTopLeft(entries.first).dy);
+              expect(
+                area.bottom,
+                greaterThanOrEqualTo(tester.getBottomLeft(entries.last).dy),
+              );
+            }
+          }
+
           expect(
             find.descendant(
               of: memo,
@@ -94,8 +133,15 @@ void main() {
           );
           if (method == ReadingReportMethod.tarot) {
             expect(find.text('查看详细解释'), findsNothing);
+            expect(
+              tester
+                  .widgetList<JournalWriting>(find.byType(JournalWriting))
+                  .any((w) => w.tinted),
+              isFalse,
+            );
             await tester.tap(entry);
             await tester.pumpAndSettle();
+            checkWritingPaper();
             expect(find.text('查看详细解释'), findsOneWidget);
             expect(
               find.text(chart.tarot.cards.first.face.card.name),
@@ -103,6 +149,7 @@ void main() {
             );
             continue;
           }
+          checkWritingPaper();
           final meihua = method == ReadingReportMethod.meihua;
           if (meihua) {
             final clock = find.byKey(const ValueKey('meihua-report-clock'));

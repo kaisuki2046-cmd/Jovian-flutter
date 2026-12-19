@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -536,6 +537,53 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('history paints over an active assistant reply', (tester) async {
+    _screen(tester, const Size(320, 568));
+    final capture = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: capture,
+        child: const MaterialApp(home: GuideForm()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('点助手的左脸颊')));
+    await tester.pumpAndSettle();
+    final bubble = find.byKey(const ValueKey('guide-assistant-speech-bubble'));
+    final center = tester.getCenter(bubble);
+    await tester.tap(find.byTooltip('会话历史'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Drawer)).contains(center), isTrue);
+    expect(bubble, findsOneWidget);
+
+    // The reply ignores pointer events, so a hit test cannot catch it painting
+    // through the drawer. Compare the same strip before and after it expires.
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(capture),
+    );
+    Future<List<int>?> strip() => tester.runAsync(() async {
+      final image = await boundary.toImage();
+      try {
+        final pixels = (await image.toByteData())!;
+        return [
+          for (var x = center.dx.round() - 24; x <= center.dx.round() + 24; x++)
+            pixels.getUint32(4 * (center.dy.round() * image.width + x)),
+        ];
+      } finally {
+        image.dispose();
+      }
+    });
+
+    final speaking = await strip();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(bubble, findsNothing);
+    expect(await strip(), speaking);
+    await tester.tap(find.byTooltip('关闭会话历史'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('会话历史').hitTestable(), findsOneWidget);
+  });
 
   testWidgets(
     'the keyboard keeps the draft visible and moves it only if needed',

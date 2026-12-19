@@ -9,6 +9,8 @@ import 'guide_composer.dart';
 import 'reading_reference.dart'
     if (dart.library.js_interop) 'reading_reference_web.dart';
 
+part 'reading_basis.dart';
+
 enum ReadingReportMethod {
   tarot('塔罗'),
   liuyao('六爻'),
@@ -23,7 +25,7 @@ final _basisHeading = RegExp(
   r'^\s*(?:(?:现状|关键影响|趋势)\s*[·•・:：]|[本互变体用之]卦|体用|世应|[世应动初二三四五上]爻)',
 );
 final _sentenceEnd = RegExp(r'(?:[。！？!?]+|\.(?=\s|$)|\r?\n)[」』”’）)]*');
-final _overviewHeading = RegExp(r'^(综述|小结)(?=\s*[·•・:：])');
+final _overviewHeading = RegExp(r'^(综述|小结)\s*[·•・:：]\s*');
 final _clause = RegExp(r'[^，,。！？!?；;：:、\r\n]+');
 final _sentencePunctuation = RegExp(r'[。！？!?；;\r\n]');
 final _clauseLead = RegExp(
@@ -72,7 +74,10 @@ class ReadingReportSection extends StatelessWidget {
       fontSize: bodyStyle.fontSize! - 2,
       color: Color.lerp(theme.colorScheme.onSurfaceVariant, Colors.white, .17),
     );
-    final overviewStyle = TextStyle(fontSize: bodyStyle.fontSize! + 2);
+    final overviewStyle = TextStyle(
+      fontSize: bodyStyle.fontSize! + 2,
+      fontWeight: FontWeight.w400,
+    );
     final current = report;
     return DefaultTextStyle.merge(
       style: bodyStyle,
@@ -89,6 +94,7 @@ class ReadingReportSection extends StatelessWidget {
                 if (paragraphIndex == null || paragraphIndex == index)
                   ..._readingParagraph(
                     splitProText(paragraph.text),
+                    method: method,
                     basisStyle: basisStyle,
                     overviewStyle: overviewStyle,
                     hasBasis: paragraph.detail != null,
@@ -99,12 +105,14 @@ class ReadingReportSection extends StatelessWidget {
                 if (line.trim().isNotEmpty)
                   ..._readingParagraph(
                     splitProText(line.trim()),
+                    method: method,
                     basisStyle: basisStyle,
                     overviewStyle: overviewStyle,
                   ),
             ],
             LegacyProReport(:final sections) => _readingParagraph(
               _archivedParts(sections[method.name]!),
+              method: method,
               basisStyle: basisStyle,
               overviewStyle: overviewStyle,
             ),
@@ -289,6 +297,7 @@ class _EvidenceSource extends StatelessWidget {
 
 List<Text> _readingParagraph(
   List<ProTextPart> parts, {
+  required ReadingReportMethod method,
   required TextStyle basisStyle,
   required TextStyle overviewStyle,
   bool hasBasis = false,
@@ -313,12 +322,20 @@ List<Text> _readingParagraph(
       Text.rich(
         TextSpan(
           children: [
-            if (basisEnd > 0)
-              TextSpan(text: summary.substring(0, basisEnd), style: basisStyle),
             if (overview != null)
-              ..._overviewSpans(parts, summary, overview.end)
-            else
-              ..._emphasizedSpans(parts, summary, basisEnd),
+              ..._overviewSpans(
+                overview[0]! +
+                    _plainOverview(summary.substring(overview.end), method),
+                overview[1]!.length,
+              )
+            else ...[
+              if (basisEnd > 0)
+                TextSpan(
+                  text: summary.substring(0, basisEnd),
+                  style: basisStyle,
+                ),
+              ..._emphasizedSpans(parts, summary, basisEnd, method, basisStyle),
+            ],
           ],
         ),
         style: overview == null ? null : overviewStyle,
@@ -326,30 +343,17 @@ List<Text> _readingParagraph(
     if (action != null)
       Text.rich(
         TextSpan(
-          children: _overviewSpans(
-            parts,
-            plain,
-            '行动建议'.length,
-            start: actionStart,
-          ),
+          children: _overviewSpans(plain.substring(actionStart), '行动建议'.length),
         ),
         style: overviewStyle,
       ),
   ];
 }
 
-List<TextSpan> _overviewSpans(
-  List<ProTextPart> parts,
-  String text,
-  int labelLength, {
-  int start = 0,
-}) {
-  final labelEnd = start + labelLength;
-  return [
-    TextSpan(text: text.substring(start, labelEnd), style: _boldStyle),
-    ..._readingSpans(parts, labelEnd, text.length),
-  ];
-}
+List<TextSpan> _overviewSpans(String text, int labelLength) => [
+  TextSpan(text: text.substring(0, labelLength), style: _boldStyle),
+  TextSpan(text: text.substring(labelLength)),
+];
 
 List<TextSpan> _readingSpans(List<ProTextPart> parts, int start, int end) {
   final spans = <TextSpan>[];
@@ -376,9 +380,45 @@ List<TextSpan> _emphasizedSpans(
   List<ProTextPart> parts,
   String text,
   int start,
+  ReadingReportMethod method,
+  TextStyle basisStyle,
+) {
+  if (start == text.length) return const [];
+  // All offsets refer to the text after removing Markdown markers.
+  final liuyao = method == ReadingReportMethod.liuyao;
+  final styles = List<TextStyle?>.filled(
+    text.length,
+    liuyao ? _boldStyle : null,
+  );
+  final references = switch (method) {
+    ReadingReportMethod.liuyao => _liuyaoBasis(text, start),
+    ReadingReportMethod.meihua => _meihuaBasis(text, start),
+    ReadingReportMethod.tarot => const <TextRange>[],
+  };
+  for (final range in references) {
+    styles.fillRange(range.start, range.end, basisStyle);
+  }
+  if (!liuyao) _markKeywords(parts, text, start, styles, basisStyle);
+
+  final spans = <TextSpan>[];
+  var cursor = start;
+  for (var i = start + 1; i <= text.length; i++) {
+    if (i < text.length && styles[i] == styles[cursor]) continue;
+    spans.add(TextSpan(text: text.substring(cursor, i), style: styles[cursor]));
+    cursor = i;
+  }
+  return spans;
+}
+
+void _markKeywords(
+  List<ProTextPart> parts,
+  String text,
+  int start,
+  List<TextStyle?> styles,
+  TextStyle basisStyle,
 ) {
   final body = text.substring(start);
-  final marked = <({int start, int end})>[];
+  var marked = 0;
   var offset = 0;
   var boldLength = 0;
   for (final part in parts) {
@@ -386,20 +426,21 @@ List<TextSpan> _emphasizedSpans(
     if (part.bold && next > start) {
       final from = offset.clamp(start, text.length);
       final to = next.clamp(start, text.length);
-      marked.add((start: from, end: to));
-      boldLength += to - from;
+      for (var i = from; i < to; i++) {
+        if (styles[i] != null) continue;
+        styles[i] = _boldStyle;
+        boldLength++;
+        if (i == from || styles[i - 1] != _boldStyle) marked++;
+      }
     }
     offset = next;
     if (offset >= text.length) break;
   }
-  final missing = (body.length >= 84 ? 3 : 2) - marked.length;
+  final missing = (body.length >= 84 ? 3 : 2) - marked;
   final budget = (body.length * .42).ceil();
-  if (missing <= 0 || boldLength >= budget) {
-    return _readingSpans(parts, start, text.length);
-  }
-
   final candidates = <({int start, int end, bool action})>[];
   for (final match in _clause.allMatches(body)) {
+    if (missing <= 0 || boldLength >= budget) break;
     final raw = match.group(0)!;
     final trimmed = raw.trimLeft();
     final lead = _clauseLead.firstMatch(trimmed)?.end ?? 0;
@@ -420,6 +461,9 @@ List<TextSpan> _emphasizedSpans(
         _sentencePunctuation.hasMatch(body[match.end]);
     if (lead == 0 && startsSentence && endsSentence) continue;
     final from = start + match.start + raw.length - trimmed.length + lead;
+    if (styles.getRange(from, from + phrase.length).contains(basisStyle)) {
+      continue;
+    }
     candidates.add((start: from, end: from + phrase.length, action: action));
   }
   candidates.sort((a, b) {
@@ -427,36 +471,20 @@ List<TextSpan> _emphasizedSpans(
     return a.start.compareTo(b.start);
   });
 
-  final added = <({int start, int end})>[];
+  var added = 0;
   for (final candidate in candidates) {
     final length = candidate.end - candidate.start;
-    if (boldLength + length > budget ||
-        marked.any(
-          (range) =>
-              candidate.start < range.end + 3 &&
-              candidate.end > range.start - 3,
-        )) {
+    final nearby = styles.getRange(
+      (candidate.start - 3).clamp(start, text.length),
+      (candidate.end + 3).clamp(start, text.length),
+    );
+    if (boldLength + length > budget || nearby.contains(_boldStyle)) {
       continue;
     }
-    final range = (start: candidate.start, end: candidate.end);
-    added.add(range);
-    marked.add(range);
+    styles.fillRange(candidate.start, candidate.end, _boldStyle);
     boldLength += length;
-    if (added.length == missing) break;
+    if (++added == missing) break;
   }
-
-  added.sort((a, b) => a.start.compareTo(b.start));
-  final spans = <TextSpan>[];
-  var cursor = start;
-  for (final range in added) {
-    spans.addAll(_readingSpans(parts, cursor, range.start));
-    spans.add(
-      TextSpan(text: text.substring(range.start, range.end), style: _boldStyle),
-    );
-    cursor = range.end;
-  }
-  spans.addAll(_readingSpans(parts, cursor, text.length));
-  return spans;
 }
 
 List<ProTextPart> _archivedParts(LegacyProSection section) {

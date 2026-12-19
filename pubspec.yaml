@@ -74,6 +74,8 @@ flutter:
     - src/ui/assets/JovianSynastrySerif-OFL.txt
     - src/features/account/history/assets/shensha/
     - src/features/account/history/assets/zodiac/
+    - src/features/account/history/assets/assistant-letter/index.html
+    - src/features/account/history/assets/assistant-letter/assets/
     - src/features/account/reading-profile/assets/
     - src/features/destiny/assets/birth_places.json
     - src/features/destiny/assets/celestial-orb.png
@@ -84,7 +86,7 @@ flutter:
     - src/features/divination/assets/ritual/
     - src/features/divination/assets/assistant/
     - src/features/divination/assets/assistant/motion/
-    - src/features/fortune/assets/calendar-assistant-hand-drawn.png
+    - src/features/fortune/assets/calendar-assistant-months.png
     - src/features/fortune/assets/note_stickers/
     - src/features/fortune/assets/outing/
     - src/features/fortune/assets/peach_blossom/
@@ -94,7 +96,7 @@ flutter:
     - src/features/social/assets/message-emoji-OFL.txt
     - src/features/social/assets/avatars/
     - src/features/synastry/assets/
-    # Only MediaPipe's WASM is fetched once and verified by doodle_runtime.dart.
+    - {path: web/doodle/vision_wasm_internal.wasm, platforms: [android, ios]}
     - {path: web/doodle/native.html, platforms: [android, ios]}
     - {path: web/doodle/doodle.js, platforms: [android, ios]}
     - {path: web/doodle/compose.js, platforms: [android, ios]}

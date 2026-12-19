@@ -12,6 +12,91 @@ enum _NoteSticker {
   cookie;
 
   String get asset => 'src/features/fortune/assets/note_stickers/$name.png';
+
+  Widget animate(Widget art, double t, double size, Color ink) {
+    final phase = math.pi * t;
+    final envelope = math.sin(phase);
+    final lift = envelope * envelope;
+    final sway = math.sin(4 * phase) * envelope;
+    final hop = math.sin(2 * phase);
+    final steps = hop * hop;
+
+    Widget move({
+      double x = 0,
+      double y = 0,
+      double turn = 0,
+      double scale = 1,
+      Alignment pivot = Alignment.center,
+    }) => Transform(
+      alignment: pivot,
+      transform: Matrix4.identity()
+        ..translateByDouble(size * x, size * y, 0, 1)
+        ..rotateZ(turn)
+        ..scaleByDouble(scale, scale, 1, 1),
+      child: art,
+    );
+
+    return switch (this) {
+      sneaker => move(x: -.08 * lift, y: -.14 * steps, turn: .18 * sway),
+      notebook => move(
+        y: -.085 * lift,
+        turn: .19 * sway,
+        pivot: Alignment.bottomCenter,
+      ),
+      shirt => move(
+        y: -.11 * lift,
+        turn: .15 * sway,
+        pivot: Alignment.topCenter,
+      ),
+      star => move(turn: .24 * sway, scale: 1 + .18 * steps),
+      tote => move(turn: .25 * sway, pivot: Alignment.topCenter),
+      flowers => move(
+        turn: .19 * sway,
+        scale: 1 + .06 * lift,
+        pivot: Alignment.bottomCenter,
+      ),
+      coffee => CustomPaint(
+        foregroundPainter: _CoffeeSteam(t, ink),
+        child: move(y: -.05 * lift, turn: .09 * sway),
+      ),
+      car => move(x: -.13 * lift, y: -.04 * steps, turn: .05 * sway),
+      cookie => move(y: -.08 * lift, turn: .34 * sway),
+    };
+  }
+}
+
+class _CoffeeSteam extends CustomPainter {
+  const _CoffeeSteam(this.progress, this.ink);
+
+  final double progress;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w * .038;
+    for (var i = 0; i < 2; i++) {
+      final t = (progress - i * .18) / .82;
+      if (t <= 0 || t >= 1) continue;
+      final x = (.30 + i * .12) * w;
+      final y = (.20 - .20 * t) * w;
+      final bend = math.sin(2 * math.pi * t) * w * .08;
+      paint.color = ink.withValues(alpha: .65 * math.sin(math.pi * t));
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y)
+          ..relativeCubicTo(bend, -.07 * w, -bend, -.12 * w, 0, -.21 * w),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CoffeeSteam old) =>
+      old.progress != progress || old.ink != ink;
 }
 
 const _stickerCues = {
@@ -102,12 +187,14 @@ ColorFilter _stickerPalette(FortunePaperTone tone) {
 
 class _NoteStickers extends StatelessWidget {
   const _NoteStickers({
+    required this.motion,
     required this.topic,
     required this.tone,
     required this.sample,
     required this.date,
   });
 
+  final Animation<double>? motion;
   final FortuneNoteTopic topic;
   final FortunePaperTone tone;
   final FortunePeriodSample sample;
@@ -143,16 +230,33 @@ class _NoteStickers extends StatelessWidget {
               top: y - size / 2,
               width: size,
               height: size,
-              child: Transform.rotate(
-                angle: angle + tilt,
-                child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: .35, sigmaY: .35),
-                  child: ColorFiltered(
-                    colorFilter: palette,
-                    child: Image.asset(
-                      sticker.asset,
-                      excludeFromSemantics: true,
-                      fit: BoxFit.contain,
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: motion ?? kAlwaysDismissedAnimation,
+                  builder: (context, art) {
+                    final interval = sticker == stickers.main
+                        ? const Interval(0, .78)
+                        : const Interval(.22, 1);
+                    final t = interval.transform(motion?.value ?? 0);
+                    return sticker.animate(art!, t, size, tone.noteInk);
+                  },
+                  child: RepaintBoundary(
+                    child: Transform.rotate(
+                      angle: angle + tilt,
+                      child: ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(
+                          sigmaX: .35,
+                          sigmaY: .35,
+                        ),
+                        child: ColorFiltered(
+                          colorFilter: palette,
+                          child: Image.asset(
+                            sticker.asset,
+                            excludeFromSemantics: true,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

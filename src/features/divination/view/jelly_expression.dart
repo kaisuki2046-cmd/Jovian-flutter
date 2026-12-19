@@ -19,6 +19,11 @@ enum JellyExpression {
   // Align the eyes, not the optional symbols above them, on the 640px body.
   final Offset shift;
 
+  bool get _hasEffect => switch (this) {
+    wink || surprise || excited || uneven => false,
+    _ => true,
+  };
+
   static const _happy = [laugh, wink, love, excited];
   static const _casual = [
     laugh,
@@ -67,9 +72,28 @@ enum JellyExpression {
       );
     }
 
-    cover(const Offset(239.5, 390.5), 39, const Color(0xfff4eff9));
-    cover(const Offset(400.5, 390.5), 39, const Color(0xfff0ecf7));
+    if (this != excited) {
+      cover(const Offset(239.5, 390.5), 39, const Color(0xfff4eff9));
+      cover(const Offset(400.5, 390.5), 39, const Color(0xfff0ecf7));
+    }
     cover(const Offset(320, 404), 30, const Color(0xfff3eef8));
+    // Composite the fixed features only. The painter moves the cutouts on
+    // the same 640px grid, leaving the listening forehead completely clear.
+    final fixed = switch (this) {
+      listening || love || puzzled => const Rect.fromLTRB(0, 308, 640, 640),
+      surprise || angry || sleepy => const Rect.fromLTRB(0, 348, 640, 640),
+      _ => null,
+    };
+    if (fixed != null) canvas.clipRect(fixed.shift(shift));
+    if (this == excited) {
+      // Keep the portrait's round eyes under the smile and blush layer.
+      final features = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(const Rect.fromLTWH(0, 0, 640, 640))
+        ..addOval(const Rect.fromLTRB(196, 307, 270, 385))
+        ..addOval(const Rect.fromLTRB(367, 307, 439, 385));
+      canvas.clipPath(features.shift(shift));
+    }
     canvas.drawImageRect(
       face,
       Rect.fromLTWH(0, 0, face.width.toDouble(), face.height.toDouble()),

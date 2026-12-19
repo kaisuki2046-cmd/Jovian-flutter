@@ -562,8 +562,8 @@ void main() {
       expect(progress, findsOneWidget);
       expect(find.text('正在生成报告'), findsNothing);
       expect(
-        tester.getRect(assistant).bottom,
-        lessThan(tester.getRect(progress).top),
+        tester.getRect(progress).contains(tester.getCenter(assistant)),
+        isTrue,
       );
       expect(find.byType(ReadingReportDialog), findsNothing);
       final waiting = find.byKey(const ValueKey('guide-report-water'));

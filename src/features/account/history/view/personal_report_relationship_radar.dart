@@ -176,7 +176,7 @@ class _RelationshipLegend extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     spacing: 5,
     children: [
-      JovianIcon(Icons.circle, size: 7, color: tone),
+      Icon(Icons.circle, size: 7, color: tone),
       UiText(
         label,
         style: TextStyle(

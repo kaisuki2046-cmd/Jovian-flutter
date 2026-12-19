@@ -82,6 +82,7 @@ class JovianTabDock extends StatefulWidget {
     this.previewPage,
     this.bodyPage,
     this.softBackdrop = false,
+    this.lightFrost = false,
     this.trayColor,
     this.inline = false,
     this.lensKey = const ValueKey('tab-glass-lens'),
@@ -99,6 +100,7 @@ class JovianTabDock extends StatefulWidget {
   final ValueChanged<double?>? previewPage;
   final ValueListenable<double?>? bodyPage;
   final bool softBackdrop;
+  final bool lightFrost;
 
   /// An opaque backing for the same glass finish when content must stay hidden.
   final Color? trayColor;
@@ -597,6 +599,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                                 child: _Tray(
                                   dark: dark,
                                   softBackdrop: widget.softBackdrop,
+                                  lightFrost: widget.lightFrost,
                                   color: widget.trayColor,
                                   selection: lens,
                                 ),
@@ -781,15 +784,19 @@ class _DockArtwork extends CustomPainter {
 const _capsule = BorderRadius.all(Radius.circular(999));
 
 class _Tray extends StatelessWidget {
+  static final _lightBlur = ui.ImageFilter.blur(sigmaX: 1.8, sigmaY: 1.8);
+
   const _Tray({
     required this.dark,
     required this.softBackdrop,
+    required this.lightFrost,
     required this.color,
     required this.selection,
   });
 
   final bool dark;
   final bool softBackdrop;
+  final bool lightFrost;
   final Color? color;
   final Widget selection;
 
@@ -801,6 +808,7 @@ class _Tray extends StatelessWidget {
         dark: dark,
         borderRadius: _capsule,
         softBackdrop: softBackdrop,
+        tintOpacity: lightFrost ? (dark ? .30 : .08) : null,
       ),
       child: Stack(fit: StackFit.expand, children: [selection]),
     );
@@ -808,7 +816,10 @@ class _Tray extends StatelessWidget {
     return ClipRRect(
       borderRadius: _capsule,
       child: fill == null
-          ? BackdropFilter(filter: frostedGlassBlur, child: glass)
+          ? BackdropFilter(
+              filter: lightFrost ? _lightBlur : frostedGlassBlur,
+              child: glass,
+            )
           : ColoredBox(
               key: const ValueKey('tab-dock-solid-surface'),
               color: fill.withValues(alpha: 1),

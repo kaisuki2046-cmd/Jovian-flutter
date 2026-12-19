@@ -87,10 +87,6 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
     final reference = DateTime.tryParse(widget.reference.date);
     final input = DateTime.tryParse(_date.text.trim()) ?? reference ?? first;
     final date = await showDatePicker(
-      switchToInputEntryModeIcon: const JovianIcon(Icons.edit_outlined),
-      switchToCalendarEntryModeIcon: const JovianIcon(
-        Icons.calendar_month_outlined,
-      ),
       context: context,
       initialDate: input.isBefore(first)
           ? first

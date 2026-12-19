@@ -417,7 +417,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'period cards and selector share four distinct palettes in $brightness',
+      'period cards keep distinct accents and themed surfaces in $brightness',
       (tester) async {
         var selected = FortunePeriod.day;
         await tester.pumpWidget(
@@ -441,7 +441,18 @@ void main() {
           ),
         );
 
-        final leads = <Color>{};
+        final strip = find.byKey(const ValueKey('fortune-period-switcher'));
+        final track = tester.widget<DecoratedBox>(
+          find.descendant(of: strip, matching: find.byType(DecoratedBox)).first,
+        );
+        expect(
+          (track.decoration as BoxDecoration).color,
+          brightness == Brightness.light
+              ? const Color(0x99ffffff)
+              : Theme.of(tester.element(strip)).colorScheme.surfaceContainerLow,
+        );
+
+        final selectedFills = <Color>{};
         for (final (period, supportingCards) in [
           (FortunePeriod.day, ['桃花运']),
           (FortunePeriod.week, ['一周节奏', '工作与安排', '关系与休息']),
@@ -505,7 +516,20 @@ void main() {
           final thumb = find.byKey(const ValueKey('fortune-period-thumb'));
           final decoration =
               tester.widget<DecoratedBox>(thumb).decoration as BoxDecoration;
-          expect(hero.color, colors.lead);
+          if (brightness == Brightness.light) {
+            final cards = find.byType(FortuneDashboardCard);
+            for (var i = 0; i < cards.evaluate().length; i++) {
+              final surface = find
+                  .descendant(of: cards.at(i), matching: find.byType(Material))
+                  .first;
+              expect(
+                tester.widget<Material>(surface).color,
+                const Color(0x99ffffff),
+              );
+            }
+          } else {
+            expect(hero.color, colors.lead);
+          }
           expect(decoration.color, colors.lead);
           expect(decoration.border, isNotNull);
           expect(find.byType(LiquidSegments), findsNothing);
@@ -521,9 +545,9 @@ void main() {
             ),
           );
           expect(contrast(colors.ink, colors.lead), greaterThanOrEqualTo(4.5));
-          leads.add(hero.color!);
+          selectedFills.add(decoration.color!);
 
-          final supportingFills = <Color>{};
+          final supportingAccents = <Color>{};
           for (final title in supportingCards) {
             expectCardHeading(tester, find.text(title));
             final panel = tester.widget<FortuneDashboardCard>(
@@ -532,21 +556,21 @@ void main() {
                 matching: find.byType(FortuneDashboardCard),
               ),
             );
-            supportingFills.add(panel.surfaceColor!);
+            supportingAccents.add(panel.surfaceColor!);
             expect(
               contrast(panel.iconColor!, panel.surfaceColor!),
               greaterThanOrEqualTo(4.5),
             );
           }
-          expect(supportingFills, hasLength(supportingCards.length));
+          expect(supportingAccents, hasLength(supportingCards.length));
           if (period == FortunePeriod.week || period == FortunePeriod.year) {
-            expect(supportingFills, isNot(contains(colors.lead)));
-            expect(supportingFills, isNot(contains(colors.secondary)));
+            expect(supportingAccents, isNot(contains(colors.lead)));
+            expect(supportingAccents, isNot(contains(colors.secondary)));
           } else {
-            expect(supportingFills.single, colors.secondary);
+            expect(supportingAccents.single, colors.secondary);
           }
         }
-        expect(leads, hasLength(4));
+        expect(selectedFills, hasLength(4));
         expect(tester.takeException(), isNull);
       },
     );
@@ -589,7 +613,7 @@ void main() {
     final image = find.descendant(of: calendar, matching: find.byType(Image));
     expect(
       (tester.widget<Image>(image).image as AssetImage).assetName,
-      endsWith('calendar-assistant-hand-drawn.png'),
+      endsWith('calendar-assistant-months.png'),
     );
 
     Finder day(int month, int day) =>
@@ -625,6 +649,72 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(today, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('calendar artwork follows all months, the new year and Today', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FortuneMonthCalendar(today: DateTime.utc(2026, 1, 5)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final next = find.byKey(const ValueKey('fortune-calendar-next-month'));
+    final prev = find.byKey(const ValueKey('fortune-calendar-previous-month'));
+    final today = find.byKey(const ValueKey('fortune-calendar-current-month'));
+    const activities = [
+      '喝热可可',
+      '提灯笼',
+      '给新芽浇水',
+      '撑伞听雨',
+      '抱着郁金香',
+      '放风筝',
+      '吃西瓜',
+      '套着泳圈玩水',
+      '读书',
+      '接枫叶',
+      '捧着烤红薯',
+      '堆雪人',
+    ];
+    final regions = <Offset>{};
+    for (var month = 1; month <= 12; month++) {
+      expect(
+        find.text('2026 / ${month.toString().padLeft(2, '0')}'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('小章鱼${activities[month - 1]}'),
+        findsOneWidget,
+      );
+      final frame = tester.widget<Positioned>(
+        find
+            .ancestor(of: find.byType(Image), matching: find.byType(Positioned))
+            .first,
+      );
+      regions.add(Offset(frame.left!, frame.top!));
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
+    expect(regions, hasLength(12));
+    expect(find.text('2027 / 01'), findsOneWidget);
+    expect(find.bySemanticsLabel('小章鱼喝热可可'), findsOneWidget);
+    await tester.tap(prev);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('小章鱼堆雪人'), findsOneWidget);
+    await tester.tap(today);
+    await tester.pumpAndSettle();
+    expect(find.text('2026 / 01'), findsOneWidget);
+    expect(find.bySemanticsLabel('小章鱼喝热可可'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

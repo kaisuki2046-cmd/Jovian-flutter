@@ -17,7 +17,7 @@ import 'synastry_dial_shape.dart';
 import 'synastry_relationship_rim.dart';
 
 class SynastryRelationshipPicker extends StatefulWidget {
-  static const maxDiameter = 276.0;
+  static const maxDiameter = 296.0;
 
   const SynastryRelationshipPicker({
     super.key,

@@ -43,11 +43,24 @@ void main() {
         find.descendant(of: strip, matching: find.byType(FilledButton)),
         findsNWidgets(2),
       );
+      final track = tester.widget<DecoratedBox>(
+        find.descendant(of: strip, matching: find.byType(DecoratedBox)).first,
+      );
+      expect(
+        (track.decoration as BoxDecoration).color,
+        const Color(0x99ffffff),
+      );
       for (final label in ['命理', '运势']) {
         final button = find.descendant(of: strip, matching: find.text(label));
         await tester.ensureVisible(button);
         await tester.tap(button);
         await tester.pumpAndSettle();
+        final selected = tester.widget<FilledButton>(
+          find.ancestor(of: button, matching: find.byType(FilledButton)),
+        );
+        final style = selected.style!;
+        expect(style.backgroundColor!.resolve({}), const Color(0xffd3e6f5));
+        expect(style.foregroundColor!.resolve({}), const Color(0xff3b5d78));
         expect(tester.takeException(), isNull);
       }
     },
@@ -276,6 +289,54 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  final stickers = find.descendant(of: _front, matching: find.byType(Image));
+  List<Offset> stickerPositions(WidgetTester tester) => [
+    for (var i = 0; i < 2; i++) tester.getTopLeft(stickers.at(i)),
+  ];
+
+  testWidgets('both stickers move on each note without moving the text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _mount(tester);
+    for (final topic in FortuneNoteTopic.values) {
+      await tester.tap(icon(topic));
+      // Complete the page turn without also settling the sticker animation.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      _expectTopic(tester, topic);
+      expect(stickers, findsNWidgets(2));
+      final title = find.descendant(
+        of: _front,
+        matching: find.text(topic.label),
+      );
+      final titleRect = tester.getRect(title);
+      final rest = stickerPositions(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 1350));
+      final moving = stickerPositions(tester);
+      for (var i = 0; i < 2; i++) {
+        expect(
+          (moving[i] - rest[i]).distance,
+          greaterThan(.25),
+          reason: '$topic sticker $i',
+        );
+      }
+      expect(tester.getRect(title), titleRect);
+
+      final hold = await tester.startGesture(tester.getCenter(_front));
+      await tester.pump(const Duration(seconds: 1));
+      expect(stickerPositions(tester), moving);
+      await hold.cancel();
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('fortune notes advance after 15 seconds and wrap in order', (
     tester,
   ) async {
@@ -362,6 +423,10 @@ void main() {
     _expectTopic(tester, FortuneNoteTopic.daily);
 
     await _mount(tester, reduceMotion: true);
+    final rest = stickerPositions(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 1350));
+    expect(stickerPositions(tester), rest);
     await tester.pump(const Duration(seconds: 20));
     _expectTopic(tester, FortuneNoteTopic.daily);
     await tester.tap(

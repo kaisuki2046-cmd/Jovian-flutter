@@ -65,7 +65,7 @@ class _ReportChapters {
         '我的命盘综述',
         Icons.auto_awesome_outlined,
         cover: _withReading(
-          _InsightChip(text: '$god $share', tone: _tone, featured: true),
+          _InsightChip(text: '$god $share', tone: _tone),
           _InsightText((
             [if (main.isNotEmpty) main, lens.tags.first.$1].join(' · '),
             [if (main.isNotEmpty) main, lens.tags.first.$2].join(' · '),
@@ -336,7 +336,7 @@ class _ReportChapters {
       _periods('情感阶段趋势'),
       _ReportChapter(
         '缘分与长期关系',
-        Icons.favorite_border_rounded,
+        Icons.favorite_outline_rounded,
         cover: _InsightText(window.opportunity, small: true, maxLines: 2),
         reading: _InsightEntries([
           ('正缘出现的时机', window.opportunity),

@@ -23,6 +23,27 @@ class _ZodiacCardState extends State<_ZodiacCard>
   )..addStatusListener(_advanceLight);
   bool _running = false;
   bool _arriving = false;
+  late final _artListener = ImageStreamListener(_artLoaded);
+  ImageStream? _artStream;
+  ImageInfo? _art;
+
+  void _resolveArt() {
+    final stream = widget.placement.art?.image.resolve(
+      createLocalImageConfiguration(context),
+    );
+    if (stream?.key == _artStream?.key) return;
+    _artStream?.removeListener(_artListener);
+    _art?.dispose();
+    _art = null;
+    _artStream = stream;
+    stream?.addListener(_artListener);
+  }
+
+  void _artLoaded(ImageInfo image, bool synchronous) {
+    _art?.dispose();
+    _art = image;
+    if (!synchronous) setState(() {});
+  }
 
   void _advanceLight(AnimationStatus status) {
     if (!_arriving || status != AnimationStatus.completed) return;
@@ -49,17 +70,21 @@ class _ZodiacCardState extends State<_ZodiacCard>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _resolveArt();
     _syncLight();
   }
 
   @override
   void didUpdateWidget(covariant _ZodiacCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.placement.sign != widget.placement.sign) _resolveArt();
     if (oldWidget.selected != widget.selected) _syncLight();
   }
 
   @override
   void dispose() {
+    _artStream?.removeListener(_artListener);
+    _art?.dispose();
     _light.dispose();
     super.dispose();
   }
@@ -107,7 +132,9 @@ class _ZodiacCardState extends State<_ZodiacCard>
                     clock: _light,
                     frame: _frame,
                     rim: _rim,
+                    artwork: _art?.image,
                     tone: placement.color,
+                    glowOpacity: colors.brightness == Brightness.dark ? .24 : 1,
                     surface: Color.alphaBlend(
                       const Color(0x0b7891b4),
                       colors.surface,
@@ -144,6 +171,7 @@ class _ZodiacCardFace extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final secondaryInk = colors.onSurface.withValues(alpha: .8);
     final meaning = _reportWords(context, _zodiacMeanings[placement.prefix]!);
     final reading = _zodiacReading(placement.prefix, placement.sign);
     return SingleChildScrollView(
@@ -158,12 +186,7 @@ class _ZodiacCardFace extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 3),
-                child: JovianIcon(
-                  placement.icon,
-                  size: 18,
-                  color: colors.onSurface,
-                  selected: selected,
-                ),
+                child: Icon(placement.icon, size: 18, color: colors.onSurface),
               ),
               Expanded(
                 child: Column(
@@ -181,7 +204,7 @@ class _ZodiacCardFace extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         height: 1.4,
-                        color: colors.onSurfaceVariant,
+                        color: secondaryInk,
                       ),
                     ),
                   ],
@@ -200,7 +223,7 @@ class _ZodiacCardFace extends StatelessWidget {
                   _ZodiacSymbol(
                     placement.glyph,
                     size: 15,
-                    color: colors.onSurfaceVariant,
+                    color: secondaryInk,
                   ),
                   Flexible(
                     child: UiText(
@@ -208,7 +231,7 @@ class _ZodiacCardFace extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
-                        color: colors.onSurfaceVariant,
+                        color: secondaryInk,
                       ),
                     ),
                   ),
@@ -321,14 +344,18 @@ class _CardLightPainter extends CustomPainter {
     required Animation<double> clock,
     required this.frame,
     required this.rim,
+    required this.artwork,
     required this.tone,
+    required this.glowOpacity,
     required this.surface,
     required this.selected,
   }) : super(repaint: clock);
 
   final _CardLightFrame Function() frame;
   final double Function() rim;
+  final ui.Image? artwork;
   final Color tone;
+  final double glowOpacity;
   final Color surface;
   final bool selected;
 
@@ -347,12 +374,13 @@ class _CardLightPainter extends CustomPainter {
 
     final light = frame();
     final angle = light.rotation * math.pi / 180;
+    // Anchor the moving light above the heading, leaving the artwork untouched.
     final pivot = Offset(
       size.width * (.5 + 1.6 * light.x),
-      size.height * (.9 + .9 * light.y),
+      size.height * (.1 - .9 * light.y),
     );
     final falloff = size.height * .45 * light.zoom;
-    final opacity = selected ? light.opacity : .11;
+    final opacity = selected ? light.opacity * glowOpacity : .11;
     final color = _expose(tone, light.gain, opacity);
     final center = _expose(
       Color.lerp(tone, Colors.white, .5)!,
@@ -363,9 +391,9 @@ class _CardLightPainter extends CustomPainter {
     canvas.save();
     canvas.translate(
       pivot.dx - math.sin(angle) * falloff,
-      pivot.dy + math.cos(angle) * falloff,
+      pivot.dy - math.cos(angle) * falloff,
     );
-    canvas.rotate(angle);
+    canvas.rotate(-angle);
     canvas.scale(
       size.width * 1.13 * light.zoom,
       size.height * 1.27 * light.zoom,
@@ -378,6 +406,23 @@ class _CardLightPainter extends CustomPainter {
     );
     canvas.drawCircle(Offset.zero, 1, paint);
     canvas.restore();
+
+    // Multiply against the animated card surface, before the rim and text.
+    if (artwork case final image?) {
+      // Short cards wrap the heading and body onto more lines.
+      final slotSize = Size.square(
+        (size.height - 226).clamp(size.width * .28, size.width * .48),
+      );
+      final slot = const Alignment(.82, .92).inscribe(slotSize, rect);
+      paintImage(
+        canvas: canvas,
+        rect: Alignment.bottomRight.inscribe(slotSize * .85, slot),
+        image: image,
+        fit: BoxFit.contain,
+        opacity: .32,
+        blendMode: BlendMode.multiply,
+      );
+    }
 
     final pulse = rim();
     final outline = RRect.fromRectAndRadius(
@@ -404,6 +449,8 @@ class _CardLightPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CardLightPainter oldDelegate) =>
       selected != oldDelegate.selected ||
+      artwork != oldDelegate.artwork ||
       tone != oldDelegate.tone ||
+      glowOpacity != oldDelegate.glowOpacity ||
       surface != oldDelegate.surface;
 }

@@ -11,15 +11,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart' show JovianIcon;
+import '../../../../ui/liquid_glass.dart' show LiquidSegments;
+import '../../../../ui/reading_glass.dart' show FrostedGlass;
 import '../../../../ui/report_glass_surface.dart';
-import '../../../../ui/tab_dock.dart';
-import '../../../../ui/tab_glyph.dart';
 import '../../../../ui/theme.dart';
 import '../../../destiny/view/destiny_report_text.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../control/personal_report_loader.dart';
 import '../model/personal_report_data.dart';
+import 'shensha_letter_native.dart'
+    if (dart.library.js_interop) 'shensha_letter_web.dart';
 
 part 'personal_report_bottle.dart';
 part 'personal_report_chapters.dart';
@@ -216,8 +218,10 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                 _openEmbeddedDetail(data, _ReportView.chapter, chapter: chapter)
           : _openChapter,
     );
-    if (widget.embedded) return overview;
     final colors = Theme.of(context).colorScheme;
+    if (widget.embedded) {
+      return ColoredBox(color: reportBackground(colors), child: overview);
+    }
     final reduced = MediaQuery.disableAnimationsOf(context);
     final current = _detail;
     return PopScope<void>(
@@ -241,7 +245,7 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                   width: math.min(bounds.maxWidth, jovianPageWidth),
                   height: bounds.maxHeight,
                   child: Material(
-                    color: colors.surface,
+                    color: reportBackground(colors),
                     elevation: 12,
                     borderRadius: const BorderRadius.all(Radius.circular(25)),
                     clipBehavior: Clip.antiAlias,
@@ -416,11 +420,7 @@ class _ReportSheetAction extends StatelessWidget {
           shape: BoxShape.circle,
           color: colors.onSurface.withValues(alpha: .095),
         ),
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: JovianIcon(icon, size: 15),
-        ),
+        child: SizedBox(width: 24, height: 24, child: Icon(icon, size: 15)),
       ),
     );
   }
@@ -555,7 +555,7 @@ class _ReportOverviewState extends State<_ReportOverview>
         final narrow = constraints.maxWidth < 350;
         final inset = narrow ? 12.0 : 18.0;
         final gap = narrow ? 8.0 : 10.0;
-        const stripHeight = JovianTabDock.trayHeight;
+        final stripHeight = _ReportTopicStrip.heightOf(context);
         final bottomInset = widget.embedded
             ? MediaQuery.paddingOf(context).bottom
             : 0.0;
@@ -565,8 +565,11 @@ class _ReportOverviewState extends State<_ReportOverview>
           primary: widget.embedded ? true : null,
           slivers: [
             SliverToBoxAdapter(
-              child: Padding(
+              child: Container(
                 key: _introKey,
+                decoration: widget.embedded
+                    ? reportIntroDecoration(colors)
+                    : null,
                 padding: EdgeInsets.fromLTRB(inset, 16, inset, 13),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -626,6 +629,7 @@ class _ReportOverviewState extends State<_ReportOverview>
                     ),
                     const SizedBox(height: 24),
                     _ReportGlass(
+                      translucent: true,
                       radius: 18,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -644,6 +648,7 @@ class _ReportOverviewState extends State<_ReportOverview>
                     ),
                     SizedBox(height: gap),
                     _ReportGlass(
+                      translucent: true,
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                       onTap: () => widget.onOpen(_ReportView.zodiac),
                       child: _ZodiacSummary(placements: placements),
@@ -678,14 +683,12 @@ class _ReportOverviewState extends State<_ReportOverview>
               ),
             ),
             PinnedHeaderSliver(
-              // Cover the entire pinned band, including the gaps around the
-              // rounded tray, as report cards scroll behind it.
               child: ColoredBox(
-                key: const ValueKey('personal-report-topic-backdrop'),
-                color: colors.surface.withValues(alpha: 1),
+                color: reportBackground(colors),
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(inset, 6, inset, 9),
                   child: _ReportTopicStrip(
+                    height: stripHeight,
                     selected: _topic,
                     position: _topicPosition,
                     onMove: _moveTopics,
@@ -721,18 +724,21 @@ class _ReportOverviewState extends State<_ReportOverview>
 class _ReportGlass extends StatelessWidget {
   const _ReportGlass({
     required this.child,
+    this.translucent = false,
     this.radius = 21,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     this.onTap,
   });
 
   final Widget child;
+  final bool translucent;
   final double radius;
   final EdgeInsets padding;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => ReportGlassSurface(
+    translucent: translucent,
     radius: radius,
     child: InkWell(
       onTap: onTap,
@@ -754,7 +760,7 @@ class _ReportLabel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
       children: [
-        JovianIcon(icon, size: 15, color: ink),
+        Icon(icon, size: 15, color: ink),
         Flexible(
           child: UiText(
             label,
@@ -806,9 +812,9 @@ class _PersonalReportDetail extends StatelessWidget {
           ),
           _ReportView.elements => _ElementDetail(data: data),
           _ReportView.tenGods => _TenGodDetail(data: data),
-          _ReportView.shenSha => _ShenShaDeck(
-            key: const ValueKey('personal-report-shensha-deck'),
-            hits: data.shenSha,
+          _ReportView.shenSha => ShenShaLetterViewport(
+            key: const ValueKey('personal-report-shensha-letter'),
+            asset: '$_shenLetterDirectory/index.html',
             onBack: onBack,
           ),
           _ReportView.chapter => _ReportChapterReader(

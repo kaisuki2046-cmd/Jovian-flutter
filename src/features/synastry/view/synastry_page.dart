@@ -8,6 +8,7 @@ import '../../../ui/reading_glass.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
+import '../../../ui/tab_dock.dart' show tabDockHeightWithSafeArea;
 import '../../../ui/theme.dart'
     show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 import '../../account/account.dart';
@@ -947,7 +948,8 @@ class _SynastryPageState extends State<SynastryPage>
   }
 
   Widget _controlsViewport(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
+    final padding = MediaQuery.paddingOf(context);
+    final top = padding.top;
     return SafeArea(
       top: false,
       child: Padding(
@@ -985,12 +987,22 @@ class _SynastryPageState extends State<SynastryPage>
               Size(frameWidth, frameHeight),
               Offset.zero & bounds.biggest,
             );
-            // Allow scrolling from either gutter, keeping the artwork fixed.
+            // Lower only the artwork into the gap above the navigation icons.
+            final hasDock = padding.bottom >= tabDockHeightWithSafeArea(0);
+            final ornament = hasDock
+                ? Rect.fromLTRB(
+                    frame.left,
+                    frame.top,
+                    frame.right,
+                    bounds.maxHeight + 4,
+                  )
+                : frame;
             return Stack(
+              clipBehavior: Clip.none,
               fit: StackFit.expand,
               children: [
                 Positioned.fromRect(
-                  rect: frame,
+                  rect: ornament,
                   child: FadeTransition(
                     opacity: ReverseAnimation(_mode),
                     child: RepaintBoundary(
@@ -1010,6 +1022,7 @@ class _SynastryPageState extends State<SynastryPage>
                     width,
                     frame.height * art.size.aspectRatio,
                     frame.top + SynastryOrnamentFrame.bottomInset(frame.size),
+                    dockPadding: padding.bottom,
                   ),
                 ),
               ],
@@ -1022,31 +1035,51 @@ class _SynastryPageState extends State<SynastryPage>
 
   // Give each scene its final constraints, including its own scroll extent.
   // Only the outer layers move when switching between the two modes.
-  Widget _modeControls(double width, double pairWidth, double pairInset) =>
-      FadeTransition(
-        opacity: _controlsOpacity,
-        child: SynastryModes(
-          progress: _mode,
-          people: Padding(
-            padding: EdgeInsets.only(bottom: pairInset),
-            child: _scrollableControls(pairWidth, _peopleControls),
-          ),
-          objects: Theme(
-            data: synastryNightTheme,
-            child: _scrollableControls(width, _objectControls),
-          ),
-        ),
-      );
+  Widget _modeControls(
+    double width,
+    double pairWidth,
+    double pairInset, {
+    double? dockPadding,
+  }) => FadeTransition(
+    opacity: _controlsOpacity,
+    child: SynastryModes(
+      progress: _mode,
+      people: _scrollableControls(
+        pairWidth,
+        _peopleControls,
+        bottomInset: pairInset,
+        dockPadding: dockPadding,
+      ),
+      objects: Theme(
+        data: synastryNightTheme,
+        child: _scrollableControls(width, _objectControls),
+      ),
+    ),
+  );
 
   Widget _scrollableControls(
     double width,
-    Widget Function(BuildContext, double, double) content,
-  ) => LayoutBuilder(
+    Widget Function(BuildContext, double, double) content, {
+    double bottomInset = 0,
+    double? dockPadding,
+  }) => LayoutBuilder(
     builder: (context, bounds) {
-      final height = (bounds.maxHeight - jovianItemGap).clamp(
+      final height = (bounds.maxHeight - bottomInset - jovianItemGap).clamp(
         0.0,
         double.infinity,
       );
+      // Center the pair on the full screen independently of the ornament.
+      final minHeight = dockPadding == null
+          ? height
+          : (2 * (bounds.maxHeight + dockPadding) -
+                    MediaQuery.sizeOf(context).height)
+                .clamp(
+                  0.0,
+                  (bounds.maxHeight - jovianItemGap).clamp(
+                    0.0,
+                    double.infinity,
+                  ),
+                );
       return SingleChildScrollView(
         primary: false,
         padding: const EdgeInsets.only(bottom: jovianItemGap),
@@ -1054,7 +1087,7 @@ class _SynastryPageState extends State<SynastryPage>
           child: ConstrainedBox(
             constraints: BoxConstraints.tightFor(
               width: width,
-            ).copyWith(minHeight: height),
+            ).copyWith(minHeight: minHeight),
             child: content(context, width, height),
           ),
         ),
@@ -1082,18 +1115,20 @@ class _SynastryPageState extends State<SynastryPage>
       152.0,
       (height * .48 - ((460 - height) * .16).clamp(0.0, 12.0)).clamp(
         152.0,
-        SynastryRelationshipPicker.maxDiameter,
+        SynastryRelationshipPicker.maxDiameter - 20,
       ),
     );
+    // Grow equally into the space above and below, keeping the dial centered.
+    final extraRadius = short
+        ? 6.0
+        : compact
+        ? 8.0
+        : 10.0;
     final statusWidth = (width * .67).clamp(172.0, 264.0);
-    // Give the former top control's space to the invitation below.
-    final headerSpace = (height * .14 - ((460 - height) * .25).clamp(0.0, 16.0))
-        .clamp(46.0, 86.0);
-    final pairTopSpace = (headerSpace - 54.0).clamp(0.0, 32.0);
     return Column(
       mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        SizedBox(height: pairTopSpace),
         FutureBuilder<Uint8List?>(
           future: _ownerAvatarPhoto(),
           builder: (context, snapshot) {
@@ -1128,9 +1163,9 @@ class _SynastryPageState extends State<SynastryPage>
             );
           },
         ),
-        SizedBox(height: short ? 10 : 12),
+        SizedBox(height: (short ? 10 : 12) - extraRadius),
         SizedBox.square(
-          dimension: dial,
+          dimension: dial + 2 * extraRadius,
           child: SynastryRelationshipPicker(
             active: widget.active && !_merging,
             light: _light,
@@ -1140,7 +1175,7 @@ class _SynastryPageState extends State<SynastryPage>
             onStart: _canStartComparison ? _startComparison : null,
           ),
         ),
-        SizedBox(height: compact ? 6 : 10),
+        SizedBox(height: (compact ? 14 : 28) - extraRadius),
         SizedBox(
           width: width * .88,
           child: SynastryRelationshipLabel(

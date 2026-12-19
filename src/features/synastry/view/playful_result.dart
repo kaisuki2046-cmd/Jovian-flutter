@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
@@ -19,6 +21,32 @@ Route<void> playfulResultRoute(
   final animateSave = !fromHistory && !reduce && historyTarget != null;
   final color = animateSave ? nextSynastryOrbColor() : null;
   final fade = reduce ? Duration.zero : const Duration(milliseconds: 220);
+  Widget transition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondary,
+    Widget child,
+  ) => SynastryReportTransition(
+    animation: animation,
+    historyTarget: historyTarget,
+    orbColor: color,
+    fullScreen: true,
+    child: child,
+  );
+
+  // Keep the garden visible behind a new reading. Archived reports
+  // still have their own full page and return to the history list.
+  if (report != null && !fromHistory) {
+    return SynastryReportDialogRoute(
+      barrierLabel: MaterialLocalizations.of(context).closeButtonTooltip,
+      barrierColor: const Color(0x59110e2b),
+      transitionDuration: fade,
+      flyOnClose: animateSave,
+      transitionBuilder: transition,
+      pageBuilder: (context, animation, _) => _ReportPopup(report, animation),
+    );
+  }
+
   return PageRouteBuilder<void>(
     opaque: report != null,
     transitionDuration: fade,
@@ -28,12 +56,59 @@ Route<void> playfulResultRoute(
     pageBuilder: (context, _, _) => report != null
         ? PlayfulReport(report: report, fromHistory: fromHistory)
         : _ManualResult(entry, fromHistory),
-    transitionsBuilder: (_, animation, _, child) => SynastryReportTransition(
-      animation: animation,
-      historyTarget: historyTarget,
-      orbColor: color,
-      fullScreen: true,
-      child: child,
+    transitionsBuilder: transition,
+  );
+}
+
+class _ReportPopup extends StatelessWidget {
+  const _ReportPopup(this.report, this.animation);
+
+  final PlayfulSample report;
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: LayoutBuilder(
+      builder: (context, bounds) {
+        final size = Size(
+          math.min(420, bounds.maxWidth * .87),
+          math.min(780, bounds.maxHeight * .815),
+        );
+        // Keep the three meter labels on one line on narrow phones.
+        // Below this scale, let the reading scroll instead of shrinking further.
+        final scale = (size.width / 336).clamp(.82, 1.0);
+        final layout = size / scale;
+        return ScaleTransition(
+          scale: animation.drive(
+            Tween(
+              begin: .93,
+              end: 1.0,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)),
+          ),
+          child: Dialog(
+            insetPadding: EdgeInsets.zero,
+            constraints: BoxConstraints.tight(size),
+            elevation: 16,
+            shadowColor: const Color(0x99110e2b),
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: const BorderSide(color: Color(0xffffdfa0), width: 1.5),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: FittedBox(
+              child: SizedBox.fromSize(
+                size: layout,
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(size: layout),
+                  child: PlayfulReport(report: report),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     ),
   );
 }

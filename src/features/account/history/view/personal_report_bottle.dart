@@ -29,6 +29,7 @@ class _SymbolCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _ReportGlass(
+    translucent: true,
     padding: const EdgeInsets.fromLTRB(12, 11, 12, 8),
     onTap: onTap,
     child: Column(
@@ -36,7 +37,7 @@ class _SymbolCover extends StatelessWidget {
         Row(
           children: [
             Expanded(child: _ReportLabel(title, icon)),
-            JovianIcon(
+            Icon(
               Icons.chevron_right_rounded,
               size: 15,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -527,7 +528,7 @@ class _TenGodMark extends StatelessWidget {
         ),
         child: god == ReportGod.peer
             ? CustomPaint(painter: _PeerMark(color))
-            : JovianIcon(icon, size: 17, color: color),
+            : Icon(icon, size: 17, color: color),
       ),
     );
   }

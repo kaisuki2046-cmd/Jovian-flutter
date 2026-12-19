@@ -11,6 +11,7 @@ import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_artwork.dart';
 import '../../../ui/reading_glass.dart';
 import '../../../ui/reading_theme.dart' show jovianToolbarTitle;
+import '../../../ui/report_glass_surface.dart';
 import '../../../ui/theme.dart';
 import '../../account/account.dart' show AccountController;
 import '../../fortune/fortune.dart';
@@ -118,14 +119,25 @@ class _DestinyDashboardState extends State<DestinyDashboard>
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topCenter,
-    child: ConstrainedBox(
+    child: Container(
       constraints: const BoxConstraints(maxWidth: jovianPageWidth),
+      // A single backdrop avoids a hairline where the scrolling header ends.
+      color: _section == _DestinySection.fortune
+          ? reportBackground(Theme.of(context).colorScheme)
+          : Theme.of(context).colorScheme.surface,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => [
             SliverToBoxAdapter(
-              child: Padding(
+              child: Container(
+                // Finish the fade above the pinned period switcher.
+                decoration: _section == _DestinySection.fortune
+                    ? reportIntroDecoration(
+                        Theme.of(context).colorScheme,
+                        stops: const [.84, 1],
+                      )
+                    : const BoxDecoration(),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -176,13 +188,24 @@ class _DestinySections extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final selectedFill = dark ? colors.primary : const Color(0xffd3e6f5);
+    final selectedInk = dark ? colors.onPrimary : const Color(0xff3b5d78);
+    final idleInk = dark
+        ? colors.onSecondaryContainer
+        : colors.onSurfaceVariant;
     return Semantics(
       key: const ValueKey('destiny-shortcut-switcher'),
       container: true,
       label: context.uiLabel('命理入口'),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.secondaryContainer,
+          color: dark
+              ? colors.secondaryContainer
+              : ReportGlassSurface.translucentFill,
+          border: dark
+              ? null
+              : Border.all(color: ReportGlassSurface.lightBorder),
           borderRadius: BorderRadius.circular(24),
         ),
         child: Padding(
@@ -200,11 +223,16 @@ class _DestinySections extends StatelessWidget {
                         onPressed: () => onSelect(group),
                         style: FilledButton.styleFrom(
                           backgroundColor: selected == group
-                              ? colors.primary
+                              ? selectedFill
                               : Colors.transparent,
                           foregroundColor: selected == group
-                              ? colors.onPrimary
-                              : colors.onSecondaryContainer,
+                              ? selectedInk
+                              : idleInk,
+                          side: !dark && selected == group
+                              ? BorderSide(
+                                  color: selectedInk.withValues(alpha: .20),
+                                )
+                              : BorderSide.none,
                           elevation: 0,
                           minimumSize: const Size(0, 40),
                           padding: const EdgeInsets.symmetric(

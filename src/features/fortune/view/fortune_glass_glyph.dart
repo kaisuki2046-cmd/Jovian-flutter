@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../ui/glass_glyph.dart';
+import 'fortune_glass_layers.dart';
 import '../../../ui/glyph_style.dart';
 import '../model/fortune_note_content.dart' show fortuneDayOrdinal;
 
@@ -68,9 +68,8 @@ class FortuneGlyphPainter extends CustomPainter {
       base: light,
       top: light,
       shade: deep,
-      glass: Color.lerp(light, deep, .5)!,
     );
-    layers.paintMark(canvas, deep, JovianPastels.pearl);
+    layers.paintMark(canvas, const Color(0xff65656c), Colors.white);
     canvas.restore();
   }
 
@@ -81,6 +80,7 @@ class FortuneGlyphPainter extends CustomPainter {
       accent != old.accent;
 }
 
+// Only the back silhouette supplies colour to the glass.
 (Color, Color) _tones(FortuneMotif motif) => switch (motif) {
   FortuneMotif.sunrise => const (Color(0xffffdf53), Color(0xffff6d21)),
   FortuneMotif.agenda => const (Color(0xff69f5cb), Color(0xff00856e)),

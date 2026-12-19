@@ -42,6 +42,7 @@ class FortuneNoteSheet extends StatelessWidget {
     this.sideOverhang = 0,
     this.assistantMaxHeight = double.infinity,
     this.mouseCursor = SystemMouseCursors.click,
+    this.stickerMotion,
   });
 
   final DateTime date;
@@ -53,6 +54,7 @@ class FortuneNoteSheet extends StatelessWidget {
   final double sideOverhang;
   final double assistantMaxHeight;
   final MouseCursor mouseCursor;
+  final Animation<double>? stickerMotion;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +73,7 @@ class FortuneNoteSheet extends StatelessWidget {
             children: [
               Positioned.fill(
                 child: _NoteStickers(
+                  motion: stickerMotion,
                   topic: topic,
                   tone: tone,
                   sample: sample,

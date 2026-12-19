@@ -3,6 +3,7 @@ part of 'jelly_assistant.dart';
 class _JellyStagePainter extends CustomPainter {
   _JellyStagePainter({
     required this.face,
+    required this.faceSheet,
     required this.image,
     required this.imageShader,
     required this.frame,
@@ -12,6 +13,7 @@ class _JellyStagePainter extends CustomPainter {
   }) : super(repaint: repaint);
 
   final JellyExpression? face;
+  final ui.Image? faceSheet;
   final ui.Image? image;
   final ui.ImageShader? imageShader;
   final _JellyFrame Function() frame;
@@ -66,7 +68,7 @@ class _JellyStagePainter extends CustomPainter {
       if (face case final expression? when state.blink > 0) {
         _drawBlink(canvas, portrait, picture, expression, state);
       }
-      if (face == JellyExpression.teary && state.cry < 1) {
+      if (face == JellyExpression.teary && state.effect < 1) {
         _drawCryingMouth(canvas, portrait, state);
       }
       if (sunlit) {
@@ -75,8 +77,15 @@ class _JellyStagePainter extends CustomPainter {
       }
     }
     _orbit(canvas, orbit, state, front: true);
-    if (face == JellyExpression.teary && state.cry < 1) {
+    if (face == JellyExpression.teary && state.effect < 1) {
       _drawTears(canvas, portrait, state);
+    }
+    if (faceSheet case final sheet? when face != null && picture != null) {
+      if (face == JellyExpression.love) {
+        _drawHearts(canvas, portrait, sheet, state);
+      } else {
+        _ExpressionEffects(canvas, sheet, state).paint(portrait, face!);
+      }
     }
     if (state.feedback < 1) _respond(canvas, portrait, ground, state);
   }
@@ -353,6 +362,7 @@ class _JellyStagePainter extends CustomPainter {
   @override
   bool shouldRepaint(_JellyStagePainter oldDelegate) =>
       face != oldDelegate.face ||
+      faceSheet != oldDelegate.faceSheet ||
       sunlit != oldDelegate.sunlit ||
       image != oldDelegate.image ||
       imageShader != oldDelegate.imageShader ||

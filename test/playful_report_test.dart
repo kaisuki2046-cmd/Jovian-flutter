@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import '../src/features/synastry/view/playful_report.dart';
+import '../src/features/synastry/view/playful_result.dart';
 import '../src/features/synastry/view/synastry_page.dart';
 import '../src/features/synastry/view/synastry_object_page.dart';
 import '../src/ui/theme.dart';
@@ -187,18 +188,34 @@ void main() {
     await tap(find.byKey(const ValueKey('synastry-add-object')));
     returnPhoto(tester);
     await tester.pumpAndSettle();
+    final garden = tester.state(find.byType(SynastryObjectPage));
     await tap(start);
+    final report = find.byType(PlayfulReport);
+    expect(ModalRoute.of(tester.element(report)), isA<PopupRoute<void>>());
+    expect(tester.state(find.byType(SynastryObjectPage)), same(garden));
+    expect(start.hitTestable(), findsNothing);
+    final panel = tester.getRect(report);
+    expect((panel.center - const Offset(195, 422)).distance, lessThan(.01));
+    expect(panel.left, greaterThan(16));
+    expect(panel.top, greaterThan(48));
+    expect(find.text('分享').hitTestable(), findsOneWidget);
+    await tap(find.text('合盘解读'));
+    expect(find.text('相处建议'), findsOneWidget);
+    expect(tester.getRect(report), panel);
     expect(
       tester.widget<PlayfulReport>(find.byType(PlayfulReport)).report.partner,
       '小水杯',
     );
     await tap(find.text('返回趣味合盘'));
+    expect(tester.state(find.byType(SynastryObjectPage)), same(garden));
+    expect(start.hitTestable(), findsOneWidget);
     await tap(find.byTooltip('合盘记录'));
     expect(find.text('小水杯'), findsOneWidget);
     for (final s in playfulSamples) {
       expect(find.text(s.partner), findsNothing);
     }
     await tap(find.text('小水杯'));
+    expect(tester.getSize(report), const Size(390, 844));
     await tap(find.text('返回合盘记录'));
     await tap(find.byTooltip('搜索合盘记录'));
     await tester.enterText(find.byType(TextField), '水杯');
@@ -209,6 +226,71 @@ void main() {
     expect(find.text('没有找到匹配的合盘记录。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'small fun report scrolls and dismisses without leaving the garden',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final sample = playfulSamples.first;
+      final entry = PlayfulEntry.create('测试', report: sample, sample: 0);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.45)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(
+                  context,
+                ).push(playfulResultRoute(context, entry, report: sample)),
+                child: const Text('开始合盘'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final report = find.byType(PlayfulReport);
+      Future<void> open() async {
+        await tester.tap(find.text('开始合盘'));
+        await tester.pumpAndSettle();
+        final panel = tester.getRect(report);
+        expect(panel.left, greaterThan(12));
+        expect(panel.top, greaterThan(32));
+        expect(find.text('返回趣味合盘').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+
+      await open();
+      await tester.ensureVisible(find.text(sample.cta));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(sample.cta));
+      await tester.pumpAndSettle();
+      expect(find.text(sample.sheetTitle), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(report, findsOneWidget);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      expect(report, findsNothing);
+      await open();
+      await tester.tapAt(const Offset(5, 120));
+      await tester.pumpAndSettle();
+      expect(report, findsNothing);
+      await open();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(report, findsNothing);
+      expect(find.text('开始合盘').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('leaving a new report sends a light to the real history button', (
     tester,
   ) async {

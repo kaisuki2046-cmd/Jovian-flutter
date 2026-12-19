@@ -56,7 +56,7 @@ TextStyle _type(
   letterSpacing: 0,
 );
 
-/// Push one fully local report. The caller owns the sample sequence.
+/// One local reading, presented in a dialog or in the archive.
 class PlayfulReport extends StatefulWidget {
   const PlayfulReport({
     super.key,
@@ -164,10 +164,12 @@ class _PlayfulReportState extends State<PlayfulReport> {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
+                        tooltip: widget.fromHistory ? '返回合盘记录' : '关闭',
                         onPressed: () => Navigator.pop(context),
-                        icon: const JovianIcon(
-                          Icons.arrow_back_ios_new_rounded,
+                        icon: JovianIcon(
+                          widget.fromHistory
+                              ? Icons.arrow_back_ios_new_rounded
+                              : Icons.close_rounded,
                           size: 19,
                           color: _ink,
                         ),
@@ -188,7 +190,10 @@ class _PlayfulReportState extends State<PlayfulReport> {
                           padding: const EdgeInsets.symmetric(horizontal: 13),
                           minimumSize: const Size(68, 34),
                         ),
-                        icon: const JovianIcon(Icons.ios_share_rounded, size: 17),
+                        icon: const JovianIcon(
+                          Icons.ios_share_rounded,
+                          size: 17,
+                        ),
                         label: Text('分享', style: _type(14)),
                       ),
                     ],

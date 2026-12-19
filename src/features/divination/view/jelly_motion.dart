@@ -63,7 +63,7 @@ class _JellyFrame {
     required this.feedback,
     required this.reduced,
     required this.blink,
-    required this.cry,
+    required this.effect,
   });
 
   final _JellyPose pose;
@@ -72,7 +72,7 @@ class _JellyFrame {
   final double feedback;
   final bool reduced;
   final double blink;
-  final double cry;
+  final double effect;
 
   bool get isDeforming => !reduced && feedback < 1;
   double get breath => reduced ? 0 : -.006 + math.sin(idle * _turn * 3) * .006;

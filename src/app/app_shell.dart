@@ -258,6 +258,9 @@ class _JovianShellState extends State<JovianShell> {
                 data: widget.dockTheme?.value ?? Theme.of(context),
                 child: JovianTabDock(
                   softBackdrop: _active == JovianTab.divination,
+                  lightFrost:
+                      _active == JovianTab.synastry &&
+                      widget.dockTheme?.value == null,
                   selected: (_dockTarget.value ?? _active).index,
                   selectionFromBodySwipe:
                       _dockTarget.value == null &&

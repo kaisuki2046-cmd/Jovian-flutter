@@ -20,25 +20,49 @@ class FortunePeachBlossomArt extends StatelessWidget {
   Widget build(BuildContext context) {
     const flowers = _Blossom.values;
     final flower = flowers[fortuneDayOrdinal(date) % flowers.length];
-    return ColorFiltered(
-      // Bring out the pink petals while keeping the pale stamens and alpha.
-      colorFilter: const ColorFilter.matrix([
-        1.04, 0, 0, 0, 0, // Red
-        -.20, 1.20, 0, 0, 1, // Green
-        -.075, 0, 1.075, 0, 3, // Blue
-        0, 0, 0, 1, 0, // Alpha
-      ]),
-      child: Image.asset(
-        'src/features/fortune/assets/peach_blossom/${flower.name}.png',
-        key: ValueKey('peach-blossom-${flower.name}'),
-        height: height,
-        fit: BoxFit.contain,
-        excludeFromSemantics: true,
-        errorBuilder: (_, _, _) => SizedBox(
-          height: height,
-          child: CustomPaint(painter: _PeachBlossomPainter(flower)),
+    final asset =
+        'src/features/fortune/assets/peach_blossom/${flower.name}.png';
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: Transform.translate(
+            offset: const Offset(0, 1),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage(asset),
+                  fit: BoxFit.contain,
+                  colorFilter: const ColorFilter.mode(
+                    Color(0x33774752),
+                    BlendMode.srcIn,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+        ColorFiltered(
+          // Bring out the pink petals while keeping the pale stamens and alpha.
+          colorFilter: const ColorFilter.matrix([
+            1.04, 0, 0, 0, 0, // Red
+            -.20, 1.20, 0, 0, 1, // Green
+            -.075, 0, 1.075, 0, 3, // Blue
+            0, 0, 0, 1, 0, // Alpha
+          ]),
+          child: Image.asset(
+            asset,
+            key: ValueKey('peach-blossom-${flower.name}'),
+            height: height,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => SizedBox(
+              height: height,
+              child: CustomPaint(painter: _PeachBlossomPainter(flower)),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

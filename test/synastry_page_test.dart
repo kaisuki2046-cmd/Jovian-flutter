@@ -1482,24 +1482,34 @@ void main() {
       );
       expect(frame.left, closeTo(6, .01));
       expect(size.width - frame.right, closeTo(6, .01));
+      final controlsHeight = size.height - dock - frame.top;
       expect(
-        frame.height / frame.width,
+        controlsHeight / frame.width,
         inInclusiveRange(1.5, 862 / 425 + .001),
       );
       expect(frame.top, greaterThanOrEqualTo(top - .01));
-      expect(frame.bottom, lessThanOrEqualTo(size.height - dock + .01));
-      expect(pair.top, greaterThanOrEqualTo(frame.top + frame.height * .11));
-      expect(wheel.width, lessThanOrEqualTo(frame.width * .73));
+      expect(
+        frame.bottom,
+        closeTo(size.height - dock + 4, .01),
+      );
+      expect(pair.top, greaterThanOrEqualTo(frame.top + controlsHeight * .11));
+      if (size == const Size(390, 844)) {
+        expect(
+          pair.expandToInclude(invite).center,
+          within(distance: .01, from: size.center(Offset.zero)),
+        );
+      }
+      expect(wheel.width, lessThanOrEqualTo(frame.width * .80));
       expect(frame.center.dx, closeTo(pair.center.dx, .01));
       expect(
-        frame.bottom - wheel.bottom,
+        size.height - dock - wheel.bottom,
         greaterThan(frame.width * 117 / 425 + 4),
       );
       expect(find.text('xw211'), findsOneWidget);
       expect(find.text('Ljoslundr'), findsOneWidget);
       expect(history.top, greaterThanOrEqualTo(top));
       expect(pair.top, greaterThanOrEqualTo(history.bottom));
-      expect(wheel.top - pair.bottom, inInclusiveRange(12, 115));
+      expect(wheel.top - pair.bottom, inInclusiveRange(2, 115));
       expect(wheel.center.dx, closeTo(size.width / 2, .01));
       expect(start.center, within(distance: .01, from: wheel.center));
       final modeButton = tester.getRect(
@@ -1717,7 +1727,7 @@ void main() {
       final panel = tester.getRect(glass);
       final compass = tester.getRect(startButton);
       final heading = tester.getRect(find.byType(SynastryRelationshipLabel));
-      expect(panel.top - avatars.bottom, inInclusiveRange(9.99, 22.01));
+      expect(panel.top - avatars.bottom, inInclusiveRange(1.99, 4.01));
       expect(heading.top - panel.bottom, greaterThanOrEqualTo(5.99));
       expect(panel.width, closeTo(panel.height, .01));
       expect(
@@ -1738,10 +1748,7 @@ void main() {
       expect(frame.center.dx, closeTo(avatars.center.dx, .01));
       expect(
         tester.getRect(find.byType(SingleChildScrollView)).bottom,
-        closeTo(
-          frame.bottom - SynastryOrnamentFrame.bottomInset(frame.size),
-          .01,
-        ),
+        closeTo(tester.view.physicalSize.height - 90, .01),
       );
     }
 
@@ -1779,11 +1786,12 @@ void main() {
     final frame = tester.getRect(
       find.byKey(const ValueKey('synastry-ornament-frame')),
     );
-    expect(leftAvatar.width, closeTo(frame.height * 425 / 862 * .30, .01));
+    final controlsHeight = 590 - frame.top;
+    expect(leftAvatar.width, closeTo(controlsHeight * 425 / 862 * .30, .01));
     expect(rightAvatar.width, closeTo(leftAvatar.width, .01));
     expect(
       rightAvatar.left - leftAvatar.right,
-      closeTo(frame.height * 425 / 862 * .19, .01),
+      closeTo(controlsHeight * 425 / 862 * .19, .01),
     );
     expect(find.text('A 方'), findsNothing);
     expect(find.text('B 方'), findsNothing);
@@ -1795,7 +1803,7 @@ void main() {
     for (final label in ['亲情', '友情', '爱情', '合作']) {
       final text = find.text(label);
       expect(text.hitTestable(), findsOneWidget);
-      expect(tester.widget<Text>(text).style?.fontSize, 13);
+      expect(tester.widget<Text>(text).style?.fontSize, 14);
       expect(tester.widget<Text>(text).style?.fontWeight, FontWeight.w500);
     }
     expect(find.byType(SynastryRelationshipLabel), findsOneWidget);
@@ -2916,7 +2924,10 @@ void main() {
       expect(first.dy, next.dy);
       expect(first.dx, lessThan(next.dx));
 
-      await _tap(tester, '小满 & 林舟');
+      await tester.tap(find.text('小满 & 林舟'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('synastry-book-cover')), findsNothing);
+      await tester.pumpAndSettle();
       expect(find.text('从合盘存档读取'), findsOneWidget);
       expect(find.text('最近友情正文'), findsOneWidget);
       expect(find.text('读取本人盘面'), findsNothing);
@@ -3131,6 +3142,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(Scrollbar), findsNothing);
+    await tester.ensureVisible(card);
+    await tester.pump();
     final origin = tester.getRect(card);
     expect(origin.height, greaterThan(origin.width));
 
@@ -3151,21 +3164,58 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     final flight = find.byKey(const ValueKey('synastry-archive-card-flight'));
+    final cover = find.byKey(const ValueKey('synastry-book-cover'));
+    final leaf = find.byKey(const ValueKey('synastry-turning-page'));
+    Finder face() => find.byWidget(tester.widget<Transform>(cover).child!);
+
+    // A back action halfway through the turn must allow an immediate reopen.
+    await tester.tap(card);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 270));
+    expect(cover, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(synastryArchiveCloseDuration);
+    await tester.pump();
+    expect(flight, findsNothing);
+    expect(card.hitTestable(), findsOneWidget);
+
     await tester.tap(card);
     await tester.pump();
     expect(tester.getRect(flight), origin);
+    expect(tester.getRect(face()), origin);
+    await tester.pump(const Duration(milliseconds: 216));
+    final spine = tester.getTopLeft(flight).dx;
+    expect(tester.getTopLeft(face()).dx, closeTo(spine, .01));
+    expect(
+      tester.getTopRight(face()).dx,
+      inExclusiveRange(spine, tester.getTopRight(flight).dx),
+    );
 
-    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump(const Duration(milliseconds: 144));
+    expect(
+      tester.getTopRight(face()).dx,
+      lessThan(tester.getTopLeft(flight).dx),
+    );
+    expect(leaf, findsOneWidget);
+    expect(find.byTooltip('关闭合盘报告').hitTestable(), findsNothing);
     final mid = tester.getRect(flight);
     expect(mid.width, inExclusiveRange(origin.width, 374));
     expect(mid.center, isNot(origin.center));
     await tester.pump(synastryArchiveOpenDuration);
+    expect(cover, findsNothing);
+    expect(leaf, findsNothing);
     expect(find.text('便签亲情正文').hitTestable(), findsOneWidget);
     final panel = tester.getRect(flight);
 
     await tester.tap(find.byTooltip('关闭合盘报告'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 290));
+    expect(leaf, findsOneWidget);
+    expect(
+      tester.getTopRight(face()).dx,
+      lessThan(tester.getTopLeft(flight).dx),
+    );
     expect(
       tester.getRect(flight).width,
       inExclusiveRange(origin.width, panel.width),

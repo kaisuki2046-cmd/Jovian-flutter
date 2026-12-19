@@ -142,7 +142,7 @@
       document.querySelector('#reload').addEventListener('click', () => loadApp(''));
       new ResizeObserver(layout).observe(stage);
       layout();
-      loadApp();
+      loadApp(location.hash.startsWith('#/') ? location.hash : undefined);
     </script>
   </body>
 </html>

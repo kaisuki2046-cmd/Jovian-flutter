@@ -27,7 +27,6 @@ class SynastryCircuit extends CustomPainter {
     final radius = size.shortestSide / 2;
     final iris = synastryIris(dark);
     final silver = dark ? const Color(0xffdee4e7) : const Color(0xff7f8c93);
-    final pearl = dark ? const Color(0xb3292d31) : const Color(0xc4ffffff);
     final line = iris.withValues(alpha: dark ? .52 : .39);
     final paint = Paint();
     // The clipped backdrop behind the dial stays visible through this frost.
@@ -70,15 +69,12 @@ class SynastryCircuit extends CustomPainter {
       contour(.79, line, .95);
     }
 
+    if (accent != null) return;
     for (var i = 0; i < 4; i++) {
       final tick = 15 + i * 30;
       final angle = math.pi * tick / 60 - math.pi / 2;
       final v = Offset.fromDirection(angle);
       final reach = radius * shape.radiusAt(tick);
-      final star = c + v * reach * .79;
-      canvas.drawCircle(star, reach * .093, paint..color = pearl);
-      paintSynastryStar(canvas, star, reach * .082, tint);
-      if (accent != null) continue;
       canvas.drawCircle(c + v * reach, 2.0, paint..color = silver);
       for (final side in [-1, 1]) {
         canvas.drawCircle(

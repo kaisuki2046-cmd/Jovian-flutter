@@ -211,8 +211,8 @@ class _OrnamentPainter extends CustomPainter {
       final radius = size.width * .105;
       paintSynastrySun(
         canvas,
-        Offset(size.width / 2, size.height - radius),
-        radius * .84,
+        Offset(size.width / 2, size.height - radius * _crestScale),
+        radius * .84 * _crestScale,
         glow,
         time + .14,
       );
@@ -270,6 +270,8 @@ class _OrnamentPainter extends CustomPainter {
     canvas.restore();
   }
 
+  static const _crestScale = .79;
+
   void _paintFrame(
     Canvas canvas,
     _FrameProfile profile,
@@ -317,6 +319,11 @@ class _OrnamentPainter extends CustomPainter {
         Rect.fromLTWH(0, y, size.width, middle),
         doAntiAlias: false,
       );
+      // Keep the lower ornament clear of the invitation and the dock.
+      if (y == middle) {
+        canvas.translate(0, profile.height * (1 - _crestScale));
+        canvas.scale(1, _crestScale);
+      }
       canvas.drawImageRect(art, _ink, frame.translate(0, offset), paint);
       canvas.restore();
     }
@@ -352,7 +359,7 @@ class _FrameProfile {
   final Size size;
   late final artHeight =
       size.width / SynastryOrnamentFrame.artwork.size.aspectRatio;
-  late final height = math.min(artHeight, size.height);
+  double get height => size.height;
   late final sx = size.width / _OrnamentPainter._ink.width;
   late final sy = artHeight / _OrnamentPainter._ink.height;
   late final width = 8 * sx;

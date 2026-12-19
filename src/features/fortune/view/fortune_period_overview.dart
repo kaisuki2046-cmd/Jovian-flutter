@@ -114,7 +114,10 @@ class FortunePeriodOverview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
         children: [
-          const FortuneWealthCoinArt(height: _dailyArtworkHeight),
+          const SizedBox(
+            height: _dailyArtworkHeight,
+            child: Center(child: FortuneWealthCoinArt(height: 58)),
+          ),
           _dailyPhrases(context.uiLabel(example.finances.summary), '，'),
         ],
       ),

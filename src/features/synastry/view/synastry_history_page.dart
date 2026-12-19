@@ -639,7 +639,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                   final start = row * 2;
                   final rowItems = records.skip(start).take(2).toList();
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 22),
+                    padding: const EdgeInsets.only(bottom: 40),
                     child: Column(
                       children: [
                         Row(
@@ -690,7 +690,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                           ],
                         ),
                         const _ShelfLedge(),
-                        const SizedBox(height: 7),
+                        const SizedBox(height: 12),
                         Row(
                           children: [
                             for (final item in rowItems)
@@ -757,23 +757,29 @@ class _ShelfLedge extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final dark = colors.brightness == Brightness.dark;
-    final lip = dark ? const Color(0xff3a3433) : const Color(0xffd4c8b7);
-    final top = dark ? const Color(0xff4b4543) : const Color(0xffe8dfd1);
+    final top = dark ? const Color(0xff72645b) : const Color(0xfff2e4ce);
+    final lip = dark ? const Color(0xff51443d) : const Color(0xffd4b996);
+    final edge = dark ? const Color(0xff362d28) : const Color(0xffb29475);
     return Container(
-      height: 7,
+      height: 13,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(3),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [top, top, lip],
-          stops: const [0, .40, .41],
+          colors: [lip, top, top, lip, edge],
+          stops: const [0, .25, .34, .39, 1],
         ),
         boxShadow: [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: dark ? .34 : .16),
-            blurRadius: 9,
-            offset: const Offset(0, 4),
+            color: colors.shadow.withValues(alpha: dark ? .48 : .22),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: dark ? .32 : .14),
+            blurRadius: 3,
+            offset: const Offset(0, 2),
           ),
         ],
       ),

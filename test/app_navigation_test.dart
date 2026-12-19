@@ -454,8 +454,13 @@ void main() {
         ])
           cardFill(card),
       ];
-      expect(surfaceColors, everyElement(isNot(Colors.white)));
-      expect(surfaceColors.toSet(), hasLength(5));
+      expect(surfaceColors, everyElement(const Color(0x99ffffff)));
+      Color? pageFill(Finder child) => tester
+          .widget<Scaffold>(
+            find.ancestor(of: child, matching: find.byType(Scaffold)).first,
+          )
+          .backgroundColor;
+      expect(pageFill(activePeriod), const Color(0xffdeefff));
       final iconColors = <Color?>{};
       for (final (card, icon) in [
         (outingCard, Icons.directions_walk_rounded),
@@ -478,6 +483,7 @@ void main() {
       await tester.tap(detailText('出行建议'));
       await finishFortuneTransition();
       expect(outingDetail, findsOneWidget);
+      expect(pageFill(outingDetail), const Color(0xffdeefff));
       await tester.dragFrom(const Offset(55, 170), const Offset(150, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 650));
@@ -582,6 +588,7 @@ void main() {
       expect(detailText('本月关键节点'), findsOneWidget);
       expect(detailText('本月重点'), findsOneWidget);
       expect(detailText('出行建议'), findsNothing);
+      expect(cardFill(calendar), const Color(0x99ffffff));
       final today = tester.widget<FortuneMonthCalendar>(calendar).today;
       Finder calendarDay(DateTime date) => find.byKey(
         ValueKey(('fortune-calendar-day', date.year, date.month, date.day)),

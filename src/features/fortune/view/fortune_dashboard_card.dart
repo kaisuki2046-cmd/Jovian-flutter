@@ -41,8 +41,14 @@ class FortuneDashboardCard extends StatelessWidget {
       MaterialPageRoute(
         builder: (context) {
           final theme = Theme.of(context);
+          final background = reportBackground(theme.colorScheme);
           return Scaffold(
-            appBar: AppBar(title: detailTitle ?? title),
+            backgroundColor: background,
+            appBar: AppBar(
+              title: detailTitle ?? title,
+              backgroundColor: background,
+              surfaceTintColor: Colors.transparent,
+            ),
             body: SafeArea(
               top: false,
               child: Center(
@@ -52,6 +58,7 @@ class FortuneDashboardCard extends StatelessWidget {
                     padding: jovianPagePadding,
                     children: [
                       ReportGlassSurface(
+                        translucent: true,
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: DefaultTextStyle.merge(
@@ -85,8 +92,6 @@ class FortuneDashboardCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final dark = colors.brightness == Brightness.dark;
     final tinted = surfaceColor != null;
-    final fill =
-        surfaceColor ?? (dark ? colors.surfaceContainerLow : Colors.white);
     final iconInk = iconColor ?? colors.onSurfaceVariant;
     final topicInk = dark ? const Color(0xfff2eef3) : Colors.black;
     final detail = details;
@@ -96,7 +101,7 @@ class FortuneDashboardCard extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: tinted
-                ? Colors.white.withValues(alpha: dark ? .10 : .62)
+                ? (dark ? Colors.white.withValues(alpha: .10) : surfaceColor)
                 : iconInk.withValues(alpha: dark ? .18 : .10),
             borderRadius: BorderRadius.circular(9),
           ),
@@ -133,54 +138,58 @@ class FortuneDashboardCard extends StatelessWidget {
       ],
     );
     final inset = featured ? 17.0 : _cardInset;
+    final content = InkWell(
+      onTap: detail == null ? null : () => _open(context, detail),
+      child: Padding(
+        padding: EdgeInsets.all(inset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: featured ? 10 : 9,
+          children: [
+            header,
+            DefaultTextStyle.merge(
+              textAlign: TextAlign.start,
+              style: dailyTopic
+                  ? theme.textTheme.bodySmall?.copyWith(
+                      color: topicInk,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      height: 1.5,
+                    )
+                  : _bodyStyle(theme),
+              child: child,
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!dark) {
+      return ReportGlassSurface(translucent: true, child: content);
+    }
     final corners = BorderRadius.circular(featured ? 23 : 20);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: corners,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .20 : .055),
+            color: Colors.black.withValues(alpha: .20),
             blurRadius: featured ? 15 : 11,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Material(
-        color: fill,
+        color: surfaceColor ?? colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: corners,
           side: BorderSide(
             color: tinted
-                ? Colors.white.withValues(alpha: dark ? .16 : .65)
-                : colors.onSurface.withValues(alpha: dark ? .18 : .07),
+                ? Colors.white.withValues(alpha: .16)
+                : colors.onSurface.withValues(alpha: .18),
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: detail == null ? null : () => _open(context, detail),
-          child: Padding(
-            padding: EdgeInsets.all(inset),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: featured ? 10 : 9,
-              children: [
-                header,
-                DefaultTextStyle.merge(
-                  textAlign: TextAlign.start,
-                  style: dailyTopic
-                      ? theme.textTheme.bodySmall?.copyWith(
-                          color: topicInk,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w400,
-                          height: 1.5,
-                        )
-                      : _bodyStyle(theme),
-                  child: child,
-                ),
-              ],
-            ),
-          ),
-        ),
+        child: content,
       ),
     );
   }

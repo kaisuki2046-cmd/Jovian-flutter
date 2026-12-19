@@ -32,7 +32,7 @@ RawDialogRoute<void> synastryReportRoute(
   final orbColor = motion && historyTarget != null
       ? nextSynastryOrbColor()
       : null;
-  return _ReportRoute(
+  return SynastryReportDialogRoute(
     barrierLabel: MaterialLocalizations.of(context).closeButtonTooltip,
     barrierColor: Theme.of(context).colorScheme.shadow.withValues(alpha: .32),
     transitionDuration: cardFlight != null
@@ -57,33 +57,6 @@ RawDialogRoute<void> synastryReportRoute(
     ),
     transitionBuilder: (_, _, _, child) => child,
   );
-}
-
-class _ReportRoute extends RawDialogRoute<void> {
-  _ReportRoute({
-    required super.pageBuilder,
-    required super.barrierLabel,
-    required super.barrierColor,
-    required super.transitionDuration,
-    required super.transitionBuilder,
-    required this.flyOnClose,
-    required this.shrinkToCard,
-  });
-
-  final bool flyOnClose;
-  final bool shrinkToCard;
-
-  @override
-  Duration get reverseTransitionDuration {
-    if (shrinkToCard) return synastryArchiveCloseDuration;
-    if (flyOnClose) return synastryReportDismissDuration;
-    return super.reverseTransitionDuration;
-  }
-
-  @override
-  Curve get barrierCurve => flyOnClose
-      ? const Interval(.63, 1, curve: Curves.easeIn)
-      : super.barrierCurve;
 }
 
 class _ReportDialog extends StatelessWidget {

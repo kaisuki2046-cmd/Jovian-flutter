@@ -1488,17 +1488,22 @@ void main() {
         inInclusiveRange(1.5, 862 / 425 + .001),
       );
       expect(frame.top, greaterThanOrEqualTo(top - .01));
-      expect(
-        frame.bottom,
-        closeTo(size.height - dock + 4, .01),
-      );
+      expect(frame.bottom, closeTo(size.height - dock + 4, .01));
       expect(pair.top, greaterThanOrEqualTo(frame.top + controlsHeight * .11));
-      if (size == const Size(390, 844)) {
-        expect(
-          pair.expandToInclude(invite).center,
-          within(distance: .01, from: size.center(Offset.zero)),
-        );
-      }
+      final inviteGlass = tester.getRect(
+        find.descendant(
+          of: find.byType(SynastryInviteButton),
+          matching: find.byType(FrostedGlass),
+        ),
+      );
+      expect(
+        inviteGlass.bottom,
+        lessThanOrEqualTo(frame.bottom - frame.width * .26),
+      );
+      expect(
+        pair.expandToInclude(invite).center.dx,
+        closeTo(frame.center.dx, .01),
+      );
       expect(wheel.width, lessThanOrEqualTo(frame.width * .80));
       expect(frame.center.dx, closeTo(pair.center.dx, .01));
       expect(
@@ -1787,7 +1792,7 @@ void main() {
       find.byKey(const ValueKey('synastry-ornament-frame')),
     );
     final controlsHeight = 590 - frame.top;
-    expect(leftAvatar.width, closeTo(controlsHeight * 425 / 862 * .30, .01));
+    expect(leftAvatar.width, closeTo(controlsHeight * 425 / 862 * .27, .01));
     expect(rightAvatar.width, closeTo(leftAvatar.width, .01));
     expect(
       rightAvatar.left - leftAvatar.right,
@@ -2401,7 +2406,7 @@ void main() {
     );
     expect(field.merge.value, inExclusiveRange(0, 1));
     expect(tester.getRect(frame), originalBounds);
-    expect(tester.widget<ShaderMask>(iridescence).blendMode, BlendMode.srcATop);
+    expect(iridescence, findsNothing);
     expect(
       find.ancestor(
         of: frame,

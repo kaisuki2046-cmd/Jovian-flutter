@@ -241,6 +241,32 @@ const _misc = <_Bit>[
   ),
 ];
 
+_Bit _scenario(String key, int seed) => _bits.firstWhere(
+  (b) => b.$1.split('|').any(key.contains),
+  orElse: () => _misc[seed % _misc.length],
+);
+
+// The history list can display the offered job without loading a drawing or
+// rebuilding the entire report for each card.
+List<PlayfulReply> _staffRoles(_Bit scene) => [
+  (
+    label: scene.$8,
+    reply: scene.$6.replaceAll('\n', ''),
+    stamp: '转正',
+    footer: '工龄从拆封那天算起',
+  ),
+  (label: '带薪躺平官', reply: '谢谢。我已经在原地开始履职了。', stamp: '在岗', footer: '躺平也算全勤'),
+  (label: '下班提醒员', reply: '第一条工作通知，麻烦你现在就下班。', stamp: '早退', footer: '今天先到这儿'),
+];
+
+PlayfulReply localStaffRole(String name, int seed, String? selected) {
+  final roles = _staffRoles(_scenario(name.toLowerCase().trim(), seed));
+  return roles.firstWhere(
+    (r) => r.label == selected,
+    orElse: () => roles.first,
+  );
+}
+
 PlayfulSample localReport(
   String name,
   LocalDoodle art, {
@@ -248,10 +274,7 @@ PlayfulSample localReport(
   bool legacyMeters = false,
 }) {
   final key = name.toLowerCase().trim();
-  final bit = _bits.firstWhere(
-    (b) => b.$1.split('|').any(key.contains),
-    orElse: () => _misc[art.seed % _misc.length],
-  );
+  final bit = _scenario(key, art.seed);
   final (_, title, note, setup, punch, line, details, job) = bit;
   final roll = legacyMeters ? null : meterSeed ?? Random().nextInt(1 << 30);
   final random = Random(roll ?? art.seed);
@@ -330,20 +353,6 @@ PlayfulSample localReport(
     question: '每天都要随叫随到，我申请转正。工牌上能写「$job」吗？',
     again: '换个职位',
     souvenir: '工牌',
-    replies: [
-      (
-        label: job,
-        reply: line.replaceAll('\n', ''),
-        stamp: '转正',
-        footer: '工龄从拆封那天算起',
-      ),
-      (label: '带薪躺平官', reply: '谢谢。我已经在原地开始履职了。', stamp: '在岗', footer: '躺平也算全勤'),
-      (
-        label: '下班提醒员',
-        reply: '第一条工作通知，麻烦你现在就下班。',
-        stamp: '早退',
-        footer: '今天先到这儿',
-      ),
-    ],
+    replies: _staffRoles(bit),
   );
 }

@@ -80,6 +80,7 @@ class SynastryPage extends StatefulWidget {
 class _SynastryPageState extends State<SynastryPage>
     with TickerProviderStateMixin {
   final _night = ValueNotifier(false);
+  final _gardenArtwork = GlobalKey();
   bool _targetNight = false;
   late final AnimationController _mode =
       AnimationController(
@@ -877,6 +878,7 @@ class _SynastryPageState extends State<SynastryPage>
                   child: SynastryPlayfulGarden(
                     key: const ValueKey('synastry-night-sky'),
                     clock: _gardenClock,
+                    artwork: _gardenArtwork,
                   ),
                 ),
               ),
@@ -893,6 +895,7 @@ class _SynastryPageState extends State<SynastryPage>
                 ),
               ),
             ),
+            SynastryMoonTargets(artwork: _gardenArtwork),
           ],
         ),
       );
@@ -904,6 +907,7 @@ class _SynastryPageState extends State<SynastryPage>
     return AppBar(
       automaticallyImplyLeading: false,
       toolbarHeight: jovianTabToolbarHeight(context),
+      forceMaterialTransparency: night,
       backgroundColor: Colors.transparent,
       systemOverlayStyle:
           theme.appBarTheme.systemOverlayStyle ??
@@ -1022,7 +1026,6 @@ class _SynastryPageState extends State<SynastryPage>
                     width,
                     frame.height * art.size.aspectRatio,
                     frame.top + SynastryOrnamentFrame.bottomInset(frame.size),
-                    dockPadding: padding.bottom,
                   ),
                 ),
               ],
@@ -1035,59 +1038,44 @@ class _SynastryPageState extends State<SynastryPage>
 
   // Give each scene its final constraints, including its own scroll extent.
   // Only the outer layers move when switching between the two modes.
-  Widget _modeControls(
-    double width,
-    double pairWidth,
-    double pairInset, {
-    double? dockPadding,
-  }) => FadeTransition(
-    opacity: _controlsOpacity,
-    child: SynastryModes(
-      progress: _mode,
-      people: _scrollableControls(
-        pairWidth,
-        _peopleControls,
-        bottomInset: pairInset,
-        dockPadding: dockPadding,
-      ),
-      objects: Theme(
-        data: synastryNightTheme,
-        child: _scrollableControls(width, _objectControls),
-      ),
-    ),
-  );
+  Widget _modeControls(double width, double pairWidth, double pairInset) =>
+      FadeTransition(
+        opacity: _controlsOpacity,
+        child: SynastryModes(
+          progress: _mode,
+          people: _scrollableControls(
+            pairWidth,
+            _peopleControls,
+            bottomInset: pairInset,
+          ),
+          objects: Theme(
+            data: synastryNightTheme,
+            child: _scrollableControls(width, _objectControls, fullWidth: true),
+          ),
+        ),
+      );
 
   Widget _scrollableControls(
     double width,
     Widget Function(BuildContext, double, double) content, {
     double bottomInset = 0,
-    double? dockPadding,
+    bool fullWidth = false,
   }) => LayoutBuilder(
     builder: (context, bounds) {
       final height = (bounds.maxHeight - bottomInset - jovianItemGap).clamp(
         0.0,
         double.infinity,
       );
-      // Center the pair on the full screen independently of the ornament.
-      final minHeight = dockPadding == null
-          ? height
-          : (2 * (bounds.maxHeight + dockPadding) -
-                    MediaQuery.sizeOf(context).height)
-                .clamp(
-                  0.0,
-                  (bounds.maxHeight - jovianItemGap).clamp(
-                    0.0,
-                    double.infinity,
-                  ),
-                );
+      // Center the controls between the two ornaments, above the dock.
       return SingleChildScrollView(
         primary: false,
         padding: const EdgeInsets.only(bottom: jovianItemGap),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints.tightFor(
-              width: width,
-            ).copyWith(minHeight: minHeight),
+              // The pond extends outside the control column on wide screens.
+              width: fullWidth ? bounds.maxWidth : width,
+            ).copyWith(minHeight: height),
             child: content(context, width, height),
           ),
         ),
@@ -1109,7 +1097,8 @@ class _SynastryPageState extends State<SynastryPage>
     // text increase the scroll extent instead of clipping the controls.
     final compact = height < 440;
     final short = height < 350;
-    final diameter = (width * .30).clamp(64.0, 120.0);
+    final avatarSlot = (width * .30).clamp(64.0, 120.0);
+    final diameter = avatarSlot * .90;
     final gap = (width * .19).clamp(46.0, 82.0);
     final dial = (width * .72).clamp(
       152.0,
@@ -1129,6 +1118,7 @@ class _SynastryPageState extends State<SynastryPage>
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
+        SizedBox(height: avatarSlot - diameter),
         FutureBuilder<Uint8List?>(
           future: _ownerAvatarPhoto(),
           builder: (context, snapshot) {
@@ -1183,7 +1173,7 @@ class _SynastryPageState extends State<SynastryPage>
             canStart: _canStartComparison,
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: compact ? 2 : 6),
         SynastryInviteButton(onPressed: _merging ? null : _showInviteOptions),
         SizedBox(
           width: statusWidth,

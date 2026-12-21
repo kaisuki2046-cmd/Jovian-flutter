@@ -80,6 +80,7 @@ class SynastryReportTransition extends StatelessWidget {
     required this.animation,
     required this.historyTarget,
     required this.orbColor,
+    this.openingButton,
     this.archiveCard,
     this.fullScreen = false,
     required this.child,
@@ -88,6 +89,7 @@ class SynastryReportTransition extends StatelessWidget {
   final Animation<double> animation;
   final ValueGetter<Offset?>? historyTarget;
   final Color? orbColor;
+  final Rect? openingButton;
   final SynastryArchiveCardFlight? archiveCard;
   final bool fullScreen;
   final Widget child;
@@ -159,12 +161,27 @@ class SynastryReportTransition extends StatelessWidget {
                     _collapseEnd,
                     curve: Curves.easeInCubic,
                   ).transform(elapsed);
-            final opacity = target == null
+            final button = openingButton;
+            final unfolding = button != null && (!closing || target == null);
+            final opacity = unfolding
+                ? const Interval(
+                    0,
+                    .32,
+                    curve: Curves.easeOut,
+                  ).transform(animation.value)
+                : target == null
                 ? Curves.easeOut.transform(animation.value)
                 : 1 - const Interval(.22, .96).transform(collapse);
             final orb = Rect.fromCircle(center: panel.center, radius: 24);
-            final paperBounds = Rect.lerp(panel, orb, collapse)!;
-
+            // Cover the growing window without stretching the report text.
+            final paperBounds = unfolding
+                ? Rect.lerp(
+                    button,
+                    panel,
+                    Curves.easeInOutCubic.transform(animation.value),
+                  )!
+                : Rect.lerp(panel, orb, collapse)!;
+            final revealing = unfolding && animation.value < 1;
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -172,17 +189,23 @@ class SynastryReportTransition extends StatelessWidget {
                   Positioned.fromRect(
                     rect: paperBounds,
                     child: IgnorePointer(
-                      ignoring: closing,
+                      ignoring: closing || revealing,
                       child: ExcludeSemantics(
                         excluding: closing,
                         child: Opacity(
                           opacity: opacity,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(24),
-                            clipBehavior: collapse == 0
+                            key: openingButton == null
+                                ? null
+                                : const ValueKey('playful-opening-window'),
+                            clipBehavior: collapse == 0 && !revealing
                                 ? Clip.none
                                 : Clip.antiAlias,
-                            child: FittedBox(fit: BoxFit.fill, child: paper),
+                            child: FittedBox(
+                              fit: unfolding ? BoxFit.cover : BoxFit.fill,
+                              child: paper,
+                            ),
                           ),
                         ),
                       ),

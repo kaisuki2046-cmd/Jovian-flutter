@@ -7,20 +7,25 @@ import '../../../ui/jovian_icon.dart';
 import '../model/playful_archive.dart';
 import '../model/playful_sample.dart';
 import 'playful_report.dart';
+import 'synastry_night_scene.dart' show SynastryReportGarden;
 import 'synastry_orb_field.dart' show synastryReduceMotion;
 import 'synastry_report_transition.dart';
 
 Route<void> playfulResultRoute(
   BuildContext context,
   PlayfulEntry entry, {
+  Rect? origin,
   PlayfulSample? report,
+  Future<void> Function(String)? onRoleSelected,
   ValueGetter<Offset?>? historyTarget,
   bool fromHistory = false,
 }) {
   final reduce = synastryReduceMotion(context);
   final animateSave = !fromHistory && !reduce && historyTarget != null;
   final color = animateSave ? nextSynastryOrbColor() : null;
+  final unfold = !fromHistory && !reduce && origin != null;
   final fade = reduce ? Duration.zero : const Duration(milliseconds: 220);
+  final opening = unfold ? const Duration(milliseconds: 640) : fade;
   Widget transition(
     BuildContext context,
     Animation<double> animation,
@@ -31,8 +36,18 @@ Route<void> playfulResultRoute(
     historyTarget: historyTarget,
     orbColor: color,
     fullScreen: true,
+    openingButton: unfold ? origin : null,
     child: child,
   );
+
+  final result = report == null
+      ? _ManualResult(entry, fromHistory)
+      : PlayfulReport(
+          report: report,
+          fromHistory: fromHistory,
+          staffNumber: entry.staffNumber,
+          onRoleSelected: onRoleSelected,
+        );
 
   // Keep the garden visible behind a new reading. Archived reports
   // still have their own full page and return to the history list.
@@ -40,31 +55,29 @@ Route<void> playfulResultRoute(
     return SynastryReportDialogRoute(
       barrierLabel: MaterialLocalizations.of(context).closeButtonTooltip,
       barrierColor: const Color(0x59110e2b),
-      transitionDuration: fade,
+      transitionDuration: opening,
       flyOnClose: animateSave,
       transitionBuilder: transition,
-      pageBuilder: (context, animation, _) => _ReportPopup(report, animation),
+      pageBuilder: (context, animation, _) => _ReportPopup(result),
     );
   }
 
   return PageRouteBuilder<void>(
     opaque: report != null,
-    transitionDuration: fade,
+    barrierColor: report == null ? Colors.black38 : null,
+    transitionDuration: opening,
     reverseTransitionDuration: animateSave
         ? synastryReportDismissDuration
         : fade,
-    pageBuilder: (context, _, _) => report != null
-        ? PlayfulReport(report: report, fromHistory: fromHistory)
-        : _ManualResult(entry, fromHistory),
+    pageBuilder: (context, _, _) => result,
     transitionsBuilder: transition,
   );
 }
 
 class _ReportPopup extends StatelessWidget {
-  const _ReportPopup(this.report, this.animation);
+  const _ReportPopup(this.child);
 
-  final PlayfulSample report;
-  final Animation<double> animation;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -78,32 +91,23 @@ class _ReportPopup extends StatelessWidget {
         // Below this scale, let the reading scroll instead of shrinking further.
         final scale = (size.width / 336).clamp(.82, 1.0);
         final layout = size / scale;
-        return ScaleTransition(
-          scale: animation.drive(
-            Tween(
-              begin: .93,
-              end: 1.0,
-            ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        return Dialog(
+          insetPadding: EdgeInsets.zero,
+          constraints: BoxConstraints.tight(size),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: Color(0xbafff5e6), width: 1.2),
           ),
-          child: Dialog(
-            insetPadding: EdgeInsets.zero,
-            constraints: BoxConstraints.tight(size),
-            elevation: 16,
-            shadowColor: const Color(0x99110e2b),
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-              side: const BorderSide(color: Color(0xffffdfa0), width: 1.5),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: FittedBox(
-              child: SizedBox.fromSize(
-                size: layout,
-                child: MediaQuery(
-                  data: MediaQuery.of(context).copyWith(size: layout),
-                  child: PlayfulReport(report: report),
-                ),
+          clipBehavior: Clip.antiAlias,
+          child: FittedBox(
+            child: SizedBox.fromSize(
+              size: layout,
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(size: layout),
+                child: child,
               ),
             ),
           ),
@@ -129,7 +133,7 @@ class _ManualResult extends StatelessWidget {
         : const Color(0xff5e4565);
 
     return Material(
-      color: Colors.black38,
+      color: Colors.transparent,
       child: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -137,70 +141,79 @@ class _ManualResult extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Material(
-                color: theme.colorScheme.surface,
+                color: Colors.transparent,
                 borderRadius: BorderRadius.circular(26),
                 clipBehavior: Clip.antiAlias,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 22),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
+                child: SynastryReportGarden(
+                  fromHistory: fromHistory,
+                  child: ColoredBox(
+                    color: theme.colorScheme.surface.withValues(alpha: .72),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Text(
-                              pair,
-                              style: theme.textTheme.titleMedium,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  pair,
+                                  style: theme.textTheme.titleMedium,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.pop(sheet),
+                                icon: const JovianIcon(Icons.close_rounded),
+                                tooltip: sheet.uiLabel('关闭'),
+                              ),
+                            ],
+                          ),
+                          UiText('默契度', style: theme.textTheme.labelLarge),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(
+                              begin: reduce ? score.toDouble() : 0,
+                              end: score.toDouble(),
+                            ),
+                            duration: reduce
+                                ? Duration.zero
+                                : const Duration(milliseconds: 820),
+                            curve: Curves.easeOutCubic,
+                            builder: (_, value, _) => Text(
+                              '${value.round()}%',
+                              style: theme.textTheme.displayMedium?.copyWith(
+                                color: tone,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                          IconButton(
+                          const SizedBox(height: 12),
+                          UiText(
+                            entry.title,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 6),
+                          UiText(
+                            entry.quip ?? '',
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          UiText(
+                            '趣味合盘 · 仅供娱乐',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          FilledButton(
                             onPressed: () => Navigator.pop(sheet),
-                            icon: const JovianIcon(Icons.close_rounded),
-                            tooltip: sheet.uiLabel('关闭'),
+                            child: UiText(fromHistory ? '返回合盘记录' : '返回趣味合盘'),
                           ),
                         ],
                       ),
-                      UiText('默契度', style: theme.textTheme.labelLarge),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(
-                          begin: reduce ? score.toDouble() : 0,
-                          end: score.toDouble(),
-                        ),
-                        duration: reduce
-                            ? Duration.zero
-                            : const Duration(milliseconds: 820),
-                        curve: Curves.easeOutCubic,
-                        builder: (_, value, _) => Text(
-                          '${value.round()}%',
-                          style: theme.textTheme.displayMedium?.copyWith(
-                            color: tone,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      UiText(entry.title, style: theme.textTheme.titleLarge),
-                      const SizedBox(height: 6),
-                      UiText(
-                        entry.quip ?? '',
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      UiText(
-                        '趣味合盘 · 仅供娱乐',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(sheet),
-                        child: UiText(fromHistory ? '返回合盘记录' : '返回趣味合盘'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

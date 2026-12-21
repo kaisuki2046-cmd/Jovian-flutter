@@ -2,12 +2,15 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/reading_glass.dart' show frostedGlassBlur;
 import '../../../ui/reading_theme.dart';
 
 part 'synastry_fish.dart';
 part 'synastry_garden.dart';
+part 'synastry_report_garden.dart';
 part 'synastry_orbit_items.dart';
 
 const _tau = math.pi * 2;

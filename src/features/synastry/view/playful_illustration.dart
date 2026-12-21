@@ -43,21 +43,6 @@ class _Brush extends CustomPainter {
   bool shouldRepaint(_Brush old) => old.tint != tint;
 }
 
-class _Perforation extends CustomPainter {
-  const _Perforation();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pen = Paint()
-      ..color = const Color(0xffb8b7cc)
-      ..strokeWidth = 1.6;
-    for (double x = 0; x < size.width; x += 8)
-      canvas.drawLine(Offset(x, 1), Offset(x + 4, 1), pen);
-  }
-
-  @override
-  bool shouldRepaint(_Perforation old) => false;
-}
-
 class _Illustration extends StatefulWidget {
   const _Illustration(this.sample);
   final PlayfulSample sample;
@@ -82,11 +67,7 @@ class _IllustrationState extends State<_Illustration> {
   @override
   Widget build(BuildContext context) {
     final sample = widget.sample;
-    final wide = sample.drawing?.wide ?? sample.chips;
-    const x = 290.0;
-    final y = wide ? 59.0 : 71.0;
     final text = sample.lines[_line];
-    final compact = MediaQuery.sizeOf(context).height < 745;
     return Semantics(
       button: true,
       liveRegion: true,
@@ -102,180 +83,266 @@ class _IllustrationState extends State<_Illustration> {
           minimumSize: Size.zero,
           overlayColor: Colors.transparent,
           splashFactory: NoSplash.splashFactory,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
         ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: compact ? 178 : 232),
-          child: FittedBox(
-            child: MediaQuery.withNoTextScaling(
-              child: SizedBox(
-                width: 360,
-                height: 232,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      // Leave the speech bubble its own space, even for
-                      // rectangular drawings without transparent margins.
-                      left: wide ? 6 : 68,
-                      top: 0,
-                      width: wide ? 214 : 152,
-                      height: 232,
-                      child: Image(
-                        key: const ValueKey('playful-report-art'),
-                        image: sample.picture,
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.medium,
+        child: Stack(
+          children: [
+            const Positioned.fill(child: CustomPaint(painter: _Annotations())),
+            Positioned(
+              left: 44,
+              top: 4,
+              width: 200,
+              height: 184,
+              child: Transform.rotate(
+                angle: -.04,
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: _white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x36593c30),
+                        blurRadius: 4,
+                        offset: Offset(1, 2),
                       ),
-                    ),
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: CustomPaint(painter: _Notes(wide)),
-                      ),
-                    ),
-                    Positioned(
-                      left: x - 65,
-                      top: y - 40,
-                      width: 130,
-                      height: 80,
-                      child: const CustomPaint(
-                        key: ValueKey('playful-speech'),
-                        painter: _SpeechBubble(),
-                      ),
-                    ),
-                    Positioned(
-                      left: x - 54,
-                      top: y - 30,
-                      width: 108,
-                      height: 55,
-                      child: Transform.rotate(
-                        angle: .045,
-                        child: AnimatedSwitcher(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 165),
-                          transitionBuilder: (child, animation) =>
-                              ScaleTransition(scale: animation, child: child),
-                          child: FittedBox(
-                            key: ValueKey(_line),
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              text,
-                              style: _type(
-                                16,
-                                pen: true,
-                                weight: FontWeight.w800,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+                    ],
+                  ),
+                  child: Stack(
+                    key: const ValueKey('playful-report-art'),
+                    fit: StackFit.expand,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 21, 22, 6),
+                        child: Image(
+                          image: sample.picture,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: x - 44,
-                      top: y + 39,
-                      width: 94,
-                      child: Transform.rotate(
-                        angle: .045,
-                        child: Text(
-                          '戳我换一句',
-                          textAlign: TextAlign.center,
-                          style: _type(13, pen: true, color: sample.accent),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: wide ? 246 : 1,
-                      top: wide ? 149 : 139,
-                      width: wide ? 84 : 72,
-                      child: Transform.rotate(
-                        angle: -.11,
+                      Positioned(
+                        right: 6,
+                        top: 5,
+                        width: 108,
+                        height: 51,
                         child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: _Highlight(sample.note, 17, _sun, pen: true),
+                          alignment: Alignment.topRight,
+                          child: _RarityStamp(sample),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+            Positioned(
+              left: 26,
+              top: 13,
+              width: 54,
+              height: 14,
+              child: Transform.rotate(
+                angle: -.46,
+                child: const ColoredBox(color: Color(0xb6ffc988)),
+              ),
+            ),
+            Positioned(
+              left: 206,
+              top: 120,
+              width: 74,
+              height: 59,
+              // Keep the handwriting, tape and paper on the same plane.
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 0, .00032)
+                  ..setEntry(3, 1, -.00018)
+                  ..rotateZ(.096),
+                child: CustomPaint(
+                  key: const ValueKey('playful-speech'),
+                  painter: const _Memo(),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 7, 4, 4),
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 165),
+                            transitionBuilder: (child, animation) =>
+                                ScaleTransition(scale: animation, child: child),
+                            child: FittedBox(
+                              key: ValueKey(_line),
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                text,
+                                style: _type(
+                                  13,
+                                  color: const Color(0xff67523f),
+                                  pen: true,
+                                  weight: FontWeight.w400,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '戳我换一句',
+                          style: _type(
+                            10.5,
+                            color: const Color(0xff886849),
+                            weight: FontWeight.w400,
+                            pen: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 6,
+              top: 142,
+              width: 62,
+              height: 19,
+              child: Transform.rotate(
+                angle: -.06,
+                child: ColoredBox(
+                  color: const Color(0xffb3e5bd),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(sample.note, style: _type(13, pen: true)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _Notes extends CustomPainter {
-  const _Notes(this.wide);
-  final bool wide;
+class _Annotations extends CustomPainter {
+  const _Annotations();
   @override
-  void paint(Canvas canvas, Size size) {
-    final ink = Paint()
-      ..color = _ink
+  void paint(Canvas c, Size size) {
+    final pen = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
+      ..strokeWidth = 1.7
       ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final marks = Path()
-      ..moveTo(17, 35)
-      ..lineTo(2, 32)
-      ..moveTo(21, 24)
-      ..lineTo(10, 13)
-      ..moveTo(32, 17)
-      ..lineTo(28, 3);
-    canvas.drawPath(marks.shift(wide ? Offset.zero : const Offset(63, 8)), ink);
-    final arrow = wide
-        ? (Path()
-            ..moveTo(291, 180)
-            ..quadraticBezierTo(271, 209, 222, 183)
-            ..moveTo(233, 180)
-            ..lineTo(221, 183)
-            ..lineTo(227, 194))
-        : (Path()
-            ..moveTo(45, 170)
-            ..quadraticBezierTo(54, 200, 103, 199)
-            ..moveTo(92, 192)
-            ..lineTo(104, 199)
-            ..lineTo(93, 205));
-    canvas.drawPath(arrow, ink);
+      ..strokeJoin = StrokeJoin.round
+      ..color = _ink;
+    c.drawPath(
+      Path()
+        ..moveTo(23, 136)
+        ..quadraticBezierTo(10, 116, 37, 109)
+        ..moveTo(28, 105)
+        ..lineTo(37, 109)
+        ..lineTo(32, 118),
+      pen,
+    );
+    c.save();
+    c.translate(201, 135);
+    c.scale(.76);
+    c.rotate(-.085);
+    c.drawRect(
+      const Rect.fromLTWH(0, 0, 91, 65),
+      Paint()..color = const Color(0x65def6dc),
+    );
+    pen
+      ..color = const Color(0x998ac5a0)
+      ..strokeWidth = .85;
+    for (double x = 0; x < 92; x += 13) {
+      c.drawLine(Offset(x, 0), Offset(x, 65), pen);
+    }
+    for (double y = 0; y < 66; y += 13) {
+      c.drawLine(Offset(0, y), Offset(91, y), pen);
+    }
+    c.restore();
   }
 
   @override
-  bool shouldRepaint(_Notes old) => old.wide != wide;
+  bool shouldRepaint(_Annotations oldDelegate) => false;
 }
 
-class _SpeechBubble extends CustomPainter {
-  const _SpeechBubble();
-
+class _Memo extends CustomPainter {
+  const _Memo();
   @override
-  void paint(Canvas canvas, Size size) {
-    final ink = Paint()
-      ..color = _ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeJoin = StrokeJoin.round;
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.rotate(.045);
-    final balloon = Path()
-      ..moveTo(-58, 5)
-      ..cubicTo(-72, -21, -47, -39, -4, -38)
-      ..cubicTo(39, -40, 64, -29, 63, -3)
-      ..cubicTo(67, 25, 31, 38, -13, 32)
-      ..quadraticBezierTo(-27, 31, -37, 26)
-      ..lineTo(-60, 35)
-      ..lineTo(-50, 18)
-      ..quadraticBezierTo(-57, 12, -58, 5)
+  void paint(Canvas c, Size size) {
+    const w = 106.0, h = 84.0;
+    c.save();
+    c.scale(size.width / w, size.height / h);
+    final p = Paint();
+    final note = Path()
+      ..moveTo(0, 0)
+      ..lineTo(w, 0)
+      ..lineTo(w, h)
+      ..lineTo(15, h)
+      ..lineTo(0, h - 14)
       ..close();
-    canvas.drawPath(balloon, Paint()..color = const Color(0xfff0f7ce));
-    canvas.drawPath(balloon, ink);
-    canvas.restore();
+    c.drawPath(
+      note.shift(const Offset(1, 2.5)),
+      p..color = const Color(0x34ba836e),
+    );
+    c.drawPath(note, p..color = const Color(0xfffff0bc));
+    c.drawPath(
+      Path()
+        ..moveTo(0, h - 14)
+        ..lineTo(15, h)
+        ..lineTo(13, h - 14)
+        ..close(),
+      p..color = const Color(0xffffd787),
+    );
+    c.drawPath(
+      Path()
+        ..moveTo(25, -4)
+        ..lineTo(75, -9)
+        ..lineTo(77, 3)
+        ..lineTo(27, 8)
+        ..close(),
+      p..color = const Color(0xbffbc08b),
+    );
+    c.translate(w - 3, h - 3);
+    c.rotate(.28);
+    final star = Path();
+    for (int i = 0; i < 10; i++) {
+      final radius = i.isEven ? 13.5 : 7.4;
+      final angle = i * math.pi / 5 - math.pi / 2;
+      final x = radius * math.cos(angle), y = radius * math.sin(angle);
+      if (i == 0) {
+        star.moveTo(x, y);
+      } else {
+        star.lineTo(x, y);
+      }
+    }
+    star.close();
+    c.drawPath(
+      star,
+      p
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 5
+        ..color = _white,
+    );
+    c.drawPath(
+      star,
+      p
+        ..strokeWidth = 2
+        ..color = const Color(0xffffbc50),
+    );
+    c.drawPath(star, p..style = PaintingStyle.fill);
+    for (final x in [-3.0, 3.0]) {
+      c.drawOval(
+        Rect.fromCenter(center: Offset(x, .5), width: 2.4, height: 4.4),
+        p..color = _ink,
+      );
+    }
+    c.restore();
   }
 
   @override
-  bool shouldRepaint(_SpeechBubble old) => false;
+  bool shouldRepaint(_Memo oldDelegate) => false;
 }

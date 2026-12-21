@@ -37,7 +37,7 @@ class _SynastryObjectStageState extends State<SynastryObjectStage>
     with SingleTickerProviderStateMixin {
   late final _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 4 * 5120),
+    duration: SynastryFishSchool.cycle,
   );
 
   void _sync() {
@@ -97,12 +97,13 @@ class _SynastryObjectStageState extends State<SynastryObjectStage>
     // Keep the raised portrait clear of the top arc on short screens.
     final liftScale = ((widget.sceneSize.width - 188) / 110).clamp(.3, 1.0);
     return SizedBox(
-      width: widget.sceneSize.width,
+      width: double.infinity,
       height: widget.sceneSize.height,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Positioned.fill(
+          SizedBox.fromSize(
+            size: widget.sceneSize,
             child: SynastryNightOrbit(clock: clock, paired: !empty),
           ),
           Positioned.fill(
@@ -263,7 +264,7 @@ class _SynastryObjectStageState extends State<SynastryObjectStage>
         ),
       );
     }
-    return CustomPaint(painter: _Keepsake(kind, phase));
+    return synastryKeepsake(kind, phase: phase);
   }
 }
 

@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -67,7 +66,7 @@ class _SynastryOrnamentFrameState extends State<SynastryOrnamentFrame> {
         animation: widget.merge,
         builder: (context, _) {
           final progress = widget.merge.value;
-          final ornament = CustomPaint(
+          return CustomPaint(
             key: const ValueKey('synastry-ornament-frame'),
             painter: _OrnamentPainter(
               _frame?.image,
@@ -78,30 +77,6 @@ class _SynastryOrnamentFrameState extends State<SynastryOrnamentFrame> {
               widget.relationship != null,
               widget.light,
             ),
-          );
-          if (progress == 0) return ornament;
-          // Opposing washes meet as the vines reach the middle, then return
-          // to the crests. A narrow warm core lights the etched edges.
-          final phase = math.sin(progress * math.pi);
-          final reach = .57 - .31 * phase;
-          final warm = Color.lerp(glow, const Color(0xffffe29b), .65)!;
-          final clear = warm.withValues(alpha: 0);
-          final wash = warm.withValues(alpha: .45 * phase);
-          final hot = const Color(0xfffffadf).withValues(alpha: .65 * phase);
-          return ShaderMask(
-            blendMode: BlendMode.srcATop,
-            shaderCallback: (bounds) => RadialGradient(
-              radius: bounds.longestSide / bounds.shortestSide,
-              colors: [clear, wash, hot, wash, clear],
-              stops: [
-                reach - .13,
-                reach - .04,
-                reach,
-                reach + .04,
-                reach + .13,
-              ],
-            ).createShader(bounds),
-            child: ornament,
           );
         },
       ),
@@ -132,16 +107,6 @@ class _OrnamentPainter extends CustomPainter {
   // Ink bounds in the 887 x 1774 PNG, including the crown tip.
   static const _ink = Rect.fromLTRB(25, 16, 862, 1742);
 
-  // Keep the antialiased edges of the artwork and discard its black backing.
-  // dart format off
-  static const _silhouette = ColorFilter.matrix(<double>[
-    0, 0, 0, 0, 255,
-    0, 0, 0, 0, 255,
-    0, 0, 0, 0, 255,
-    1.4, 0, 0, 0, -60,
-  ]);
-  // dart format on
-
   @override
   void paint(Canvas canvas, Size size) {
     final art = image;
@@ -149,8 +114,6 @@ class _OrnamentPainter extends CustomPainter {
     final bounds = Offset.zero & size;
     final strength = selected ? 1.0 : .36;
     final opacity = strength + (1 - strength) * progress;
-    final tips = <(Offset, double)>[];
-    final time = light.value;
     final profile = _FrameProfile(size);
     // A hairline of compressed colour peeks out below the foil stamp.
     if (selected) {
@@ -174,103 +137,21 @@ class _OrnamentPainter extends CustomPainter {
     );
     _paintFrame(canvas, profile, art);
     if (progress > 0) {
-      paintSynastryVines(
-        canvas,
-        size,
-        progress,
-        brightness,
-        onTip: (point, strength) => tips.add((point, strength)),
-      );
+      paintSynastryVines(canvas, size, progress, brightness);
     }
-    paintSynastryLight(
-      canvas,
-      bounds,
-      ink,
-      glow,
-      selected: selected,
-      time: time,
-      merge: progress,
-    );
-    if (selected) {
-      // Narrow, continuous bevels around the foil lip, including all four arcs.
-      final edge = Paint()
-        ..style = PaintingStyle.stroke
-        ..blendMode = BlendMode.srcATop
-        ..strokeWidth = profile.width * .26;
-      canvas.drawPath(
-        profile.outline(-profile.width * .34),
-        edge..color = const Color(0xdffff9d9),
-      );
-      canvas.drawPath(
-        profile.outline(profile.width * .34),
-        edge..color = const Color(0x62c58840),
-      );
-    }
+    paintOrnamentTint(canvas, bounds, ink, glow, selected: selected);
     canvas.restore();
     if (selected) {
       final radius = size.width * .105;
       paintSynastrySun(
         canvas,
-        Offset(size.width / 2, size.height - radius * _crestScale),
-        radius * .84 * _crestScale,
+        Offset(size.width / 2, size.height - radius),
+        radius * .84,
         glow,
-        time + .14,
-      );
-      paintSynastrySun(
-        canvas,
-        Offset(size.width / 2, radius * .91),
-        radius * .52,
-        glow,
-        time + .32,
-        rays: false,
+        light.value + .14,
       );
     }
-    if (progress == 0) return;
-    for (final (point, strength) in tips) {
-      _paintGlint(canvas, point, strength);
-    }
   }
-
-  void _paintGlint(Canvas canvas, Offset point, double strength) {
-    if (strength <= .01) return;
-    final warm = Color.lerp(glow, const Color(0xffffcb60), .48)!;
-    final reach = 23 * strength;
-    final area = Rect.fromCircle(center: point, radius: reach);
-    canvas.drawCircle(
-      point,
-      reach,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            const Color(0xfffff5b8),
-            warm.withValues(alpha: .88 * strength),
-            glow.withValues(alpha: .32 * strength),
-            glow.withValues(alpha: 0),
-          ],
-          stops: const [0, .19, .52, 1],
-        ).createShader(area),
-    );
-    canvas.save();
-    canvas.translate(point.dx, point.dy);
-    canvas.rotate(progress * math.pi);
-    paintSynastryStar(canvas, Offset.zero, 13 * strength, warm);
-    paintSynastryStar(
-      canvas,
-      Offset.zero,
-      10.8 * strength,
-      const Color(0xfffff2b0),
-    );
-    canvas.rotate(math.pi / 4);
-    paintSynastryStar(canvas, Offset.zero, 7.6 * strength, Colors.white);
-    canvas.drawCircle(
-      Offset.zero,
-      2.4 * strength,
-      Paint()..color = Colors.white,
-    );
-    canvas.restore();
-  }
-
-  static const _crestScale = .79;
 
   void _paintFrame(
     Canvas canvas,
@@ -283,53 +164,53 @@ class _OrnamentPainter extends CustomPainter {
     final frame = Rect.fromLTWH(0, 0, size.width, profile.artHeight);
     final paint = Paint()
       ..filterQuality = FilterQuality.medium
-      ..color = Colors.white.withValues(alpha: color.a)
-      ..colorFilter = emboss == null
-          ? _silhouette
-          : ColorFilter.matrix([
-              0,
-              0,
-              0,
-              0,
-              color.r * 255,
-              0,
-              0,
-              0,
-              0,
-              color.g * 255,
-              0,
-              0,
-              0,
-              0,
-              color.b * 255,
-              1.4,
-              0,
-              0,
-              0,
-              -60,
-            ]);
+      ..color = Colors.white.withValues(alpha: color.a);
+    // Balance the heavier upper leaves and finer lower scrollwork by
+    // adjusting only their antialiased edges. Keep the side stems uniform.
+    ColorFilter mask(double bias) => ColorFilter.matrix([
+      0,
+      0,
+      0,
+      0,
+      color.r * 255,
+      0,
+      0,
+      0,
+      0,
+      color.g * 255,
+      0,
+      0,
+      0,
+      0,
+      color.b * 255,
+      1.4,
+      0,
+      0,
+      0,
+      bias,
+    ]);
     // Keep the canopy, crest, fine side stems and crown tip. The old straight
     // rails are baked into the same image and must be masked out completely.
     canvas.save();
     canvas.clipPath(profile.cutout);
-    final middle = profile.height / 2;
-    void drawHalf(double y, double offset) {
+    final edge = 250 * profile.sy;
+    final bottom = profile.height - edge;
+    void drawBand(double top, double end, double offset, double bias) {
       canvas.save();
       canvas.clipRect(
-        Rect.fromLTWH(0, y, size.width, middle),
+        Rect.fromLTRB(0, top, size.width, end),
         doAntiAlias: false,
       );
-      // Keep the lower ornament clear of the invitation and the dock.
-      if (y == middle) {
-        canvas.translate(0, profile.height * (1 - _crestScale));
-        canvas.scale(1, _crestScale);
-      }
+      paint.colorFilter = mask(bias);
       canvas.drawImageRect(art, _ink, frame.translate(0, offset), paint);
       canvas.restore();
     }
 
-    drawHalf(0, 0);
-    drawHalf(middle, profile.height - profile.artHeight);
+    final shift = profile.height - profile.artHeight;
+    drawBand(0, edge, 0, -95);
+    drawBand(edge, profile.height / 2, 0, -60);
+    drawBand(profile.height / 2, bottom, shift, -60);
+    drawBand(bottom, profile.height, shift, -25);
     canvas.restore();
     canvas.drawPath(
       profile.outline(0),

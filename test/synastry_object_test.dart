@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import '../src/features/synastry/model/local_art.dart';
 import '../src/features/synastry/control/local_capture.dart';
 import '../src/features/synastry/view/local_photo_preview.dart';
@@ -140,6 +142,151 @@ void main() {
     expect(dock(), Brightness.light);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('each garden moon dodges a touch and returns to its orbit', (
+    tester,
+  ) async {
+    await showPage(tester, motion: true, size: const Size(320, 680));
+    final context = tester.element(items);
+    await tester.runAsync(
+      () =>
+          precacheImage(const AssetImage(SynastryPlayfulGarden.asset), context),
+    );
+    await tester.tap(items);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    final garden = tester.getRect(
+      find.byKey(const ValueKey('synastry-garden-motion')),
+    );
+    final layer = find.descendant(
+      of: find.byType(SynastryMoonTargets),
+      matching: find.byType(CustomPaint),
+    );
+    bool hit(Offset point) => tester
+        .widget<CustomPaint>(layer)
+        .painter!
+        .hitTest(point - tester.getTopLeft(layer))!;
+    Offset at(double x, double y) =>
+        garden.topLeft +
+        Offset(garden.width * x / 887, garden.height * .99 * y / 1774);
+    final rainbow = at(649, 102), violet = at(787, 304);
+    expect(hit(rainbow), isTrue);
+    expect(hit(violet), isTrue);
+    expect(hit(garden.center), isFalse);
+    await tester.tapAt(rainbow);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(hit(rainbow), isFalse);
+    final dodged = rainbow + const Offset(-28, 16);
+    expect(hit(dodged), isTrue);
+    expect(hit(violet), isTrue);
+    await tester.tapAt(violet);
+    await tester.tapAt(dodged);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(hit(violet), isFalse);
+    expect(hit(violet + const Offset(-28, -20)), isTrue);
+    expect(hit(rainbow + const Offset(-58, 31)), isTrue);
+    expect(find.byTooltip('合盘记录').hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(hit(rainbow), isTrue);
+    expect(hit(violet), isTrue);
+    expect(hit(rainbow + const Offset(-58, 31)), isFalse);
+    // Off-centre taps push away from the finger. At the right edge the
+    // second moon slides down rather than leaving the viewport.
+    await tester.tapAt(rainbow + const Offset(13, 0));
+    await tester.tapAt(violet - const Offset(12, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(hit(rainbow - const Offset(37, 0)), isTrue);
+    expect(hit(violet + const Offset(0, 37)), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'both schools scatter at the tap and rejoin the moving course across a clock wrap',
+    (tester) async {
+      const size = Size(320, 360);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final clock = AnimationController(
+        vsync: tester,
+        duration: SynastryFishSchool.cycle,
+        value: .99,
+      )..repeat();
+      // The untouched school underneath provides the exact route at each time.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (int i = 0; i < 2; i++)
+                SynastryFishSchool(clock: clock, radius: 35, paired: false),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      final painters = find.byKey(const ValueKey('synastry-swimmers'));
+      Future<Uint8List> frame(Finder finder) async {
+        final painter = tester.widget<CustomPaint>(finder).painter!;
+        final pixels = await tester.runAsync(() async {
+          final recorder = ui.PictureRecorder();
+          painter.paint(Canvas(recorder), size);
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(320, 360);
+          final bytes = await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          image.dispose();
+          picture.dispose();
+          return Uint8List.sublistView(bytes!);
+        });
+        return pixels!;
+      }
+
+      int inkNear(Uint8List pixels, Offset target) {
+        var opacity = 0;
+        for (int dy = -30; dy <= 30; dy++) {
+          for (int dx = -30; dx <= 30; dx++) {
+            if (dx * dx + dy * dy > 900) continue;
+            final index =
+                (target.dy.toInt() + dy) * 320 + target.dx.toInt() + dx;
+            opacity += pixels[4 * index + 3];
+          }
+        }
+        return opacity;
+      }
+
+      const upper = Offset(144, 90), lower = Offset(93, 260);
+      await tester.tapAt(upper);
+      await tester.pump(const Duration(milliseconds: 110));
+      await tester.tapAt(lower);
+      await tester.pump(const Duration(milliseconds: 370));
+      final course = await frame(painters.first);
+      final scattered = await frame(painters.last);
+      for (final point in [upper, lower]) {
+        expect(
+          inkNear(scattered, point),
+          lessThan(inkNear(course, point) * .5),
+        );
+      }
+      await tester.pump(const Duration(seconds: 4));
+      expect(
+        await frame(painters.last),
+        orderedEquals(await frame(painters.first)),
+      );
+      await tester.pump(const Duration(seconds: 16));
+      expect(
+        await frame(painters.last),
+        orderedEquals(await frame(painters.first)),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      clock.dispose();
+    },
+  );
 
   testWidgets('the playful orbit fits short and tall viewports', (
     tester,

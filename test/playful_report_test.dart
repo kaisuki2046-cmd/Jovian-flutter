@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import '../src/features/synastry/view/playful_report.dart';
+import '../src/features/synastry/view/playful_history.dart';
 import '../src/features/synastry/view/playful_result.dart';
 import '../src/features/synastry/view/synastry_page.dart';
 import '../src/features/synastry/view/synastry_object_page.dart';
@@ -126,9 +127,73 @@ void main() {
       expect(previous.outcomes.first.values, [100, 93, 0]);
       expect(replay.lines, report.lines);
       expect(replay.drawing!.png, orderedEquals(art.color));
+      expect(PlayfulEntry.parse(old)!.staffRole, report.replies.first);
+      final duplicate = PlayfulEntry.create('小可', report: report);
+      await store.add(duplicate, art.color);
+      await store.assignRole(entry.id, report.replies[1].label);
+      final unaffected = (await reopened.read()).singleWhere(
+        (e) => e.id == duplicate.id,
+      );
+      expect(unaffected.staffRole, report.replies.first);
+      await store.remove(duplicate.id);
+      final issued = (await reopened.read()).singleWhere(
+        (e) => e.id == entry.id,
+      );
+      expect(issued.staffRole, report.replies[1]);
+      expect(issued.staffNumber, entry.staffNumber);
+      expect(issued.staffNumber, matches(RegExp(r'^\d{4}$')));
+      expect((await reopened.image(entry.id)), orderedEquals(art.color));
       await reopened.remove(entry.id);
+      await store.assignRole(entry.id, report.replies.last.label);
       expect((await store.read()).single.name, '鼠标');
       expect(dir.listSync(recursive: true).whereType<File>(), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'manual records have readable badges without photos on a narrow phone',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 680);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final archive = PlayfulArchive('badge-manual');
+      for (final score in [82, 95]) {
+        await archive.add(
+          PlayfulEntry.create(
+            '小可',
+            manual: const SynastryObject(name: '一起加班的无线鼠标'),
+            score: score,
+          ),
+          null,
+        );
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: jovianTheme(Brightness.dark),
+          home: Scaffold(
+            body: PlayfulHistory(
+              archive: archive,
+              terms: const [],
+              confirmDelete: () async => false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final cards = find.byType(PlayfulStaffBadge);
+      expect(cards, findsNWidgets(2));
+      expect(find.text('搭子事务所'), findsNWidgets(2));
+      expect(find.text('默契度 82%'), findsOneWidget);
+      expect(find.text('默契度 95%'), findsOneWidget);
+      expect(
+        tester.getRect(cards.first).bottom,
+        lessThan(tester.getRect(cards.last).top),
+      );
+      await tester.tap(find.byTooltip('删除合盘记录').first);
+      await tester.pumpAndSettle();
+      expect(cards, findsNWidgets(2));
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -192,6 +257,14 @@ void main() {
     await tap(start);
     final report = find.byType(PlayfulReport);
     expect(ModalRoute.of(tester.element(report)), isA<PopupRoute<void>>());
+    final glass = find.byKey(const ValueKey('playful-report-glass'));
+    expect(tester.widget(glass), isA<BackdropFilter>());
+    expect(
+      tester.widget<Dialog>(find.byType(Dialog)).backgroundColor,
+      Colors.transparent,
+    );
+    final page = find.descendant(of: report, matching: find.byType(Scaffold));
+    expect(tester.widget<Scaffold>(page).backgroundColor, Colors.transparent);
     expect(tester.state(find.byType(SynastryObjectPage)), same(garden));
     expect(start.hitTestable(), findsNothing);
     final panel = tester.getRect(report);
@@ -206,17 +279,36 @@ void main() {
       tester.widget<PlayfulReport>(find.byType(PlayfulReport)).report.partner,
       '小水杯',
     );
+    await tap(find.text('签发'));
+    await tap(find.text('带薪躺平官'));
+    final badge = find.byType(PlayfulStaffBadge);
+    final number = tester.widget<PlayfulStaffBadge>(badge).number;
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tap(find.text('返回趣味合盘'));
     expect(tester.state(find.byType(SynastryObjectPage)), same(garden));
     expect(start.hitTestable(), findsOneWidget);
     await tap(find.byTooltip('合盘记录'));
     expect(find.text('小水杯'), findsOneWidget);
+    expect(badge, findsOneWidget);
+    expect(find.text('在岗'), findsOneWidget);
+    expect(find.text('带薪躺平官'), findsOneWidget);
+    expect(find.text(number), findsOneWidget);
     for (final s in playfulSamples) {
       expect(find.text(s.partner), findsNothing);
     }
     await tap(find.text('小水杯'));
     expect(tester.getSize(report), const Size(390, 844));
+    expect(tester.getRect(glass), tester.getRect(report));
+    await tap(find.text('签发'));
+    await tap(find.text('下班提醒员'));
+    expect(find.text('职位未能同步到合盘记录，请重试'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tap(find.text('返回合盘记录'));
+    expect(find.text('下班提醒员'), findsOneWidget);
+    expect(find.text('早退'), findsOneWidget);
+    expect(find.text(number), findsOneWidget);
     await tap(find.byTooltip('搜索合盘记录'));
     await tester.enterText(find.byType(TextField), '水杯');
     await tester.pumpAndSettle();
@@ -320,9 +412,21 @@ void main() {
     returnPhoto(tester);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.byKey(const ValueKey('synastry-item-start')));
+    final trigger = find.byKey(const ValueKey('synastry-item-start'));
+    final origin = tester.getCenter(trigger);
+    await tester.tap(trigger);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 450));
+    final window = find.byKey(const ValueKey('playful-opening-window'));
+    await tester.pump(const Duration(milliseconds: 32));
+    final first = tester.getRect(window);
+    expect((first.center - origin).distance, lessThan(2));
+    await tester.pump(const Duration(milliseconds: 288));
+    final halfway = tester.getRect(window);
+    expect(halfway.width, greaterThan(first.width));
+    expect(halfway.height, greaterThan(first.height));
+    expect(halfway.center.dy, lessThan(first.center.dy));
+    await tester.pump(const Duration(milliseconds: 360));
+    expect(tester.getRect(window), const Rect.fromLTWH(0, 0, 390, 844));
     await tester.tap(find.text('返回趣味合盘'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 270));
@@ -346,7 +450,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
-  testWidgets('each grade overlaps the title and leaves the drawing clear', (
+  testWidgets('the photo is centered with each grade inside its upper right', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -382,19 +486,30 @@ void main() {
       );
       final title = tester.getRect(find.text(sample.title));
       final seal = tester.getRect(stamp);
-      expect(seal.overlaps(title), isTrue);
-      expect(seal.left, greaterThan(title.center.dx));
-      expect(seal.center.dy, greaterThan(title.center.dy));
-      expect(
-        seal.right,
-        lessThanOrEqualTo(tester.view.physicalSize.width - 21),
+      final photo = tester.getRect(art);
+      final memo = tester.getRect(find.byKey(const ValueKey('playful-speech')));
+      final frame = tester.renderObject<RenderBox>(art);
+      final imprint = tester.renderObject<RenderBox>(stamp);
+      final local = MatrixUtils.transformRect(
+        imprint.getTransformTo(frame),
+        Offset.zero & imprint.size,
       );
-      expect(seal.bottom, lessThan(tester.getRect(art).top));
+      expect(local.left, greaterThan(0));
+      expect(local.top, greaterThan(0));
+      expect(local.right, lessThan(frame.size.width));
+      expect(local.bottom, lessThan(frame.size.height / 2));
+      expect(seal.center.dx, greaterThan(photo.center.dx));
+      final page = tester.getRect(find.byType(PlayfulReport));
+      expect(photo.center.dx, closeTo(page.center.dx, 2));
+      expect(photo.width, greaterThan(page.width * .5));
+      if (rank == PlayfulRarity.ssr) {
+        expect(local.width, greaterThanOrEqualTo(frame.size.width * .5));
+      }
+      expect(seal.overlaps(title), isFalse);
+      expect(seal.bottom, lessThan(memo.top));
       expect(
         seal.bottom,
-        lessThan(
-          tester.getRect(find.byKey(const ValueKey('playful-speech'))).top,
-        ),
+        lessThan(tester.getRect(find.text(sample.outcomes.first.setup)).top),
       );
       await tester.tap(art);
       await tester.pumpAndSettle();
@@ -427,7 +542,13 @@ void main() {
       final art = find.byKey(const ValueKey('playful-report-art'));
       final bubble = find.byKey(const ValueKey('playful-speech'));
       final picture = tester.getRect(art);
-      expect(picture.right, lessThan(tester.getRect(bubble).left));
+      final memo = tester.getRect(bubble);
+      expect(memo.left, greaterThan(picture.center.dx + picture.width * .25));
+      expect(memo.top, greaterThan(picture.center.dy));
+      expect(
+        memo.bottom,
+        lessThan(tester.getRect(find.text(sample.outcomes.first.setup)).top),
+      );
       expect(find.text('戳我换一句'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
@@ -455,6 +576,19 @@ void main() {
       await tester.tap(find.text(sample.replies.last.label));
       await tester.pumpAndSettle();
       expect(find.text(sample.replies.last.footer), findsOneWidget);
+      if (sample.souvenir == '工牌') {
+        expect(find.text(sample.cardTitle), findsOneWidget);
+        expect(find.text(sample.replies.last.stamp), findsOneWidget);
+        expect(find.text('存下这张工牌'), findsOneWidget);
+        await tester.ensureVisible(find.text(sample.again));
+        await tester.tap(find.text(sample.again));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(sample.replies.first.label));
+        await tester.tap(find.text(sample.replies.first.label));
+        await tester.pumpAndSettle();
+        expect(find.text(sample.replies.first.label), findsOneWidget);
+        expect(find.text(sample.replies.last.label), findsNothing);
+      }
       expect(tester.takeException(), isNull);
     });
   }

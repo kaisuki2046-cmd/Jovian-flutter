@@ -105,14 +105,23 @@ Color _readableTone(ColorScheme colors, Color tone) => Color.lerp(
 )!;
 
 class _InsightChip extends StatelessWidget {
-  const _InsightChip({required this.text, required this.tone});
+  const _InsightChip({required this.text, required this.tone, this.icon});
 
   final String text;
   final Color tone;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final ink = _readableTone(Theme.of(context).colorScheme, tone);
+    final label = Text(
+      text,
+      style: TextStyle(
+        color: ink,
+        fontSize: _reportTagFontSize,
+        fontWeight: FontWeight.w500,
+      ),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tone.withValues(alpha: .09),
@@ -121,14 +130,16 @@ class _InsightChip extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: _readableTone(colors, tone),
-            fontSize: _reportTagFontSize,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
+        child: icon == null
+            ? label
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Icon(icon, size: 14, color: ink),
+                  Flexible(child: label),
+                ],
+              ),
       ),
     );
   }

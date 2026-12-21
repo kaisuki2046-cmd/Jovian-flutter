@@ -371,13 +371,10 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
     unawaited(
       Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (context) => Scaffold(
-            appBar: jovianTabToolbar(
-              context,
-              label: view.navigationTitle,
-              automaticallyImplyLeading: true,
-            ),
-            body: SafeArea(
+          builder: (context) {
+            final overview = chapter?.topic == _ReportTopic.overview;
+            final colors = Theme.of(context).colorScheme;
+            final detail = SafeArea(
               child: _PersonalReportDetail(
                 view: view,
                 data: data,
@@ -390,8 +387,26 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                 },
                 onZodiacChanged: (index) => _zodiacIndex = index,
               ),
-            ),
-          ),
+            );
+            return Scaffold(
+              backgroundColor: overview ? reportBackground(colors) : null,
+              appBar: jovianTabToolbar(
+                context,
+                label: view.navigationTitle,
+                automaticallyImplyLeading: true,
+                backgroundColor: overview ? colors.surface : null,
+              ),
+              body: overview
+                  ? DecoratedBox(
+                      decoration: reportIntroDecoration(
+                        colors,
+                        stops: const [0, .14],
+                      ),
+                      child: detail,
+                    )
+                  : detail,
+            );
+          },
         ),
       ),
     );
@@ -425,6 +440,8 @@ class _ReportSheetAction extends StatelessWidget {
     );
   }
 }
+
+double _reportInset(double width) => width < 350 ? 12.0 : 18.0;
 
 class _ReportOverview extends StatefulWidget {
   const _ReportOverview({
@@ -553,7 +570,7 @@ class _ReportOverviewState extends State<_ReportOverview>
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 350;
-        final inset = narrow ? 12.0 : 18.0;
+        final inset = _reportInset(constraints.maxWidth);
         final gap = narrow ? 8.0 : 10.0;
         final stripHeight = _ReportTopicStrip.heightOf(context);
         final bottomInset = widget.embedded
@@ -798,7 +815,6 @@ class _PersonalReportDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inset = view == _ReportView.zodiac ? 12.0 : 22.0;
     const top = 8.0;
     const bottom = 18.0;
     return LayoutBuilder(
@@ -823,6 +839,14 @@ class _PersonalReportDetail extends StatelessWidget {
           ),
         };
         if (view == _ReportView.shenSha) return body;
+        if (chapter?.topic == _ReportTopic.overview) {
+          final inset = _reportInset(bounds.maxWidth);
+          return ListView(
+            padding: EdgeInsets.fromLTRB(inset, top, inset, bottom),
+            children: [body],
+          );
+        }
+        final inset = view == _ReportView.zodiac ? 12.0 : 22.0;
         return Padding(
           padding: EdgeInsets.fromLTRB(inset, top, inset, 0),
           child: ListView(

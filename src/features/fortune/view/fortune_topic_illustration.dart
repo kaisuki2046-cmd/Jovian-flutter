@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -28,14 +29,17 @@ class FortunePeachBlossomArt extends StatelessWidget {
         Positioned.fill(
           child: Transform.translate(
             offset: const Offset(0, 1),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                image: DecorationImage(
-                  image: AssetImage(asset),
-                  fit: BoxFit.contain,
-                  colorFilter: const ColorFilter.mode(
-                    Color(0x33774752),
-                    BlendMode.srcIn,
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  image: DecorationImage(
+                    image: AssetImage(asset),
+                    fit: BoxFit.contain,
+                    colorFilter: const ColorFilter.mode(
+                      Color(0x47774752),
+                      BlendMode.srcIn,
+                    ),
                   ),
                 ),
               ),

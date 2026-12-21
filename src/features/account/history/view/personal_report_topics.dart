@@ -420,7 +420,14 @@ class _ReportChapterReader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 6,
             children: [
-              _ReportLabel(target.topic.label, target.topic.icon),
+              if (target.topic == _ReportTopic.overview)
+                _InsightChip(
+                  text: context.uiLabel(target.topic.label),
+                  tone: target.topic.tone,
+                  icon: target.topic.icon,
+                )
+              else
+                _ReportLabel(target.topic.label, target.topic.icon),
               Semantics(
                 header: true,
                 child: UiText(

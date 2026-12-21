@@ -3,17 +3,23 @@ part of 'hexagram_card.dart';
 class _HexagramInkPainter extends CustomPainter {
   const _HexagramInkPainter({
     required this.style,
+    required this.phase,
     required this.pattern,
     required this.moving,
     required this.dark,
     required this.progress,
+    required this.change,
+    required this.reset,
   });
 
   final HexagramStyle style;
+  final HexagramPhase phase;
   final int pattern;
   final int moving;
   final bool dark;
   final double progress;
+  final double change;
+  final double reset;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -23,6 +29,7 @@ class _HexagramInkPainter extends CustomPainter {
         ? (dark ? const Color(0xffc6e0d8) : const Color(0xff203c39))
         : (dark ? const Color(0xfff1e8d8) : const Color(0xff282420));
     final vermilion = dark ? const Color(0xffffa08c) : const Color(0xffb43f2d);
+    final jade = dark ? const Color(0xff89d9c5) : const Color(0xff207567);
     canvas.save();
     canvas.scale(size.width / 100, size.height / 82);
     // In the chart, bit zero is the bottom line. Keep the brush texture fixed
@@ -31,7 +38,8 @@ class _HexagramInkPainter extends CustomPainter {
       final t = ((progress - line * .125) / .375).clamp(0.0, 1.0);
       if (t == 0) break;
       final y = 41 + (2.5 - line) * 12.7;
-      final color = moving & (1 << line) != 0 ? vermilion : ink;
+      final active = moving & (1 << line) != 0;
+      final yang = pattern & (1 << line) != 0;
       final seed = pattern * 17 + line * 2 + (plum ? 101 : 0);
       canvas.save();
       if (t < 1) {
@@ -39,15 +47,54 @@ class _HexagramInkPainter extends CustomPainter {
           Rect.fromLTWH(0, 0, 100 * Curves.easeOut.transform(t), 82),
         );
       }
-      if (pattern & (1 << line) != 0) {
-        _stroke(canvas, 3, 97, y, seed, color, plum);
+      if (active && phase == HexagramPhase.transition) {
+        final color = Color.lerp(vermilion, jade, change * (1 - reset))!;
+        _changingLine(canvas, y, yang, seed, color);
       } else {
-        _stroke(canvas, 3, 43, y, seed, color, plum);
-        _stroke(canvas, 57, 97, y, seed + 1, color, plum);
+        final color = !active
+            ? ink
+            : phase == HexagramPhase.changed
+            ? jade
+            : vermilion;
+        if (yang) {
+          _stroke(canvas, 3, 97, y, seed, color, plum);
+        } else {
+          _stroke(canvas, 3, 43, y, seed, color, plum);
+          _stroke(canvas, 57, 97, y, seed + 1, color, plum);
+        }
       }
       canvas.restore();
     }
     canvas.restore();
+  }
+
+  void _changingLine(
+    Canvas canvas,
+    double y,
+    bool yang,
+    int seed,
+    Color color,
+  ) {
+    // Cut only the centre of one stable brush stroke. Its tips and fibres stay put.
+    final gap = 14 * (yang ? change : 1 - change);
+    Rect middle(double width) =>
+        Rect.fromCenter(center: Offset(50, y), width: width, height: 12.7);
+    if (reset > 0) {
+      // Dissolve back to the starting shape without animating a reverse change.
+      canvas.saveLayer(middle(100), Paint());
+    } else if (gap > 0) {
+      canvas.clipRect(middle(gap), clipOp: ClipOp.difference);
+    }
+    _stroke(canvas, 3, 97, y, seed, color, false);
+    if (reset > 0) {
+      canvas.drawRect(
+        middle(14),
+        Paint()
+          ..blendMode = BlendMode.dstOut
+          ..color = Colors.black.withValues(alpha: yang ? 1 - reset : reset),
+      );
+      canvas.restore();
+    }
   }
 
   void _stroke(
@@ -144,8 +191,11 @@ class _HexagramInkPainter extends CustomPainter {
   @override
   bool shouldRepaint(_HexagramInkPainter old) =>
       style != old.style ||
+      phase != old.phase ||
       pattern != old.pattern ||
       moving != old.moving ||
       dark != old.dark ||
-      progress != old.progress;
+      progress != old.progress ||
+      change != old.change ||
+      reset != old.reset;
 }

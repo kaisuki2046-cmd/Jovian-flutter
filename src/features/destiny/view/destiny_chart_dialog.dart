@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 
-import '../../../ui/jovian_icon.dart';
 import '../frontend/control/destiny_chart_presentation.dart';
 import '../model/destiny_reading.dart';
 
@@ -111,7 +110,7 @@ class _ChartDialogState extends State<_ChartDialog> {
                   IconButton(
                     tooltip: context.uiLabel('关闭命盘'),
                     onPressed: () => Navigator.pop(context),
-                    icon: const JovianIcon(Icons.close),
+                    icon: const Icon(Icons.close),
                   ),
                 ],
               ),

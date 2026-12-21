@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/hexagram_card.dart';
 import '../src/features/divination/view/liuyao_form.dart';
+import '../src/features/divination/view/reading_journal.dart';
 import '../src/features/divination/view/ritual/coin_cast_ritual.dart';
 import '../src/features/divination/view/ritual/coin_toss_motion.dart';
 import 'support/divination_service_fixture.dart';
@@ -98,7 +99,19 @@ void main() {
     }
     final reading = readLiuYao(tosses);
     expect(result, findsOneWidget);
-    expect(find.text(reading.interpretation), findsOneWidget);
+    expect(find.image(JournalPaper.liuyaoPaper), findsOneWidget);
+    expect(find.image(JournalPaper.tarotPaper), findsNothing);
+    final body = find.text(reading.interpretation);
+    expect(find.byType(SegmentedButton<JournalTypeface>), findsNothing);
+    expect(
+      tester.widget<HexagramGroup>(find.byType(HexagramGroup)).typeface,
+      JournalTypeface.liuyao,
+    );
+    for (final label in [body, find.text('卦象解读')]) {
+      final style = tester.widget<Text>(label).style!;
+      expect(style.fontFamily, 'JovianLiuyaoChangHei');
+      expect(style.fontFamilyFallback?.first, 'JovianSansSC');
+    }
     expect(
       tester
           .widgetList<BrushHexagram>(find.byType(BrushHexagram))

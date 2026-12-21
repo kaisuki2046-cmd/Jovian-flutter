@@ -45,6 +45,25 @@ flutter:
     - family: JovianJournal
       fonts:
         - asset: src/features/divination/assets/MaShanZheng-Regular.ttf
+    - family: JovianLiuyaoChangHei
+      fonts:
+        - asset: src/features/divination/assets/type/JovianLiuyaoChangHei.ttf
+    - family: Cinzel
+      fonts:
+        - asset: src/features/divination/assets/type/Cinzel.ttf
+    - family: JovianTarotSerif
+      fonts:
+        - asset: src/features/divination/assets/type/JovianTarotSerif-Medium.ttf
+          weight: 500
+        - asset: src/features/divination/assets/type/JovianTarotSerif-Bold.ttf
+          weight: 700
+    - family: GrenzeGotisch
+      fonts:
+        - asset: src/features/divination/assets/type/GrenzeGotisch.ttf
+    - family: JovianTarotGothic
+      fonts:
+        - asset: src/features/divination/assets/type/JovianTarotGothic-Medium.ttf
+          weight: 500
     - family: PlayfulPen
       fonts:
         - asset: src/features/synastry/assets/PlayfulPen.ttf
@@ -74,17 +93,24 @@ flutter:
     - src/ui/assets/JovianSynastrySerif-OFL.txt
     - src/features/account/history/assets/shensha/
     - src/features/account/history/assets/zodiac/
+    - src/features/account/history/assets/assistant-letter/index.html
+    - src/features/account/history/assets/assistant-letter/assets/
     - src/features/account/reading-profile/assets/
     - src/features/destiny/assets/birth_places.json
     - src/features/destiny/assets/celestial-orb.png
     - src/features/destiny/assets/NotoSansSymbols-OFL.txt
+    - src/features/divination/assets/type/Cinzel-OFL.txt
+    - src/features/divination/assets/type/GrenzeGotisch-OFL.txt
+    # The Chinese tarot and Liuyao fonts derive from Noto Serif SC.
+    - src/features/divination/assets/type/JovianTarotSerif-OFL.txt
+    - src/features/divination/assets/paper/
     - src/features/divination/assets/tarot/
     - src/features/divination/assets/coins/
     - src/features/divination/assets/coins/collision/
     - src/features/divination/assets/ritual/
     - src/features/divination/assets/assistant/
     - src/features/divination/assets/assistant/motion/
-    - src/features/fortune/assets/calendar-assistant-hand-drawn.png
+    - src/features/fortune/assets/calendar-assistant-months.png
     - src/features/fortune/assets/note_stickers/
     - src/features/fortune/assets/outing/
     - src/features/fortune/assets/peach_blossom/

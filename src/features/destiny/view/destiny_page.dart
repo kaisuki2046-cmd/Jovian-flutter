@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 
-import '../../../ui/jovian_icon.dart';
 import '../../../ui/theme.dart';
 import '../../account/account.dart';
 import '../../account/history/view/personal_report_page.dart'
@@ -155,10 +154,10 @@ class _DestinyPageState extends State<DestinyPage> {
                   Card(
                     child: ListTile(
                       onTap: () => open(null),
-                      leading: const JovianIcon(Icons.calendar_month_outlined),
+                      leading: const Icon(Icons.calendar_month_outlined),
                       title: const UiText('周期运势'),
                       subtitle: const UiText('日、周、月、年'),
-                      trailing: const JovianIcon(Icons.chevron_right),
+                      trailing: const Icon(Icons.chevron_right),
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -521,9 +520,9 @@ class _DestinyPageState extends State<DestinyPage> {
       ))
         Card(
           child: ListTile(
-            leading: const JovianIcon(Icons.calendar_month_outlined),
+            leading: const Icon(Icons.calendar_month_outlined),
             title: const UiText('查看此盘的周期运势'),
-            trailing: const JovianIcon(Icons.chevron_right),
+            trailing: const Icon(Icons.chevron_right),
             onTap: () => open(id),
           ),
         ),

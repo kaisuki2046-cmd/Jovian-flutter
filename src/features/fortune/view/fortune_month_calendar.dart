@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/report_glass_surface.dart';
 
 class FortuneMonthCalendar extends StatefulWidget {
   const FortuneMonthCalendar({super.key, required this.today});
@@ -43,13 +44,7 @@ class _FortuneMonthCalendarState extends State<FortuneMonthCalendar> {
     final chinese = context.uiLanguage == InterfaceLanguage.chinese;
     final scaler = MediaQuery.textScalerOf(context);
 
-    return Material(
-      color: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: _calendarRule),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return _calendarSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -142,6 +137,21 @@ class _FortuneMonthCalendarState extends State<FortuneMonthCalendar> {
     );
   }
 
+  Widget _calendarSurface({required Widget child}) {
+    if (Theme.of(context).brightness == Brightness.light) {
+      return ReportGlassSurface(translucent: true, child: child);
+    }
+    return Material(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: _calendarRule),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
+    );
+  }
+
   Widget _dayTile(DateTime month, int day, int dayCount, double height) {
     if (day < 1 || day > dayCount) {
       return SizedBox(height: height);
@@ -182,16 +192,9 @@ class _CalendarCover extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 3),
-                  child: Image(
-                    image: AssetImage(
-                      'src/features/fortune/assets/calendar-assistant-hand-drawn.png',
-                    ),
-                    fit: BoxFit.contain,
-                    alignment: Alignment.center,
-                    excludeFromSemantics: true,
-                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: _MonthIllustration(month: month.month),
                 ),
                 if (returnToToday case final reset?)
                   PositionedDirectional(
@@ -288,6 +291,82 @@ class _CalendarCover extends StatelessWidget {
   );
 }
 
+class _MonthIllustration extends StatelessWidget {
+  const _MonthIllustration({required this.month});
+
+  final int month;
+
+  // Bounds in the original 1536 × 1024 sheet. Each drawing has its own
+  // margins so wide props like the kite and snowman stay inside the frame.
+  static const _frames = [
+    (Rect.fromLTRB(40, 10, 344, 344), '小章鱼喝热可可', 'Octopus enjoying hot cocoa'),
+    (Rect.fromLTRB(378, 12, 750, 338), '小章鱼提灯笼', 'Octopus carrying a lantern'),
+    (
+      Rect.fromLTRB(784, 12, 1137, 344),
+      '小章鱼给新芽浇水',
+      'Octopus watering a seedling',
+    ),
+    (Rect.fromLTRB(1162, 3, 1520, 340), '小章鱼撑伞听雨', 'Octopus under an umbrella'),
+    (Rect.fromLTRB(39, 346, 348, 680), '小章鱼抱着郁金香', 'Octopus holding tulips'),
+    (Rect.fromLTRB(388, 343, 762, 670), '小章鱼放风筝', 'Octopus flying a kite'),
+    (Rect.fromLTRB(800, 349, 1104, 681), '小章鱼吃西瓜', 'Octopus eating watermelon'),
+    (
+      Rect.fromLTRB(1157, 345, 1527, 679),
+      '小章鱼套着泳圈玩水',
+      'Octopus in a swim ring',
+    ),
+    (Rect.fromLTRB(16, 684, 354, 1024), '小章鱼读书', 'Octopus reading a book'),
+    (
+      Rect.fromLTRB(394, 689, 750, 1015),
+      '小章鱼接枫叶',
+      'Octopus catching a maple leaf',
+    ),
+    (
+      Rect.fromLTRB(795, 684, 1100, 1024),
+      '小章鱼捧着烤红薯',
+      'Octopus holding a roasted sweet potato',
+    ),
+    (
+      Rect.fromLTRB(1132, 697, 1532, 1017),
+      '小章鱼堆雪人',
+      'Octopus building a snowman',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final (frame, chinese, english) = _frames[month - 1];
+    return Semantics(
+      image: true,
+      label: context.uiLanguage == InterfaceLanguage.chinese
+          ? chinese
+          : english,
+      child: FittedBox(
+        child: SizedBox.fromSize(
+          size: frame.size,
+          child: Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              Positioned(
+                left: -frame.left,
+                top: -frame.top,
+                width: 1536,
+                height: 1024,
+                child: const Image(
+                  image: AssetImage(
+                    'src/features/fortune/assets/calendar-assistant-months.png',
+                  ),
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CalendarDay extends StatelessWidget {
   const _CalendarDay({
     super.key,
@@ -318,7 +397,7 @@ class _CalendarDay extends StatelessWidget {
       selected: isToday,
       excludeSemantics: true,
       child: ColoredBox(
-        color: isToday ? _todayFill : Colors.white,
+        color: isToday ? _todayFill : Colors.transparent,
         child: SizedBox(
           height: height,
           child: Padding(

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
@@ -9,7 +10,7 @@ const journalHand = TextStyle(
   letterSpacing: .15,
 );
 
-// Both bundled fonts only provide regular weight. Reinforce the strokes
+// The journal's handwriting and sans fonts only provide regular weight. Reinforce the strokes
 // symmetrically without blurring the text or changing the line breaks.
 TextStyle journalEmphasis(Color ink) {
   final edge = ink.withValues(alpha: .52);
@@ -25,14 +26,110 @@ TextStyle journalEmphasis(Color ink) {
 TextStyle journalHeading(BuildContext context) =>
     journalHand.merge(journalEmphasis(Theme.of(context).colorScheme.onSurface));
 
+enum JournalTypeface {
+  hand,
+  liuyao,
+  tarot;
+
+  // Grenze Gotisch supplies the numerals and Latin text, Spire the Chinese.
+  static const gothic = TextStyle(
+    fontFamily: 'GrenzeGotisch',
+    fontFamilyFallback: ['JovianTarotGothic', 'JovianSansSC'],
+    fontFeatures: [FontFeature.liningFigures()],
+  );
+
+  TextStyle get face => switch (this) {
+    hand => journalHand,
+    tarot => gothic,
+    liuyao => const TextStyle(
+      fontFamily: 'JovianLiuyaoChangHei',
+      fontFamilyFallback: ['JovianSansSC'],
+    ),
+  };
+
+  TextStyle get caption => this == tarot
+      ? gothic.copyWith(fontWeight: FontWeight.w500, letterSpacing: .65)
+      : face.copyWith(fontWeight: FontWeight.w400, letterSpacing: .15);
+
+  TextStyle heading(BuildContext context) => this == tarot
+      ? caption.copyWith(fontWeight: FontWeight.w700, letterSpacing: 1)
+      : caption.merge(journalEmphasis(Theme.of(context).colorScheme.onSurface));
+}
+
 Color journalRule(BuildContext context) =>
     Theme.of(context).colorScheme.onSurface.withValues(
       alpha: Theme.of(context).brightness == Brightness.dark ? .29 : .26,
     );
 
+/// The report scrolls over a fixed sheet. Only the second texture follows
+/// the pager, so swiping never rebuilds the text or the card animations.
+class JournalPaper extends StatelessWidget {
+  const JournalPaper({
+    super.key,
+    required this.liuyao,
+    this.page,
+    required this.child,
+  });
+
+  static const tarotPaper = AssetImage(
+    'src/features/divination/assets/paper/tarot.png',
+  );
+  static const liuyaoPaper = AssetImage(
+    'src/features/divination/assets/paper/liuyao.png',
+  );
+
+  final bool liuyao;
+  final ValueListenable<double?>? page;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final position = page;
+    Widget texture(AssetImage asset, {double opacity = 1}) => Image(
+      image: asset,
+      fit: BoxFit.cover,
+      filterQuality: FilterQuality.medium,
+      opacity: AlwaysStoppedAnimation(opacity),
+      excludeFromSemantics: true,
+    );
+
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        if (position == null)
+          Positioned.fill(child: texture(liuyao ? liuyaoPaper : tarotPaper))
+        else ...[
+          Positioned.fill(child: texture(tarotPaper)),
+          Positioned.fill(
+            child: ValueListenableBuilder<double?>(
+              valueListenable: position,
+              builder: (_, progress, _) => texture(
+                liuyaoPaper,
+                opacity: (progress ?? (liuyao ? 1.0 : 0.0)).clamp(0.0, 1.0),
+              ),
+            ),
+          ),
+        ],
+        Positioned.fill(
+          child: ColoredBox(
+            color: dark ? const Color(0xeb1c1c1d) : const Color(0x80fffefa),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 class JournalDate extends StatelessWidget {
-  const JournalDate(this.date, {super.key});
+  const JournalDate(
+    this.date, {
+    super.key,
+    this.typeface = JournalTypeface.hand,
+  });
   final DateTime date;
+  final JournalTypeface typeface;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +151,12 @@ class JournalDate extends StatelessWidget {
       child: Text(
         '${local.year}.${two(local.month)}.${two(local.day)}  $day',
         key: const ValueKey('report-date'),
-        style: journalHeading(context).copyWith(fontSize: 16),
+        style: typeface == JournalTypeface.tarot
+            ? typeface.caption.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              )
+            : typeface.heading(context).copyWith(fontSize: 16),
       ),
     );
   }
@@ -105,6 +207,7 @@ class JournalEntry extends StatelessWidget {
   const JournalEntry({
     super.key,
     required this.figure,
+    this.typeface = JournalTypeface.hand,
     required this.width,
     required this.title,
     required this.index,
@@ -113,6 +216,7 @@ class JournalEntry extends StatelessWidget {
   });
 
   final Widget figure;
+  final JournalTypeface typeface;
   final double width;
   final String title;
   final int index;
@@ -122,7 +226,7 @@ class JournalEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleStyle = journalHeading(context).copyWith(fontSize: 19);
+    final titleStyle = typeface.heading(context).copyWith(fontSize: 19);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -157,8 +261,10 @@ class JournalEntry extends StatelessWidget {
                         const SizedBox(width: 4),
                         Text(
                           (index + 1).toString().padLeft(2, '0'),
-                          style: journalHand.copyWith(
-                            fontSize: 14,
+                          style: typeface.caption.copyWith(
+                            fontSize: typeface == JournalTypeface.tarot
+                                ? 17
+                                : 14,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
@@ -203,7 +309,8 @@ class _Tick extends CustomPainter {
 }
 
 class JournalMemo extends StatelessWidget {
-  const JournalMemo({super.key, required this.child});
+  const JournalMemo({super.key, required this.typeface, required this.child});
+  final JournalTypeface typeface;
   final Widget child;
 
   @override
@@ -219,7 +326,9 @@ class JournalMemo extends StatelessWidget {
         children: [
           Text(
             'tips',
-            style: journalHeading(context).copyWith(fontSize: 18, height: 1.35),
+            style: typeface
+                .heading(context)
+                .copyWith(fontSize: 18, height: 1.35),
           ),
           const SizedBox(height: 7),
           child,

@@ -14,6 +14,8 @@ void main() {
     WidgetTester tester,
     List<JellyTouchZone> hits, {
     bool reduced = false,
+    bool ambientMotion = false,
+    JellyExpression? greeting,
   }) => tester.pumpWidget(
     MaterialApp(
       builder: (context, child) => MediaQuery(
@@ -26,7 +28,8 @@ void main() {
             width: 350,
             child: JellyAssistant(
               key: assistant,
-              ambientMotion: false,
+              greeting: greeting,
+              ambientMotion: ambientMotion,
               onTouch: hits.add,
             ),
           ),
@@ -48,27 +51,152 @@ void main() {
   void expectFace(String name) =>
       expect(find.byKey(ValueKey('jelly-face-$name')), findsOneWidget);
 
+  Future<void> preloadFaces(
+    WidgetTester tester,
+    List<JellyExpression> faces,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final context = tester.element(find.byType(Scaffold));
+    await tester.runAsync(() async {
+      await precacheImage(
+        const AssetImage(
+          'src/features/divination/assets/assistant/jelly_assistant.png',
+        ),
+        context,
+      );
+      for (final face in faces) {
+        await precacheImage(face.asset, context);
+      }
+    });
+  }
+
+  testWidgets(
+    'sleepy Zs rise in sequence, loop, then settle with reduced motion',
+    (tester) async {
+      const sleepy = JellyExpression.sleepy;
+      await preloadFaces(tester, [sleepy]);
+      await mountAssistant(tester, [], greeting: sleepy, ambientMotion: true);
+      await tester.pump();
+      final face = find.byKey(const ValueKey('jelly-face-sleepy'));
+      // The first image is the face. Each Z adds one independent draw.
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+      await tester.pump(const Duration(milliseconds: 1050));
+      expect(face, paintsExactlyCountTimes(#drawImageRect, 4));
+      await tester.pump(const Duration(milliseconds: 3900));
+      expect(face, paintsExactlyCountTimes(#drawImageRect, 4));
+      await mountAssistant(
+        tester,
+        [],
+        greeting: sleepy,
+        ambientMotion: true,
+        reduced: true,
+      );
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    },
+  );
+
+  testWidgets(
+    'static expressions clear the previous effect and add no overlays',
+    (tester) async {
+      const plain = [
+        JellyExpression.uneven,
+        JellyExpression.wink,
+        JellyExpression.surprise,
+        JellyExpression.excited,
+      ];
+      await preloadFaces(tester, [JellyExpression.listening, ...plain]);
+      await mountAssistant(tester, [], greeting: JellyExpression.listening);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(
+        find.byKey(const ValueKey('jelly-face-listening')),
+        paintsExactlyCountTimes(#drawPath, 2),
+      );
+
+      for (final face in plain) {
+        await mountAssistant(tester, [], greeting: face);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 420));
+        final portrait = find.byKey(ValueKey('jelly-face-${face.name}'));
+        expect(portrait, paintsExactlyCountTimes(#drawPath, 0));
+        expect(portrait, paintsExactlyCountTimes(#drawImageRect, 1));
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }
+    },
+  );
+
+  testWidgets('puzzled keeps one question mark throughout the reaction', (
+    tester,
+  ) async {
+    await preloadFaces(tester, [JellyExpression.puzzled]);
+    await mountAssistant(tester, [], greeting: JellyExpression.puzzled);
+    await tester.pump();
+    final face = find.byKey(const ValueKey('jelly-face-puzzled'));
+    for (final elapsed in [700, 850, 1100, 1400]) {
+      await tester.pump(Duration(milliseconds: elapsed));
+      // One portrait and one question mark.
+      expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+    }
+  });
+
+  testWidgets('love hearts rise in sequence and stop on the next face', (
+    tester,
+  ) async {
+    await preloadFaces(tester, [JellyExpression.love, JellyExpression.excited]);
+    await mountAssistant(tester, [], greeting: JellyExpression.love);
+    await tester.pump();
+    final face = find.byKey(const ValueKey('jelly-face-love'));
+    // Only the portrait remains when no floating heart is visible.
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 1));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 3));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 4));
+    await tester.tap(find.byKey(assistant));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      find.byKey(const ValueKey('jelly-face-excited')),
+      paintsExactlyCountTimes(#drawImageRect, 1),
+    );
+  });
+
+  testWidgets('love leaves no forehead heart and respects reduced motion', (
+    tester,
+  ) async {
+    await preloadFaces(tester, [JellyExpression.love]);
+    final face = find.byKey(const ValueKey('jelly-face-love'));
+    await mountAssistant(tester, [], greeting: JellyExpression.love);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mountAssistant(
+      tester,
+      [],
+      reduced: true,
+      greeting: JellyExpression.love,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 1));
+  });
+
   testWidgets(
     'the resting face blinks and a fifth tap interrupts falling tears',
     (tester) async {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
-      final context = tester.element(find.byType(Scaffold));
-      await tester.runAsync(() async {
-        await precacheImage(
-          const AssetImage(
-            'src/features/divination/assets/assistant/jelly_assistant.png',
-          ),
-          context,
-        );
-        for (final face in [
-          JellyExpression.laugh,
-          JellyExpression.teary,
-          JellyExpression.angry,
-        ]) {
-          await precacheImage(face.asset, context);
-        }
-      });
+      await preloadFaces(tester, [
+        JellyExpression.laugh,
+        JellyExpression.teary,
+        JellyExpression.angry,
+      ]);
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(

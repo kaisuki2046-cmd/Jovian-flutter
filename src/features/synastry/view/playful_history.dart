@@ -3,12 +3,13 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
-import '../../../ui/reading_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
 import '../model/playful_archive.dart';
-import '../model/playful_sample.dart';
+import '../model/synastry_object.dart';
+import 'playful_report.dart';
 import 'playful_result.dart';
+import 'synastry_object_stage.dart' show synastryKeepsake;
 
 class PlayfulHistory extends StatefulWidget {
   const PlayfulHistory({
@@ -57,6 +58,14 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
           context,
           entry,
           fromHistory: true,
+          onRoleSelected: (role) async {
+            await widget.archive.assignRole(entry.id, role);
+            if (mounted) {
+              setState(() {
+                _records = widget.archive.read();
+              });
+            }
+          },
           report: entry.score == null ? entry.fullReport(png) : null,
         ),
       );
@@ -87,8 +96,10 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
         return const Center(child: CircularProgressIndicator());
       final entries = snapshot.requireData.where((entry) {
         if (entry.sample != null) return false;
-        final text = '${entry.person} ${entry.name} ${entry.title}'
-            .toLowerCase();
+        if (widget.terms.isEmpty) return true;
+        final text =
+            '${entry.person} ${entry.name} ${entry.title} ${entry.staffNumber} ${entry.staffRole?.label ?? ''}'
+                .toLowerCase();
         return widget.terms.every(text.contains);
       }).toList();
       if (entries.isEmpty)
@@ -99,66 +110,15 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
       return ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         itemCount: entries.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox(height: 18),
         itemBuilder: (context, i) {
           final entry = entries[i];
-          final date = entry.created
-              .toLocal()
-              .toIso8601String()
-              .substring(0, 16)
-              .replaceFirst('T', ' ');
-          final theme = Theme.of(context);
-          return FrostedGlass(
-            borderRadius: BorderRadius.circular(22),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => _open(entry),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 4, 14),
-                  child: Row(
-                    children: [
-                      _Artwork(
-                        key: ValueKey(entry.id),
-                        entry: entry,
-                        archive: widget.archive,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              entry.name,
-                              style: theme.textTheme.titleMedium,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              entry.title,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(date, style: theme.textTheme.bodySmall),
-                            if (widget.archive.temporary(entry.id))
-                              const UiText('仅本次可查看'),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        style: bareIconStyle,
-                        tooltip: context.uiLabel('删除合盘记录'),
-                        icon: const JovianIcon(
-                          Icons.delete_outline_rounded,
-                          size: 20,
-                        ),
-                        onPressed: () => _delete(entry),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          return _BadgeRecord(
+            key: ValueKey(entry.id),
+            archive: widget.archive,
+            entry: entry,
+            onOpen: () => _open(entry),
+            onDelete: () => _delete(entry),
           );
         },
       );
@@ -166,9 +126,129 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
   );
 }
 
+class _BadgeRecord extends StatelessWidget {
+  const _BadgeRecord({
+    super.key,
+    required this.archive,
+    required this.entry,
+    required this.onOpen,
+    required this.onDelete,
+  });
+
+  final PlayfulArchive archive;
+  final PlayfulEntry entry;
+  final VoidCallback onOpen, onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final role = entry.staffRole;
+    final date = entry.created
+        .toLocal()
+        .toIso8601String()
+        .substring(0, 16)
+        .replaceFirst('T', ' ');
+    const ink = Color(0xff594b62);
+    const muted = Color(0xff766977);
+    return Center(
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Stack(
+            children: [
+              FittedBox(
+                child: MediaQuery.withNoTextScaling(
+                  child: Stack(
+                    children: [
+                      PlayfulStaffBadge(
+                        partner: entry.name,
+                        portrait: _Artwork(entry: entry, archive: archive),
+                        role: role?.label ?? '默契搭子',
+                        number: '工号   ${entry.staffNumber}',
+                        stamp: role?.stamp ?? '在岗',
+                        footer: role?.footer ?? '默契度 ${entry.score}%',
+                      ),
+                      // Use the space beside the lanyard, leaving the card face
+                      // identical to the issued badge.
+                      Positioned(
+                        left: 19,
+                        top: 13,
+                        width: 132,
+                        height: 56,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                entry.title,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontFamily: 'JovianSansSC',
+                                  fontSize: 18,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w700,
+                                  color: ink,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                date,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontFamily: 'JovianSansSC',
+                                  fontSize: 14,
+                                  height: 1.4,
+                                  color: muted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (archive.temporary(entry.id))
+                        const Positioned(
+                          left: 215,
+                          top: 54,
+                          child: UiText(
+                            '仅本次可查看',
+                            style: TextStyle(fontSize: 13, color: muted),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  tooltip: context.uiLabel('删除合盘记录'),
+                  icon: const JovianIcon(
+                    Icons.delete_outline_rounded,
+                    color: muted,
+                    size: 19,
+                  ),
+                  onPressed: onDelete,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // Only decode thumbnails for the visible rows.
 class _Artwork extends StatefulWidget {
-  const _Artwork({super.key, required this.entry, required this.archive});
+  const _Artwork({required this.entry, required this.archive});
   final PlayfulArchive archive;
   final PlayfulEntry entry;
   @override
@@ -180,28 +260,22 @@ class _ArtworkState extends State<_Artwork> {
 
   @override
   Widget build(BuildContext context) {
-    const fallback = JovianIcon(
-      Icons.auto_awesome_rounded,
-      color: Color(0xffcb9451),
+    final fallback = synastryKeepsake(
+      SynastryObject(name: widget.entry.name).illustration,
     );
-    final entry = widget.entry;
-    return SizedBox.square(
-      dimension: 60,
-      child: entry.sample != null
-          ? Image.asset(playfulSamples[entry.sample!].asset, cacheWidth: 160)
-          : entry.seed == null
+    if (widget.entry.seed == null) return fallback;
+    return FutureBuilder<Uint8List>(
+      future: _png,
+      builder: (_, snap) => snap.hasData
+          ? Image.memory(
+              snap.requireData,
+              cacheWidth: 256,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => fallback,
+            )
+          : snap.hasError
           ? fallback
-          : FutureBuilder<Uint8List>(
-              future: _png,
-              builder: (_, snap) => snap.hasData
-                  ? Image.memory(
-                      snap.requireData,
-                      cacheWidth: 160,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => fallback,
-                    )
-                  : fallback,
-            ),
+          : const SizedBox.shrink(),
     );
   }
 }

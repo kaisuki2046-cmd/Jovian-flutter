@@ -8,7 +8,10 @@ import 'package:flutter/material.dart';
 
 import '../../../ui/interface_language.dart';
 
+import 'jelly_outfit.dart';
+
 part 'jelly_expression.dart';
+part 'jelly_expression_effects.dart';
 part 'jelly_face_motion.dart';
 part 'jelly_motion.dart';
 part 'jelly_painter.dart';
@@ -39,6 +42,7 @@ class JellyAssistant extends StatefulWidget {
     this.ambientMotion = true,
     this.precipitation,
     this.sunlit = false,
+    this.outfit = plainJelly,
   });
 
   static const stageAspectRatio = 1.13;
@@ -59,6 +63,7 @@ class JellyAssistant extends StatefulWidget {
   final bool ambientMotion;
   final JellyPrecipitation? precipitation;
   final bool sunlit;
+  final JellyOutfit outfit;
 
   @override
   State<JellyAssistant> createState() => _JellyAssistantState();
@@ -80,12 +85,12 @@ class _JellyAssistantState extends State<JellyAssistant>
     animationBehavior: AnimationBehavior.preserve,
     value: 1,
   );
-  late final _cry = AnimationController(
+  late final _faceEffect = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 3900),
     value: 1,
   );
-  late final _repaint = Listenable.merge([_idle, _reaction, _cry]);
+  late final _repaint = Listenable.merge([_idle, _reaction, _faceEffect]);
   late final AppLifecycleListener _lifecycle;
   late final _imageListener = ImageStreamListener(_loaded);
   late final _faceListener = ImageStreamListener(_faceLoaded);
@@ -139,12 +144,12 @@ class _JellyAssistantState extends State<JellyAssistant>
   @override
   void didUpdateWidget(covariant JellyAssistant oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.outfit != oldWidget.outfit) _updatePortrait(true);
     if (oldWidget.ambientMotion != widget.ambientMotion) _sync();
     if (widget.greeting != null && widget.greeting != oldWidget.greeting) {
       _tapWindow?.cancel();
       _consecutiveTaps = 0;
       _expression = widget.greeting!;
-      _cry.value = 1;
       _resolveFace();
     }
   }
@@ -172,7 +177,22 @@ class _JellyAssistantState extends State<JellyAssistant>
     _face?.dispose();
     _face = info;
     _paintedFace = _expression;
+    _startFaceEffect();
     _updatePortrait(synchronous);
+  }
+
+  bool get _cycles => _paintedFace == JellyExpression.sleepy;
+
+  void _startFaceEffect() {
+    if (!_canPlayEffect || !_expression._hasEffect) {
+      _faceEffect.value = 1;
+    } else if (widget.ambientMotion && _cycles) {
+      _faceEffect
+        ..value = 0
+        ..repeat();
+    } else {
+      _faceEffect.forward(from: 0);
+    }
   }
 
   void _updatePortrait(bool synchronous) {
@@ -181,7 +201,7 @@ class _JellyAssistantState extends State<JellyAssistant>
     final face = _face?.image;
     final portrait = face == null
         ? body.clone()
-        : _paintedFace!.compose(body, face);
+        : _paintedFace!.compose(body, face, widget.outfit);
     _shader?.dispose();
     _image?.dispose();
     _image = portrait;
@@ -198,11 +218,6 @@ class _JellyAssistantState extends State<JellyAssistant>
   void _showExpression(JellyExpression next) {
     setState(() => _expression = next);
     _resolveFace();
-    if (next == JellyExpression.teary && !_reduce && !_keyboardOpen) {
-      _cry.forward(from: 0);
-    } else {
-      _cry.value = 1;
-    }
   }
 
   void _startIdleFaces() {
@@ -222,19 +237,24 @@ class _JellyAssistantState extends State<JellyAssistant>
     _startIdleFaces();
   }
 
+  bool get _visible =>
+      _visibleRoute &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  bool get _canPlayEffect => _visible && !_reduce && !_keyboardOpen;
+
   void _sync() {
     if (!mounted) return;
-    final visible =
-        _visibleRoute &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    final drift = visible && widget.ambientMotion && !_reduce && !_keyboardOpen;
+    final drift = _canPlayEffect && widget.ambientMotion;
     if (drift && !_idle.isAnimating) {
       _idle.repeat();
-    } else if (!drift) {
+      if (_cycles) _startFaceEffect();
+    } else if (!drift && _idle.isAnimating) {
       _idle.stop();
+      if (_cycles) _faceEffect.value = 1;
     }
-    if (!visible || _reduce || _keyboardOpen) _cry.value = 1;
-    if (!visible) {
+    if (!_canPlayEffect) _faceEffect.value = 1;
+    if (!_visible) {
       _reaction.value = 1;
       _tapWindow?.cancel();
       _consecutiveTaps = 0;
@@ -257,7 +277,7 @@ class _JellyAssistantState extends State<JellyAssistant>
     blink: _idle.isAnimating && !_reaction.isAnimating
         ? _blinkAt(_idle.value)
         : 0,
-    cry: _cry.value,
+    effect: _faceEffect.value,
   );
 
   void _react(JellyTouchZone zone, Offset contact, Offset position) {
@@ -291,7 +311,7 @@ class _JellyAssistantState extends State<JellyAssistant>
     _shader?.dispose();
     _image?.dispose();
     _lifecycle.dispose();
-    _cry.dispose();
+    _faceEffect.dispose();
     _reaction.dispose();
     _idle.dispose();
     super.dispose();
@@ -342,6 +362,9 @@ class _JellyAssistantState extends State<JellyAssistant>
                       key: ValueKey('jelly-face-${_expression.name}'),
                       painter: _JellyStagePainter(
                         face: _paintedFace,
+                        faceSheet: _paintedFace?._hasEffect == true
+                            ? _face?.image
+                            : null,
                         sunlit: widget.sunlit,
                         image: _image,
                         imageShader: _shader,

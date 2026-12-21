@@ -29,6 +29,7 @@ class _SymbolCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _ReportGlass(
+    translucent: true,
     padding: const EdgeInsets.fromLTRB(12, 11, 12, 8),
     onTap: onTap,
     child: Column(
@@ -36,7 +37,7 @@ class _SymbolCover extends StatelessWidget {
         Row(
           children: [
             Expanded(child: _ReportLabel(title, icon)),
-            JovianIcon(
+            Icon(
               Icons.chevron_right_rounded,
               size: 15,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -172,6 +173,7 @@ class _TenGodBottleState extends State<_TenGodBottle>
                   name: _godName(context, entry.god),
                   share: entry.share,
                   color: _godTone(colors, entry.god),
+                  fill: _godColors[entry.god]!.$2,
                 ),
             ],
           ),
@@ -182,7 +184,7 @@ class _TenGodBottleState extends State<_TenGodBottle>
   }
 }
 
-typedef _BottleBand = ({String name, double share, Color color});
+typedef _BottleBand = ({String name, double share, Color color, Color fill});
 
 final _vialShape = Path()
   ..moveTo(29, 23)
@@ -272,50 +274,66 @@ class _BottlePainter extends CustomPainter {
     if (scale <= 0) return;
     final ink = colors.onSurface.withValues(alpha: .90);
     final phase = wave.value * math.pi * 2;
-    final sway = math.sin(phase);
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(scale);
-    canvas.rotate(sway * .031);
     canvas.translate(-89, -94);
 
     canvas.save();
     canvas.clipPath(_vialShape);
     const top = 30.0;
-    const bottom = 176.0;
+    const bottom = 184.0; // Lowest point of the curved base.
+    final dark = colors.brightness == Brightness.dark;
+    Path? below;
     var floor = bottom;
     for (final (index, band) in bands.reversed.indexed) {
       final thickness = band.share * (bottom - top) / 100;
       final level = floor - thickness;
-      final tension = math.min(6, thickness / 3);
+      // Scale the whole wave in thin bands to leave room for the label.
+      final amplitude = math.min(1.0, thickness / 46);
+      final tension = 6 * amplitude;
       final slope = math.sin(phase - .9 + index * .72) * tension;
       final ripple = math.cos(phase * 2 - index * .88) * tension;
-      final line = Path()
+      final water = Path()
         ..moveTo(10, level + slope)
         ..cubicTo(
           36,
-          level - ripple - 3,
+          level - ripple - 3 * amplitude,
           59,
-          level - ripple * .55 - 2,
+          level - ripple * .55 - 2 * amplitude,
           88,
           level,
         )
         ..cubicTo(
           107,
-          level + ripple * .55 + 1.5,
+          level + ripple * .55 + 1.5 * amplitude,
           133,
-          level - slope * .58 + 2,
+          level - slope * .58 + 2 * amplitude,
           168,
           level - slope,
-        );
-      _inkStroke(canvas, line, band.color, width: 2.7);
+        )
+        ..lineTo(168, 190)
+        ..lineTo(10, 190)
+        ..close();
+      // Adjacent fills share a moving boundary without overlapping.
+      final layer = Path.from(water)..fillType = PathFillType.evenOdd;
+      if (below != null) layer.addPath(below, Offset.zero);
+      canvas.drawPath(
+        layer,
+        Paint()
+          ..shader = ui.Gradient.linear(Offset(0, level), Offset(0, floor), [
+            band.fill.withValues(alpha: dark ? .16 : .39),
+            band.fill.withValues(alpha: dark ? .34 : .70),
+          ]),
+      );
+      below = water;
       if (thickness >= 9) {
         final share = large ? ' ${_percent(band.share)}' : '';
         _label(
           canvas,
           '${band.name}$share',
           ink,
-          level + thickness * .57,
+          level + thickness / 2,
           thickness,
         );
       }
@@ -527,7 +545,7 @@ class _TenGodMark extends StatelessWidget {
         ),
         child: god == ReportGod.peer
             ? CustomPaint(painter: _PeerMark(color))
-            : JovianIcon(icon, size: 17, color: color),
+            : Icon(icon, size: 17, color: color),
       ),
     );
   }

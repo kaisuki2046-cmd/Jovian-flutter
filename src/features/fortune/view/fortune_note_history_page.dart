@@ -2,6 +2,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/report_glass_surface.dart';
 import '../../../ui/theme.dart';
 import '../model/fortune_daily_note_archive.dart';
 import 'fortune_note_sheet.dart';
@@ -230,35 +231,40 @@ class _NoteDetail extends StatelessWidget {
   final FortuneDailyNote note;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: jovianTabToolbar(
-      context,
-      label: MaterialLocalizations.of(context).formatMediumDate(note.date),
-      automaticallyImplyLeading: true,
-    ),
-    body: SafeArea(
-      top: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: jovianPageWidth),
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: false),
-            child: SingleChildScrollView(
-              padding: jovianPagePadding,
-              child: FortunePeriodOverview(
-                period: FortunePeriod.day,
-                date: note.date,
-                sample: note.sample,
-                luckyColors: note.luckyColors,
+  Widget build(BuildContext context) {
+    final background = reportBackground(Theme.of(context).colorScheme);
+    return Scaffold(
+      backgroundColor: background,
+      appBar: jovianTabToolbar(
+        context,
+        backgroundColor: background,
+        label: MaterialLocalizations.of(context).formatMediumDate(note.date),
+        automaticallyImplyLeading: true,
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: jovianPageWidth),
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                padding: jovianPagePadding,
+                child: FortunePeriodOverview(
+                  period: FortunePeriod.day,
+                  date: note.date,
+                  sample: note.sample,
+                  luckyColors: note.luckyColors,
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 typedef _Sample = (

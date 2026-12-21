@@ -18,10 +18,14 @@ class _NoteDeck extends StatefulWidget {
   State<_NoteDeck> createState() => _NoteDeckState();
 }
 
-class _NoteDeckState extends State<_NoteDeck>
-    with SingleTickerProviderStateMixin {
+class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
   static const _autoAdvanceDelay = Duration(seconds: 15);
 
+  late final _stickerMotion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2800),
+  );
+  Timer? _stickerCue;
   late final _travel = AnimationController(
     vsync: this,
     lowerBound: -1,
@@ -77,6 +81,7 @@ class _NoteDeckState extends State<_NoteDeck>
     final covered =
         widget.coveredByPage || ModalRoute.isCurrentOf(context) == false;
     if (_covered && !covered) {
+      _stickerMotion.reset();
       _index = 0;
       _requestedIndex = null;
       _jumpId = 0;
@@ -89,6 +94,16 @@ class _NoteDeckState extends State<_NoteDeck>
   void _cancelAutoAdvance() {
     _autoAdvance?.cancel();
     _autoAdvance = null;
+    _stickerCue?.cancel();
+    _stickerCue = null;
+    _stickerMotion.stop();
+  }
+
+  void _playStickers() {
+    if (!_canAutoAdvance) return;
+    _stickerMotion.forward(from: _stickerMotion.isCompleted ? 0 : null);
+    // Let the two gestures finish and rest before the next pair.
+    _stickerCue = Timer(const Duration(milliseconds: 3700), _playStickers);
   }
 
   void _syncAutoAdvance() {
@@ -96,6 +111,7 @@ class _NoteDeckState extends State<_NoteDeck>
       _cancelAutoAdvance();
       return;
     }
+    _stickerCue ??= Timer(const Duration(milliseconds: 450), _playStickers);
     _autoAdvance ??= Timer(_autoAdvanceDelay, () {
       _autoAdvance = null;
       if (_canAutoAdvance) unawaited(_settle(1, automatic: true));
@@ -116,6 +132,7 @@ class _NoteDeckState extends State<_NoteDeck>
   void dispose() {
     _cancelAutoAdvance();
     _lifecycle.dispose();
+    _stickerMotion.dispose();
     _travel.dispose();
     super.dispose();
   }
@@ -172,6 +189,7 @@ class _NoteDeckState extends State<_NoteDeck>
     }
     if (!mounted) return;
     setState(() {
+      if (_index != destination) _stickerMotion.reset();
       _index = destination;
       _requestedIndex = null;
       _travel.value = 0;
@@ -263,6 +281,9 @@ class _NoteDeckState extends State<_NoteDeck>
                   sideOverhang: sideOverhang,
                   assistantMaxHeight: height * .5,
                   mouseCursor: SystemMouseCursors.grab,
+                  stickerMotion: motion && topic == activeTopic
+                      ? _stickerMotion
+                      : null,
                 );
                 return SizedBox(
                   width: double.infinity,

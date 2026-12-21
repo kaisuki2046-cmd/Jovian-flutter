@@ -3,6 +3,7 @@ part of 'personal_report_page.dart';
 typedef _ReportChapterTarget = ({_ReportTopic topic, String title});
 
 const _topicDragThreshold = 7.0;
+const _reportTagFontSize = 12.0;
 
 class _ReportTopicPages extends StatefulWidget {
   const _ReportTopicPages({
@@ -144,12 +145,22 @@ class _ReportTopicPagesState extends State<_ReportTopicPages> {
 
 class _ReportTopicStrip extends StatefulWidget {
   const _ReportTopicStrip({
+    required this.height,
     required this.selected,
     required this.position,
     required this.onMove,
     required this.onChoose,
     required this.onStep,
   });
+
+  static double heightOf(BuildContext context) =>
+      math.max(
+        48.0,
+        MediaQuery.textScalerOf(context).scale(_reportTagFontSize) + 32,
+      ) +
+      7;
+
+  final double height;
 
   final _ReportTopic selected;
   final Animation<double> position;
@@ -164,6 +175,7 @@ class _ReportTopicStrip extends StatefulWidget {
 class _ReportTopicStripState extends State<_ReportTopicStrip> {
   static const _topics = _ReportTopic.values;
   final _focus = FocusNode();
+  double _startX = 0;
   bool _dragging = false;
 
   @override
@@ -172,23 +184,21 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
     super.dispose();
   }
 
-  void _preview(double? page) {
-    if (page == null) {
-      // A committed release has already called _select. Only a cancelled
-      // gesture should return to the page where the drag began.
-      if (_dragging) widget.onChoose(widget.selected);
-      _dragging = false;
-      return;
+  void _track(double x, double slotWidth) {
+    if (!_dragging) {
+      if ((x - _startX).abs() < _topicDragThreshold) return;
+      _focus.requestFocus();
+      setState(() => _dragging = true);
     }
-    if (!_dragging) _focus.requestFocus();
-    _dragging = true;
-    widget.onMove(page);
+    widget.onMove(x / slotWidth - .5);
   }
 
-  void _select(int index) {
-    _dragging = false;
-    _focus.requestFocus();
-    widget.onChoose(_topics[index]);
+  void _finish({required bool commit}) {
+    if (!_dragging) return;
+    setState(() => _dragging = false);
+    widget.onChoose(
+      commit ? _topics[widget.position.value.round()] : widget.selected,
+    );
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -209,32 +219,141 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _focus,
-    onKeyEvent: _handleKey,
-    child: Semantics(
-      container: true,
-      label: context.uiLabel('报告主题'),
-      hint: context.uiLabel('点按或拖动切换主题'),
-      child: JovianTabDock(
-        key: const ValueKey('personal-report-topic-strip'),
-        inline: true,
-        trayColor: Theme.of(context).colorScheme.surfaceContainer,
-        lensKey: const ValueKey('personal-report-topic-thumb'),
-        selected: widget.selected.index,
-        bodyPage: widget.position,
-        previewPage: _preview,
-        select: _select,
-        destinations: [
-          for (final topic in _topics)
-            NavigationDestination(
-              label: context.uiLabel(topic.label),
-              icon: TabGlyph(topic.glyph),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Color selectionColor(_ReportTopic topic) {
+      if (topic == _ReportTopic.overview &&
+          colors.brightness == Brightness.light) {
+        return const Color(0xffeac277);
+      }
+      return topic.tone.withValues(alpha: .20);
+    }
+
+    final focusOutline =
+        _focus.hasFocus &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    return Focus(
+      focusNode: _focus,
+      onFocusChange: (_) => setState(() {}),
+      onKeyEvent: _handleKey,
+      child: Semantics(
+        container: true,
+        label: context.uiLabel('报告主题'),
+        hint: context.uiLabel('点按或拖动切换主题'),
+        child: SizedBox(
+          key: const ValueKey('personal-report-topic-strip'),
+          height: widget.height,
+          child: FrostedGlass.control(
+            child: Padding(
+              padding: const EdgeInsets.all(3.5),
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final slotWidth = bounds.maxWidth / _topics.length;
+                  return MouseRegion(
+                    cursor: _dragging
+                        ? SystemMouseCursors.grabbing
+                        : SystemMouseCursors.grab,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      dragStartBehavior: DragStartBehavior.down,
+                      onHorizontalDragStart: (details) =>
+                          _startX = details.localPosition.dx,
+                      onHorizontalDragUpdate: (details) =>
+                          _track(details.localPosition.dx, slotWidth),
+                      onHorizontalDragEnd: (_) => _finish(commit: true),
+                      onHorizontalDragCancel: () => _finish(commit: false),
+                      child: AnimatedBuilder(
+                        animation: widget.position,
+                        builder: (context, _) {
+                          final position = widget.position.value;
+                          final highlighted = _topics[position.round()];
+                          final tone = Color.lerp(
+                            selectionColor(_topics[position.floor()]),
+                            selectionColor(_topics[position.ceil()]),
+                            position - position.floor(),
+                          )!;
+                          return LiquidSegments(
+                            thumbKey: const ValueKey(
+                              'personal-report-topic-thumb',
+                            ),
+                            position: position,
+                            count: _topics.length,
+                            tint: tone,
+                            focused: focusOutline,
+                            restingColor: tone,
+                            child: Row(
+                              children: [
+                                for (final topic in _topics)
+                                  Expanded(
+                                    child: Semantics(
+                                      selected: widget.selected == topic,
+                                      button: true,
+                                      child: InkWell(
+                                        overlayColor:
+                                            const WidgetStatePropertyAll(
+                                              Colors.transparent,
+                                            ),
+                                        borderRadius: BorderRadius.circular(18),
+                                        onTap: () {
+                                          if (!_focus.hasFocus) {
+                                            _focus.requestFocus();
+                                          }
+                                          widget.onChoose(topic);
+                                        },
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          spacing: 3,
+                                          children: [
+                                            JovianIcon(
+                                              topic.icon,
+                                              size: 17,
+                                              selected: topic == highlighted,
+                                              color: topic == highlighted
+                                                  ? colors.onSurface
+                                                  : colors.onSurfaceVariant,
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 3,
+                                                  ),
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: UiText(
+                                                  topic.label,
+                                                  style: TextStyle(
+                                                    fontSize:
+                                                        _reportTagFontSize,
+                                                    fontWeight:
+                                                        topic == highlighted
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
-        ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _TopicReport extends StatelessWidget {
@@ -301,7 +420,14 @@ class _ReportChapterReader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 6,
             children: [
-              _ReportLabel(target.topic.label, target.topic.icon),
+              if (target.topic == _ReportTopic.overview)
+                _InsightChip(
+                  text: context.uiLabel(target.topic.label),
+                  tone: target.topic.tone,
+                  icon: target.topic.icon,
+                )
+              else
+                _ReportLabel(target.topic.label, target.topic.icon),
               Semantics(
                 header: true,
                 child: UiText(
@@ -315,6 +441,7 @@ class _ReportChapterReader extends StatelessWidget {
           ),
         ),
         _ReportGlass(
+          translucent: true,
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 19),
           child: chapter?.reading ?? const _NoTopicData(),
         ),

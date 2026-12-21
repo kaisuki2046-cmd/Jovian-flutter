@@ -8,10 +8,11 @@ import '../../account/history/model/report_history.dart';
 import '../control/synastry_book_photo.dart';
 import '../model/synastry_book_art.dart';
 import '../model/synastry_relationship.dart';
+import 'synastry_notebook.dart';
 import 'synastry_orb_field.dart' show synastryReduceMotion;
 import 'synastry_report_transition.dart';
 
-enum _BookAction { photo, restore, delete }
+enum _BookAction { style, photo, clearStyle, restore, delete }
 
 class SynastryHistoryBook extends StatefulWidget {
   const SynastryHistoryBook({
@@ -44,17 +45,27 @@ class SynastryHistoryBook extends StatefulWidget {
 }
 
 class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
-  late Future<Map<SynastryBookArt, Uint8List?>> _photos = _readPhotos();
+  late var _photos = _readPhotos();
   var _editing = false;
 
-  Future<Map<SynastryBookArt, Uint8List?>> _readPhotos() async {
+  Future<({Map<SynastryBookArt, Uint8List?> photos, NotebookStyle? style})>
+  _readPhotos() async {
     final store = SynastryBookArtStore(widget.scope);
     final id = widget.entry.id;
     final results = await Future.wait([
       for (final part in SynastryBookArt.values)
         store.read(id, part).onError((_, _) => null),
     ]);
-    return Map.fromIterables(SynastryBookArt.values, results);
+    final choice = await store.style(id).onError((_, _) => null);
+    return (
+      photos: Map<SynastryBookArt, Uint8List?>.fromIterables(
+        SynastryBookArt.values,
+        results,
+      ),
+      style: NotebookStyle.values
+          .where((style) => style.name == choice)
+          .firstOrNull,
+    );
   }
 
   @override
@@ -66,7 +77,7 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
     }
   }
 
-  Future<void> _edit(_BookAction action) async {
+  Future<void> _edit(_BookAction action, NotebookStyle? selected) async {
     if (_editing || !widget.isCurrent()) return;
     final scope = widget.scope;
     final id = widget.entry.id;
@@ -82,14 +93,33 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
         await widget.onDelete();
         return;
       }
+      final store = SynastryBookArtStore(scope);
+      if (action == _BookAction.style) {
+        final choice = await selectNotebookStyle(context, selected);
+        if (choice == null || !current()) return;
+        await store.setStyle(id, choice.name, current);
+        if (current()) setState(() => _photos = _readPhotos());
+        return;
+      }
+      if (action == _BookAction.clearStyle) {
+        await store.setStyle(id, null, current);
+        if (current()) setState(() => _photos = _readPhotos());
+        return;
+      }
       final photo = action == _BookAction.restore
           ? null
           : await pickSynastryBookPhoto(fullCover: true);
       if (photo == null && action != _BookAction.restore) return;
-      final saved = await SynastryBookArtStore(
-        scope,
-      ).save(id, SynastryBookArt.cover, photo, isCurrent: current);
-      if (saved && current()) setState(() => _photos = _readPhotos());
+      final saved = await store.save(
+        id,
+        SynastryBookArt.cover,
+        photo,
+        isCurrent: current,
+      );
+      if (saved && current()) {
+        await store.setStyle(id, null, current);
+        if (current()) setState(() => _photos = _readPhotos());
+      }
     } catch (_) {
       if (current()) {
         ScaffoldMessenger.of(
@@ -114,33 +144,41 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _photos,
     builder: (context, snapshot) {
-      final dark = Theme.of(context).brightness == Brightness.dark;
       final colors = Theme.of(context).colorScheme;
       final art = widget.isCurrent() ? snapshot.data : null;
-      final cover = art?[SynastryBookArt.cover];
+      final cover = art?.style == null
+          ? art?.photos[SynastryBookArt.cover]
+          : null;
       ImageProvider? portrait(SynastryBookArt part, ImageProvider? fallback) {
-        final photo = art?[part];
+        final photo = art?.photos[part];
         return photo == null ? fallback : MemoryImage(photo);
       }
 
-      final paper = _BookBinding.forPosition(widget.position, dark);
+      final style =
+          art?.style ??
+          NotebookStyle.values[widget.position % NotebookStyle.values.length];
+      final paper = NotebookBinding(style);
       final actionsEnabled = !_editing && widget.isCurrent();
-      final actionInk = cover == null ? paper.ink : Colors.white;
+      const actionInk = Colors.white;
       final actionIcon = DecoratedBox(
         decoration: BoxDecoration(
-          color: cover == null ? Colors.transparent : const Color(0x66000000),
+          color: const Color(0x99202636),
           shape: BoxShape.circle,
         ),
         child: Padding(
           padding: const EdgeInsets.all(3),
-          child: JovianIcon(Icons.more_horiz_rounded, color: actionInk, size: 19),
+          child: JovianIcon(
+            Icons.more_horiz_rounded,
+            color: actionInk,
+            size: 19,
+          ),
         ),
       );
 
       final face = _BookFace(
         title: widget.entry.title,
         edition: widget.edition,
-        ink: paper.ink,
+        ink: const Color(0xff252436),
         cover: cover,
         first: portrait(SynastryBookArt.first, widget.firstPortrait),
         second: portrait(SynastryBookArt.second, widget.secondPortrait),
@@ -168,8 +206,8 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
                             ? null
                             : SynastryArchiveCardFlight(
                                 bounds: () => _bounds() ?? start,
-                                background: paper,
-                                preview: face,
+                                binding: style.spine,
+                                cover: CustomPaint(painter: paper, child: face),
                               ),
                       );
                     },
@@ -186,16 +224,29 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
                         color: colors.surface,
                         padding: EdgeInsets.zero,
                         icon: actionIcon,
-                        onSelected: _edit,
+                        onSelected: (action) =>
+                            _edit(action, cover == null ? style : null),
                         itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: _BookAction.style,
+                            child: UiText('封面样式'),
+                          ),
                           const PopupMenuItem(
                             value: _BookAction.photo,
                             child: UiText('选择封面照片'),
                           ),
-                          if (cover != null)
+                          if (art?.style != null &&
+                              art?.photos[SynastryBookArt.cover] != null)
                             const PopupMenuItem(
-                              value: _BookAction.restore,
-                              child: UiText('恢复默认封面'),
+                              value: _BookAction.clearStyle,
+                              child: UiText('使用原封面照片'),
+                            ),
+                          if (cover != null || art?.style != null)
+                            PopupMenuItem(
+                              value: art?.photos[SynastryBookArt.cover] == null
+                                  ? _BookAction.clearStyle
+                                  : _BookAction.restore,
+                              child: const UiText('恢复默认封面'),
                             ),
                           const PopupMenuItem(
                             value: _BookAction.delete,
@@ -277,19 +328,19 @@ class _BookFace extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(17, 39, 13, 21),
+      padding: const EdgeInsets.fromLTRB(17, 31, 7, 23),
       child: Column(
         children: [
           Expanded(
             child: LayoutBuilder(
               builder: (context, bounds) {
-                final diameter = ((bounds.maxWidth - 8) / 2).clamp(
+                final diameter = ((bounds.maxWidth - 6) / 2).clamp(
                   0.0,
                   bounds.maxHeight.clamp(0.0, 60.0),
                 );
                 return Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 8,
+                  spacing: 6,
                   children: [
                     _BookPortrait(
                       ink: ink,
@@ -309,7 +360,15 @@ class _BookFace extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          _bookTitle(name, theme, ink),
+          BookLabel(
+            child: SizedBox(
+              width: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                child: _bookTitle(name, theme, ink),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -322,6 +381,7 @@ Widget _bookTitle(String name, TextTheme theme, Color ink) => Text(
   maxLines: 2,
   overflow: TextOverflow.ellipsis,
   style: theme.titleSmall?.copyWith(
+    fontSize: 12,
     color: ink,
     fontWeight: FontWeight.w700,
     height: 1.25,
@@ -352,8 +412,14 @@ class _BookPortrait extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: ink.withValues(alpha: .08),
-          border: Border.all(color: ink.withValues(alpha: .20)),
+          color: const Color(0xfffffbef),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x48000000),
+              blurRadius: 4,
+              offset: Offset(0, 2),
+            ),
+          ],
         ),
         child: Padding(
           padding: const EdgeInsets.all(2),
@@ -385,78 +451,4 @@ class _BookPortrait extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BookBinding extends CustomPainter {
-  const _BookBinding(this.cover, this.ink);
-
-  factory _BookBinding.forPosition(int position, bool dark) {
-    const palette = [
-      Color(0xffd2dbef),
-      Color(0xffecd9c3),
-      Color(0xffd8cfe5),
-      Color(0xffa6bdb3),
-      Color(0xffe9bdba),
-      Color(0xff45637b),
-    ];
-    final tint = palette[position % palette.length];
-    return _BookBinding(
-      dark ? Color.lerp(tint, const Color(0xff25232b), .62)! : tint,
-      dark || tint.computeLuminance() < .23
-          ? const Color(0xfffaf2e9)
-          : const Color(0xff39333a),
-    );
-  }
-
-  final Color cover;
-  final Color ink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    const rounding = BorderRadius.horizontal(
-      left: Radius.circular(3),
-      right: Radius.circular(7),
-    );
-    final shape = rounding.toRRect(rect.deflate(.5));
-    canvas.drawShadow(
-      Path()..addRRect(shape),
-      const Color(0x5c292023),
-      4,
-      true,
-    );
-    final pages = rounding.toRRect(
-      Rect.fromLTRB(2, 2, size.width - 1, size.height - 1),
-    );
-    canvas.drawRRect(
-      pages,
-      Paint()..color = Color.lerp(cover, const Color(0xfffaf4e8), .80)!,
-    );
-    final face = rounding.toRRect(
-      Rect.fromLTRB(.5, .5, size.width - 1.5, size.height - 5),
-    );
-    canvas.drawRRect(
-      face,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color.lerp(cover, Colors.white, .07)!, cover],
-        ).createShader(rect),
-    );
-    final ridge = Paint()..color = Colors.black.withValues(alpha: .12);
-    canvas.drawLine(const Offset(8, 2), Offset(8, size.height - 4), ridge);
-    final seam = Paint()..color = Colors.white.withValues(alpha: .27);
-    canvas.drawLine(const Offset(9, 2), Offset(9, size.height - 5), seam);
-    final edge = Paint()..color = Colors.black.withValues(alpha: .17);
-    canvas.drawLine(
-      Offset(5, size.height - 2),
-      Offset(size.width - 4, size.height - 2),
-      edge,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BookBinding previous) =>
-      previous.cover != cover || previous.ink != ink;
 }

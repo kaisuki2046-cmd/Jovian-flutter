@@ -113,8 +113,9 @@ class _DailyLiuYaoReport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const font = JournalTypeface.liuyao;
     final theme = Theme.of(context);
-    final heading = journalHeading(context);
+    final heading = font.heading(context);
     return SafeArea(
       child: Dialog(
         key: const ValueKey('daily-liuyao-report'),
@@ -124,56 +125,63 @@ class _DailyLiuYaoReport extends StatelessWidget {
             ? const Color(0xff1c1c1d)
             : const Color(0xfffffefa),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-              child: Row(
-                children: [
-                  const SizedBox(width: 48),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: UiText(
-                        '每日六爻',
-                        style: heading.copyWith(fontSize: 22),
-                        textAlign: TextAlign.center,
+        clipBehavior: Clip.antiAlias,
+        child: JournalPaper(
+          liuyao: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 48),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: UiText(
+                          '每日六爻',
+                          style: heading.copyWith(fontSize: 22),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: context.uiLabel('关闭报告'),
-                    icon: const JovianIcon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    HexagramGroup(
-                      figures: _figures(reading),
-                      style: HexagramStyle.liuyao,
-                      compact: true,
-                    ),
-                    const Divider(height: 36),
-                    UiText('卦象解读', style: heading.copyWith(fontSize: 18)),
-                    const SizedBox(height: 8),
-                    Text(
-                      reading.interpretation,
-                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.7),
+                    IconButton(
+                      tooltip: context.uiLabel('关闭报告'),
+                      icon: const JovianIcon(Icons.close),
+                      onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      HexagramGroup(
+                        typeface: font,
+                        figures: _figures(reading),
+                        style: HexagramStyle.liuyao,
+                        compact: true,
+                      ),
+                      const Divider(height: 36),
+                      UiText('卦象解读', style: heading.copyWith(fontSize: 18)),
+                      const SizedBox(height: 8),
+                      Text(
+                        reading.interpretation,
+                        style: theme.textTheme.bodyLarge
+                            ?.merge(font.face)
+                            .copyWith(fontSize: 17, height: 1.7),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -214,10 +222,12 @@ class JingfangResult extends StatelessWidget {
     super.key,
     required this.reading,
     this.compact = false,
+    this.typeface = JournalTypeface.hand,
   });
 
   final JingfangReading reading;
   final bool compact;
+  final JournalTypeface typeface;
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +253,7 @@ class JingfangResult extends StatelessWidget {
         ),
         SizedBox(height: compact ? 14 : 8),
         HexagramGroup(
+          typeface: typeface,
           figures: _figures(base),
           style: HexagramStyle.liuyao,
           compact: compact,

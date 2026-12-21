@@ -2,7 +2,12 @@ part of 'synastry_night_scene.dart';
 
 /// The background stays below the portraits, controls and navigation bar.
 class SynastryPlayfulGarden extends StatelessWidget {
-  const SynastryPlayfulGarden({super.key, required this.clock});
+  const SynastryPlayfulGarden({
+    super.key,
+    required this.clock,
+    required this.artwork,
+  });
+  final GlobalKey artwork;
 
   static const asset = 'src/features/synastry/assets/playful-garden.png';
   static const wideAsset =
@@ -55,6 +60,7 @@ class SynastryPlayfulGarden extends StatelessWidget {
                   if (child is! RawImage || child.image == null) return child;
                   return _GardenArtwork(
                     key: ObjectKey(child.image),
+                    artwork: artwork,
                     image: child.image!,
                     wide: wide,
                     clock: clock,
@@ -67,6 +73,56 @@ class SynastryPlayfulGarden extends StatelessWidget {
       },
     );
   }
+}
+
+// Only these two moving discs take taps above the pond. Resolve the position
+// against the painted canvas so rotation, cropping and the dock stay in sync.
+class SynastryMoonTargets extends StatelessWidget {
+  const SynastryMoonTargets({super.key, required this.artwork});
+  final GlobalKey artwork;
+
+  @override
+  Widget build(BuildContext context) {
+    _Moon? target(Offset local, {bool dodge = false}) {
+      final surface = artwork.currentContext?.findRenderObject();
+      if (surface is! RenderCustomPaint) return null;
+      final painter = surface.painter;
+      if (painter is! _GardenPainter || !painter.clock.isAnimating) return null;
+      final area = context.findRenderObject()! as RenderBox;
+      final point = surface.globalToLocal(area.localToGlobal(local));
+      final size = surface.size;
+      final phase = painter.clock.value * _tau;
+      for (final moon in painter.rig.interactiveMoons) {
+        final center = moon.center(size, phase);
+        final r = moon.radius * moon.unit(size);
+        if ((point - center).distance > math.max(23.0, r + 3)) continue;
+        if (dodge) {
+          final bounds =
+              surface.globalToLocal(area.localToGlobal(Offset.zero)) &
+              area.size;
+          moon.dodge(point, center, bounds.intersect(Offset.zero & size), r);
+        }
+        return moon;
+      }
+      return null;
+    }
+
+    return Listener(
+      onPointerDown: (event) => target(event.localPosition, dodge: true),
+      child: CustomPaint(painter: _MoonHitTest((p) => target(p) != null)),
+    );
+  }
+}
+
+class _MoonHitTest extends CustomPainter {
+  const _MoonHitTest(this.contains);
+  final bool Function(Offset) contains;
+  @override
+  bool hitTest(Offset position) => contains(position);
+  @override
+  void paint(Canvas canvas, Size size) {}
+  @override
+  bool shouldRepaint(_MoonHitTest old) => false;
 }
 
 // Continue the light from the pond out into the same indigo and speckled
@@ -148,11 +204,13 @@ class _GardenArtwork extends StatefulWidget {
   const _GardenArtwork({
     super.key,
     required this.image,
+    required this.artwork,
     required this.wide,
     required this.clock,
   });
 
   final ui.Image image;
+  final GlobalKey artwork;
   final bool wide;
   final Animation<double> clock;
 
@@ -160,14 +218,18 @@ class _GardenArtwork extends StatefulWidget {
   State<_GardenArtwork> createState() => _GardenArtworkState();
 }
 
-class _GardenArtworkState extends State<_GardenArtwork> {
-  late final rig = _GardenRig(widget.image, widget.wide);
+class _GardenArtworkState extends State<_GardenArtwork>
+    with TickerProviderStateMixin {
+  late final rig = _GardenRig(widget.image, widget.wide, this);
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    key: const ValueKey('synastry-garden-motion'),
-    painter: _GardenPainter(rig, widget.clock),
-    willChange: true,
+  Widget build(BuildContext context) => KeyedSubtree(
+    key: widget.artwork,
+    child: CustomPaint(
+      key: const ValueKey('synastry-garden-motion'),
+      painter: _GardenPainter(rig, widget.clock),
+      willChange: true,
+    ),
   );
 
   @override
@@ -178,7 +240,13 @@ class _GardenArtworkState extends State<_GardenArtwork> {
 }
 
 class _GardenPainter extends CustomPainter {
-  _GardenPainter(this.rig, this.clock) : super(repaint: clock);
+  _GardenPainter(this.rig, this.clock)
+    : super(
+        repaint: Listenable.merge([
+          clock,
+          for (final moon in rig.interactiveMoons) moon.bounce,
+        ]),
+      );
 
   final _GardenRig rig;
   final Animation<double> clock;
@@ -191,6 +259,9 @@ class _GardenPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     rig.draw(canvas, size, phase, paint);
+    for (final moon in rig.interactiveMoons) {
+      moon.cover(canvas, size, paint);
+    }
     for (final moon in rig.moons) {
       moon.draw(canvas, size, phase, paint);
     }
@@ -208,7 +279,7 @@ class _GardenPainter extends CustomPainter {
 // fixed. The stalks pivot from their roots, and clusters of flowers take
 // turns rising out of the meadow. Shared joints leave no cut edges.
 class _GardenRig {
-  _GardenRig(ui.Image image, this.wide)
+  _GardenRig(ui.Image image, this.wide, TickerProvider vsync)
     : shader = ui.ImageShader(
         image,
         TileMode.clamp,
@@ -218,18 +289,40 @@ class _GardenRig {
       ),
       moons = wide
           ? [
-              _Moon(image, 1411, 90, 65, 2),
-              _Moon(image, 1558, 205, 77, -4),
+              _Moon(image, 1411, 90, 65, 2, skySample: const Offset(510, 65)),
+              _Moon(
+                image,
+                1558,
+                205,
+                77,
+                -4,
+                skySample: const Offset(145, 295),
+              ),
               _Moon(image, 203, 134, 37, -3),
               _Moon(image, 1740, 164, 29, 4),
               _Moon(image, 225, 305, 34, 5),
             ]
           : [
-              _Moon(image, 649, 102, 66, 2),
-              _Moon(image, 787, 304, 76, -4),
+              _Moon(
+                image,
+                649,
+                102,
+                66,
+                2,
+                skySample: const Offset(190, 165),
+                sampleScale: .89,
+              ),
+              _Moon(image, 787, 304, 76, -4, skySample: const Offset(135, 270)),
               _Moon(image, 88, 210, 25, -3),
               _Moon(image, 837, 448, 19, 4),
             ] {
+    for (final moon in interactiveMoons) {
+      moon.bounce = AnimationController(
+        vsync: vsync,
+        duration: const Duration(milliseconds: 740),
+        value: 1,
+      );
+    }
     var vertex = 0, index = 0;
     for (var j = 0; j <= _rows; j++) {
       for (var i = 0; i <= _cols; i++) {
@@ -269,6 +362,9 @@ class _GardenRig {
   final bool wide;
   final ui.ImageShader shader;
   final List<_Moon> moons;
+  late final interactiveMoons = moons
+      .where((m) => m.sky != null)
+      .toList(growable: false);
   static const _cols = 40, _rows = 36;
   static const _count = (_cols + 1) * (_rows + 1) * 2;
   final _xy = Float32List(_count);
@@ -279,6 +375,8 @@ class _GardenRig {
 
   void dispose() {
     for (final moon in moons) {
+      moon.bounce?.dispose();
+      moon.sky?.dispose();
       moon.disc.dispose();
     }
     shader.dispose();
@@ -332,9 +430,16 @@ class _GardenRig {
 // Rotate the painted discs as rigid sprites. A feathered rim blends the
 // grain of the original artwork back into the sky around each one.
 class _Moon {
-  _Moon(ui.Image image, this.x, this.y, this.radius, this.turns)
-    : scaleX = 1 / image.width,
-      scaleY = .99 / image.height {
+  _Moon(
+    ui.Image image,
+    this.x,
+    this.y,
+    this.radius,
+    this.turns, {
+    Offset? skySample,
+    double sampleScale = .57,
+  }) : scaleX = 1 / image.width,
+       scaleY = .99 / image.height {
     const segments = 40;
     final points = <Offset>[], uv = <Offset>[];
     final colors = <Color>[];
@@ -360,22 +465,107 @@ class _Moon {
       colors: colors,
       indices: indices,
     );
+    // The originals are part of the painting. Feather in a matching bit of
+    // empty sky behind each sprite as it leaves its original position.
+    if (skySample != null) {
+      sky = ui.Vertices(
+        ui.VertexMode.triangles,
+        [for (final p in points) p * 1.4],
+        textureCoordinates: [
+          for (final p in points) skySample + Offset(-p.dx, p.dy) * sampleScale,
+        ],
+        colors: colors,
+        indices: indices,
+      );
+    }
   }
 
   final double x, y, radius, scaleX, scaleY;
   final int turns;
   late final ui.Vertices disc;
 
+  ui.Vertices? sky;
+
+  void cover(Canvas canvas, Size size, Paint paint) {
+    final distance = shift.distance;
+    if (distance == 0) return;
+    final sx = size.width * scaleX, sy = size.height * scaleY;
+    canvas.save();
+    canvas.translate(x * sx, y * sy);
+    canvas.scale(sx, sy);
+    paint.color = Colors.white.withValues(
+      alpha: _ramp(0, radius * math.min(sx, sy) * .24, distance),
+    );
+    canvas.drawVertices(sky!, BlendMode.modulate, paint);
+    paint.color = Colors.white;
+    canvas.restore();
+  }
+
+  // The original floating and rotation continue under the short impulse.
+  AnimationController? bounce;
+  Offset _from = Offset.zero, _peak = Offset.zero;
+
+  double unit(Size size) => math.max(size.width * scaleX, size.height * scaleY);
+
+  Offset get shift {
+    final t = bounce?.value ?? 1.0;
+    if (t >= 1) return Offset.zero;
+    if (t < .24) {
+      return Offset.lerp(_from, _peak, Curves.easeOutCubic.transform(t / .24))!;
+    }
+    if (t < .74) return _peak * (1 - 1.09 * _ramp(.24, .74, t));
+    return _peak * (-.09 * (1 - _ramp(.74, 1, t)));
+  }
+
+  Offset center(Size size, double phase) {
+    final swing = phase * turns * 2 + y;
+    return Offset(
+          (x + math.cos(swing) * 1.6) * size.width * scaleX,
+          (y + math.sin(swing) * 1.6 - _hop(phase * 6 + x) * 2) *
+              size.height *
+              scaleY,
+        ) +
+        shift;
+  }
+
+  void dodge(Offset tap, Offset position, Rect bounds, double r) {
+    _from = shift;
+    final home = position - _from;
+    final away = position - tap;
+    final fallback = turns > 0
+        ? const Offset(-.86, .51)
+        : const Offset(-.8, -.6);
+    final direction = away.distance < r * .24 ? fallback : away / away.distance;
+    final distance = (r * 1.35).clamp(28.0, 46.0);
+    final safe = bounds.deflate(math.min(r + 3, bounds.shortestSide / 2));
+    Offset limit(Offset p) => Offset(
+      p.dx.clamp(safe.left, safe.right),
+      p.dy.clamp(safe.top, safe.bottom),
+    );
+    var target = limit(position + direction * distance);
+    // A tap pushing into an edge should send the ball along it instead.
+    if ((target - position).distance < distance * .65) {
+      final slide = Offset(-direction.dy, direction.dx);
+      final inward = bounds.center - position;
+      final sign = inward.dx * slide.dx + inward.dy * slide.dy < 0 ? -1.0 : 1.0;
+      target = limit(target + slide * distance * sign);
+    }
+    // Repeated touches can redirect the bounce but cannot drive it across the page.
+    if ((target - home).distance > 2.05 * distance) {
+      target = limit(position - _from * .55);
+    }
+    _peak = target - home;
+    bounce!.forward(from: 0);
+  }
+
   void draw(Canvas canvas, Size size, double phase, Paint paint) {
     final spin = phase * turns;
     final swing = spin * 2 + y;
-    final dx = math.cos(swing) * 1.6;
-    final dy = math.sin(swing) * 1.6 - _hop(phase * 6 + x) * 2;
-    final sx = size.width * scaleX, sy = size.height * scaleY;
-    final unit = math.max(sx, sy);
+    final position = center(size, phase);
+    final scale = unit(size);
     canvas.save();
-    canvas.translate((x + dx) * sx, (y + dy) * sy);
-    canvas.scale(unit, unit);
+    canvas.translate(position.dx, position.dy);
+    canvas.scale(scale, scale);
     canvas.save();
     canvas.rotate(spin);
     canvas.drawVertices(disc, BlendMode.modulate, paint);

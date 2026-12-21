@@ -63,9 +63,16 @@ class FortuneLuckyColorSwatches extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final label in labels)
+              for (final (index, label) in labels.indexed)
                 Flexible(
-                  child: SizedBox(width: labelWidth, child: label),
+                  child: SizedBox(
+                    width: glossy
+                        ? labelWidth
+                        : colors[index].label.length > 3
+                        ? 50
+                        : 38,
+                    child: label,
+                  ),
                 ),
             ],
           ),
@@ -88,7 +95,12 @@ class FortuneColorDiamonds extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side = height * .66;
+    // The two flat diamonds share the visual weight of one daily icon.
+    final side = glossy
+        ? height * .66
+        : colors.any((shade) => shade.label.length > 3)
+        ? height * .57
+        : height * .50;
     final dark = Theme.of(context).brightness == Brightness.dark;
     // Each painted square is wider than its layout slot after rotation.
     // Painting left to right lets the next tile cover a quarter of this one.
@@ -97,7 +109,10 @@ class FortuneColorDiamonds extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Padding(
-          padding: EdgeInsets.all((height - side) / 2),
+          padding: EdgeInsets.symmetric(
+            horizontal: glossy ? (height - side) / 2 : side * .22,
+            vertical: (height - side) / 2,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

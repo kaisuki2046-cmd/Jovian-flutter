@@ -4,6 +4,7 @@ import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/report_glass_surface.dart';
 import 'fortune_period_palette.dart';
 
 class FortunePeriodPager extends StatefulWidget {
@@ -202,8 +203,14 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: dark ? colors.surfaceContainerLow : Colors.white,
-            border: Border.all(color: colors.onSurface.withValues(alpha: .09)),
+            color: dark
+                ? colors.surfaceContainerLow
+                : ReportGlassSurface.translucentFill,
+            border: Border.all(
+              color: dark
+                  ? colors.onSurface.withValues(alpha: .09)
+                  : ReportGlassSurface.lightBorder,
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.all(3),

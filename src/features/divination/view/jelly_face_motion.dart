@@ -33,8 +33,8 @@ const _eyes = {
     Rect.fromLTRB(370, 343, 441, 418),
   ],
   JellyExpression.excited: [
-    Rect.fromLTRB(197, 338, 270, 414),
-    Rect.fromLTRB(368, 338, 439, 414),
+    Rect.fromLTRB(213, 362, 265, 419),
+    Rect.fromLTRB(375, 362, 426, 419),
   ],
 };
 
@@ -99,7 +99,7 @@ void _drawBlink(
 }
 
 void _drawCryingMouth(Canvas c, Rect portrait, _JellyFrame state) {
-  final t = state.cry;
+  final t = state.effect;
   final envelope = math.min(t, 1 - t) * 8;
   final sob = envelope.clamp(0.0, 1.0) * (.73 + .27 * math.sin(t * _turn * 5));
   if (sob < .01) return;
@@ -146,7 +146,7 @@ void _drawCryingMouth(Canvas c, Rect portrait, _JellyFrame state) {
 }
 
 void _drawTears(Canvas c, Rect portrait, _JellyFrame state) {
-  final time = state.cry * 3.9;
+  final time = state.effect * 3.9;
   for (final side in [-1, 1]) {
     final origin = _project(
       state.project(Offset(side < 0 ? .346 : .646, .651)),
@@ -209,5 +209,60 @@ void _drawTears(Canvas c, Rect portrait, _JellyFrame state) {
       );
       c.restore();
     }
+  }
+}
+
+// The glossy heart on the 640px love sheet. Trim a stray mark in its lower left.
+const _heartTile = Rect.fromLTRB(394, 194, 478, 274);
+final _heartClip = Path()
+  ..moveTo(-42, -40)
+  ..lineTo(42, -40)
+  ..lineTo(42, 40)
+  ..lineTo(-14, 40)
+  ..lineTo(-42, 12)
+  ..close();
+
+void _drawHearts(Canvas c, Rect portrait, ui.Image sheet, _JellyFrame state) {
+  final paint = Paint()..filterQuality = FilterQuality.medium;
+  void heart(Offset point, double scale, double tilt, double opacity) {
+    if (opacity <= 0 || scale <= 0) return;
+    final center = _project(point, portrait);
+    c.save();
+    c.translate(center.dx, center.dy);
+    c.rotate(tilt);
+    c.scale(portrait.width / 640 * scale);
+    c.clipPath(_heartClip);
+    paint.color = Colors.white.withValues(alpha: opacity);
+    c.drawImageRect(
+      sheet,
+      _heartTile,
+      const Rect.fromLTRB(-42, -40, 42, 40),
+      paint,
+    );
+    c.restore();
+  }
+
+  final time = state.effect;
+  if (time >= 1) return;
+
+  // Stagger the lift from alternate cheeks and keep the arcs below the bubble.
+  for (final (delay, origin, endX, size) in const [
+    (.06, Offset(.23, .54), .055, .68),
+    (.18, Offset(.80, .54), .95, .52),
+    (.31, Offset(.34, .45), .23, .48),
+    (.45, Offset(.78, .54), .88, .76),
+    (.59, Offset(.21, .54), .08, .58),
+  ]) {
+    final t = (time - delay) / .41;
+    if (t <= 0 || t >= 1) continue;
+    final side = origin.dx < .5 ? -1.0 : 1.0;
+    final start = state.project(origin);
+    final drift = math.sin(t * _turn);
+    final point =
+        Offset.lerp(start, Offset(endX, .11), t)! +
+        Offset(side * .021 * drift, 0);
+    final growth = Curves.easeOutBack.transform((t * 4).clamp(0.0, 1.0));
+    final fade = math.min(t * 7, (1 - t) * 3.5).clamp(0.0, 1.0);
+    heart(point, size * growth, side * .18 - .21 + drift * .16, fade);
   }
 }

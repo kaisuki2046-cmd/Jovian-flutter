@@ -1,46 +1,5 @@
 part of 'playful_report.dart';
 
-class _StampedTitle extends StatelessWidget {
-  const _StampedTitle(this.sample, {required this.compact});
-
-  final PlayfulSample sample;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final height = compact ? 58.0 : 68.0;
-    final width = _StampInk.sizeFor(PlayfulRarity.ssr).aspectRatio * height;
-    // Keep the title centered and anchor the seal to its last character.
-    // Reserve the widest imprint even while an archived grade is loading.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Stack(
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(width / 2, 0, width / 2, height * .60),
-            child: Transform.rotate(
-              angle: -.038,
-              child: _Highlight(
-                sample.title,
-                compact ? 32 : 38,
-                _sun,
-                pen: true,
-              ),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            width: width,
-            height: height,
-            child: FittedBox(child: _RarityStamp(sample)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _RarityStamp extends StatefulWidget {
   const _RarityStamp(this.sample);
   final PlayfulSample sample;
@@ -134,17 +93,20 @@ class _StampInk extends CustomPainter {
     };
     final ink = Paint()..color = color;
     final radius = size.width / 2 - 3;
-    // Punch the dry flecks out of the ink without erasing the title below.
+    // Isolate the dry flecks from the photo underneath.
     canvas.saveLayer(Offset.zero & size, Paint());
     canvas.translate(size.width / 2, size.height / 2);
     canvas.rotate(-.15);
+    final rim = Rect.fromCenter(
+      center: Offset.zero,
+      width: radius * 2,
+      height: 58,
+    );
+    // Keep the lettering readable over dark or busy photos.
+    canvas.drawOval(rim, Paint()..color = const Color(0x99ffffff));
     for (final inset in [0.0, 3.4]) {
       canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset.zero,
-          width: (radius - inset) * 2,
-          height: 58 - inset * 2,
-        ),
+        rim.deflate(inset),
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke

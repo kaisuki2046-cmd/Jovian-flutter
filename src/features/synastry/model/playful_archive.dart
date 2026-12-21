@@ -37,6 +37,16 @@ class PlayfulEntry {
   final bool wide, segmented;
   final int? meterSeed;
   final PlayfulRarity? rarity;
+  String? _role;
+
+  // Use the same short number on the issued card and its archive preview.
+  String get staffNumber {
+    final suffix = id.split('-').last.padLeft(4, '0');
+    return suffix.substring(suffix.length - 4);
+  }
+
+  PlayfulReply? get staffRole =>
+      seed == null ? null : localStaffRole(name, seed!, _role);
 
   factory PlayfulEntry.create(
     String person, {
@@ -94,6 +104,7 @@ class PlayfulEntry {
     'segmented': segmented,
     if (meterSeed != null) 'meterSeed': meterSeed,
     if (rarity != null) 'rarity': rarity!.name,
+    if (_role != null) 'role': _role,
   };
 
   static PlayfulEntry? parse(dynamic data) {
@@ -115,6 +126,7 @@ class PlayfulEntry {
             .where((rank) => rank.name == data['rarity'])
             .firstOrNull,
       );
+      if (data['role'] is String) entry._role = data['role'];
       if (!RegExp(r'^[0-9]+-[0-9]+$').hasMatch(entry.id)) return null;
       if (entry.sample != null &&
           (entry.sample! < 0 || entry.sample! >= playfulSamples.length))
@@ -179,6 +191,20 @@ class PlayfulArchive {
       // A full disk must not discard a report while the page is still open.
     }
   }
+
+  Future<void> assignRole(String id, String role) =>
+      serializeProfileDeviceWrite(_index, (key) async {
+        final pending = _pending[id];
+        if (pending != null) {
+          pending.$1._role = role;
+          return;
+        }
+        final entries = await _stored();
+        final entry = entries.where((e) => e.id == id).firstOrNull;
+        if (entry == null || entry._role == role) return;
+        entry._role = role;
+        await writeProfileDetailsDevice(key, jsonEncode(entries));
+      });
 
   Future<void> remove(String id) =>
       serializeProfileDeviceWrite(_index, (key) async {

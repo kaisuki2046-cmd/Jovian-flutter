@@ -82,7 +82,9 @@ class JovianTabDock extends StatefulWidget {
     this.previewPage,
     this.bodyPage,
     this.softBackdrop = false,
+    this.lightFrost = false,
     this.trayColor,
+    this.lensColor,
     this.inline = false,
     this.lensKey = const ValueKey('tab-glass-lens'),
   });
@@ -99,9 +101,13 @@ class JovianTabDock extends StatefulWidget {
   final ValueChanged<double?>? previewPage;
   final ValueListenable<double?>? bodyPage;
   final bool softBackdrop;
+  final bool lightFrost;
 
-  /// An opaque backing for the same glass finish when content must stay hidden.
+  /// Optional backing beneath the glass tint, preserving the supplied opacity.
   final Color? trayColor;
+
+  /// Optional local tint for the moving selection, independent of the tray.
+  final Color? lensColor;
 
   @override
   State<JovianTabDock> createState() => _JovianTabDockState();
@@ -468,6 +474,7 @@ class _JovianTabDockState extends State<JovianTabDock>
     final appearance =
         TabDockAppearanceScope.maybeOf(context)?.value ??
         const TabDockAppearance();
+    final tint = widget.lensColor ?? appearance.fillFor(brightness);
     final reduced = _reducedMotion;
     final length = widget.destinations.length;
     final dock = _trayFrame(
@@ -577,7 +584,6 @@ class _JovianTabDockState extends State<JovianTabDock>
                               pose.press > 0 ||
                               (pose.x - slotCenter(widget.selected)).abs() >
                                   .01;
-                          final tint = appearance.fillFor(brightness);
                           final lens = Positioned.fromRect(
                             key: widget.lensKey,
                             rect: outline.bounds,
@@ -597,6 +603,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                                 child: _Tray(
                                   dark: dark,
                                   softBackdrop: widget.softBackdrop,
+                                  lightFrost: widget.lightFrost,
                                   color: widget.trayColor,
                                   selection: lens,
                                 ),
@@ -781,15 +788,19 @@ class _DockArtwork extends CustomPainter {
 const _capsule = BorderRadius.all(Radius.circular(999));
 
 class _Tray extends StatelessWidget {
+  static final _lightBlur = ui.ImageFilter.blur(sigmaX: 1.8, sigmaY: 1.8);
+
   const _Tray({
     required this.dark,
     required this.softBackdrop,
+    required this.lightFrost,
     required this.color,
     required this.selection,
   });
 
   final bool dark;
   final bool softBackdrop;
+  final bool lightFrost;
   final Color? color;
   final Widget selection;
 
@@ -801,6 +812,7 @@ class _Tray extends StatelessWidget {
         dark: dark,
         borderRadius: _capsule,
         softBackdrop: softBackdrop,
+        tintOpacity: lightFrost ? (dark ? .30 : .08) : null,
       ),
       child: Stack(fit: StackFit.expand, children: [selection]),
     );
@@ -808,10 +820,13 @@ class _Tray extends StatelessWidget {
     return ClipRRect(
       borderRadius: _capsule,
       child: fill == null
-          ? BackdropFilter(filter: frostedGlassBlur, child: glass)
+          ? BackdropFilter(
+              filter: lightFrost ? _lightBlur : frostedGlassBlur,
+              child: glass,
+            )
           : ColoredBox(
               key: const ValueKey('tab-dock-solid-surface'),
-              color: fill.withValues(alpha: 1),
+              color: fill,
               child: glass,
             ),
     );

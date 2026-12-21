@@ -23,6 +23,7 @@ class _InsightPanel extends StatelessWidget {
     return Semantics(
       hint: onOpen == null ? null : context.uiLabel('查看详解'),
       child: _ReportGlass(
+        translucent: true,
         onTap: onOpen,
         padding: const EdgeInsets.fromLTRB(15, 14, 15, 16),
         child: Column(
@@ -41,7 +42,7 @@ class _InsightPanel extends StatelessWidget {
                           ? MainAxisAlignment.center
                           : MainAxisAlignment.start,
                       children: [
-                        JovianIcon(
+                        Icon(
                           icon,
                           size: 17,
                           color: tone == null
@@ -61,7 +62,7 @@ class _InsightPanel extends StatelessWidget {
                     ),
                   ),
                   if (onOpen != null)
-                    JovianIcon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
                       color: colors.onSurfaceVariant,
@@ -104,38 +105,41 @@ Color _readableTone(ColorScheme colors, Color tone) => Color.lerp(
 )!;
 
 class _InsightChip extends StatelessWidget {
-  const _InsightChip({
-    required this.text,
-    required this.tone,
-    this.featured = false,
-  });
+  const _InsightChip({required this.text, required this.tone, this.icon});
 
   final String text;
   final Color tone;
-  final bool featured;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final ink = _readableTone(Theme.of(context).colorScheme, tone);
+    final label = Text(
+      text,
+      style: TextStyle(
+        color: ink,
+        fontSize: _reportTagFontSize,
+        fontWeight: FontWeight.w500,
+      ),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: tone.withValues(alpha: featured ? .19 : .09),
+        color: tone.withValues(alpha: .09),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: tone.withValues(alpha: featured ? .29 : .15)),
+        border: Border.all(color: tone.withValues(alpha: .15)),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: featured ? 11 : 9,
-          vertical: featured ? 6 : 4,
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: _readableTone(colors, tone),
-            fontSize: featured ? 14 : 11.5,
-            fontWeight: featured ? FontWeight.w600 : FontWeight.w500,
-          ),
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        child: icon == null
+            ? label
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Icon(icon, size: 14, color: ink),
+                  Flexible(child: label),
+                ],
+              ),
       ),
     );
   }
@@ -152,12 +156,8 @@ class _InsightCloud extends StatelessWidget {
     spacing: 7,
     runSpacing: 7,
     children: [
-      for (final (index, word) in words.indexed)
-        _InsightChip(
-          text: _reportWords(context, word),
-          tone: tone,
-          featured: index == 0,
-        ),
+      for (final word in words)
+        _InsightChip(text: _reportWords(context, word), tone: tone),
     ],
   );
 }
@@ -410,7 +410,7 @@ class _LifeStageRail extends StatelessWidget {
                             ),
                         ],
                       ),
-                      JovianIcon(
+                      Icon(
                         index == current
                             ? Icons.radio_button_checked_rounded
                             : Icons.circle,
@@ -508,11 +508,7 @@ class _WealthLeakFunnel extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              _InsightChip(
-                text: _reportWords(context, risk),
-                tone: leak,
-                featured: true,
-              ),
+              _InsightChip(text: _reportWords(context, risk), tone: tone),
             ],
           ),
         ],

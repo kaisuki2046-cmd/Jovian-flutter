@@ -1,13 +1,29 @@
 part of 'playful_report.dart';
 
-Future<Uint8List> _snapshot(GlobalKey key) async {
+Future<Uint8List> _snapshot(GlobalKey key, {Color? background}) async {
   await WidgetsBinding.instance.endOfFrame;
   final boundary =
       key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  final picture = await boundary.toImage(
+  var picture = await boundary.toImage(
     pixelRatio: math.min(3.5, 1080 / boundary.size.width),
   );
   try {
+    // The scrolling poster sits above a fixed scene. Give the exported
+    // image a solid backing without capturing the surrounding controls.
+    if (background != null) {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder)
+        ..drawColor(background, BlendMode.src)
+        ..drawImage(picture, Offset.zero, Paint());
+      final composite = recorder.endRecording();
+      try {
+        final opaque = await composite.toImage(picture.width, picture.height);
+        picture.dispose();
+        picture = opaque;
+      } finally {
+        composite.dispose();
+      }
+    }
     final bytes = await picture.toByteData(format: ui.ImageByteFormat.png);
     return bytes!.buffer.asUint8List();
   } finally {
@@ -83,8 +99,10 @@ Future<void> _showSheet(
 );
 
 class _Souvenir extends StatefulWidget {
-  const _Souvenir(this.sample);
+  const _Souvenir(this.sample, this.staffNumber, this.onRoleSelected);
   final PlayfulSample sample;
+  final String? staffNumber;
+  final Future<void> Function(String)? onRoleSelected;
   @override
   State<_Souvenir> createState() => _SouvenirState();
 }
@@ -123,7 +141,15 @@ class _SouvenirState extends State<_Souvenir> {
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: OutlinedButton(
-                onPressed: () => setState(() => _answer = option),
+                onPressed: () async {
+                  setState(() => _answer = option);
+                  if (s.souvenir != '工牌') return;
+                  try {
+                    await widget.onRoleSelected?.call(option.label);
+                  } catch (_) {
+                    if (context.mounted) _notice(context, '职位未能同步到合盘记录，请重试');
+                  }
+                },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _ink,
                   padding: const EdgeInsets.symmetric(
@@ -153,9 +179,28 @@ class _SouvenirState extends State<_Souvenir> {
           child: RepaintBoundary(
             key: _art,
             child: SizedBox(
-              width: math.min(248, MediaQuery.sizeOf(context).height * .32),
+              width: s.souvenir == '工牌'
+                  ? 360
+                  : math.min(248, MediaQuery.sizeOf(context).height * .32),
               child: FittedBox(
-                child: MediaQuery.withNoTextScaling(child: _CardArt(s, answer)),
+                child: MediaQuery.withNoTextScaling(
+                  child: s.souvenir == '工牌'
+                      ? PlayfulStaffBadge(
+                          partner: s.partner,
+                          office: s.cardTitle,
+                          portrait: Image(
+                            image: s.picture,
+                            fit: BoxFit.contain,
+                          ),
+                          role: answer.label.split('，').last,
+                          stamp: answer.stamp,
+                          footer: answer.footer,
+                          number: widget.staffNumber == null
+                              ? (s.chips ? '编号   0001' : '工号   0500')
+                              : '工号   ${widget.staffNumber}',
+                        )
+                      : _CardArt(s, answer),
+                ),
               ),
             ),
           ),
@@ -194,7 +239,6 @@ class _CardArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const red = Color(0xffce4a34);
     final slot = answer.label.split('，').last;
     return Semantics(
       label: sample.partner + '的' + sample.souvenir + '，' + answer.label,
@@ -286,33 +330,7 @@ class _CardArt extends StatelessWidget {
               top: 246,
               child: Divider(height: 1, color: Color(0xff93968b)),
             ),
-            Positioned(
-              top: 192,
-              left: 179,
-              child: Transform.rotate(
-                angle: -.21,
-                child: Container(
-                  width: 58,
-                  height: 58,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: red, width: 2),
-                  ),
-                  child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: red),
-                    ),
-                    child: Text(
-                      answer.stamp,
-                      style: _type(18, pen: true, color: red),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            Positioned(top: 192, left: 179, child: _souvenirSeal(answer.stamp)),
             Positioned(
               top: 266,
               left: 6,
@@ -328,4 +346,28 @@ class _CardArt extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _souvenirSeal(String stamp) {
+  const red = Color(0xffce4a34);
+  return Transform.rotate(
+    angle: -.21,
+    child: Container(
+      width: 58,
+      height: 58,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: red, width: 2),
+      ),
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: red),
+        ),
+        child: Text(stamp, style: _type(18, pen: true, color: red)),
+      ),
+    ),
+  );
 }

@@ -1,12 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../src/features/divination/view/daily_entry_icon.dart';
+import '../src/features/divination/view/reading_journal.dart';
 import '../src/features/divination/view/reading_report.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/ritual/tarot_deck.dart';
 import '../src/features/divination/view/tarot_cards.dart';
 import '../src/ui/tab_dock.dart';
 import '../src/ui/tab_glyph.dart';
+import '../src/ui/tab_lens_glass.dart';
 import '../src/ui/theme.dart';
 import 'support/divination_service_fixture.dart';
 
@@ -38,8 +41,34 @@ void main() {
       final viewer = find.byKey(const ValueKey('reading-report-pager'));
       final pages = tester.widget<PageView>(viewer).controller!;
       JovianTabDock dock() => tester.widget<JovianTabDock>(strip);
-      expect(dock().trayColor, theme.colorScheme.surfaceContainer);
-      expect(dock().destinations.map((tab) => (tab.icon as TabGlyph).shape), [
+      final backing = tester
+          .widget<ColoredBox>(
+            find.descendant(
+              of: strip,
+              matching: find.byKey(const ValueKey('tab-dock-solid-surface')),
+            ),
+          )
+          .color;
+      expect(backing, const Color(0x40ffffff));
+      final glass = find.descendant(
+        of: lens,
+        matching: find.byType(TabLensGlass),
+      );
+      final tint = tester.widget<TabLensGlass>(glass).tint;
+      expect(tint, const Color(0x52ba8d65));
+      final paper = find.byType(JournalPaper);
+      expect(
+        tester.getSize(paper),
+        tester.getSize(find.image(JournalPaper.tarotPaper)),
+      );
+      double liuyaoOpacity() => tester
+          .widget<Image>(find.image(JournalPaper.liuyaoPaper))
+          .opacity!
+          .value;
+      expect(liuyaoOpacity(), 0);
+      final icons = dock().destinations.map((tab) => tab.icon);
+      expect(icons, everyElement(isA<DailyEntryIcon>()));
+      expect(icons.cast<DailyEntryIcon>().map((icon) => icon.shape), [
         TabGlyphShape.oracle,
         TabGlyphShape.liuyao,
       ]);
@@ -54,12 +83,14 @@ void main() {
       await cancelled.moveTo(halfway);
       await tester.pump();
       expect(pages.page, closeTo(.5, .01));
+      expect(liuyaoOpacity(), closeTo(.5, .01));
       expect(tester.getCenter(lens).dx, closeTo(halfway.dx, 1));
       await tester.pump(const Duration(milliseconds: 300));
       expect(pages.page, closeTo(.5, .01));
       await cancelled.cancel();
       await tester.pumpAndSettle();
       expect(pages.page, 0);
+      expect(liuyaoOpacity(), 0);
       expect(dock().selected, 0);
 
       final drag = await tester.startGesture(tarot);
@@ -70,9 +101,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(pages.page, 1);
       expect(dock().selected, 1);
+      expect(liuyaoOpacity(), 1);
+      expect(tester.widget<TabLensGlass>(glass).tint, tint);
       await tester.drag(viewer, const Offset(258, 0));
       await tester.pumpAndSettle();
       expect(dock().selected, 0);
+      expect(liuyaoOpacity(), 0);
       expect(tester.getCenter(lens).dx, closeTo(tarot.dx, 1));
       expect(tester.takeException(), isNull);
     },

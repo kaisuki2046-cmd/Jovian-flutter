@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/ritual/local_tarot.dart';
+import '../src/features/divination/view/reading_journal.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/tarot_cards.dart';
 import 'support/divination_service_fixture.dart';
@@ -42,6 +43,8 @@ void main() {
       expect(original.tarotOnly, isTrue);
       expect(online.reading, isNull);
       expect(find.text('塔罗解读'), findsOneWidget);
+      expect(find.image(JournalPaper.tarotPaper), findsOneWidget);
+      expect(find.image(JournalPaper.liuyaoPaper), findsNothing);
       expect(find.text('重新洗牌'), findsNothing);
       expect(find.text('更多'), findsNothing);
       await tester.tap(find.byTooltip('关闭报告'));
@@ -83,6 +86,38 @@ void main() {
       await tester.tap(find.text('更多').first);
       await tester.pumpAndSettle();
       expect(find.text('牌面'), findsOneWidget);
+      TextStyle? styleOf(Finder finder) => tester
+          .widget<Text>(
+            find
+                .descendant(
+                  of: find.byType(ReadingReportDialog),
+                  matching: finder,
+                )
+                .first,
+          )
+          .style;
+      final title = styleOf(find.text('塔罗解读'))!;
+      final date = styleOf(find.byKey(const ValueKey('report-date')))!;
+      expect(title.fontSize, 26);
+      expect(date.fontSize, 16);
+      expect(date.fontFeatures, contains(const FontFeature.liningFigures()));
+      for (final style in [
+        title,
+        date,
+        for (final content in [
+          '01',
+          '02',
+          '03',
+          '现状',
+          cards.first.face.card.name,
+          cards.first.face.plainMeaning,
+          cards.first.face.traditionalMeaning,
+        ])
+          styleOf(find.text(content))!,
+      ]) {
+        expect(style.fontFamily, 'GrenzeGotisch');
+        expect(style.fontFamilyFallback?.first, 'JovianTarotGothic');
+      }
       expect(find.text(cards.first.face.traditionalMeaning), findsOneWidget);
       expect(find.text(cards.last.face.traditionalMeaning), findsNothing);
       expect(find.text('更多'), findsNWidgets(2));

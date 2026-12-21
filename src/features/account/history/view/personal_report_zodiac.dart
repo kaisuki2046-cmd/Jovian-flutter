@@ -69,7 +69,7 @@ const _samplePlacements = <_Placement>[
     label: '金星',
     prefix: '金星',
     sign: '双鱼',
-    color: Color(0xffcbd5e1),
+    color: Color(0xffe4617c),
     icon: Icons.favorite_border_rounded,
   ),
   (
@@ -554,9 +554,7 @@ class _DeckArrow extends StatelessWidget {
     tooltip: context.uiLabel(back ? '上一张星座卡' : '下一张星座卡'),
     onPressed: onPressed,
     iconSize: 17,
-    icon: JovianIcon(
-      back ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-    ),
+    icon: Icon(back ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
   );
 }
 

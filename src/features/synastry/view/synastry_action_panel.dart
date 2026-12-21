@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/reading_glass.dart';
 import '../../../ui/interface_language.dart';
-import '../../../ui/theme.dart'
-    show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
+import '../../../ui/theme.dart' show jovianTabToolbarHeight;
 
 IconData synastryShareIcon(BuildContext context) =>
     Theme.of(context).platform == TargetPlatform.android
@@ -39,8 +38,8 @@ class SynastryModeButton extends StatelessWidget {
     buttonKey: ValueKey(playful ? 'synastry-people' : 'synastry-items'),
     onPressed: onPressed,
     label: playful ? '双人合盘' : '趣味合盘',
-    icon: playful ? Icons.people_outline_rounded : Icons.auto_awesome_rounded,
-    iconColor: playful ? const Color(0xffffd98e) : const Color(0xff9277b1),
+    icon: Icons.chevron_left_rounded,
+    iconAlignment: IconAlignment.start,
   );
 }
 
@@ -50,14 +49,14 @@ class _SynastryPill extends StatelessWidget {
     required this.label,
     required this.icon,
     this.buttonKey,
-    this.iconColor,
+    this.iconAlignment = IconAlignment.end,
   });
 
   final VoidCallback? onPressed;
   final String label;
   final IconData icon;
   final Key? buttonKey;
-  final Color? iconColor;
+  final IconAlignment iconAlignment;
 
   @override
   Widget build(BuildContext context) {
@@ -78,13 +77,11 @@ class _SynastryPill extends StatelessWidget {
         backgroundColor: Colors.transparent,
         shape: const StadiumBorder(),
       ).copyWith(backgroundBuilder: FrostedButton.toolbarPill.clearLayer),
-      iconAlignment: IconAlignment.end,
+      iconAlignment: iconAlignment,
       icon: JovianIcon(
         icon,
-        size: isModeSwitch
-            ? jovianTabToolbarActionMetrics(context).iconSize
-            : 16,
-        color: iconColor,
+        size: 16,
+        color: isModeSwitch ? theme.colorScheme.onSurfaceVariant : null,
       ),
       label: UiText(
         label,

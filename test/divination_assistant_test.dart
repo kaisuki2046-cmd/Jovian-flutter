@@ -98,56 +98,70 @@ void main() {
   }
 
   testWidgets(
-    'the loading module stays centered while the assistant follows the fill',
+    'loading ring and percentage advance together around the original assistant',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(320, 680));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: GuideReportDelivery())),
       );
-      final track = find.byKey(const ValueKey('guide-report-progress'));
-      final fill = find.byKey(const ValueKey('guide-report-progress-fill'));
+      final ring = find.byKey(const ValueKey('guide-report-progress'));
       final assistant = find.byKey(const ValueKey('guide-report-assistant'));
-      final module = find.byKey(const ValueKey('guide-report-loading'));
-      expect(tester.getCenter(module), const Offset(160, 340));
-      expect(tester.getCenter(track), const Offset(160, 340));
-      var previous = tester.getRect(fill);
-      expect(tester.getCenter(assistant).dx, closeTo(previous.right, .1));
-      for (final elapsed in [2, 3, 6, 20]) {
+      var previous = 0;
+      for (final elapsed in [0, 2, 3, 6, 20]) {
         await tester.pump(Duration(seconds: elapsed));
-        final current = tester.getRect(fill);
-        expect(current.left, tester.getRect(track).left);
-        expect(current.right, greaterThan(previous.right));
-        expect(current.right, lessThan(tester.getRect(track).right));
-        expect(tester.getCenter(module), const Offset(160, 340));
-        expect(tester.getCenter(track), const Offset(160, 340));
-        expect(tester.getCenter(assistant).dx, closeTo(current.right, 4.1));
+        final current =
+            (tester.widget<CircularProgressIndicator>(ring).value! * 100)
+                .round();
+        expect(current, greaterThan(previous));
+        expect(find.text('$current%'), findsOneWidget);
         expect(
-          tester.getBottomLeft(assistant).dy,
-          lessThan(tester.getTopLeft(track).dy),
+          tester.getCenter(assistant).dx,
+          closeTo(tester.getCenter(ring).dx, .1),
+        );
+        expect(
+          tester.getCenter(assistant).dy,
+          closeTo(
+            tester.getCenter(ring).dy,
+            tester.getSize(ring).height * .035,
+          ),
+        );
+        expect(
+          tester.getRect(find.text('$current%')).top,
+          greaterThan(tester.getRect(ring).bottom),
         );
         previous = current;
       }
-      await tester.pump(const Duration(milliseconds: 16750));
-      expect(tester.getRect(fill), previous);
-      final offsets = [tester.getCenter(assistant).dy];
-      for (var sample = 0; sample < 16; sample++) {
-        await tester.pump(const Duration(milliseconds: 250));
-        final position = tester.getCenter(assistant);
-        expect(position.dx, closeTo(previous.right, 4.1));
-        expect((position.dy - offsets.last).abs(), lessThan(.7));
-        offsets.add(position.dy);
-      }
-      expect(offsets[12], closeTo(offsets.first, .1));
-      offsets.sort();
-      expect(offsets.last - offsets.first, greaterThan(2.2));
-      expect(tester.getRect(fill), previous);
+      expect(previous, 94);
+      await tester.pump(const Duration(milliseconds: 200));
+      final resting = tester.getCenter(assistant);
+      await tester.pump(const Duration(milliseconds: 450));
+      final peak = tester.getCenter(assistant);
+      expect(peak.dx, closeTo(resting.dx, .01));
+      expect(
+        resting.dy - peak.dy,
+        closeTo(tester.getSize(ring).height * .045, .01),
+      );
+      expect(
+        tester.getTopRight(assistant).dy,
+        closeTo(tester.getTopLeft(assistant).dy, .01),
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(tester.getCenter(assistant).dy, closeTo(resting.dy, .01));
+      final normal = tester.getRect(assistant);
+      await tester.pump(const Duration(milliseconds: 75));
+      final compressed = tester.getRect(assistant);
+      expect(compressed.center.dx, closeTo(normal.center.dx, .01));
+      expect(compressed.width, greaterThan(normal.width));
+      expect(compressed.height / normal.height, closeTo(.95875, .001));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(tester.getRect(assistant).height, greaterThan(normal.height));
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(tester.getRect(assistant).height, closeTo(normal.height, .01));
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  testWidgets('report tips cycle beneath the centered bar on phone layouts', (
+  testWidgets('report tips cycle above the ring on phone layouts', (
     tester,
   ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -176,17 +190,17 @@ void main() {
           home: const Scaffold(body: GuideReportDelivery()),
         ),
       );
-      expect(tester.getCenter(bar), size.center(Offset.zero));
+      expect(tester.getCenter(bar).dx, closeTo(size.width / 2, .01));
       expect(
         tester.getRect(assistant).bottom,
-        lessThan(tester.getRect(bar).top),
+        lessThan(tester.getRect(bar).bottom),
       );
       for (var cycle = 0; cycle < 4; cycle++) {
         final index = cycle % 3;
         expect(tip(index), findsOneWidget);
         final hint = tester.getRect(tip(index));
         expect(hint.center.dx, closeTo(size.width / 2, .01));
-        expect(hint.top, greaterThan(tester.getRect(bar).bottom));
+        expect(hint.bottom, lessThan(tester.getRect(bar).top));
         expect(hint.bottom, lessThan(size.height - 34));
         if (cycle == 3) break;
         await tester.pump(Duration(milliseconds: cycle == 0 ? 9900 : 9600));

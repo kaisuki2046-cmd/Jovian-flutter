@@ -5,6 +5,7 @@ import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/macaron_palette.dart';
 import '../../../ui/report_body.dart';
+import '../../../ui/report_glass_surface.dart';
 import '../../../ui/reading_theme.dart' show jovianCardGap, jovianItemGap;
 import '../../../ui/theme.dart';
 import '../../account/account.dart';
@@ -192,12 +193,14 @@ class _FortuneSessionState extends State<_FortuneSession> {
         ),
       );
       if (widget.embedded) return content;
+      final background = reportBackground(Theme.of(context).colorScheme);
       return Scaffold(
         // The note deck is still painted underneath during push and pop.
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: background,
         appBar: jovianTabToolbar(
           context,
           label: '运势',
+          backgroundColor: background,
           automaticallyImplyLeading: true,
           actions: [
             SizedBox(
@@ -672,7 +675,6 @@ class _PreviewCard extends StatelessWidget {
           if (current.tenGod case final god?)
             Text('${context.uiLabel('与本命日干的关系')} $god'),
           ExpansionTile(
-            trailing: const JovianExpansionIcon(),
             key: const PageStorageKey('fortune-cycle-changes'),
             tilePadding: EdgeInsets.zero,
             title: const UiText('查看周期变化'),

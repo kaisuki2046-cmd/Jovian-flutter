@@ -573,6 +573,11 @@ class SynastryPageController extends ChangeNotifier {
     }
     notifyListeners();
     final artwork = SynastryBookArtStore(scope);
+    unawaited(
+      artwork
+          .setStyle(id, null, () => _archiveCurrent(scope))
+          .catchError((Object _) {}),
+    );
     for (final part in SynastryBookArt.values) {
       unawaited(
         artwork

@@ -8,6 +8,7 @@ import '../../../ui/interface_language.dart';
 import '../requests/guide_forecast.dart';
 import 'guide_weather.dart';
 import 'jelly_assistant.dart';
+import 'jelly_wardrobe.dart';
 
 const _lines = {
   JellyExpression.laugh: ['嘿嘿，又见到你啦！', '今天也想和你聊聊天！'],
@@ -222,6 +223,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
       },
       child: JellyAssistant(
         key: const ValueKey('guide-assistant-head'),
+        outfit: JellyWardrobe.of(context),
         greeting: _greetingFace,
         sunlit: widget.weather.sky == GuideSky.sun,
         precipitation: switch (widget.weather.sky) {

@@ -130,6 +130,30 @@ final _brush = List.generate(3, (layer) {
   return dots;
 });
 
+/// Keep the ornamental leaves matte while the central dial animates.
+void paintOrnamentTint(
+  Canvas canvas,
+  Rect bounds,
+  Color ink,
+  Color glow, {
+  required bool selected,
+}) {
+  final palette = _pastelFoil(glow, ink);
+  canvas.drawRect(
+    bounds,
+    Paint()
+      ..blendMode = BlendMode.srcIn
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: selected
+            ? [palette.shade, palette.body, palette.shade]
+            : [ink, glow, _mix(ink, glow, .44), ink, glow],
+        tileMode: TileMode.mirror,
+      ).createShader(bounds),
+  );
+}
+
 /// Paint onto the existing alpha mask so that the negative space stays clear.
 void paintSynastryLight(
   Canvas canvas,

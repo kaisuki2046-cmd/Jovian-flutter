@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
+import '../../../ui/report_glass_surface.dart';
 import '../../../ui/reading_theme.dart';
 import '../../account/account.dart';
 import '../control/fortune_page_controller.dart';
@@ -96,49 +97,50 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
     BuildContext context,
     ReportEntry entry,
     ReportHistoryController history,
-  ) =>
-      Scaffold(
-        appBar: jovianTabToolbar(
-          context,
-          label: '运势解读',
-          automaticallyImplyLeading: true,
-        ),
-        body: SafeArea(
-          top: false,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([widget.account, history]),
-            builder: (context, _) {
-              if (!_hasScope || history.locked) return _unavailable;
-              if (history.detailError case final error?) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      UiText(error),
-                      TextButton(
-                        onPressed: () => history.select(entry.id),
-                        child: const UiText('重试读取'),
-                      ),
-                    ],
+  ) => Scaffold(
+    backgroundColor: reportBackground(Theme.of(context).colorScheme),
+    appBar: jovianTabToolbar(
+      context,
+      label: '运势解读',
+      backgroundColor: reportBackground(Theme.of(context).colorScheme),
+      automaticallyImplyLeading: true,
+    ),
+    body: SafeArea(
+      top: false,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([widget.account, history]),
+        builder: (context, _) {
+          if (!_hasScope || history.locked) return _unavailable;
+          if (history.detailError case final error?) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UiText(error),
+                  TextButton(
+                    onPressed: () => history.select(entry.id),
+                    child: const UiText('重试读取'),
                   ),
-                );
-              }
-              if (history.report case final report?) {
-                return _SavedFortuneReport(
-                  key: ValueKey(report.entry.id),
-                  report: report,
-                  fortune: widget.fortune,
-                );
-              }
-              return Center(
-                child: CircularProgressIndicator(
-                  semanticsLabel: context.uiLabel('正在读取运势报告'),
-                ),
-              );
-            },
-          ),
-        ),
-      );
+                ],
+              ),
+            );
+          }
+          if (history.report case final report?) {
+            return _SavedFortuneReport(
+              key: ValueKey(report.entry.id),
+              report: report,
+              fortune: widget.fortune,
+            );
+          }
+          return Center(
+            child: CircularProgressIndicator(
+              semanticsLabel: context.uiLabel('正在读取运势报告'),
+            ),
+          );
+        },
+      ),
+    ),
+  );
 
   @override
   void dispose() {
@@ -200,7 +202,7 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
             if (!history.loading && page.entries.isEmpty)
               const UiText('暂无已保存的运势报告。'),
             for (final entry in page.entries)
-              Card(
+              _ArchiveCard(
                 child: ListTile(
                   leading: const JovianIcon(Icons.article_outlined),
                   title: Text(entry.title),
@@ -241,6 +243,23 @@ bool _ownsScope(AccountController account, String scope) =>
     !account.sessionChanging && account.authorizedSession?.scope == scope;
 
 const _unavailable = Center(child: UiText('当前账号会话已变化，请返回周期运势。'));
+
+class _ArchiveCard extends StatelessWidget {
+  const _ArchiveCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (Theme.of(context).brightness == Brightness.dark) {
+      return Card(child: child);
+    }
+    return Padding(
+      padding: const EdgeInsets.all(4),
+      child: ReportGlassSurface(translucent: true, child: child),
+    );
+  }
+}
 
 class FortuneArchiveDates extends StatefulWidget {
   const FortuneArchiveDates({
@@ -320,7 +339,7 @@ class _SavedFortuneReportState extends State<_SavedFortuneReport> {
         FortuneArchiveDates(report: report, fortune: widget.fortune),
         UiText('已存档', style: theme.bodySmall),
         const SizedBox(height: 12),
-        Card(
+        _ArchiveCard(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: ReportBody(report.body),

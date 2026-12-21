@@ -10,13 +10,21 @@ import '../../../ui/jovian_icon.dart';
 import '../control/playful_download.dart';
 import '../model/playful_sample.dart';
 import '../model/playful_rarity.dart';
+import 'synastry_night_scene.dart' show SynastryReportGarden;
 export '../model/playful_sample.dart' show playfulSamples;
 
 part 'playful_illustration.dart';
+part 'playful_journal.dart';
 part 'playful_stamp.dart';
 part 'playful_souvenir.dart';
+part 'playful_staff_badge.dart';
 
 const _ink = Color(0xff1d2026);
+const _readingPaper = BoxDecoration(
+  color: Color(0xd1fffcff),
+  borderRadius: BorderRadius.all(Radius.circular(18)),
+  border: Border.fromBorderSide(BorderSide(color: Color(0xcaffffff))),
+);
 const _sun = Color(0xffffe777);
 const _white = Color(0xffffffff);
 final _paperTheme = ThemeData(
@@ -56,14 +64,18 @@ TextStyle _type(
   letterSpacing: 0,
 );
 
-/// Push one fully local report. The caller owns the sample sequence.
+/// One local reading, presented in a dialog or in the archive.
 class PlayfulReport extends StatefulWidget {
   const PlayfulReport({
     super.key,
     required this.report,
     this.fromHistory = false,
+    this.staffNumber,
+    this.onRoleSelected,
   });
   final bool fromHistory;
+  final String? staffNumber;
+  final Future<void> Function(String)? onRoleSelected;
   final PlayfulSample report;
 
   @override
@@ -98,7 +110,10 @@ class _PlayfulReportState extends State<PlayfulReport> {
     _sharing = true;
     try {
       await precacheImage(sample.picture, context);
-      final bytes = await _snapshot(_poster);
+      final bytes = await _snapshot(
+        _poster,
+        background: const Color(0xfff0effc),
+      );
       if (!mounted) return;
       await _showSheet(
         context,
@@ -152,260 +167,242 @@ class _PlayfulReportState extends State<PlayfulReport> {
     final short = MediaQuery.sizeOf(context).height < 745;
     final gap = short ? 8.0 : 16.0;
     return Scaffold(
-      backgroundColor: _white,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
-                        onPressed: () => Navigator.pop(context),
-                        icon: const JovianIcon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 19,
-                          color: _ink,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          '趣味合盘',
-                          style: _type(14),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _share,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _ink,
-                          side: const BorderSide(color: _ink),
-                          padding: const EdgeInsets.symmetric(horizontal: 13),
-                          minimumSize: const Size(68, 34),
-                        ),
-                        icon: const JovianIcon(Icons.ios_share_rounded, size: 17),
-                        label: Text('分享', style: _type(14)),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: Colors.transparent,
+      body: SynastryReportGarden(
+        fromHistory: widget.fromHistory,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
                       children: [
-                        RepaintBoundary(
-                          key: _poster,
-                          child: ColoredBox(
+                        IconButton(
+                          tooltip: widget.fromHistory ? '返回合盘记录' : '关闭',
+                          onPressed: () => Navigator.pop(context),
+                          icon: JovianIcon(
+                            widget.fromHistory
+                                ? Icons.arrow_back_ios_new_rounded
+                                : Icons.close_rounded,
+                            size: 19,
                             color: _white,
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(22, gap, 22, gap),
-                              child: Column(
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const JovianIcon(
-                                        Icons.auto_awesome,
-                                        color: _ink,
-                                        size: 16,
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Flexible(
-                                        child: Wrap(
-                                          alignment: WrapAlignment.center,
-                                          children: [
-                                            _Highlight(
-                                              '我 × ' + sample.partner,
-                                              16,
-                                              sample.tint,
-                                            ),
-                                            Text(
-                                              ' 的合盘报告',
-                                              style: _type(
-                                                16,
-                                                weight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 7),
-                                      const JovianIcon(
-                                        Icons.auto_awesome,
-                                        color: _ink,
-                                        size: 16,
-                                      ),
-                                    ],
-                                  ),
-                                  SizedBox(height: gap * .8),
-                                  _StampedTitle(sample, compact: short),
-                                  SizedBox(height: gap),
-                                  _Illustration(sample),
-                                  SizedBox(height: gap * 1.25),
-                                  Text(
-                                    outcome.setup,
-                                    style: _type(16),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  _Highlight(outcome.punch, 16, _sun),
-                                  SizedBox(height: gap + 3),
-                                  const SizedBox(
-                                    height: 2,
-                                    width: double.infinity,
-                                    child: CustomPaint(painter: _Perforation()),
-                                  ),
-                                  SizedBox(height: gap * .5),
-                                  Row(
-                                    children: [
-                                      const JovianIcon(
-                                        Icons.pie_chart_outline_rounded,
-                                        size: 22,
-                                        color: _ink,
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Expanded(
-                                        child: Text(
-                                          '关系成分表',
-                                          style: _type(
-                                            17,
-                                            weight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      TextButton(
-                                        onPressed: _toggleReading,
-                                        style: TextButton.styleFrom(
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          minimumSize: const Size(0, 40),
-                                          padding: EdgeInsets.zero,
-                                          foregroundColor: sample.accent,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              _expanded ? '收起解读' : '合盘解读',
-                                              style: _type(
-                                                13,
-                                                color: sample.accent,
-                                              ),
-                                            ),
-                                            JovianIcon(
-                                              _expanded
-                                                  ? Icons.expand_less_rounded
-                                                  : Icons.expand_more_rounded,
-                                              size: 18,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  for (int i = 0; i < sample.meters.length; i++)
-                                    _Meter(
-                                      sample.meters[i],
-                                      outcome.values[i],
-                                      sample.fills[i],
-                                      i,
-                                      short,
-                                    ),
-                                ],
-                              ),
-                            ),
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 22),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (_expanded)
-                                _Details(
-                                  key: _reading,
-                                  sample: sample,
-                                  selected: _outcome,
-                                  select: (i) => setState(() => _outcome = i),
-                                  close: _toggleReading,
-                                ),
-                              Material(
-                                color: sample.wash,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(15),
-                                  side: BorderSide(
-                                    color: sample.accent.withValues(alpha: .22),
-                                  ),
-                                ),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(15),
-                                  onTap: () => _showSheet(
-                                    context,
-                                    sample.sheetTitle,
-                                    (_) => _Souvenir(sample),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Image(
-                                          image: sample.picture,
-                                          width: 30,
-                                          height: 32,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            sample.hook,
-                                            style: _type(14),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          sample.cta,
-                                          style: _type(
-                                            14,
-                                            color: sample.accent,
-                                          ),
-                                        ),
-                                        JovianIcon(
-                                          Icons.chevron_right_rounded,
-                                          color: sample.accent,
-                                          size: 18,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: gap),
-                            ],
+                        Expanded(
+                          child: Text(
+                            '趣味合盘',
+                            style: _type(14, color: _white),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _share,
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: const Color(0x82191436),
+                            foregroundColor: _white,
+                            side: const BorderSide(color: _white),
+                            padding: const EdgeInsets.symmetric(horizontal: 13),
+                            minimumSize: const Size(68, 34),
+                          ),
+                          icon: const JovianIcon(
+                            Icons.ios_share_rounded,
+                            size: 17,
+                          ),
+                          label: Text('分享', style: _type(14, color: _white)),
                         ),
                       ],
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 7, 22, 12),
-                  child: _YellowButton(
-                    widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
-                    widget.fromHistory
-                        ? Icons.history_rounded
-                        : Icons.replay_rounded,
-                    () => Navigator.pop(context),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          RepaintBoundary(
+                            key: _poster,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _Journal(sample, outcome),
+                                Container(
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                  ),
+                                  decoration: _readingPaper,
+                                  padding: EdgeInsets.fromLTRB(11, 0, 11, gap),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const JovianIcon(
+                                            Icons.pie_chart_outline_rounded,
+                                            size: 22,
+                                            color: _ink,
+                                          ),
+                                          const SizedBox(width: 7),
+                                          Expanded(
+                                            child: Text(
+                                              '关系成分表',
+                                              style: _type(
+                                                17,
+                                                weight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                          TextButton(
+                                            onPressed: _toggleReading,
+                                            style: TextButton.styleFrom(
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              minimumSize: const Size(0, 40),
+                                              padding: EdgeInsets.zero,
+                                              foregroundColor: sample.accent,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  _expanded ? '收起解读' : '合盘解读',
+                                                  style: _type(
+                                                    13,
+                                                    color: sample.accent,
+                                                  ),
+                                                ),
+                                                JovianIcon(
+                                                  _expanded
+                                                      ? Icons
+                                                            .expand_less_rounded
+                                                      : Icons
+                                                            .expand_more_rounded,
+                                                  size: 18,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      for (
+                                        int i = 0;
+                                        i < sample.meters.length;
+                                        i++
+                                      )
+                                        _Meter(
+                                          sample.meters[i],
+                                          outcome.values[i],
+                                          sample.fills[i],
+                                          i,
+                                          short,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_expanded)
+                                  Container(
+                                    decoration: _readingPaper,
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: _Details(
+                                      key: _reading,
+                                      sample: sample,
+                                      selected: _outcome,
+                                      select: (i) =>
+                                          setState(() => _outcome = i),
+                                      close: _toggleReading,
+                                    ),
+                                  ),
+                                Material(
+                                  color: sample.wash,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(15),
+                                    side: BorderSide(
+                                      color: sample.accent.withValues(
+                                        alpha: .22,
+                                      ),
+                                    ),
+                                  ),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(15),
+                                    onTap: () => _showSheet(
+                                      context,
+                                      sample.sheetTitle,
+                                      (_) => _Souvenir(
+                                        sample,
+                                        widget.staffNumber,
+                                        widget.onRoleSelected,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Image(
+                                            image: sample.picture,
+                                            width: 30,
+                                            height: 32,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              sample.hook,
+                                              style: _type(14),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            sample.cta,
+                                            style: _type(
+                                              14,
+                                              color: sample.accent,
+                                            ),
+                                          ),
+                                          JovianIcon(
+                                            Icons.chevron_right_rounded,
+                                            color: sample.accent,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(height: gap),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 7, 22, 12),
+                    child: _YellowButton(
+                      widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
+                      widget.fromHistory
+                          ? Icons.history_rounded
+                          : Icons.replay_rounded,
+                      () => Navigator.pop(context),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

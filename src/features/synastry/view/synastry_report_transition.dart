@@ -38,13 +38,40 @@ Color nextSynastryOrbColor() {
 class SynastryArchiveCardFlight {
   const SynastryArchiveCardFlight({
     required this.bounds,
-    required this.background,
-    required this.preview,
+    required this.binding,
+    required this.cover,
   });
 
   final ValueGetter<Rect> bounds;
-  final CustomPainter background;
-  final Widget preview;
+  final Color binding;
+  final Widget cover;
+}
+
+class SynastryReportDialogRoute extends RawDialogRoute<void> {
+  SynastryReportDialogRoute({
+    required super.pageBuilder,
+    required super.barrierLabel,
+    required super.barrierColor,
+    required super.transitionDuration,
+    required super.transitionBuilder,
+    required this.flyOnClose,
+    this.shrinkToCard = false,
+  });
+
+  final bool flyOnClose;
+  final bool shrinkToCard;
+
+  @override
+  Duration get reverseTransitionDuration {
+    if (shrinkToCard) return synastryArchiveCloseDuration;
+    if (flyOnClose) return synastryReportDismissDuration;
+    return super.reverseTransitionDuration;
+  }
+
+  @override
+  Curve get barrierCurve => flyOnClose
+      ? const Interval(.63, 1, curve: Curves.easeIn)
+      : super.barrierCurve;
 }
 
 class SynastryReportTransition extends StatelessWidget {
@@ -53,6 +80,7 @@ class SynastryReportTransition extends StatelessWidget {
     required this.animation,
     required this.historyTarget,
     required this.orbColor,
+    this.openingButton,
     this.archiveCard,
     this.fullScreen = false,
     required this.child,
@@ -61,6 +89,7 @@ class SynastryReportTransition extends StatelessWidget {
   final Animation<double> animation;
   final ValueGetter<Offset?>? historyTarget;
   final Color? orbColor;
+  final Rect? openingButton;
   final SynastryArchiveCardFlight? archiveCard;
   final bool fullScreen;
   final Widget child;
@@ -132,12 +161,27 @@ class SynastryReportTransition extends StatelessWidget {
                     _collapseEnd,
                     curve: Curves.easeInCubic,
                   ).transform(elapsed);
-            final opacity = target == null
+            final button = openingButton;
+            final unfolding = button != null && (!closing || target == null);
+            final opacity = unfolding
+                ? const Interval(
+                    0,
+                    .32,
+                    curve: Curves.easeOut,
+                  ).transform(animation.value)
+                : target == null
                 ? Curves.easeOut.transform(animation.value)
                 : 1 - const Interval(.22, .96).transform(collapse);
             final orb = Rect.fromCircle(center: panel.center, radius: 24);
-            final paperBounds = Rect.lerp(panel, orb, collapse)!;
-
+            // Cover the growing window without stretching the report text.
+            final paperBounds = unfolding
+                ? Rect.lerp(
+                    button,
+                    panel,
+                    Curves.easeInOutCubic.transform(animation.value),
+                  )!
+                : Rect.lerp(panel, orb, collapse)!;
+            final revealing = unfolding && animation.value < 1;
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -145,17 +189,23 @@ class SynastryReportTransition extends StatelessWidget {
                   Positioned.fromRect(
                     rect: paperBounds,
                     child: IgnorePointer(
-                      ignoring: closing,
+                      ignoring: closing || revealing,
                       child: ExcludeSemantics(
                         excluding: closing,
                         child: Opacity(
                           opacity: opacity,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(24),
-                            clipBehavior: collapse == 0
+                            key: openingButton == null
+                                ? null
+                                : const ValueKey('playful-opening-window'),
+                            clipBehavior: collapse == 0 && !revealing
                                 ? Clip.none
                                 : Clip.antiAlias,
-                            child: FittedBox(fit: BoxFit.fill, child: paper),
+                            child: FittedBox(
+                              fit: unfolding ? BoxFit.cover : BoxFit.fill,
+                              child: paper,
+                            ),
                           ),
                         ),
                       ),
@@ -200,15 +250,6 @@ class SynastryReportTransition extends StatelessWidget {
     Offset safeInset,
   ) {
     final moving = animation.status != AnimationStatus.completed;
-    final progress = Curves.easeInOutCubic.transform(animation.value);
-    final noteInk =
-        1 -
-        const Interval(.14, .43, curve: Curves.easeInOut).transform(progress);
-    final reveal = const Interval(
-      .43,
-      .82,
-      curve: Curves.easeInOut,
-    ).transform(progress);
     var origin = panel;
     if (moving) {
       final bounds = card.bounds();
@@ -229,33 +270,74 @@ class SynastryReportTransition extends StatelessWidget {
         local(bounds.bottomRight),
       );
     }
+    // Bring the spine to the middle of the spread, then move into the right
+    // page. Both phases use the route clock so a back gesture can reverse them.
+    final t = animation.value;
+    final lift = const Interval(0, .52, curve: Curves.easeInOut).transform(t);
+    final zoom = const Interval(.42, 1, curve: Curves.easeInOut).transform(t);
+    final half = math.min(panel.width * .46, panel.height * .56);
+    final spread = Rect.fromLTWH(
+      panel.center.dx,
+      panel.center.dy - half * .68,
+      half,
+      half * 1.36,
+    );
+    final bounds = Rect.lerp(Rect.lerp(origin, spread, lift), panel, zoom)!;
+    final cover = const Interval(
+      .10,
+      .64,
+      curve: Curves.easeInOutSine,
+    ).transform(t);
+    final leaf = const Interval(
+      .30,
+      .81,
+      curve: Curves.easeInOutSine,
+    ).transform(t);
+    final radius = BorderRadius.circular(7 + 17 * zoom);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final sheet = dark ? const Color(0xff39363b) : const Color(0xfffffaf0);
+    final jacket = _bookCover(card, origin.size, bounds.width, cover, sheet);
+
     return Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fromRect(
           key: const ValueKey('synastry-archive-card-flight'),
-          rect: Rect.lerp(origin, panel, progress)!,
+          rect: bounds,
           child: IgnorePointer(
             ignoring: moving,
             child: ExcludeSemantics(
               excluding: moving,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8 + 16 * progress),
-                clipBehavior: moving ? Clip.antiAlias : Clip.none,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (reveal < 1)
-                      CustomPaint(
-                        painter: card.background,
-                        child: Opacity(opacity: noteInk, child: card.preview),
-                      ),
-                    Opacity(
-                      opacity: reveal,
-                      child: FittedBox(fit: BoxFit.fill, child: paper),
+              child: Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
+                children: [
+                  ClipRRect(
+                    borderRadius: radius,
+                    clipBehavior: moving ? Clip.antiAlias : Clip.none,
+                    child: FittedBox(
+                      alignment: Alignment.topCenter,
+                      fit: BoxFit.cover,
+                      child: RepaintBoundary(child: paper),
                     ),
-                  ],
-                ),
+                  ),
+                  if (moving)
+                    Opacity(
+                      opacity: 1 - const Interval(.72, .98).transform(t),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        fit: StackFit.expand,
+                        children: [
+                          if (cover >= .5) jacket,
+                          CustomPaint(
+                            key: const ValueKey('synastry-turning-page'),
+                            painter: _TurningPage(cover, leaf, sheet),
+                          ),
+                          if (cover < .5) jacket,
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -263,6 +345,119 @@ class SynastryReportTransition extends StatelessWidget {
       ],
     );
   }
+
+  Widget _bookCover(
+    SynastryArchiveCardFlight card,
+    Size size,
+    double width,
+    double turn,
+    Color sheet,
+  ) {
+    final front = turn < .5;
+    final inside = Color.lerp(card.binding, sheet, .68)!;
+    return Transform(
+      key: const ValueKey('synastry-book-cover'),
+      alignment: Alignment.centerLeft,
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, -.27 / width)
+        ..rotateY(-math.pi * turn),
+      child: front
+          ? FittedBox(
+              fit: BoxFit.fill,
+              child: SizedBox.fromSize(size: size, child: card.cover),
+            )
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: card.binding, width: 4),
+                gradient: LinearGradient(
+                  colors: [
+                    Color.lerp(inside, Colors.black, .18)!,
+                    inside,
+                    sheet,
+                    inside,
+                  ],
+                  stops: const [0, .10, .84, 1],
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x40211a1c),
+                    blurRadius: 9,
+                    offset: Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: const Center(
+                child: Icon(
+                  Icons.join_inner_rounded,
+                  size: 34,
+                  color: Color(0x889e8052),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+// The free edge rises and bends independently of the rigid front cover.
+class _TurningPage extends CustomPainter {
+  const _TurningPage(this.cover, this.turn, this.sheet);
+
+  final double cover, turn;
+  final Color sheet;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final angle = math.pi * turn;
+    final reach = w * math.cos(angle);
+    final curl = math.min(w * .15 * math.sin(angle), reach.abs() * .48);
+    final page = Path()
+      ..moveTo(0, 1)
+      ..quadraticBezierTo(reach * .42, -curl, reach - curl * .35, 1)
+      ..quadraticBezierTo(reach + curl * .30, h * .5, reach + curl * .35, h - 2)
+      ..quadraticBezierTo(reach * .42, h + curl, 0, h - 2)
+      ..close();
+    canvas.drawShadow(page, const Color(0x80221514), 2 + curl * .22, false);
+    final tint = Color.lerp(sheet, Colors.black, .15)!;
+    final light = Color.lerp(sheet, Colors.white, .10)!;
+    canvas.drawPath(
+      page,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            tint,
+            sheet,
+            light,
+            Color.lerp(sheet, tint, math.sin(angle))!,
+          ],
+          stops: const [0, .12, .74, 1],
+          begin: turn < .5 ? Alignment.centerLeft : Alignment.centerRight,
+          end: turn < .5 ? Alignment.centerRight : Alignment.centerLeft,
+        ).createShader(page.getBounds()),
+    );
+    // The moving shadow contracts to the gutter as the pages settle.
+    final shadow = Rect.fromLTWH(
+      0,
+      0,
+      w * (.065 + .64 * math.sin(math.pi * cover)),
+      h,
+    );
+    final shade = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0x33000000), Colors.transparent],
+      ).createShader(shadow);
+    if (turn < .5) {
+      canvas.drawPath(page, shade);
+    } else {
+      canvas.drawRect(shadow, shade);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TurningPage old) =>
+      (cover, turn, sheet) != (old.cover, old.turn, old.sheet);
 }
 
 Widget _historyIconGlow(

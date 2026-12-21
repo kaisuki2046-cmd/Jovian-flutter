@@ -8,6 +8,7 @@ import '../../../ui/reading_glass.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
+import '../../../ui/tab_dock.dart' show tabDockHeightWithSafeArea;
 import '../../../ui/theme.dart'
     show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 import '../../account/account.dart';
@@ -79,6 +80,7 @@ class SynastryPage extends StatefulWidget {
 class _SynastryPageState extends State<SynastryPage>
     with TickerProviderStateMixin {
   final _night = ValueNotifier(false);
+  final _gardenArtwork = GlobalKey();
   bool _targetNight = false;
   late final AnimationController _mode =
       AnimationController(
@@ -876,6 +878,7 @@ class _SynastryPageState extends State<SynastryPage>
                   child: SynastryPlayfulGarden(
                     key: const ValueKey('synastry-night-sky'),
                     clock: _gardenClock,
+                    artwork: _gardenArtwork,
                   ),
                 ),
               ),
@@ -892,6 +895,7 @@ class _SynastryPageState extends State<SynastryPage>
                 ),
               ),
             ),
+            SynastryMoonTargets(artwork: _gardenArtwork),
           ],
         ),
       );
@@ -903,6 +907,7 @@ class _SynastryPageState extends State<SynastryPage>
     return AppBar(
       automaticallyImplyLeading: false,
       toolbarHeight: jovianTabToolbarHeight(context),
+      forceMaterialTransparency: night,
       backgroundColor: Colors.transparent,
       systemOverlayStyle:
           theme.appBarTheme.systemOverlayStyle ??
@@ -947,7 +952,8 @@ class _SynastryPageState extends State<SynastryPage>
   }
 
   Widget _controlsViewport(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
+    final padding = MediaQuery.paddingOf(context);
+    final top = padding.top;
     return SafeArea(
       top: false,
       child: Padding(
@@ -985,12 +991,22 @@ class _SynastryPageState extends State<SynastryPage>
               Size(frameWidth, frameHeight),
               Offset.zero & bounds.biggest,
             );
-            // Allow scrolling from either gutter, keeping the artwork fixed.
+            // Lower only the artwork into the gap above the navigation icons.
+            final hasDock = padding.bottom >= tabDockHeightWithSafeArea(0);
+            final ornament = hasDock
+                ? Rect.fromLTRB(
+                    frame.left,
+                    frame.top,
+                    frame.right,
+                    bounds.maxHeight + 4,
+                  )
+                : frame;
             return Stack(
+              clipBehavior: Clip.none,
               fit: StackFit.expand,
               children: [
                 Positioned.fromRect(
-                  rect: frame,
+                  rect: ornament,
                   child: FadeTransition(
                     opacity: ReverseAnimation(_mode),
                     child: RepaintBoundary(
@@ -1027,33 +1043,38 @@ class _SynastryPageState extends State<SynastryPage>
         opacity: _controlsOpacity,
         child: SynastryModes(
           progress: _mode,
-          people: Padding(
-            padding: EdgeInsets.only(bottom: pairInset),
-            child: _scrollableControls(pairWidth, _peopleControls),
+          people: _scrollableControls(
+            pairWidth,
+            _peopleControls,
+            bottomInset: pairInset,
           ),
           objects: Theme(
             data: synastryNightTheme,
-            child: _scrollableControls(width, _objectControls),
+            child: _scrollableControls(width, _objectControls, fullWidth: true),
           ),
         ),
       );
 
   Widget _scrollableControls(
     double width,
-    Widget Function(BuildContext, double, double) content,
-  ) => LayoutBuilder(
+    Widget Function(BuildContext, double, double) content, {
+    double bottomInset = 0,
+    bool fullWidth = false,
+  }) => LayoutBuilder(
     builder: (context, bounds) {
-      final height = (bounds.maxHeight - jovianItemGap).clamp(
+      final height = (bounds.maxHeight - bottomInset - jovianItemGap).clamp(
         0.0,
         double.infinity,
       );
+      // Center the controls between the two ornaments, above the dock.
       return SingleChildScrollView(
         primary: false,
         padding: const EdgeInsets.only(bottom: jovianItemGap),
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints.tightFor(
-              width: width,
+              // The pond extends outside the control column on wide screens.
+              width: fullWidth ? bounds.maxWidth : width,
             ).copyWith(minHeight: height),
             child: content(context, width, height),
           ),
@@ -1076,24 +1097,28 @@ class _SynastryPageState extends State<SynastryPage>
     // text increase the scroll extent instead of clipping the controls.
     final compact = height < 440;
     final short = height < 350;
-    final diameter = (width * .30).clamp(64.0, 120.0);
+    final avatarSlot = (width * .30).clamp(64.0, 120.0);
+    final diameter = avatarSlot * .90;
     final gap = (width * .19).clamp(46.0, 82.0);
     final dial = (width * .72).clamp(
       152.0,
       (height * .48 - ((460 - height) * .16).clamp(0.0, 12.0)).clamp(
         152.0,
-        SynastryRelationshipPicker.maxDiameter,
+        SynastryRelationshipPicker.maxDiameter - 20,
       ),
     );
+    // Grow equally into the space above and below, keeping the dial centered.
+    final extraRadius = short
+        ? 6.0
+        : compact
+        ? 8.0
+        : 10.0;
     final statusWidth = (width * .67).clamp(172.0, 264.0);
-    // Give the former top control's space to the invitation below.
-    final headerSpace = (height * .14 - ((460 - height) * .25).clamp(0.0, 16.0))
-        .clamp(46.0, 86.0);
-    final pairTopSpace = (headerSpace - 54.0).clamp(0.0, 32.0);
     return Column(
       mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        SizedBox(height: pairTopSpace),
+        SizedBox(height: avatarSlot - diameter),
         FutureBuilder<Uint8List?>(
           future: _ownerAvatarPhoto(),
           builder: (context, snapshot) {
@@ -1128,9 +1153,9 @@ class _SynastryPageState extends State<SynastryPage>
             );
           },
         ),
-        SizedBox(height: short ? 10 : 12),
+        SizedBox(height: (short ? 10 : 12) - extraRadius),
         SizedBox.square(
-          dimension: dial,
+          dimension: dial + 2 * extraRadius,
           child: SynastryRelationshipPicker(
             active: widget.active && !_merging,
             light: _light,
@@ -1140,7 +1165,7 @@ class _SynastryPageState extends State<SynastryPage>
             onStart: _canStartComparison ? _startComparison : null,
           ),
         ),
-        SizedBox(height: compact ? 6 : 10),
+        SizedBox(height: (compact ? 14 : 28) - extraRadius),
         SizedBox(
           width: width * .88,
           child: SynastryRelationshipLabel(
@@ -1148,7 +1173,7 @@ class _SynastryPageState extends State<SynastryPage>
             canStart: _canStartComparison,
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: compact ? 2 : 6),
         SynastryInviteButton(onPressed: _merging ? null : _showInviteOptions),
         SizedBox(
           width: statusWidth,

@@ -2,7 +2,7 @@ part of 'synastry_night_scene.dart';
 
 /// Shares the pond's centre and clock, even when the controls scroll or the
 /// phone rotates. Only the water extends beyond the portrait column.
-class SynastryFishSchool extends StatelessWidget {
+class SynastryFishSchool extends StatefulWidget {
   const SynastryFishSchool({
     super.key,
     required this.clock,
@@ -10,21 +10,68 @@ class SynastryFishSchool extends StatelessWidget {
     required this.paired,
   });
 
+  static const cycle = Duration(milliseconds: 4 * 5120);
+
   final Animation<double> clock;
   final double radius;
   final bool paired;
 
   @override
+  State<SynastryFishSchool> createState() => _FishSchoolState();
+}
+
+class _FishSchoolState extends State<SynastryFishSchool> {
+  // The pond clock also pauses behind dialogs. No independent timers or
+  // tickers should make the school jump when the user returns.
+  final _taps = <_Disturbance>[];
+
+  void _startle(TapUpDetails details) {
+    final clock = widget.clock;
+    if (!clock.isAnimating) return;
+    final point = details.localPosition - context.size!.center(Offset.zero);
+    if (_taps.isNotEmpty &&
+        _taps.last.age(clock.value) < .09 &&
+        (_taps.last.point - point).distance < 32)
+      return;
+    if (_taps.isEmpty) clock.addListener(_expire);
+    _taps.add(_Disturbance(point, clock.value));
+  }
+
+  void _expire() {
+    // Keep the last second for the historical samples of the golden wakes.
+    _taps.removeWhere((tap) => tap.age(widget.clock.value) > 4);
+    if (_taps.isEmpty) widget.clock.removeListener(_expire);
+  }
+
+  @override
+  void didUpdateWidget(SynastryFishSchool oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clock != widget.clock || oldWidget.paired != widget.paired) {
+      oldWidget.clock.removeListener(_expire);
+      _taps.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.clock.removeListener(_expire);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    return IgnorePointer(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTapUp: widget.clock is AlwaysStoppedAnimation<double> ? null : _startle,
       child: OverflowBox(
         minWidth: width,
         maxWidth: width,
         child: RepaintBoundary(
           child: CustomPaint(
             key: const ValueKey('synastry-swimmers'),
-            painter: _Shoal(clock, radius, paired),
+            painter: _Shoal(widget.clock, widget.radius, widget.paired, _taps),
             willChange: true,
           ),
         ),
@@ -33,11 +80,24 @@ class SynastryFishSchool extends StatelessWidget {
   }
 }
 
+final _cycleSeconds = SynastryFishSchool.cycle.inMilliseconds / 1000;
+final _radiansPerSecond = _tau / _cycleSeconds;
+
+class _Disturbance {
+  const _Disturbance(this.point, this.start);
+  final Offset point;
+  final double start;
+
+  double age(double now) => (now - start) % 1 * _cycleSeconds;
+}
+
 class _Shoal extends CustomPainter {
-  _Shoal(this.clock, this.radius, this.paired) : super(repaint: clock);
+  _Shoal(this.clock, this.radius, this.paired, this.taps)
+    : super(repaint: clock);
   final Animation<double> clock;
   final double radius;
   final bool paired;
+  final List<_Disturbance> taps;
 
   // Distance behind the leader, lateral separation and length. The smaller
   // silhouettes are painted first so that the foreground shoal passes over them.
@@ -113,6 +173,7 @@ class _Shoal extends CustomPainter {
           // Use the same crossing for the fish and its earlier tail positions.
           // Otherwise a wrap at either edge draws a line across the screen.
           final crossing = progress(phase).floor();
+          List<_Escape>? escapes;
           _FishPose at(double angle) {
             final bend = 2 * angle + (above ? 0 : 2.3);
             final x = (progress(angle) - crossing - .5) * span;
@@ -123,14 +184,71 @@ class _Shoal extends CustomPainter {
               course(x + 2, bend, lane) - course(x - 2, bend, lane),
               4,
             );
-            final beat = angle * (factor < .48 ? 37 : 27) + seed;
+            var beat = angle * (factor < .48 ? 37 : 27) + seed;
             final depth = .5 + .5 * math.cos(angle * 3 + seed);
+            var position = Offset(x, y);
+            var bearing = heading * .88 + .049 * math.sin(beat);
+            if (escapes != null) {
+              final ago = (phase - angle) / _radiansPerSecond;
+              var speed = Offset.fromDirection(
+                bearing,
+                span * 2 / _cycleSeconds,
+              );
+              for (final escape in escapes) {
+                final t = escape.age - ago;
+                if (t <= 0 || t >= escape.end) continue;
+                final (travel, velocity) = escape.motion(t);
+                position += escape.push * travel;
+                speed += escape.push * velocity;
+                beat += _tau * _ramp(0, escape.dash + .24, t);
+              }
+              bearing = speed.direction;
+            }
             return _FishPose(
-              Offset(x, y),
-              heading * .88 + .049 * math.sin(beat),
+              position,
+              bearing,
               length * factor * (alternate ? 1.0 : .89) * (.94 + .1 * depth),
               beat,
               depth,
+            );
+          }
+
+          // Measure the fish where it was when tapped, including any previous
+          // dash. The lower school is painted in mirrored coordinates.
+          for (final tap in taps) {
+            final age = tap.age(clock.value);
+            // Finish the initial turn before reacting to another quick tap.
+            if (escapes != null && escapes.last.age - age < .35) continue;
+            final origin = at(phase - age * _radiansPerSecond).center;
+            if (origin.dx.abs() > half + 20 * length) continue;
+            final away =
+                origin - Offset(tap.point.dx * direction, tap.point.dy);
+            final distance = away.distance / scale;
+            if (distance >= 175) continue;
+            final variation = math.sin(seed * 2.7);
+            final angle = away.direction + variation * .48;
+            final strength =
+                (1 - _ramp(8, 175, distance)) * (84 + 12 * variation);
+            // Deflect the dash along the bank or the portraits instead of
+            // letting a vertical burst carry a fish behind the controls.
+            final dx = .76 * length * math.cos(angle) * strength;
+            final dy = unit * math.sin(angle) * strength;
+            final limit = dy * direction < 0
+                ? size.height * .5 - origin.dy.abs() - 20 * length
+                : origin.dy.abs() - radius - lift - 8 * length;
+            final roomY = math.max(0.0, limit);
+            final turn = math.max(0.0, dy.abs() - roomY);
+            final push = Offset(
+              dx + (dx < 0 ? -.55 : .55) * turn,
+              dy.clamp(-roomY, roomY),
+            );
+            (escapes ??= []).add(
+              _Escape(
+                age - distance * .0009,
+                push,
+                .55 + variation * .075,
+                2.2 + .26 * math.cos(seed),
+              ),
             );
           }
 
@@ -138,10 +256,22 @@ class _Shoal extends CustomPainter {
           if (fish.center.dx < -half - 37 * length) continue;
           school.add((fish, factor));
           if (clock is! AlwaysStoppedAnimation<double>) {
-            final age = math.min(
+            var age = math.min(
               .34,
               math.pi * (12 * length + 49 * fish.scale) / span,
             );
+            var turning = false;
+            if (escapes != null) {
+              for (final escape in escapes) {
+                final t = escape.age;
+                if (t <= 0 || t > escape.end + age / _radiansPerSecond)
+                  continue;
+                turning = true;
+                final rush =
+                    _ramp(0, .14, t) * (1 - _ramp(escape.dash, 1.1, t));
+                age *= 1 - .68 * rush;
+              }
+            }
             gold.trail(
               canvas,
               fish,
@@ -151,6 +281,7 @@ class _Shoal extends CustomPainter {
               phase,
               seed,
               factor,
+              turning: turning,
             );
           }
         }
@@ -173,6 +304,27 @@ class _Shoal extends CustomPainter {
   @override
   bool shouldRepaint(_Shoal old) =>
       clock != old.clock || radius != old.radius || paired != old.paired;
+}
+
+// A short dash, a glide, then a longer turn back to the moving formation.
+// Both the head and the historical tail samples use the same displacement.
+class _Escape {
+  const _Escape(this.age, this.push, this.dash, this.end);
+  final double age, dash, end;
+  final Offset push;
+
+  // Travel and its derivative keep the nose aligned with the actual motion.
+  (double, double) motion(double t) {
+    if (t < dash) {
+      final u = t / dash;
+      final v = 1 - u;
+      return (1 - v * v * v * (1 + 3 * u), 12 * u * v * v / dash);
+    }
+    final glide = dash + .12;
+    if (t <= glide) return (1, 0);
+    final u = (t - glide) / (end - glide);
+    return (1 - u * u * (3 - 2 * u), -6 * u * (1 - u) / (end - glide));
+  }
 }
 
 class _FishPose {
@@ -254,19 +406,34 @@ class _Gold {
     Offset end,
     double phase,
     double seed,
-    double length,
-  ) {
+    double length, {
+    required bool turning,
+  }) {
     final origin = fish.tail;
-    final distance = origin.dx - end.dx;
+    // During a turn the tail can travel vertically or backwards. Align the
+    // fading streak with its chord instead of assuming left-to-right motion.
+    final chord = origin - end;
+    final distance = turning ? chord.distance : chord.dx;
     if (distance < .5) return;
-    final p = (a - origin) / distance, q = (b - origin) / distance;
-    final mid = (p + q) * .5, last = (end - origin) / distance;
+    Offset local(Offset point) {
+      final delta = (point - origin) / distance;
+      if (!turning) return delta;
+      return Offset(
+            delta.dx * chord.dx + delta.dy * chord.dy,
+            delta.dy * chord.dx - delta.dx * chord.dy,
+          ) /
+          distance;
+    }
+
+    final p = local(a), q = local(b);
+    final mid = (p + q) * .5, last = local(end);
     final path = Path()
       ..moveTo(0, 0)
       ..quadraticBezierTo(p.dx, p.dy, mid.dx, mid.dy)
       ..quadraticBezierTo(q.dx, q.dy, last.dx, last.dy);
     canvas.save();
     canvas.translate(origin.dx, origin.dy);
+    if (turning) canvas.rotate(chord.direction);
     canvas.scale(distance);
     final width = fish.scale / distance;
     final strength = (.68 + .30 * fish.depth) * (length < .43 ? .62 : 1);

@@ -52,6 +52,7 @@ class SynastryObjectPage extends StatefulWidget {
 
 class _SynastryObjectPageState extends State<SynastryObjectPage> {
   SynastryTarget? _object;
+  final _startKey = GlobalKey();
   bool _showingReport = false;
   bool _editing = false;
 
@@ -108,14 +109,24 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
     );
     _showingReport = true;
     try {
+      final button = _startKey.currentContext!.findRenderObject() as RenderBox;
+      final overlay =
+          Navigator.of(context).overlay!.context.findRenderObject()
+              as RenderBox;
+      final archive = widget.archive;
       final route = playfulResultRoute(
         context,
         entry,
+        origin:
+            button.localToGlobal(Offset.zero, ancestor: overlay) & button.size,
         report: report,
+        onRoleSelected: archive == null
+            ? null
+            : (role) => archive.assignRole(entry.id, role),
         historyTarget: widget.historyTarget,
       );
       final closed = Navigator.of(context).push<void>(route);
-      unawaited(widget.archive?.add(entry, artwork?.color));
+      unawaited(archive?.add(entry, artwork?.color));
       await closed;
     } finally {
       _showingReport = false;
@@ -222,6 +233,7 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
   }
 
   Widget _startButton() => DecoratedBox(
+    key: _startKey,
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(60),
       border: Border.all(color: const Color(0xb9ffdf9b)),

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ClipOp;
 
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,13 +11,25 @@ part 'hexagram_ink.dart';
 
 enum HexagramStyle { liuyao, meihua }
 
+enum HexagramPhase { original, transition, changed }
+
 typedef HexagramFigure = ({String label, Hexagram hexagram, List<int> moving});
 
-String _lineDescription(List<bool> lines, List<int> moving) => [
-  for (var index = lines.length - 1; index >= 0; index--)
-    '第 ${index + 1} 爻${lines[index] ? '阳' : '阴'}'
-        '${moving.contains(index + 1) ? '动' : ''}',
-].join('、');
+String _lineDescription(HexagramFigure figure, HexagramPhase phase) {
+  final lines = figure.hexagram.yangLines;
+  String describe(int i) {
+    final yang = lines[i];
+    final line = '第 ${i + 1} 爻${yang ? '阳' : '阴'}';
+    if (!figure.moving.contains(i + 1)) return line;
+    return switch (phase) {
+      HexagramPhase.original => '${line}动',
+      HexagramPhase.transition => '${line}变${yang ? '阴' : '阳'}',
+      HexagramPhase.changed => '${line}（由${yang ? '阴' : '阳'}变来）',
+    };
+  }
+
+  return [for (var i = lines.length - 1; i >= 0; i--) describe(i)].join('、');
+}
 
 class HexagramCard extends StatelessWidget {
   const HexagramCard({
@@ -70,8 +83,10 @@ class HexagramGroup extends StatelessWidget {
     required this.figures,
     required this.style,
     required this.compact,
+    this.typeface = JournalTypeface.hand,
   });
 
+  final JournalTypeface typeface;
   final List<HexagramFigure> figures;
   final HexagramStyle style;
   final bool compact;
@@ -93,6 +108,7 @@ class HexagramGroup extends StatelessWidget {
       );
     }
     final text = Theme.of(context).textTheme;
+    final heading = typeface.heading(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontal =
@@ -103,23 +119,24 @@ class HexagramGroup extends StatelessWidget {
             Column(
               spacing: 5,
               children: [
-                UiText(
-                  figure.label,
-                  style: journalHeading(context).copyWith(fontSize: 17),
-                ),
+                UiText(figure.label, style: heading.copyWith(fontSize: 17)),
                 BrushHexagram(figure: figure, style: style, index: index),
                 Text(
                   figure.hexagram.name,
-                  style: journalHeading(context).copyWith(fontSize: 18),
+                  style: heading.copyWith(fontSize: 18),
                   textAlign: TextAlign.center,
                 ),
                 Text(
                   '上${figure.hexagram.upper.name} · 下${figure.hexagram.lower.name}',
                   textAlign: TextAlign.center,
-                  style: text.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    height: 1.5,
-                  ),
+                  style: text.bodySmall
+                      ?.merge(
+                        typeface == JournalTypeface.hand ? null : typeface.face,
+                      )
+                      .copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        height: 1.5,
+                      ),
                 ),
               ],
             ),
@@ -143,11 +160,13 @@ class BrushHexagram extends StatelessWidget {
     required this.figure,
     required this.style,
     this.index = 0,
+    this.phase = HexagramPhase.original,
     this.maxWidth = 98,
   });
 
   final HexagramFigure figure;
   final HexagramStyle style;
+  final HexagramPhase phase;
   final int index;
   final double maxWidth;
 
@@ -164,8 +183,26 @@ class BrushHexagram extends StatelessWidget {
           : mask,
     );
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final changing = phase == HexagramPhase.transition && moving != 0;
+
+    Widget paintInk(double reveal, {double change = 0, double reset = 0}) {
+      return CustomPaint(
+        key: ValueKey(('hexagram-ink', style, index)),
+        painter: _HexagramInkPainter(
+          style: style,
+          phase: phase,
+          pattern: figure.hexagram.pattern,
+          moving: moving,
+          dark: dark,
+          progress: reveal,
+          change: change,
+          reset: reset,
+        ),
+      );
+    }
+
     return Semantics(
-      label: _lineDescription(lines, figure.moving),
+      label: _lineDescription(figure, phase),
       excludeSemantics: true,
       child: Center(
         child: ConstrainedBox(
@@ -178,16 +215,27 @@ class BrushHexagram extends StatelessWidget {
                 duration: still
                     ? Duration.zero
                     : const Duration(milliseconds: 920),
-                builder: (_, progress, _) => CustomPaint(
-                  key: ValueKey(('hexagram-ink', style, index)),
-                  painter: _HexagramInkPainter(
-                    style: style,
-                    pattern: figure.hexagram.pattern,
-                    moving: moving,
-                    dark: dark,
-                    progress: progress,
-                  ),
-                ),
+                builder: (_, reveal, _) {
+                  if (!changing || reveal < 1) return paintInk(reveal);
+                  if (still) return paintInk(1, change: 1);
+                  return RepeatingAnimationBuilder<double>(
+                    animatable: Tween(begin: 0, end: 1),
+                    duration: const Duration(seconds: 5),
+                    builder: (_, t, _) => paintInk(
+                      1,
+                      change: const Interval(
+                        .16,
+                        .64,
+                        curve: Curves.easeInOutSine,
+                      ).transform(t),
+                      reset: const Interval(
+                        .90,
+                        1,
+                        curve: Curves.easeInOut,
+                      ).transform(t),
+                    ),
+                  );
+                },
               ),
             ),
           ),

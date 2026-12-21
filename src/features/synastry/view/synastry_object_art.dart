@@ -8,6 +8,9 @@ void _star(Canvas canvas, Offset p, double r, Color color) {
   canvas.drawPath(path, Paint()..color = color);
 }
 
+Widget synastryKeepsake(Companion item, {double phase = .26}) =>
+    CustomPaint(painter: _Keepsake(item, phase));
+
 class _Keepsake extends CustomPainter {
   const _Keepsake(this.item, this.phase);
   final double phase;

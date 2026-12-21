@@ -1,3 +1,5 @@
+import 'dart:ui' show ClipOp;
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jovian_divination/jovian_divination.dart';
@@ -12,6 +14,8 @@ import '../src/ui/reading_theme.dart';
 
 class _InkRecording extends TestRecordingCanvas {
   final strokes = <Rect>[];
+  final arrows = <Rect>[];
+  final gaps = <Rect>[];
   final _transforms = [Matrix4.identity()];
 
   @override
@@ -28,9 +32,20 @@ class _InkRecording extends TestRecordingCanvas {
   void rotate(double radians) => _transforms.last.rotateZ(radians);
 
   @override
+  void clipRect(
+    Rect rect, {
+    ClipOp clipOp = ClipOp.intersect,
+    bool doAntiAlias = true,
+  }) {
+    if (clipOp == ClipOp.difference) gaps.add(rect);
+  }
+
+  @override
   void drawPath(Path path, Paint paint) {
     if (paint.style == PaintingStyle.fill) {
       strokes.add(path.transform(_transforms.last.storage).getBounds());
+    } else if (paint.strokeWidth >= 1) {
+      arrows.add(path.transform(_transforms.last.storage).getBounds());
     }
   }
 }
@@ -90,6 +105,107 @@ void main() {
     }
   });
 
+  testWidgets('六爻在动爻原位画出阴阳变化，静爻不变，图下只保留卦名', (tester) async {
+    final report = offlineReportSample().report!.toJson();
+    final paragraphs = report['liuyao'] as List;
+    for (final (values, basis) in const [
+      ([9, 8, 7, 8, 8, 8], '初爻'),
+      ([7, 8, 7, 6, 8, 8], '动爻'),
+      ([9, 6, 7, 8, 8, 6], '动爻与变卦'),
+      ([7, 8, 7, 8, 8, 8], '世应'),
+    ]) {
+      final coins = [
+        for (final value in values)
+          for (var i = 0; i < 3; i++) i < value - 6 ? .75 : .25,
+      ].iterator;
+      final ritual = GuideRitual(
+        question: '这周出行顺利吗？',
+        focus: '出行安排',
+        automatic: true,
+        now: () => DateTime.utc(2026, 12, 16),
+        random: () => coins.moveNext() ? coins.current : .25,
+      );
+      paragraphs[1] = {'text': '$basis提示先确认时间。', 'detail': '核对安排。'};
+      final reading = OnlineReading(
+        ritual.snapshot,
+        report: parseSavedProReport(report),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReadingReportDialog(
+              key: ObjectKey(reading),
+              revealTarotOnOpen: true,
+              reading: reading,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('六爻'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 1));
+      final base = reading.snapshot.chart!.liuyao.base;
+      final entries = tester
+          .widgetList<JournalEntry>(find.byType(JournalEntry))
+          .toList();
+      expect(entries, hasLength(3));
+      for (final (index, entry) in entries.indexed) {
+        final column = find.byWidget(entry.figure);
+        final name = index == 2 ? base.changed.name : base.primary.name;
+        final captions = find.descendant(
+          of: column,
+          matching: find.byType(Text),
+        );
+        expect(tester.widget<Text>(captions).data, name);
+        final painting = find.descendant(
+          of: column,
+          matching: find.byType(CustomPaint),
+        );
+        _InkRecording frame() {
+          final canvas = _InkRecording();
+          tester
+              .widget<CustomPaint>(painting)
+              .painter!
+              .paint(canvas, const Size(100, 82));
+          expect(canvas.arrows, isEmpty);
+          return canvas;
+        }
+
+        final start = frame();
+        if (index == 1) await tester.pump(const Duration(seconds: 2));
+        final middle = frame();
+        if (index == 1) await tester.pump(const Duration(milliseconds: 1500));
+        final end = frame();
+        expect(middle.strokes, start.strokes);
+        expect(end.strokes, start.strokes);
+        for (var i = 0; i < 6; i++) {
+          final y = 41 + (2.5 - i) * 12.7;
+          bool onRow(Rect r) => (r.center.dy - y).abs() < 5;
+          double gap(_InkRecording ink) {
+            final hole = ink.gaps.where(onRow).singleOrNull;
+            if (hole == null) return 0;
+            expect(hole.center.dx, 50);
+            return hole.width;
+          }
+
+          final before = base.primary.yangLines[i];
+          final after = base.changed.yangLines[i];
+          if (index == 1 && before != after) {
+            expect(gap(start), before ? 0 : 14);
+            expect(gap(middle), closeTo(7, .2));
+            expect(gap(end), after ? 0 : 14);
+          } else {
+            expect([gap(start), gap(middle), gap(end)], everyElement(0));
+            final yang = index == 2 ? after : before;
+            expect(start.strokes.where(onRow), hasLength(yang ? 1 : 2));
+          }
+        }
+      }
+    }
+  });
+
   for (final dark in [false, true]) {
     testWidgets(
       'journal keeps the cast date and plain brush diagrams, dark=$dark',
@@ -136,6 +252,27 @@ void main() {
           );
           await tester.tap(button);
           await tester.pumpAndSettle();
+          final tarot = method == ReadingReportMethod.tarot;
+          final family = tarot ? 'GrenzeGotisch' : 'JovianLiuyaoChangHei';
+          expect(find.byType(SegmentedButton<JournalTypeface>), findsNothing);
+          for (final label in [
+            find.text('解读报告'),
+            find.byKey(const ValueKey('report-date')),
+            find.text(reading.snapshot.question),
+            find.text('01'),
+            find.text('tips'),
+          ]) {
+            final style = tester.widget<Text>(label).style!;
+            expect(style.fontFamily, family, reason: label.toString());
+            if (tarot) {
+              expect(style.fontFamilyFallback?.first, 'JovianTarotGothic');
+              expect(
+                style.fontFeatures,
+                contains(const FontFeature.liningFigures()),
+              );
+            }
+          }
+          expect(tester.widget<Text>(button).style?.fontFamily, family);
           final entry = find.byKey(
             ValueKey(('report-reading-entry', method, 0)),
           );
@@ -175,12 +312,40 @@ void main() {
             expect(entries, findsNWidgets(3));
             final first = tester.widget<JournalEntry>(entries.first);
             final figure = tester.getRect(find.byWidget(first.figure));
-            final writing = tester.getRect(
-              find.descendant(
-                of: entries.first,
-                matching: find.byType(ReadingReportSection),
-              ),
+            final paragraph = find.descendant(
+              of: entries.first,
+              matching: find.byType(ReadingReportSection),
             );
+            final writing = tester.getRect(paragraph);
+            final summary = find.descendant(
+              of: memo,
+              matching: find.byType(ReadingReportSection),
+              skipOffstage: false,
+            );
+            for (final section in [paragraph, summary]) {
+              final text = find
+                  .descendant(
+                    of: section,
+                    matching: find.byType(Text),
+                    skipOffstage: false,
+                  )
+                  .first;
+              final body = DefaultTextStyle.of(tester.element(text)).style;
+              if (method == ReadingReportMethod.tarot) {
+                expect(body.fontFamily, 'GrenzeGotisch');
+                expect(body.fontFamilyFallback?.first, 'JovianTarotGothic');
+                expect(
+                  body.fontFeatures,
+                  contains(const FontFeature.liningFigures()),
+                );
+                expect(body.fontSize, 16);
+                expect(body.letterSpacing, .6);
+              } else {
+                expect(body.fontFamily, family);
+                expect(body.fontSize, 17);
+                expect(body.fontFamilyFallback?.first, 'JovianSansSC');
+              }
+            }
             final columns = (
               figure.left,
               figure.width,
@@ -217,11 +382,19 @@ void main() {
             await tester.tap(entry);
             await tester.pumpAndSettle();
             checkWritingPaper();
-            expect(find.text('更多'), findsOneWidget);
+            final more = find.text('更多');
+            expect(more, findsOneWidget);
             expect(
-              find.text(chart.tarot.cards.first.face.card.name),
-              findsOneWidget,
+              DefaultTextStyle.of(tester.element(more)).style.fontFamily,
+              'GrenzeGotisch',
             );
+            for (final label in [
+              '现状',
+              chart.tarot.cards.first.face.card.name,
+            ]) {
+              final style = tester.widget<Text>(find.text(label)).style!;
+              expect(style.fontFamilyFallback?.first, 'JovianTarotGothic');
+            }
             continue;
           }
           checkWritingPaper();
@@ -266,6 +439,21 @@ void main() {
             ),
             findsOneWidget,
           );
+          final page = find.byKey(PageStorageKey(('report-page', method)));
+          final scroll = tester
+              .state<ScrollableState>(
+                find
+                    .descendant(of: page, matching: find.byType(Scrollable))
+                    .first,
+              )
+              .position;
+          expect(scroll.pixels, greaterThan(0));
+          expect(
+            tester.widget<HexagramGroup>(find.byType(HexagramGroup)).typeface,
+            JournalTypeface.liuyao,
+          );
+          final name = find.text(chart.liuyao.base.primary.name).first;
+          expect(tester.widget<Text>(name).style?.fontFamily, family);
           final images = find.byType(BrushHexagram);
           final expected = [
             chart.liuyao.base.primary,

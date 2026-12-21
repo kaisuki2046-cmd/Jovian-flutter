@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/interface_language.dart';
 import 'guide_assistant_sprite.dart';
 import 'guide_glow.dart';
+import 'jelly_outfit.dart';
+import 'jelly_wardrobe.dart';
 
 const _rippleLife = Duration(milliseconds: 1120);
 const _stillLife = Duration(milliseconds: 360);
@@ -307,8 +309,13 @@ class _GuideReportDeliveryState extends State<GuideReportDelivery>
                                 },
                                 child: SizedBox.square(
                                   dimension: diameter * .76,
-                                  child: const GuideAssistantStill(
-                                    key: ValueKey('guide-report-assistant'),
+                                  child: CustomPaint(
+                                    foregroundPainter: JellyOutfitPainter(
+                                      JellyWardrobe.of(context),
+                                    ),
+                                    child: const GuideAssistantStill(
+                                      key: ValueKey('guide-report-assistant'),
+                                    ),
                                   ),
                                 ),
                               ),

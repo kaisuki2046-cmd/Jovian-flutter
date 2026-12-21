@@ -150,15 +150,15 @@ void main() {
     await mountAssistant(tester, [], greeting: JellyExpression.love);
     await tester.pump();
     final face = find.byKey(const ValueKey('jelly-face-love'));
-    // The portrait and its forehead heart remain under the floating hearts.
+    // Only the portrait remains when no floating heart is visible.
     await tester.pump(const Duration(milliseconds: 150));
-    expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 1));
     await tester.pump(const Duration(milliseconds: 350));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(face, paintsExactlyCountTimes(#drawImageRect, 3));
     await tester.pump(const Duration(milliseconds: 500));
     expect(face, paintsExactlyCountTimes(#drawImageRect, 4));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(face, paintsExactlyCountTimes(#drawImageRect, 5));
     await tester.tap(find.byKey(assistant));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -168,7 +168,7 @@ void main() {
     );
   });
 
-  testWidgets('love settles to one heart and respects reduced motion', (
+  testWidgets('love leaves no forehead heart and respects reduced motion', (
     tester,
   ) async {
     await preloadFaces(tester, [JellyExpression.love]);
@@ -176,7 +176,7 @@ void main() {
     await mountAssistant(tester, [], greeting: JellyExpression.love);
     await tester.pump();
     await tester.pump(const Duration(seconds: 4));
-    expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 1));
     await tester.pumpWidget(const SizedBox.shrink());
     await mountAssistant(
       tester,
@@ -186,7 +186,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(face, paintsExactlyCountTimes(#drawImageRect, 2));
+    expect(face, paintsExactlyCountTimes(#drawImageRect, 1));
   });
 
   testWidgets(

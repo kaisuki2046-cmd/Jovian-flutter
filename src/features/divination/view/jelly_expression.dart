@@ -51,7 +51,7 @@ enum JellyExpression {
 
   // Build one texture per change. The original bounce, cheek deformation and
   // sunlight then act on the face and the body in the same pass.
-  ui.Image compose(ui.Image body, ui.Image face) {
+  ui.Image compose(ui.Image body, ui.Image face, JellyOutfit outfit) {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.drawImage(body, Offset.zero, Paint());
@@ -84,6 +84,7 @@ enum JellyExpression {
       surprise || angry || sleepy => const Rect.fromLTRB(0, 348, 640, 640),
       _ => null,
     };
+    canvas.save();
     if (fixed != null) canvas.clipRect(fixed.shift(shift));
     if (this == excited) {
       // Keep the portrait's round eyes under the smile and blush layer.
@@ -100,6 +101,9 @@ enum JellyExpression {
       shift & const Size.square(640),
       Paint()..filterQuality = FilterQuality.medium,
     );
+    canvas.restore();
+    if (outfit != plainJelly)
+      JellyOutfitPainter(outfit).paint(canvas, const Size.square(640));
     final picture = recorder.endRecording();
     final result = picture.toImageSync(body.width, body.height);
     picture.dispose();

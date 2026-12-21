@@ -40,8 +40,8 @@ class GuideWeatherPainter extends CustomPainter {
     GuideSky.sun => const [
       Color(0xff7ac5f3),
       Color(0xff9bdafa),
-      Color(0xfffff1d8),
-      Color(0xffffe4cd),
+      Color(0xffd6effc),
+      Color(0xffe4f0fd),
     ],
     GuideSky.moon => const [
       Color(0xff768bbb),

@@ -84,6 +84,7 @@ class JovianTabDock extends StatefulWidget {
     this.softBackdrop = false,
     this.lightFrost = false,
     this.trayColor,
+    this.lensColor,
     this.inline = false,
     this.lensKey = const ValueKey('tab-glass-lens'),
   });
@@ -102,8 +103,11 @@ class JovianTabDock extends StatefulWidget {
   final bool softBackdrop;
   final bool lightFrost;
 
-  /// An opaque backing for the same glass finish when content must stay hidden.
+  /// Optional backing beneath the glass tint, preserving the supplied opacity.
   final Color? trayColor;
+
+  /// Optional local tint for the moving selection, independent of the tray.
+  final Color? lensColor;
 
   @override
   State<JovianTabDock> createState() => _JovianTabDockState();
@@ -470,6 +474,7 @@ class _JovianTabDockState extends State<JovianTabDock>
     final appearance =
         TabDockAppearanceScope.maybeOf(context)?.value ??
         const TabDockAppearance();
+    final tint = widget.lensColor ?? appearance.fillFor(brightness);
     final reduced = _reducedMotion;
     final length = widget.destinations.length;
     final dock = _trayFrame(
@@ -579,7 +584,6 @@ class _JovianTabDockState extends State<JovianTabDock>
                               pose.press > 0 ||
                               (pose.x - slotCenter(widget.selected)).abs() >
                                   .01;
-                          final tint = appearance.fillFor(brightness);
                           final lens = Positioned.fromRect(
                             key: widget.lensKey,
                             rect: outline.bounds,
@@ -822,7 +826,7 @@ class _Tray extends StatelessWidget {
             )
           : ColoredBox(
               key: const ValueKey('tab-dock-solid-surface'),
-              color: fill.withValues(alpha: 1),
+              color: fill,
               child: glass,
             ),
     );

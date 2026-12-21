@@ -242,12 +242,7 @@ void _drawHearts(Canvas c, Rect portrait, ui.Image sheet, _JellyFrame state) {
     c.restore();
   }
 
-  // Grow the original forehead heart into place. It stays when motion stops.
   final time = state.effect;
-  final opening = (time * 7).clamp(0.0, 1.0);
-  final pop = Curves.easeOutBack.transform(opening);
-  final anchor = (_heartTile.center + JellyExpression.love.shift) / 640;
-  heart(state.project(anchor) + Offset(0, .053 * (1 - pop)), pop, 0, opening);
   if (time >= 1) return;
 
   // Stagger the lift from alternate cheeks and keep the arcs below the bubble.

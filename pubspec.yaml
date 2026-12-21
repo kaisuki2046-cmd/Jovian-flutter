@@ -45,6 +45,25 @@ flutter:
     - family: JovianJournal
       fonts:
         - asset: src/features/divination/assets/MaShanZheng-Regular.ttf
+    - family: JovianLiuyaoChangHei
+      fonts:
+        - asset: src/features/divination/assets/type/JovianLiuyaoChangHei.ttf
+    - family: Cinzel
+      fonts:
+        - asset: src/features/divination/assets/type/Cinzel.ttf
+    - family: JovianTarotSerif
+      fonts:
+        - asset: src/features/divination/assets/type/JovianTarotSerif-Medium.ttf
+          weight: 500
+        - asset: src/features/divination/assets/type/JovianTarotSerif-Bold.ttf
+          weight: 700
+    - family: GrenzeGotisch
+      fonts:
+        - asset: src/features/divination/assets/type/GrenzeGotisch.ttf
+    - family: JovianTarotGothic
+      fonts:
+        - asset: src/features/divination/assets/type/JovianTarotGothic-Medium.ttf
+          weight: 500
     - family: PlayfulPen
       fonts:
         - asset: src/features/synastry/assets/PlayfulPen.ttf
@@ -80,6 +99,11 @@ flutter:
     - src/features/destiny/assets/birth_places.json
     - src/features/destiny/assets/celestial-orb.png
     - src/features/destiny/assets/NotoSansSymbols-OFL.txt
+    - src/features/divination/assets/type/Cinzel-OFL.txt
+    - src/features/divination/assets/type/GrenzeGotisch-OFL.txt
+    # The Chinese tarot and Liuyao fonts derive from Noto Serif SC.
+    - src/features/divination/assets/type/JovianTarotSerif-OFL.txt
+    - src/features/divination/assets/paper/
     - src/features/divination/assets/tarot/
     - src/features/divination/assets/coins/
     - src/features/divination/assets/coins/collision/

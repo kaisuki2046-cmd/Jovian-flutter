@@ -16,6 +16,7 @@ import 'guide_assistant_sprite.dart' show guideMotionEnabled;
 import 'guide_assistant_speech.dart';
 import 'guide_glow.dart';
 import 'guide_weather.dart';
+import 'jelly_wardrobe.dart';
 
 /// The landing screen from the supplied design, hosted by the guide scaffold.
 class GuideLanding extends StatelessWidget {
@@ -81,11 +82,7 @@ class GuideLanding extends StatelessWidget {
     );
   }
 
-  Widget _landing(
-    BuildContext context,
-    GuideWeather weather,
-    Widget weatherButton,
-  ) {
+  Widget _landing(BuildContext context, GuideWeather weather, Widget _) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? const Color(0xffffedf6) : const Color(0xff302334);
     final deepSky = weather.sky.deepSky;
@@ -336,7 +333,19 @@ class GuideLanding extends StatelessWidget {
                                   ),
                               ],
                             ),
-                            Expanded(child: Center(child: weatherButton)),
+                            const Spacer(),
+                            SizedBox(
+                              width: actions.width,
+                              child: IconButton(
+                                key: const ValueKey('guide-wardrobe'),
+                                style: bareIconStyle,
+                                tooltip: context.uiLabel('装扮'),
+                                onPressed: () => JellyWardrobe.open(context),
+                                color: skyInk,
+                                iconSize: actions.iconSize,
+                                icon: const Icon(Icons.checkroom_rounded),
+                              ),
+                            ),
                             SizedBox(
                               width: actions.width,
                               child: IconButton(

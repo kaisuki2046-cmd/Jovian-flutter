@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/requests/guide_forecast.dart';
@@ -233,7 +235,7 @@ void main() {
   );
 
   testWidgets(
-    'all weather previews preserve the draft and the tappable assistant on a small phone',
+    'weather updates without a toolbar button keep the draft and assistant on a small phone',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 568);
@@ -241,25 +243,41 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       final controller = TextEditingController(text: '已经写好的问题');
       addTearDown(controller.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: GuideLanding(controller: controller, ambientMotion: false),
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      var code = 2;
+      await http.runWithClient(
+        () => tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: GuideLanding(controller: controller, ambientMotion: false),
+            ),
+          ),
+        ),
+        () => MockClient(
+          (_) async => http.Response(
+            '{"utc_offset_seconds":28800,"current":{"weather_code":$code,'
+            '"wind_speed_10m":3,"temperature_2m":20,"is_day":1}}',
+            200,
           ),
         ),
       );
       await tester.pumpAndSettle();
-      for (final (title, sky, precipitation) in const [
-        ('雨天', GuideSky.rain, JellyPrecipitation.rain),
-        ('雷暴', GuideSky.storm, JellyPrecipitation.storm),
-        ('雪天', GuideSky.snow, JellyPrecipitation.snow),
-        ('阴天', GuideSky.overcast, null),
-        ('阳光', GuideSky.sun, null),
+      for (final (nextCode, sky, precipitation) in const [
+        (51, GuideSky.rain, JellyPrecipitation.rain),
+        (95, GuideSky.storm, JellyPrecipitation.storm),
+        (73, GuideSky.snow, JellyPrecipitation.snow),
+        (3, GuideSky.overcast, null),
+        (0, GuideSky.sun, null),
       ]) {
-        await tester.tap(button);
+        code = nextCode;
+        // Let the assistant's four-second idle bubble finish at the minute mark.
+        await tester.pump(const Duration(minutes: 15, seconds: 5));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(title));
-        await tester.pumpAndSettle();
+        expect(button, findsNothing);
+        expect(
+          find.byKey(const ValueKey('guide-wardrobe')).hitTestable(),
+          findsOneWidget,
+        );
         expect(find.byKey(ValueKey(sky)), findsOneWidget);
         expect(controller.text, '已经写好的问题');
         final jelly = find.byType(JellyAssistant);

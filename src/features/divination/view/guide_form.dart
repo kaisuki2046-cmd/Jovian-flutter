@@ -15,10 +15,12 @@ import '../../../ui/theme.dart'
 
 import 'composer_attachment.dart';
 import 'composer_attachment_view.dart';
+import 'daily_entry_icon.dart';
 import 'guide_composer.dart';
 import 'guide_conversation.dart';
 import 'guide_landing.dart';
 import 'guide_report_delivery.dart';
+import 'jelly_wardrobe.dart';
 import 'legacy_reading_archive_view.dart';
 import 'liuyao_form.dart';
 import 'offline_report_sample.dart';
@@ -905,7 +907,7 @@ class _GuideFormState extends State<GuideForm>
                 _closeLegacyPage();
               }
             },
-      child: page,
+      child: JellyWardrobe(child: page),
     );
   }
 
@@ -1042,7 +1044,7 @@ class _GuideFormState extends State<GuideForm>
               LocalTarotEntry(key: ObjectKey(online), onReading: _saveTarot),
               OutlinedButton.icon(
                 key: const ValueKey('try-liuyao'),
-                icon: const JovianIcon(Icons.toll_outlined, size: 18),
+                icon: const DailyEntryIcon.liuyao(),
                 label: const UiText('每日六爻'),
                 onPressed: () {
                   _questionFocus.unfocus();

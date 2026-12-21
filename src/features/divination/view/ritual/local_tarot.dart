@@ -1,7 +1,7 @@
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../ui/jovian_icon.dart';
+import '../daily_entry_icon.dart';
 import '../../../../ui/interface_language.dart';
 import '../reading_report_dialog.dart';
 import 'guide_ritual_dialog.dart';
@@ -55,7 +55,7 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
     children: [
       OutlinedButton.icon(
         key: const ValueKey('try-tarot'),
-        icon: const JovianIcon(Icons.auto_awesome_outlined, size: 18),
+        icon: const DailyEntryIcon.tarot(),
         label: UiText(_paused == null ? '每日塔罗' : '继续抽牌'),
         onPressed: () => _open(),
       ),

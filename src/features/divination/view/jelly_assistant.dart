@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 
 import '../../../ui/interface_language.dart';
 
+import 'jelly_outfit.dart';
+
 part 'jelly_expression.dart';
 part 'jelly_expression_effects.dart';
 part 'jelly_face_motion.dart';
@@ -40,6 +42,7 @@ class JellyAssistant extends StatefulWidget {
     this.ambientMotion = true,
     this.precipitation,
     this.sunlit = false,
+    this.outfit = plainJelly,
   });
 
   static const stageAspectRatio = 1.13;
@@ -60,6 +63,7 @@ class JellyAssistant extends StatefulWidget {
   final bool ambientMotion;
   final JellyPrecipitation? precipitation;
   final bool sunlit;
+  final JellyOutfit outfit;
 
   @override
   State<JellyAssistant> createState() => _JellyAssistantState();
@@ -140,6 +144,7 @@ class _JellyAssistantState extends State<JellyAssistant>
   @override
   void didUpdateWidget(covariant JellyAssistant oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.outfit != oldWidget.outfit) _updatePortrait(true);
     if (oldWidget.ambientMotion != widget.ambientMotion) _sync();
     if (widget.greeting != null && widget.greeting != oldWidget.greeting) {
       _tapWindow?.cancel();
@@ -196,7 +201,7 @@ class _JellyAssistantState extends State<JellyAssistant>
     final face = _face?.image;
     final portrait = face == null
         ? body.clone()
-        : _paintedFace!.compose(body, face);
+        : _paintedFace!.compose(body, face, widget.outfit);
     _shader?.dispose();
     _image?.dispose();
     _image = portrait;

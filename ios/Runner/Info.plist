@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSMotionUsageDescription</key>
+	<string>仅在六爻投掷页面使用加速度数据识别摇一摇，也可以点击龟壳投掷。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>在聊天中拍摄你选择发送的照片。</string>
 	<key>NSPhotoLibraryUsageDescription</key>

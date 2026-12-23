@@ -1,12 +1,11 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart'
-    show HapticFeedback, KeyDownEvent, LogicalKeyboardKey;
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import 'ritual_haptics.dart';
 import 'tarot_deck.dart' show tarotBackCrop;
 
 part 'tarot_cut_scene.dart';
@@ -15,7 +14,6 @@ part 'tarot_cut_scene.dart';
 const _minimum = 6;
 const _dragPerCard = 2.5;
 const _minimumTravel = 120.0;
-const _tickInterval = Duration(milliseconds: 50);
 const _autoAimMs = 220;
 const _flashMs = 60;
 const _liftMs = _flashMs + 50;
@@ -112,13 +110,14 @@ class TarotCutStageState extends State<TarotCutStage>
           vsync: this,
           animationBehavior: AnimationBehavior.preserve,
         )
-        ..addListener(_checkLanding)
+        ..addListener(_checkCut)
         ..addStatusListener(_finish);
   TarotCutPhase _phase = TarotCutPhase.idle;
   int _bottom = 0, _middle = 0;
   int? _pointer;
   double? _touchStartY;
-  Duration? _lastTick;
+  bool _awaitingLift = false;
+  bool _visible = true;
   int? _blade;
   bool _landed = false, _reduced = false;
   ({int first, int second})? _autoCuts;
@@ -175,6 +174,9 @@ class TarotCutStageState extends State<TarotCutStage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduced = MediaQuery.disableAnimationsOf(context);
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
   }
 
   @override
@@ -258,6 +260,9 @@ class TarotCutStageState extends State<TarotCutStage>
   }
 
   void _split(int below, {required bool second}) {
+    // Automatic cuts first show the seam. Wait for the actual split.
+    _awaitingLift = _automatic && !_reduced;
+    if (!_awaitingLift && widget.enabled && _visible) ritualImpact();
     _blade = below;
     if (second) {
       _bottom = _top - below;
@@ -287,8 +292,12 @@ class TarotCutStageState extends State<TarotCutStage>
     _play(TarotCutPhase.resetting, _resetMs);
   }
 
-  void _checkLanding() {
+  void _checkCut() {
     if (_landed || !_phase.cutting) return;
+    if (_awaitingLift && _progress > 0) {
+      _awaitingLift = false;
+      if (widget.enabled && _visible) ritualImpact();
+    }
     if (_progress * _cutMs >= _liftMs + _fallMs) {
       _landed = true;
       widget.onLand?.call();
@@ -401,24 +410,11 @@ class TarotCutStageState extends State<TarotCutStage>
                 _touchStartY = e.kind == ui.PointerDeviceKind.mouse
                     ? null
                     : e.localPosition.dy;
-                _lastTick = null;
                 show(dragCut(e.localPosition));
               },
               onPointerMove: (e) {
                 if (_pointer != e.pointer) return;
-                final cut = dragCut(e.localPosition);
-                if (_touchStartY != null &&
-                    !_reduced &&
-                    cut != null &&
-                    cut != _blade &&
-                    (_lastTick == null ||
-                        e.timeStamp - _lastTick! >= _tickInterval)) {
-                  _lastTick = e.timeStamp;
-                  unawaited(
-                    HapticFeedback.selectionClick().catchError((Object _) {}),
-                  );
-                }
-                show(cut);
+                show(dragCut(e.localPosition));
               },
               onPointerCancel: (e) {
                 if (_pointer != e.pointer) return;

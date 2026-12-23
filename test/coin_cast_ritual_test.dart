@@ -703,6 +703,10 @@ void main() {
     final audio = _recordAudio(tester);
     final haptics = <Object?>[];
     final messenger = tester.binding.defaultBinaryMessenger;
+    // A device without native vibration control uses Flutter impacts.
+    const motor = MethodChannel('jovian/ritual_haptics');
+    messenger.setMockMethodCallHandler(motor, (call) async => false);
+    addTearDown(() => messenger.setMockMethodCallHandler(motor, null));
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments);
       return null;
@@ -720,7 +724,7 @@ void main() {
     expect(audio.single.arguments, hasLength(3));
     await tester.tap(find.byKey(_tossButton));
     await tester.pump();
-    expect(haptics, ['HapticFeedbackType.selectionClick']);
+    expect(haptics, ['HapticFeedbackType.mediumImpact']);
     await tester.pumpWidget(page(result));
     expect(_variants(audio), [0]);
     const afterShakeCues = Duration(milliseconds: 400);
@@ -731,9 +735,8 @@ void main() {
       firstLanding - afterShakeCues + const Duration(milliseconds: 10),
     );
     expect(_variants(audio), [0, 1, 0, 2]);
-    expect(haptics.last, 'HapticFeedbackType.mediumImpact');
     await tester.pump(coinTossDuration * coinLandingTimes[1] - firstLanding);
-    expect(haptics.last, 'HapticFeedbackType.lightImpact');
+    expect(haptics, ['HapticFeedbackType.mediumImpact']);
     await tester.pumpWidget(page(result, active: false));
     expect(audio.last.method, 'stop');
     await tester.pump(coinTossDuration);

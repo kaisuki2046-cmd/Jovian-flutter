@@ -13,6 +13,7 @@ import 'coin_shake.dart';
 import 'coin_toss_button.dart';
 import 'coin_toss_motion.dart';
 import 'coin_verse_flow.dart';
+import 'ritual_haptics.dart';
 
 /// Presents coin tosses produced by the caller's existing casting flow.
 class CoinCastRitual extends StatefulWidget {
@@ -49,10 +50,11 @@ class CoinCastRitual extends StatefulWidget {
 
 class _CoinCastRitualState extends State<CoinCastRitual>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _flight =
-      AnimationController(vsync: this, duration: coinTossDuration, value: 1)
-        ..addStatusListener(_flightStatus)
-        ..addListener(_landingFeedback);
+  late final AnimationController _flight = AnimationController(
+    vsync: this,
+    duration: coinTossDuration,
+    value: 1,
+  )..addStatusListener(_flightStatus);
   late final AnimationController _shake =
       AnimationController(
         vsync: this,
@@ -81,7 +83,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   Timer? _shakeCooldown;
   var _systemReduced = false;
   var _moving = false;
-  var _landingPulses = 0;
   var _requestLatch = false;
   var _tappedShell = false;
   double _shellFaceAspect = CoinGround.maxFaceAspect;
@@ -224,7 +225,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     final newCount = _recorded.length;
     if (newCount == previousCount + 1 && !wasMoving && _canAnimate) {
       _moving = true;
-      _landingPulses = 0;
       _flight.forward(from: 0);
       _feedback.play(reducedMotion: false);
     } else {
@@ -234,16 +234,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       if (advanced && _available && _reduced)
         _feedback.play(reducedMotion: true);
     }
-  }
-
-  void _landingFeedback() {
-    if (!_moving || !_canAnimate) return;
-    final landed =
-        coinLandingTimes.lastIndexWhere((time) => time <= _flight.value) + 1;
-    if (landed <= _landingPulses) return;
-    final first = _landingPulses == 0;
-    _landingPulses = landed;
-    _feedback.land(first: first);
   }
 
   void _flightStatus(AnimationStatus status) {
@@ -278,7 +268,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _shellHint.value = 1;
     });
     _feedback.unlock();
-    _feedback.pulse();
+    ritualImpact();
     if (_canAnimate) _shake.forward(from: 0);
     widget.onToss();
     WidgetsBinding.instance.addPostFrameCallback((_) {

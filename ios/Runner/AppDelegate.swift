@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreHaptics
 import Flutter
 import QuickLook
 import Security
@@ -22,6 +23,7 @@ import UIKit
       SynastryInviteShare.register(with: registrar)
     }
     let messenger = engineBridge.applicationRegistrar.messenger()
+    ShuffleHaptics.register(with: messenger)
     LegacyReading.register(with: messenger)
     let reference = FlutterMethodChannel(name: "jovian/reading_reference", binaryMessenger: messenger)
     reference.setMethodCallHandler { call, result in
@@ -57,6 +59,79 @@ import UIKit
       }
       result(nil)
     }
+  }
+}
+
+private final class ShuffleHaptics: NSObject {
+  private var engine: CHHapticEngine?
+  private var player: CHHapticAdvancedPatternPlayer?
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    let haptics = ShuffleHaptics()
+    let channel = FlutterMethodChannel(name: "jovian/ritual_haptics", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "startShuffle":
+        result(haptics.start())
+      case "stopShuffle":
+        haptics.stop()
+        result(true)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private override init() {
+    super.init()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(resignActive(_:)),
+      name: UIApplication.willResignActiveNotification, object: nil)
+  }
+
+  @objc private func resignActive(_ notification: Notification) {
+    stop()
+  }
+
+  private func start() -> Bool {
+    guard UIApplication.shared.applicationState == .active else { return true }
+    guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return false }
+    do {
+      if engine == nil {
+        let newEngine = try CHHapticEngine()
+        newEngine.playsHapticsOnly = true
+        newEngine.isAutoShutdownEnabled = true
+        engine = newEngine
+      }
+      guard let engine else { return false }
+      try engine.start()
+      let event = CHHapticEvent(
+        eventType: .hapticContinuous,
+        parameters: [
+          CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.38),
+          CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.24),
+        ], relativeTime: 0, duration: 1)
+      let pattern = try CHHapticPattern(events: [event], parameters: [])
+      let next = try engine.makeAdvancedPlayer(with: pattern)
+      next.loopEnabled = true
+      next.loopEnd = 1
+      try next.start(atTime: CHHapticTimeImmediate)
+      player = next
+      return true
+    } catch {
+      engine = nil
+      return false
+    }
+  }
+
+  private func stop() {
+    try? player?.stop(atTime: CHHapticTimeImmediate)
+    player = nil
+  }
+
+  deinit {
+    stop()
+    NotificationCenter.default.removeObserver(self)
   }
 }
 

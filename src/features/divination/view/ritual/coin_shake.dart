@@ -8,7 +8,7 @@ export 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 typedef CoinMotionSource = Stream<AccelerometerEvent>? Function();
 
 Stream<AccelerometerEvent>? coinMotionEvents() {
-  if (kIsWeb || !Platform.isAndroid) return null;
+  if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return null;
   return accelerometerEventStream(
     samplingPeriod: const Duration(milliseconds: 20),
   );

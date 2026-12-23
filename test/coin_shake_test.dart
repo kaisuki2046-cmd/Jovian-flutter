@@ -89,6 +89,14 @@ void main() {
     tester,
   ) async {
     const frame = Duration(milliseconds: 20);
+    final haptics = <String>[];
+    const channel = MethodChannel('jovian/ritual_haptics');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      haptics.add(call.method);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final phone = _Phone();
     addTearDown(phone.stream.close);
     final lines = <List<int>>[];
@@ -123,6 +131,7 @@ void main() {
     expect(settled, isEmpty);
     await tester.pump(coinTossDuration + frame);
     expect(settled, [1]);
+    expect(haptics, ['impact']);
     phone.shake();
     phone.shake();
     expect(lines, hasLength(1));
@@ -153,6 +162,7 @@ void main() {
     phone.shake();
     expect(lines, hasLength(6));
     expect(settled, [1, 2, 3, 4, 5, 6]);
+    expect(haptics, List.filled(6, 'impact'));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

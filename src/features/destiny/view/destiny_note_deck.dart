@@ -19,6 +19,10 @@ class _NoteDeck extends StatefulWidget {
 }
 
 class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
+  static const _rearDrop = 9.0;
+  static const _rearTilt = .066;
+  static const _rearShrink = .034;
+
   static const _autoAdvanceDelay = Duration(seconds: 15);
 
   late final _stickerMotion = AnimationController(
@@ -249,7 +253,10 @@ class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 4),
+              padding: const EdgeInsets.only(
+                top: 10,
+                bottom: FortuneNoteLayout.stageInset,
+              ),
               child: Semantics(
                 header: true,
                 child: UiText(
@@ -271,6 +278,15 @@ class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
                 final FortuneNoteLayout(:width, :height, :sideOverhang) =
                     layout;
                 final travelWidth = bounds.maxWidth * .78;
+                // Measure the gap from the lowest rotated paper corner at rest.
+                final rearHeight =
+                    (1 - _rearShrink) *
+                    (width * math.sin(_rearTilt) +
+                        height * math.cos(_rearTilt));
+                final overhang = math.max(
+                  0.0,
+                  _rearDrop + (rearHeight - height) / 2,
+                );
                 Widget sheet(FortuneNoteTopic topic) => FortuneNoteSheet(
                   date: note.date,
                   topic: topic,
@@ -285,7 +301,8 @@ class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
                       ? _stickerMotion
                       : null,
                 );
-                return SizedBox(
+                return Container(
+                  margin: EdgeInsets.only(bottom: overhang),
                   width: double.infinity,
                   height: layout.stageHeight,
                   child: ClipRect(
@@ -331,11 +348,14 @@ class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
                               final reveal = incoming ? amount : 0.0;
                               final rest = 1 - reveal;
                               return Transform.translate(
-                                offset: Offset(side * 12 * rest, 9 * rest),
+                                offset: Offset(
+                                  side * 12 * rest,
+                                  _rearDrop * rest,
+                                ),
                                 child: Transform.rotate(
-                                  angle: side * .066 * rest,
+                                  angle: side * _rearTilt * rest,
                                   child: Transform.scale(
-                                    scale: 1 - .034 * rest,
+                                    scale: 1 - _rearShrink * rest,
                                     child: SizedBox(
                                       width: width,
                                       height: height,
@@ -569,6 +589,7 @@ class _FortuneTopicGlyph extends CustomPainter {
       active,
       jovianGlyphColor(brightness),
       brightness,
+      flat: true,
     ).paint(canvas, size);
   }
 

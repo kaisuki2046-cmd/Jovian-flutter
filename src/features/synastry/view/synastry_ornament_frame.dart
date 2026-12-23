@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../model/synastry_relationship.dart';
 import 'synastry_connection_paint.dart';
 import 'synastry_light.dart';
+import 'synastry_orb_field.dart' show synastryReduceMotion;
 import 'synastry_vines.dart';
 
 /// Decorative layer between the animated background and the pair controls.
@@ -26,15 +27,22 @@ class SynastryOrnamentFrame extends StatefulWidget {
   // Clear the inner edge of the leaf canopy, including on short phones.
   static double topInset(Size frame) => (frame.height * 103 / artwork.height)
       .clamp(frame.width * 87 / artwork.width, double.infinity);
-  // Leave space for the three tips above the bottom crest.
-  static double bottomInset(Size frame) =>
-      frame.width * 117 / artwork.width + 5;
+  // Both bands are painted at the artwork's width scale. Use the side
+  // arches as the visual bounds, ignoring the taller central finial.
+  static Rect pairArea(Rect frame) {
+    final unit = frame.width / artwork.width;
+    return EdgeInsets.only(
+      top: 103 * unit,
+      bottom: 84 * unit,
+    ).deflateRect(frame);
+  }
 
   @override
   State<SynastryOrnamentFrame> createState() => _SynastryOrnamentFrameState();
 }
 
-class _SynastryOrnamentFrameState extends State<SynastryOrnamentFrame> {
+class _SynastryOrnamentFrameState extends State<SynastryOrnamentFrame>
+    with SingleTickerProviderStateMixin {
   final _stream = const ExactAssetImage(
     SynastryOrnamentFrame.asset,
   ).resolve(ImageConfiguration.empty);
@@ -50,59 +58,100 @@ class _SynastryOrnamentFrameState extends State<SynastryOrnamentFrame> {
     _stream.addListener(_listener);
   }
 
+  late final _reveal = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1150),
+    value: 1,
+  );
+  late var _wash = _FrameWash(widget.relationship);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (synastryReduceMotion(context)) _reveal.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(SynastryOrnamentFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.relationship == widget.relationship) return;
+    // Retain the partially coloured frame when a drag crosses another option.
+    _wash = _FrameWash(widget.relationship, _wash.at(_reveal.value));
+    if (synastryReduceMotion(context)) {
+      _reveal.value = 1;
+    } else {
+      _reveal.forward(from: 0);
+    }
+  }
+
   @override
   void dispose() {
+    _reveal.dispose();
     _stream.removeListener(_listener);
     _frame?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (ink, glow) = synastryConnectionColors(theme, widget.relationship);
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: widget.merge,
-        builder: (context, _) {
-          final progress = widget.merge.value;
-          return CustomPaint(
-            key: const ValueKey('synastry-ornament-frame'),
-            painter: _OrnamentPainter(
-              _frame?.image,
-              theme.brightness,
-              progress,
-              ink,
-              glow,
-              widget.relationship != null,
-              widget.light,
-            ),
-          );
-        },
+  Widget build(BuildContext context) => IgnorePointer(
+    child: CustomPaint(
+      key: const ValueKey('synastry-ornament-frame'),
+      painter: _OrnamentPainter(
+        _frame?.image,
+        Theme.of(context),
+        widget.merge,
+        widget.light,
+        _reveal,
+        _wash,
       ),
-    );
+    ),
+  );
+}
+
+// Sample one half of the frame from the centre out. A mirrored gradient
+// interpolates between samples, so there are no hard edges or moving seams.
+class _FrameWash {
+  _FrameWash(this.target, [this.start = const {}]);
+
+  final SynastryRelationship? target;
+  final Map<SynastryRelationship?, List<double>> start;
+  static const _steps = 24;
+  static final stops = List.generate(_steps + 1, (i) => i / _steps);
+  static final _full = List.filled(_steps + 1, 1.0);
+
+  Map<SynastryRelationship?, List<double>> at(double t) {
+    if (t >= 1 || start.isEmpty) return {target: _full};
+    final advance = List.generate(_steps + 1, (i) {
+      final delay = .68 * i / _steps;
+      return Curves.easeInOut.transform(((t - delay) / .32).clamp(0.0, 1.0));
+    });
+    return {
+      for (final hue in {...start.keys, target})
+        hue: List.generate(_steps + 1, (i) {
+          final before = start[hue]?[i] ?? 0;
+          final after = hue == target ? 1.0 : 0.0;
+          return before + (after - before) * advance[i];
+        }),
+    };
   }
 }
 
 class _OrnamentPainter extends CustomPainter {
   _OrnamentPainter(
     this.image,
-    this.brightness,
-    this.progress,
-    this.ink,
-    this.glow,
-    this.selected,
+    this.theme,
+    this.merge,
     this.light,
-  ) : super(repaint: light);
-
-  final Animation<double> light;
+    this.reveal,
+    this.wash,
+  ) : super(repaint: Listenable.merge([light, merge, reveal]));
 
   final ui.Image? image;
-  final Brightness brightness;
-  final double progress;
-  final Color ink;
-  final Color glow;
-  final bool selected;
+  final ThemeData theme;
+  final Animation<double> merge;
+  final Animation<double> light;
+  final Animation<double> reveal;
+  final _FrameWash wash;
 
   // Ink bounds in the 887 x 1774 PNG, including the crown tip.
   static const _ink = Rect.fromLTRB(25, 16, 862, 1742);
@@ -111,10 +160,59 @@ class _OrnamentPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final art = image;
     if (art == null || size.isEmpty) return;
-    final bounds = Offset.zero & size;
-    final strength = selected ? 1.0 : .36;
-    final opacity = strength + (1 - strength) * progress;
     final profile = _FrameProfile(size);
+    if (reveal.value >= 1) {
+      _paintLook(canvas, profile, art, wash.target);
+      return;
+    }
+
+    // Blend only the decoration. Adding its weighted layers keeps the
+    // translucent blue-grey and the opaque stamped colour at their true alpha.
+    final bounds = (Offset.zero & size).inflate(size.width * .06);
+    canvas.saveLayer(bounds, Paint());
+    for (final entry in wash.at(reveal.value).entries) {
+      if (entry.value.every((weight) => weight == 0)) continue;
+      canvas.saveLayer(bounds, Paint()..blendMode = BlendMode.plus);
+      _paintLook(canvas, profile, art, entry.key);
+      canvas.drawRect(
+        bounds,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = ui.Gradient.linear(
+            size.center(Offset.zero),
+            Offset(size.width, size.height / 2),
+            [
+              for (final weight in entry.value)
+                Colors.white.withValues(alpha: weight),
+            ],
+            _FrameWash.stops,
+            TileMode.mirror,
+          ),
+      );
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
+  void _paintLook(
+    Canvas canvas,
+    _FrameProfile profile,
+    ui.Image art,
+    SynastryRelationship? relationship,
+  ) {
+    final size = profile.size;
+    final bounds = Offset.zero & size;
+    final selected = relationship != null;
+    final brightness = theme.brightness;
+    final (ink, glow) = selected
+        ? synastryConnectionColors(theme, relationship)
+        : switch (brightness) {
+            Brightness.light => const (Color(0xff4b709c), Color(0xff86a4c4)),
+            Brightness.dark => const (Color(0xff8ba8c9), Color(0xffb6cbe3)),
+          };
+    final progress = merge.value;
+    final strength = selected ? 1.0 : .30;
+    final opacity = strength + (1 - strength) * progress;
     // A hairline of compressed colour peeks out below the foil stamp.
     if (selected) {
       canvas.save();
@@ -225,11 +323,10 @@ class _OrnamentPainter extends CustomPainter {
   bool shouldRepaint(_OrnamentPainter old) =>
       old.image != image ||
       old.light != light ||
-      old.ink != ink ||
-      old.glow != glow ||
-      old.selected != selected ||
-      old.brightness != brightness ||
-      old.progress != progress;
+      old.merge != merge ||
+      old.reveal != reveal ||
+      old.wash != wash ||
+      old.theme.brightness != theme.brightness;
 }
 
 /// Layout in source-mask units. Preserve the break in the top rail for the

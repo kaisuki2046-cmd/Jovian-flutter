@@ -12,6 +12,7 @@ const synastryOrbit = .70;
 const synastrySatellite = .264;
 const synastrySatelliteHitRadius = .296;
 const synastryRestingSatellite = .25;
+const synastrySelectedSatellite = synastryRestingSatellite * 1.15;
 
 class SynastryCircuit extends CustomPainter {
   const SynastryCircuit(this.dark, this.shape, this.selection, this.accent);
@@ -112,10 +113,18 @@ double _pulse(double clock) {
   return impulse * strength;
 }
 
-// Both the star and its bezel use this exact envelope, including the slow swell.
+// The star keeps its strong and weak beats inside the stationary bezel.
 double _sparkAmplitude(double clock) {
   final swell = .5 + .5 * math.sin(12 * math.pi * clock);
   return (swell + 2 * _pulse(clock)) / 3;
+}
+
+/// Follow the star's strong and weak beats without hiding the action at rest.
+class SynastryStartPulse extends Animatable<double> {
+  const SynastryStartPulse();
+
+  @override
+  double transform(double t) => .60 + .40 * _sparkAmplitude(t);
 }
 
 // One centre impulse reaches the inner and outer edges in succession. The
@@ -280,31 +289,23 @@ class SynastryRadiance extends CustomPainter {
       old.dark != dark;
 }
 
-/// The extra paint margin leaves space for the brightest beat without changing
-/// the button's tap target or the size of the underlying compass.
+/// The stationary rim follows the edge of the glass, independent of the star.
 class SynastryCompassBorder extends CustomPainter {
-  SynastryCompassBorder(this.ink, this.glow, this.light, this.selected)
-    : super(repaint: light);
+  const SynastryCompassBorder(this.ink, this.glow, this.selected);
 
   static const margin = 14.0;
   final Color ink;
   final Color glow;
-  final Animation<double> light;
   final bool selected;
-
-  // The frosted face and metal edge expand together. Leave enough room at
-  // the trough for the needle, and at the peak for the four choices.
-  double get scale => selected ? .92 + .38 * _sparkAmplitude(light.value) : .96;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final half = size.shortestSide / 2 - margin;
-    if (half <= 0) return;
-    final radius = half * scale;
+    final radius = size.shortestSide / 2 - margin;
+    if (radius <= 0) return;
     final center = size.center(Offset.zero);
     final edge = Color.lerp(ink, glow, selected ? .28 : .54)!;
     final highlight = Color.lerp(glow, const Color(0xfffff8da), .72)!;
-    // A soft white reflection just inside the moving bevel.
+    // A soft white reflection just inside the bevel.
     if (selected && radius > 2.3) {
       canvas.drawCircle(
         center,
@@ -328,10 +329,7 @@ class SynastryCompassBorder extends CustomPainter {
 
   @override
   bool shouldRepaint(SynastryCompassBorder old) =>
-      old.light != light ||
-      old.ink != ink ||
-      old.glow != glow ||
-      old.selected != selected;
+      old.ink != ink || old.glow != glow || old.selected != selected;
 }
 
 /// A brief single tap at the lower-right edge leaves the star itself visible.
@@ -380,7 +378,11 @@ class SynastryTapCue extends CustomPainter {
       1.55,
     );
     canvas.save();
-    canvas.translate(size.width / 2 + offset, size.height / 2 + offset);
+    // Keep the tap marks below the second line, even on small dials.
+    canvas.translate(
+      size.width / 2 + offset,
+      size.height / 2 + offset + (7 + diameter * .05) * press,
+    );
     canvas.rotate(-math.pi / 5);
     canvas.scale((diameter / 60).clamp(.86, 1.22) * (1 - .08 * press));
     canvas.drawPath(
@@ -411,7 +413,7 @@ class SynastryCompass extends CustomPainter {
   const SynastryCompass(this.dark);
 
   final bool dark;
-  static const diameterRatio = .56; // Fraction of the picker radius.
+  static const diameterRatio = 2 * synastrySelectedSatellite;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -474,6 +476,9 @@ class SynastryCompassNeedle extends CustomPainter {
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(size.shortestSide / 144);
+    // Only shorten the needle. The star and its light keep their own scale.
+    canvas.save();
+    canvas.scale(.84);
     canvas.drawPath(
       needle,
       Paint()
@@ -508,6 +513,7 @@ class SynastryCompassNeedle extends CustomPainter {
     canvas.drawPath(tail, Paint()..color = pearl);
     canvas.drawCircle(Offset.zero, 10.5, Paint()..color = ink);
     canvas.drawCircle(Offset.zero, 7.5, Paint()..color = pearl);
+    canvas.restore();
     if (selected) _spark(canvas);
     canvas.restore();
   }

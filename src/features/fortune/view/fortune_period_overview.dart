@@ -25,6 +25,7 @@ class FortunePeriodOverview extends StatelessWidget {
     this.sample,
     this.luckyColors,
     this.monthCalendar,
+    this.moduleGap = jovianCardGap,
   });
 
   final FortunePeriod period;
@@ -32,6 +33,7 @@ class FortunePeriodOverview extends StatelessWidget {
   final FortunePeriodSample? sample;
   final List<FortuneLuckyColor>? luckyColors;
   final Widget? monthCalendar;
+  final double moduleGap;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +52,7 @@ class FortunePeriodOverview extends StatelessWidget {
       final lead = periodExampleLeads[period]!;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: moduleGap,
         children: [
           overview(
             lead.headline.localized(context),
@@ -58,7 +60,11 @@ class FortunePeriodOverview extends StatelessWidget {
           ),
           if (period == FortunePeriod.month && monthCalendar != null)
             monthCalendar!,
-          FortunePeriodPlanning(period: period, showExamples: true),
+          FortunePeriodPlanning(
+            period: period,
+            showExamples: true,
+            moduleGap: moduleGap,
+          ),
         ],
       );
     }
@@ -124,13 +130,16 @@ class FortunePeriodOverview extends StatelessWidget {
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+      spacing: moduleGap,
       children: [
         overview(
           context.uiLabel(example.summary),
           context.uiLabel(example.reading),
         ),
-        _DailyTopicGrid(cards: [outing, romance, wealth, palette]),
+        _DailyTopicGrid(
+          cards: [outing, romance, wealth, palette],
+          moduleGap: moduleGap,
+        ),
         FortuneDashboardCard(
           icon: Icons.checklist_rounded,
           iconColor: JovianMacaron.lilac.ink(brightness),
@@ -145,6 +154,7 @@ class FortunePeriodOverview extends StatelessWidget {
         ),
         if (sample == null)
           FortuneDashboardPair(
+            verticalGap: moduleGap,
             left: FortuneDashboardCard(
               icon: Icons.explore_rounded,
               iconColor: JovianMacaron.mint.ink(brightness),
@@ -172,31 +182,31 @@ class FortunePeriodOverview extends StatelessWidget {
 }
 
 class _DailyTopicGrid extends StatelessWidget {
-  const _DailyTopicGrid({required this.cards});
+  const _DailyTopicGrid({required this.cards, required this.moduleGap});
 
   final List<Widget> cards;
+  final double moduleGap;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
-      const gap = jovianCardGap;
       if (FortuneDashboardPair.shouldStack(context, bounds.maxWidth)) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: gap,
+          spacing: moduleGap,
           children: cards,
         );
       }
       return IntrinsicHeight(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: gap,
+          spacing: moduleGap,
           children: [
             for (var index = 0; index < cards.length; index += 2)
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: gap,
+                  spacing: jovianCardGap,
                   children: [
                     Expanded(child: cards[index]),
                     Expanded(child: cards[index + 1]),

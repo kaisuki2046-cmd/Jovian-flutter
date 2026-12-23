@@ -20,35 +20,155 @@ class _SymbolCover extends StatelessWidget {
     required this.icon,
     required this.child,
     required this.onTap,
+    this.leading,
+    this.trailing,
+    this.minTextWidth = 144,
+    this.maxArtSize = 160,
   });
 
   final String title;
   final IconData icon;
   final Widget child;
+  final Widget? leading;
+  final Widget? trailing;
+  final double minTextWidth;
+  final double maxArtSize;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => _ReportGlass(
     translucent: true,
-    padding: const EdgeInsets.fromLTRB(12, 11, 12, 8),
     onTap: onTap,
     child: Column(
+      key: ValueKey(('personal-report-summary', title)),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: _ReportLabel(title, icon)),
+            Expanded(child: _ReportLabel(title, icon, heading: true)),
             Icon(
               Icons.chevron_right_rounded,
-              size: 15,
+              size: reportDetailChevronSize,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ],
         ),
-        const SizedBox(height: 5),
-        Expanded(child: child),
+        const SizedBox(height: 7),
+        if (leading != null || trailing != null)
+          LayoutBuilder(
+            builder: (context, bounds) => Row(
+              spacing: trailing != null ? 10 : 14,
+              children: [
+                if (leading case final start?)
+                  SizedBox(
+                    width: math.min(102.0, bounds.maxWidth * .32),
+                    height: 108,
+                    child: start,
+                  ),
+                Expanded(child: child),
+                if (trailing case final end?)
+                  SizedBox.square(
+                    dimension: (bounds.maxWidth - minTextWidth - 10).clamp(
+                      72.0,
+                      maxArtSize,
+                    ),
+                    child: end,
+                  ),
+              ],
+            ),
+          )
+        else
+          child,
       ],
     ),
   );
+}
+
+const _summaryLineStyle = TextStyle(fontSize: 15, height: 1.35);
+
+class _SummaryLines extends StatelessWidget {
+  const _SummaryLines(this.rows, {this.compactWidth});
+
+  final List<({Color color, Widget label, Widget value})> rows;
+  final double? compactWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final compact = compactWidth != null;
+    return DefaultTextStyle.merge(
+      style: _summaryLineStyle,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (index, row) in rows.indexed) ...[
+            if (index > 0)
+              SizedBox(
+                width: compactWidth,
+                child: const Divider(height: 1),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                spacing: compact ? 12 : 18,
+                children: [
+                  Flexible(
+                    flex: compact ? 3 : 2,
+                    fit: compact ? FlexFit.loose : FlexFit.tight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      spacing: 6,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: row.color,
+                          ),
+                          child: const SizedBox.square(dimension: 7),
+                        ),
+                        Flexible(child: row.label),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      child: row.value,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TenGodSummary extends StatelessWidget {
+  const _TenGodSummary({required this.gods});
+
+  final List<ReportGodShare> gods;
+
+  @override
+  Widget build(BuildContext context) {
+    if (gods.isEmpty) return const UiText('暂无十神占比');
+    final colors = Theme.of(context).colorScheme;
+    return _SummaryLines([
+      for (final band in _bottleGods(gods))
+        (
+          color: _godTone(colors, band.god),
+          label: Text(_godName(context, band.god)),
+          value: Text(_percent(band.share)),
+        ),
+    ]);
+  }
 }
 
 class _ReportDetailHeading extends StatelessWidget {
@@ -115,31 +235,11 @@ class _TenGodBottle extends StatefulWidget {
   State<_TenGodBottle> createState() => _TenGodBottleState();
 }
 
-class _TenGodBottleState extends State<_TenGodBottle>
-    with SingleTickerProviderStateMixin {
-  late final _wave = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 5300),
-  );
+class _TenGodBottleState extends ReportMotionState<_TenGodBottle> {
+  late final _water = _BottleWater(motion);
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final active =
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
-    if (active && !_wave.isAnimating) {
-      _wave.repeat();
-    } else if (!active) {
-      _wave.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _wave.dispose();
-    super.dispose();
-  }
+  Duration get period => _BottleWater.period;
 
   @override
   Widget build(BuildContext context) {
@@ -162,9 +262,9 @@ class _TenGodBottleState extends State<_TenGodBottle>
       child: RepaintBoundary(
         child: CustomPaint(
           key: const ValueKey('personal-report-ten-god-bottle'),
-          willChange: _wave.isAnimating,
+          willChange: motion.isAnimating,
           painter: _BottlePainter(
-            wave: _wave,
+            water: _water,
             large: widget.large,
             colors: colors,
             bands: [
@@ -229,13 +329,13 @@ void _inkStroke(
 
 class _BottlePainter extends CustomPainter {
   _BottlePainter({
-    required this.wave,
+    required this.water,
     required this.colors,
     required this.bands,
     required this.large,
-  }) : super(repaint: wave);
+  }) : super(repaint: water.clock);
 
-  final Animation<double> wave;
+  final _BottleWater water;
   final ColorScheme colors;
   final List<_BottleBand> bands;
   final bool large;
@@ -273,7 +373,6 @@ class _BottlePainter extends CustomPainter {
     final scale = math.min(size.width / 177, size.height / 193);
     if (scale <= 0) return;
     final ink = colors.onSurface.withValues(alpha: .90);
-    final phase = wave.value * math.pi * 2;
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(scale);
@@ -284,39 +383,34 @@ class _BottlePainter extends CustomPainter {
     const top = 30.0;
     const bottom = 184.0; // Lowest point of the curved base.
     final dark = colors.brightness == Brightness.dark;
+    final surfaces = <({Path path, Color ink, double width})>[];
     Path? below;
     var floor = bottom;
-    for (final (index, band) in bands.reversed.indexed) {
+    for (var depth = bands.length - 1; depth >= 0; depth--) {
+      final band = bands[depth];
       final thickness = band.share * (bottom - top) / 100;
+      if (thickness <= 0) continue;
       final level = floor - thickness;
-      // Scale the whole wave in thin bands to leave room for the label.
-      final amplitude = math.min(1.0, thickness / 46);
-      final tension = 6 * amplitude;
-      final slope = math.sin(phase - .9 + index * .72) * tension;
-      final ripple = math.cos(phase * 2 - index * .88) * tension;
-      final water = Path()
-        ..moveTo(10, level + slope)
-        ..cubicTo(
-          36,
-          level - ripple - 3 * amplitude,
-          59,
-          level - ripple * .55 - 2 * amplitude,
-          88,
-          level,
-        )
-        ..cubicTo(
-          107,
-          level + ripple * .55 + 1.5 * amplitude,
-          133,
-          level - slope * .58 + 2 * amplitude,
-          168,
-          level - slope,
-        )
+      final above = depth > 0
+          ? bands[depth - 1].share * (bottom - top) / 100
+          : thickness;
+      final surface = water.surface(level, depth, math.min(thickness, above));
+      // The fill closes a copy. Only the open meniscus gets an ink edge.
+      surfaces.add((
+        path: surface,
+        ink: Color.lerp(
+          band.color,
+          dark ? Colors.white : band.fill,
+          dark ? .1 : .15,
+        )!,
+        width: math.min(large ? 1.95 : 2.55, thickness * .23),
+      ));
+      final fill = Path.from(surface)
         ..lineTo(168, 190)
         ..lineTo(10, 190)
         ..close();
       // Adjacent fills share a moving boundary without overlapping.
-      final layer = Path.from(water)..fillType = PathFillType.evenOdd;
+      final layer = Path.from(fill)..fillType = PathFillType.evenOdd;
       if (below != null) layer.addPath(below, Offset.zero);
       canvas.drawPath(
         layer,
@@ -326,7 +420,7 @@ class _BottlePainter extends CustomPainter {
             band.fill.withValues(alpha: dark ? .34 : .70),
           ]),
       );
-      below = water;
+      below = fill;
       if (thickness >= 9) {
         final share = large ? ' ${_percent(band.share)}' : '';
         _label(
@@ -338,6 +432,10 @@ class _BottlePainter extends CustomPainter {
         );
       }
       floor = level;
+    }
+    // Draw on top of both adjacent layers, still inside the bottle clip.
+    for (final surface in surfaces) {
+      _inkStroke(canvas, surface.path, surface.ink, width: surface.width);
     }
     if (bands.isNotEmpty && floor - top >= 6) {
       _label(

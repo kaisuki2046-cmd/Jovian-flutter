@@ -46,6 +46,9 @@ class JellyAssistant extends StatefulWidget {
   });
 
   static const stageAspectRatio = 1.13;
+  static const portrait = AssetImage(
+    'src/features/divination/assets/assistant/jelly_assistant.png',
+  );
 
   final ValueChanged<JellyTouchZone>? onTouch;
 
@@ -71,10 +74,6 @@ class JellyAssistant extends StatefulWidget {
 
 class _JellyAssistantState extends State<JellyAssistant>
     with TickerProviderStateMixin {
-  static const _portrait = AssetImage(
-    'src/features/divination/assets/assistant/jelly_assistant.png',
-  );
-
   late final _idle = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 12),
@@ -132,7 +131,9 @@ class _JellyAssistantState extends State<JellyAssistant>
         // TickerMode.valuesOf is unavailable on older supported Flutter versions.
         // ignore: deprecated_member_use
         TickerMode.of(context);
-    final stream = _portrait.resolve(createLocalImageConfiguration(context));
+    final stream = JellyAssistant.portrait.resolve(
+      createLocalImageConfiguration(context),
+    );
     if (stream.key != _stream?.key) {
       _stream?.removeListener(_imageListener);
       _stream = stream..addListener(_imageListener);

@@ -16,8 +16,9 @@ import '../model/report_history.dart';
 Future<PersonalReportData?> loadPersonalReport(
   AccountController account,
   AccountSession owner,
-  Future<void> cancel,
-) async {
+  Future<void> cancel, {
+  bool preferBirthProfile = false,
+}) async {
   var cancelled = false;
   unawaited(
     cancel.then<void>((_) {
@@ -28,6 +29,11 @@ Future<PersonalReportData?> loadPersonalReport(
       !cancelled &&
       !account.sessionChanging &&
       account.authorizedSession?.scope == owner.scope;
+  // An edited birth profile can be newer than the last saved report.
+  if (preferBirthProfile) {
+    final personal = await _fromBirthProfile(account, owner, cancel, current);
+    if (personal != null || !current()) return personal;
+  }
   try {
     final archive = await account.reports.latest(
       owner.id,
@@ -45,6 +51,16 @@ Future<PersonalReportData?> loadPersonalReport(
     if (!current()) return null;
   }
 
+  if (preferBirthProfile) return null;
+  return _fromBirthProfile(account, owner, cancel, current);
+}
+
+Future<PersonalReportData?> _fromBirthProfile(
+  AccountController account,
+  AccountSession owner,
+  Future<void> cancel,
+  bool Function() current,
+) async {
   if (!current() ||
       account.memberId != owner.id ||
       !const LocalCompute().isAvailable)

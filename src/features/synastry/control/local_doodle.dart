@@ -36,7 +36,7 @@ Future<LocalDoodle> drawLocalDoodle(
     color: color,
     seed: seed,
     segmented: !full,
-    rarity: await readDrawingRarity(color),
+    analysis: await analyzeDrawing(color),
     suggestion: suggestion,
     wide: png.getUint32(16) > png.getUint32(20) * .71,
   );

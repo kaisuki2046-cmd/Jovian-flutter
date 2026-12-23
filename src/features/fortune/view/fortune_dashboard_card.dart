@@ -7,7 +7,7 @@ import '../../../ui/reading_theme.dart';
 const _cardInset = 12.0;
 const _headerIconSize = 26.0;
 const _headerGap = 7.0;
-const _chevronSize = 16.0;
+const _chevronSlot = 16.0;
 const _titleSize = 14.0;
 
 class FortuneDashboardCard extends StatelessWidget {
@@ -130,10 +130,15 @@ class FortuneDashboardCard extends StatelessWidget {
           ),
         ),
         if (detail != null)
-          JovianIcon(
-            Icons.chevron_right_rounded,
-            color: tinted ? iconInk : colors.onSurfaceVariant,
-            size: _chevronSize,
+          Align(
+            // Let the arrow use the surrounding gap on narrow two-column cards.
+            widthFactor: _chevronSlot / reportDetailChevronSize,
+            heightFactor: 1,
+            child: JovianIcon(
+              Icons.chevron_right_rounded,
+              color: tinted ? iconInk : colors.onSurfaceVariant,
+              size: reportDetailChevronSize,
+            ),
           ),
       ],
     );
@@ -200,10 +205,12 @@ class FortuneDashboardPair extends StatelessWidget {
     super.key,
     required this.left,
     required this.right,
+    this.verticalGap = jovianCardGap,
   });
 
   final Widget left;
   final Widget right;
+  final double verticalGap;
   static const _gap = jovianCardGap;
 
   // Allow room for the leading icon, four characters and a trailing chevron.
@@ -211,7 +218,7 @@ class FortuneDashboardPair extends StatelessWidget {
     const minCardWidth =
         2 * (_cardInset + _headerGap) +
         _headerIconSize +
-        _chevronSize +
+        _chevronSlot +
         4 * _titleSize;
     const minPairWidth = 2 * minCardWidth + _gap;
     return width < MediaQuery.textScalerOf(context).scale(minPairWidth);
@@ -222,7 +229,7 @@ class FortuneDashboardPair extends StatelessWidget {
     builder: (context, bounds) => shouldStack(context, bounds.maxWidth)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: _gap,
+            spacing: verticalGap,
             children: [left, right],
           )
         : IntrinsicHeight(

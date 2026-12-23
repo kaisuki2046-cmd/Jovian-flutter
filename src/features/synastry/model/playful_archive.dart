@@ -7,6 +7,7 @@ import '../../account/profile/model/profile_details_storage_native.dart'
 import '../../account/profile/model/profile_device_scope.dart';
 import 'local_art.dart';
 import 'local_report.dart';
+import 'playful_badge.dart';
 import 'playful_rarity.dart';
 import 'playful_image_native.dart'
     if (dart.library.js_interop) 'playful_image_web.dart';
@@ -28,6 +29,7 @@ class PlayfulEntry {
     this.segmented,
     this.meterSeed,
     this.rarity,
+    this.hasStory,
   );
 
   final String id, person, name, title;
@@ -37,7 +39,26 @@ class PlayfulEntry {
   final bool wide, segmented;
   final int? meterSeed;
   final PlayfulRarity? rarity;
+  // In new reports the existing title also identifies the chosen story.
+  final bool hasStory;
   String? _role;
+  StaffDesign? _design;
+
+  // Old records had a mint sleeve and a stamp determined by the selected job.
+  StaffDesign get staffDesign {
+    if (_design != null) return _design!;
+    final label = staffRole?.stamp;
+    return (
+      palette: StaffPalette.mint,
+      stamp: StaffStamp.values.firstWhere(
+        (s) => s.label == label,
+        orElse: () => StaffStamp.duty,
+      ),
+    );
+  }
+
+  StaffIssue? get issuedBadge =>
+      _role == null ? null : (role: _role!, design: staffDesign);
 
   // Use the same short number on the issued card and its archive preview.
   String get staffNumber {
@@ -45,8 +66,15 @@ class PlayfulEntry {
     return suffix.substring(suffix.length - 4);
   }
 
-  PlayfulReply? get staffRole =>
-      seed == null ? null : localStaffRole(name, seed!, _role);
+  PlayfulReply? get staffRole => seed == null
+      ? null
+      : localStaffRole(
+          name,
+          seed!,
+          _role,
+          storyTitle: hasStory ? title : null,
+          meterSeed: meterSeed,
+        );
 
   factory PlayfulEntry.create(
     String person, {
@@ -71,7 +99,8 @@ class PlayfulEntry {
       art?.segmented ?? false,
       report?.meterSeed,
       art?.rarity,
-    );
+      art != null,
+    ).._design = drawStaffDesign();
   }
 
   PlayfulSample fullReport(Uint8List? png) => sample != null
@@ -87,6 +116,8 @@ class PlayfulEntry {
             rarity: rarity,
           ),
           meterSeed: meterSeed,
+          storyTitle: hasStory ? title : null,
+          legacyStory: !hasStory,
           legacyMeters: meterSeed == null,
         );
 
@@ -102,9 +133,14 @@ class PlayfulEntry {
     'seed': seed,
     'wide': wide,
     'segmented': segmented,
+    if (hasStory) 'story': true,
     if (meterSeed != null) 'meterSeed': meterSeed,
     if (rarity != null) 'rarity': rarity!.name,
     if (_role != null) 'role': _role,
+    if (_design case final design?) ...{
+      'badgePalette': design.palette.name,
+      'badgeStamp': design.stamp.name,
+    },
   };
 
   static PlayfulEntry? parse(dynamic data) {
@@ -125,8 +161,18 @@ class PlayfulEntry {
         PlayfulRarity.values
             .where((rank) => rank.name == data['rarity'])
             .firstOrNull,
+        data['story'] == true,
       );
       if (data['role'] is String) entry._role = data['role'];
+      final palette = StaffPalette.values
+          .where((p) => p.name == data['badgePalette'])
+          .firstOrNull;
+      final stamp = StaffStamp.values
+          .where((s) => s.name == data['badgeStamp'])
+          .firstOrNull;
+      if (palette != null && stamp != null) {
+        entry._design = (palette: palette, stamp: stamp);
+      }
       if (!RegExp(r'^[0-9]+-[0-9]+$').hasMatch(entry.id)) return null;
       if (entry.sample != null &&
           (entry.sample! < 0 || entry.sample! >= playfulSamples.length))
@@ -192,18 +238,18 @@ class PlayfulArchive {
     }
   }
 
-  Future<void> assignRole(String id, String role) =>
+  Future<void> issueBadge(String id, StaffIssue issue) =>
       serializeProfileDeviceWrite(_index, (key) async {
         final pending = _pending[id];
-        if (pending != null) {
-          pending.$1._role = role;
-          return;
+        final entries = pending == null ? await _stored() : null;
+        final entry =
+            pending?.$1 ?? entries!.where((e) => e.id == id).firstOrNull;
+        if (entry == null || entry.issuedBadge == issue) return;
+        entry._role = issue.role;
+        entry._design = issue.design;
+        if (entries != null) {
+          await writeProfileDetailsDevice(key, jsonEncode(entries));
         }
-        final entries = await _stored();
-        final entry = entries.where((e) => e.id == id).firstOrNull;
-        if (entry == null || entry._role == role) return;
-        entry._role = role;
-        await writeProfileDetailsDevice(key, jsonEncode(entries));
       });
 
   Future<void> remove(String id) =>

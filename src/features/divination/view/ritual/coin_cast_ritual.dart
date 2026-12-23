@@ -280,104 +280,101 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       stageHeadroom: widget.stageHeadroom,
       onGroundLayout: _matchShellToGround,
     );
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final fixedHeight = constraints.hasBoundedHeight;
-            final compact = fixedHeight && constraints.maxHeight < 420;
-            final shellHeight = fixedHeight
-                ? (constraints.maxHeight * .19).clamp(44.0, 106.0)
-                : 106.0;
-            final inkStage = Stack(
-              fit: StackFit.passthrough,
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  left: -8,
-                  right: -8,
-                  child: CoinVerseFlow(flowing: _canAnimate),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
-                      container: true,
-                      header: true,
-                      child: UiText(
-                        '静心凝神，每次投掷时想着问题。',
-                        style: compact
-                            ? theme.textTheme.bodyMedium
-                            : theme.textTheme.titleMedium,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    SizedBox(height: compact ? 3 : 6),
-                    UiText(
-                      '六爻起卦',
-                      style: theme.textTheme.bodyMedium,
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fixedHeight = constraints.hasBoundedHeight;
+          final compact = fixedHeight && constraints.maxHeight < 420;
+          final shellHeight = fixedHeight
+              ? (constraints.maxHeight * .19).clamp(44.0, 106.0)
+              : 106.0;
+          final inkStage = Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                left: -8,
+                right: -8,
+                child: CoinVerseFlow(flowing: _canAnimate),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    container: true,
+                    header: true,
+                    child: UiText(
+                      '静心凝神，每次投掷时想着问题。',
+                      style: compact
+                          ? theme.textTheme.bodyMedium
+                          : theme.textTheme.titleMedium,
                       textAlign: TextAlign.center,
                     ),
-                    SizedBox(height: compact ? 6 : 10),
-                    if (fixedHeight) Expanded(child: scene) else scene,
-                    SizedBox(height: compact ? 6 : 12),
-                  ],
-                ),
-              ],
-            );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (fixedHeight) Expanded(child: inkStage) else inkStage,
-                Center(
-                  child: CoinTossButton(
-                    label: buttonText,
-                    onPressed: ready ? _startToss : null,
-                    shake: _shake,
-                    shakeDirection: _shellStyle.shake,
-                    hint: _shellHint,
-                    emphasizeLabel: _showHint && !tossing,
-                    tossing: tossing,
-                    shellHeight: shellHeight,
-                    faceAspect: _shellFaceAspect,
                   ),
-                ),
-                const SizedBox(height: 6),
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: MediaQuery.textScalerOf(context).scale(18),
-                    ),
-                    child: Text(
-                      resultText,
-                      textAlign: TextAlign.center,
-                      style: tossing
-                          ? theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            )
-                          : theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  child: Text(
-                    countText,
+                  SizedBox(height: compact ? 3 : 6),
+                  UiText(
+                    '六爻起卦',
+                    style: theme.textTheme.bodyMedium,
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
+                  ),
+                  SizedBox(height: compact ? 6 : 10),
+                  if (fixedHeight) Expanded(child: scene) else scene,
+                  SizedBox(height: compact ? 6 : 12),
+                ],
+              ),
+            ],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (fixedHeight) Expanded(child: inkStage) else inkStage,
+              Center(
+                child: CoinTossButton(
+                  label: buttonText,
+                  onPressed: ready ? _startToss : null,
+                  shake: _shake,
+                  shakeDirection: _shellStyle.shake,
+                  hint: _shellHint,
+                  emphasizeLabel: _showHint && !tossing,
+                  tossing: tossing,
+                  shellHeight: shellHeight,
+                  faceAspect: _shellFaceAspect,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: MediaQuery.textScalerOf(context).scale(18),
+                  ),
+                  child: Text(
+                    resultText,
+                    textAlign: TextAlign.center,
+                    style: tossing
+                        ? theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          )
+                        : theme.textTheme.bodySmall,
                   ),
                 ),
-              ],
-            );
-          },
-        ),
+              ),
+              const SizedBox(height: 4),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  countText,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

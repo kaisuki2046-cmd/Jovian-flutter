@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/macaron_palette.dart';
+import '../../../ui/reading_theme.dart' show jovianCardGap;
 import '../model/fortune_period_content.dart';
 import 'fortune_dashboard_card.dart';
 import 'fortune_period_palette.dart';
@@ -17,10 +18,12 @@ class FortunePeriodPlanning extends StatelessWidget {
     super.key,
     required this.period,
     this.showExamples = false,
+    this.moduleGap = jovianCardGap,
   });
 
   final FortunePeriod period;
   final bool showExamples;
+  final double moduleGap;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +61,7 @@ class FortunePeriodPlanning extends StatelessWidget {
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+      spacing: moduleGap,
       children: [
         FortuneDashboardCard(
           key: ValueKey(cardKey),

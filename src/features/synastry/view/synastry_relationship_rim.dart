@@ -10,9 +10,6 @@ import 'synastry_circuit.dart';
 /// Travel from the selected disc to the compass edge, in dial radii.
 const synastryPullDistance = synastryOrbit - SynastryCompass.diameterRatio / 2;
 
-// The resting selection is 15% larger than each neutral glass plate.
-const synastrySelectedSatellite = synastryRestingSatellite * 1.15;
-
 /// Rotate the very same liquid lens used by the bottom dock onto the dial.
 class SynastryRelationshipRim extends TabLensClipper {
   const SynastryRelationshipRim(

@@ -2,7 +2,31 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/glass_glyph.dart';
 import '../../../ui/glyph_style.dart';
+import '../../../ui/reading_glass.dart';
 import '../../../ui/tab_glyph.dart';
+
+// Match the synastry switch's glass face, preserving the full tap target.
+final dailyEntryButtonStyle =
+    OutlinedButton.styleFrom(
+      backgroundColor: Colors.transparent,
+      overlayColor: Colors.transparent,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+    ).copyWith(
+      backgroundBuilder: (context, states, child) {
+        // Keep the landing's extra tint for darker skies inside the pill, not
+        // behind the larger rectangular touch target.
+        final tint = OutlinedButtonTheme.of(
+          context,
+        ).style?.backgroundColor?.resolve(states);
+        return FrostedButton.toolbarPill.clearToolbarLayer(
+          context,
+          states,
+          child,
+          tintOpacity: tint?.a,
+        );
+      },
+    );
 
 /// The landing buttons use the outlines. The report dock reveals the colour
 /// through its sliding lens, using the same paths for both states.

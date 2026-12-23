@@ -57,6 +57,7 @@ const _place = BirthPlace(
 );
 
 final _compassStart = find.byKey(const ValueKey('synastry-compass-start'));
+final _startLabel = find.text('开始\n合盘');
 final _thumb = find.byKey(const ValueKey('synastry-relationship-thumb'));
 final _thumbClip = find.byKey(
   const ValueKey('synastry-relationship-thumb-clip'),
@@ -288,11 +289,36 @@ void main() {
       // The solid point is at (0, -62) before rotation.
       final tip = Offset(-rotation.entry(0, 1), -rotation.entry(1, 1));
       expect((tip - direction).distance, lessThan(.001));
-      expect((tester.getCenter(face) - center).distance, lessThan(.01));
-      expect((tester.getCenter(needle) - center).distance, lessThan(.01));
+      expect(
+        tester.getCenter(_compassStart),
+        within(distance: .01, from: center),
+      );
+      expect(tester.getCenter(face), within(distance: .01, from: center));
+      expect(tester.getCenter(needle), within(distance: .01, from: center));
+      if (selected == null) {
+        expect(_startLabel, findsNothing);
+        expect(find.byTooltip('开始合盘'), findsNothing);
+        return;
+      }
+      final text = tester.widget<Text>(_startLabel);
+      expect(text.textAlign, TextAlign.center);
+      expect(text.semanticsLabel, '开始合盘');
+      final title = tester.getRect(_startLabel);
+      expect(title.center, within(distance: .01, from: center));
+      expect(tester.getRect(face).contains(title.topLeft), isTrue);
+      expect(tester.getRect(face).contains(title.bottomRight), isTrue);
     }
 
     expectTip(Offset.fromDirection(-math.pi / 4));
+    final preview = await tester.startGesture(center);
+    await preview.moveBy(const Offset(0, 52));
+    await tester.pump();
+    expect(selected, isNull);
+    expectTip(const Offset(0, 1));
+    await preview.cancel();
+    await tester.pumpAndSettle();
+    expectTip(Offset.fromDirection(-math.pi / 4));
+
     for (final (choice, direction) in const [
       (SynastryRelationship.family, Offset(0, -1)),
       (SynastryRelationship.friendship, Offset(1, 0)),
@@ -317,7 +343,7 @@ void main() {
   });
 
   testWidgets(
-    'changing relationship retints the border without moving the button',
+    'the fixed compass matches the selected disc and its title pulses with the star',
     (tester) async {
       dispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures();
@@ -348,6 +374,12 @@ void main() {
       SynastryCompassBorder border() =>
           tester.widget<CustomPaint>(ring).foregroundPainter!
               as SynastryCompassBorder;
+      final star = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.painter is SynastryCompassNeedle,
+      );
+      SynastryCompassNeedle needle() =>
+          tester.widget<CustomPaint>(star).painter! as SynastryCompassNeedle;
       final wave = find.byWidgetPredicate(
         (widget) =>
             widget is CustomPaint &&
@@ -359,44 +391,76 @@ void main() {
       expect(wave, findsNothing);
       final target = tester.getRect(_compassStart);
       final face = find.byKey(const ValueKey('synastry-compass-frost'));
-      expect(tester.widget<FrostedGlass>(face).control, isFalse);
+      final resting = tester.getRect(face);
+      expect(_startLabel, findsNothing);
+      final restingGlass = tester.widget<FrostedGlass>(face);
+      expect(restingGlass.control, isFalse);
+      expect(restingGlass.blur, isNotNull);
+      expect(
+        find.descendant(of: _compassStart, matching: face),
+        findsOneWidget,
+      );
       final filter = find.descendant(
         of: face,
         matching: find.byType(BackdropFilter),
       );
-      expect(tester.widget<BackdropFilter>(filter).filter, frostedGlassBlur);
+      expect(tester.widget<BackdropFilter>(filter).filter, restingGlass.blur);
+      expect(restingGlass.blur, isNot(frostedGlassBlur));
       expect(border().selected, isFalse);
       await tester.tap(find.text('友情'));
       await tester.pumpAndSettle();
       expect(border().glow, synastryFriendshipGlow);
+      expect(tester.getRect(face), resting);
       await tester.tap(find.text('爱情'));
       await tester.pumpAndSettle();
       expect(border().selected, isTrue);
       expect(border().glow, synastryRomanceGlow);
-      expect(border().light, same(light));
+      expect(needle().light, same(light));
       expect(rim().light, same(light));
+      final selection = tester
+          .widget<ClipPath>(_thumbClip)
+          .clipper!
+          .getClip(tester.getSize(_thumbClip))
+          .getBounds();
+      expect(resting.width, closeTo(selection.width, .01));
+      expect(resting.height, closeTo(selection.height, .01));
+      final title = _startLabel;
+      final fade = find.descendant(
+        of: _compassStart,
+        matching: find.byType(FadeTransition),
+      );
+      double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
       final restingRim = rim().outerScale;
       final option = tester.getRect(find.text('爱情'));
       final selectedGlass = tester.widget<FrostedGlass>(face);
-      expect(selectedGlass.tintOpacity, lessThan(.12));
-      expect(selectedGlass.blur, isNotNull);
+      expect(restingGlass.tintOpacity, greaterThanOrEqualTo(.7));
+      expect(selectedGlass.tintOpacity, restingGlass.tintOpacity);
+      expect(selectedGlass.blur, same(restingGlass.blur));
       expect(
         tester.widget<BackdropFilter>(filter).filter,
         isNot(frostedGlassBlur),
       );
-      final resting = tester.getRect(face);
       light.value = .12 / 18;
       await tester.pump();
+      final strong = opacity();
+      expect(strong, greaterThan(.90));
+      final titleAtPeak = tester.getRect(title);
       final peak = tester.getRect(face);
       expect(peak.center, within(distance: .01, from: target.center));
-      expect(
-        peak.width,
-        closeTo(tester.getSize(face).width * border().scale, .01),
-      );
-      expect(peak.width, greaterThan(resting.width * 1.2));
+      expect(peak, resting);
       light.value = .405 / 18;
       await tester.pump();
+      expect(opacity(), lessThan(strong));
       expect(rim().outerScale, greaterThan(restingRim + .05));
+      light.value = 1.50 / 18;
+      await tester.pump();
+      final dim = opacity();
+      expect(dim, inExclusiveRange(.55, strong - .2));
+      light.value = 1.62 / 18;
+      await tester.pump();
+      expect(opacity(), inExclusiveRange(dim, strong));
+      expect(tester.getRect(title), titleAtPeak);
+      expect(tester.getRect(face), resting);
       expect(tester.getRect(find.text('爱情')), option);
       expect(tester.getRect(_compassStart), target);
       expect(_compassStart.hitTestable(), findsOneWidget);
@@ -404,10 +468,12 @@ void main() {
       dispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       await tester.pump();
-      final frozen = border().light.value;
+      final frozen = needle().light.value;
       light.value = .54;
       await tester.pump();
-      expect(border().light.value, frozen);
+      expect(needle().light.value, frozen);
+      expect(opacity(), 1);
+      expect(tester.getRect(face), resting);
       expect(rim().light, isNull);
       expect(rim().outerScale, 1);
       expect(rim().innerScale, .965);
@@ -450,12 +516,57 @@ void main() {
       for (final width in [152.0, 276.0]) {
         await tester.pumpWidget(scene(width));
         expect(cue, findsOneWidget);
+        // The centered title paints above the moving star, below the tap cue.
+        final layers = find.descendant(
+          of: find.byKey(const ValueKey('synastry-compass-layer')),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is TextButton ||
+                w is Text && w.data == '开始\n合盘' ||
+                w is CustomPaint &&
+                    (w.painter is SynastryCompassNeedle ||
+                        w.painter is SynastryTapCue ||
+                        w.foregroundPainter is SynastryCompassBorder),
+          ),
+        );
+        expect(tester.widgetList<Widget>(layers), [
+          isA<TextButton>(),
+          isA<CustomPaint>().having(
+            (w) => w.painter,
+            'needle',
+            isA<SynastryCompassNeedle>(),
+          ),
+          isA<Text>().having((w) => w.data, 'title', '开始\n合盘'),
+          isA<CustomPaint>().having(
+            (w) => w.foregroundPainter,
+            'bezel',
+            isA<SynastryCompassBorder>(),
+          ),
+          isA<CustomPaint>().having(
+            (w) => w.painter,
+            'cue',
+            isA<SynastryTapCue>(),
+          ),
+        ]);
         final painter =
             tester.widget<CustomPaint>(cue).painter! as SynastryTapCue;
+        final title = tester.getRect(_startLabel);
+        expect(
+          title.center,
+          within(distance: .01, from: tester.getCenter(cue)),
+        );
         int traces(double seconds) {
           light.value = (painter.origin + seconds / 18) % 1;
           final canvas = TestRecordingCanvas();
           painter.paint(canvas, tester.getSize(cue));
+          if (seconds == 1.5) {
+            final tip = canvas.invocations
+                .firstWhere((call) => call.invocation.memberName == #translate)
+                .invocation
+                .positionalArguments;
+            final tipY = tester.getTopLeft(cue).dy + (tip[1] as double);
+            expect(tipY - title.bottom, greaterThan(6));
+          }
           return canvas.invocations
               .where((c) => c.invocation.memberName == #drawLine)
               .length;
@@ -734,7 +845,11 @@ void main() {
         find.byKey(const ValueKey('synastry-relationship-glass')),
       );
       final needle = find.byKey(const ValueKey('synastry-relationship-needle'));
-      expect((tester.getCenter(needle) - ring.center).distance, lessThan(.01));
+      expect(tester.getCenter(needle).dx, closeTo(ring.center.dx, .01));
+      expect(
+        tester.getCenter(_compassStart),
+        within(distance: .01, from: ring.center),
+      );
       final friendshipIcon = find.descendant(
         of: find.byKey(
           const ValueKey((
@@ -1034,7 +1149,7 @@ void main() {
         within(distance: .01, from: orbit.center),
       );
       expect(tester.widget<Text>(text).style?.fontWeight, FontWeight.w500);
-      expect(find.text('开始合盘'), findsNothing);
+      expect(_startLabel.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });
@@ -1393,7 +1508,11 @@ void main() {
         const Offset(0, -240),
       );
       await tester.pumpAndSettle();
-      expect(find.text('开始合盘'), findsNothing);
+      expect(_startLabel, findsOneWidget);
+      final surface = tester.widget<FrostedGlass>(
+        find.byKey(const ValueKey('synastry-compass-frost')),
+      );
+      expect(surface.tintOpacity, greaterThanOrEqualTo(.7));
       expect(_compassStart.hitTestable(), findsOneWidget);
       expect(
         tester.getRect(_compassStart).bottom,
@@ -1422,6 +1541,7 @@ void main() {
   }
 
   for (final (platform, size, top, bottom, scale) in const [
+    (TargetPlatform.iOS, Size(320, 568), 0.0, 0.0, 1.0),
     (TargetPlatform.iOS, Size(375, 667), 20.0, 0.0, 1.0),
     (TargetPlatform.iOS, Size(390, 844), 47.0, 34.0, 1.0),
     (TargetPlatform.iOS, Size(430, 932), 59.0, 34.0, 1.3),
@@ -1475,11 +1595,15 @@ void main() {
         find.byKey(const ValueKey('synastry-ornament-frame')),
       );
       final statusBar = find.byKey(const ValueKey('synastry-status-bar'));
-      expect(tester.getRect(statusBar), Rect.fromLTWH(0, 0, size.width, top));
-      expect(
-        tester.widget<ColoredBox>(statusBar).color,
-        scale > 1 ? Colors.black : Colors.white,
-      );
+      if (top > 0) {
+        expect(tester.getRect(statusBar), Rect.fromLTWH(0, 0, size.width, top));
+        expect(
+          tester.widget<ColoredBox>(statusBar).color,
+          scale > 1 ? Colors.black : Colors.white,
+        );
+      } else {
+        expect(statusBar, findsNothing);
+      }
       expect(frame.left, closeTo(6, .01));
       expect(size.width - frame.right, closeTo(6, .01));
       final controlsHeight = size.height - dock - frame.top;
@@ -1496,10 +1620,12 @@ void main() {
           matching: find.byType(FrostedGlass),
         ),
       );
-      expect(
-        inviteGlass.bottom,
-        lessThanOrEqualTo(frame.bottom - frame.width * .26),
-      );
+      // Compare visible edges with the side arches, ignoring the central tip.
+      final artworkUnit = frame.width / 425;
+      final topGap = pair.top + 7 - (frame.top + artworkUnit * 103);
+      final bottomGap = frame.bottom - artworkUnit * 84 - inviteGlass.bottom;
+      expect(topGap, closeTo(bottomGap, .5));
+      expect(inviteGlass.bottom, lessThan(frame.bottom - artworkUnit * 118));
       expect(
         pair.expandToInclude(invite).center.dx,
         closeTo(frame.center.dx, .01),
@@ -1521,9 +1647,32 @@ void main() {
         find.byKey(const ValueKey('synastry-items')),
       );
       expect(modeButton.center.dy, closeTo(history.center.dy, .01));
+      Rect glassRect(Finder parent) => tester.getRect(
+        find.descendant(of: parent, matching: find.byType(FrostedGlass)),
+      );
+      final switchGlass = glassRect(find.byType(SynastryModeButton));
+      final historyGlass = glassRect(find.byTooltip('合盘记录'));
+      expect(inviteGlass.height, closeTo(switchGlass.height, .01));
+      expect(
+        tester
+            .widget<FrostedGlass>(
+              find.descendant(
+                of: find.byType(SynastryInviteButton),
+                matching: find.byType(FrostedGlass),
+              ),
+            )
+            .hasShadow,
+        isTrue,
+      );
+      expect(switchGlass.top, closeTo(historyGlass.top, .01));
+      expect(switchGlass.bottom, closeTo(historyGlass.bottom, .01));
+      expect(switchGlass.height, closeTo(34, .01));
+      expect(tester.widget<Text>(find.text('趣味合盘')).style?.fontSize, 17);
       final metrics = jovianTabToolbarActionMetrics(
         tester.element(find.byType(AppBar)),
       );
+      final pageScale = size.width.clamp(0, 460) / 576;
+      expect(metrics.iconSize, closeTo(34 * pageScale + 2, .01));
       expect(
         modeButton.left,
         closeTo(
@@ -1567,7 +1716,9 @@ void main() {
       );
       await tester.tap(find.text('爱情'));
       await tester.pumpAndSettle();
-      expect(tester.getRect(statusBar).bottom, top);
+      if (top > 0) expect(tester.getRect(statusBar).bottom, top);
+      expect(tester.getRect(find.byType(SynastryPairHeader)), pair);
+      expect(tester.getRect(find.byType(SynastryInviteButton)), invite);
       expect(
         tester.getRect(find.byKey(const ValueKey('synastry-ornament-frame'))),
         frame,
@@ -1688,7 +1839,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(tester.getSize(actionGlass).height, closeTo(32, .01));
+    expect(tester.getSize(actionGlass).height, closeTo(34, .01));
     expect(tester.getCenter(startButton).dx, closeTo(pair.center.dx, .01));
     final border = tester.getRect(
       find.byKey(const ValueKey('synastry-ornament-frame')),
@@ -1770,16 +1921,8 @@ void main() {
       find.descendant(of: actionGlass, matching: find.byType(BackdropFilter)),
     );
     expect(actionBlur.filter, frostedGlassBlur);
-    expect(find.text('开始合盘'), findsNothing);
-    expect(
-      find.ancestor(
-        of: startButton,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Tooltip && widget.message == '开始合盘',
-        ),
-      ),
-      findsOneWidget,
-    );
+    expect(_startLabel, findsNothing);
+    expect(find.byTooltip('开始合盘'), findsNothing);
     expect(
       find.byKey(const ValueKey('synastry-circuit-artwork')),
       findsOneWidget,
@@ -2053,12 +2196,12 @@ void main() {
       find.byKey(const ValueKey('synastry-compass-tap-cue')),
       findsOneWidget,
     );
-    expect(find.text('开始合盘'), findsNothing);
+    expect(_startLabel.hitTestable(), findsOneWidget);
     expect(
       tester.widget<Text>(find.text('合作')).style?.fontWeight,
       FontWeight.w500,
     );
-    await _tapTarget(tester, start);
+    await _tapTarget(tester, _startLabel);
     expect(comparisons, 1);
 
     expect(find.text('合盘报告'), findsOneWidget);

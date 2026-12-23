@@ -177,12 +177,6 @@ class _SynastryPageState extends State<SynastryPage>
   @override
   void initState() {
     super.initState();
-    if (widget.useSampleProfiles &&
-        Uri.base.queryParameters['playful'] == '1') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_targetNight) _toggleMode();
-      });
-    }
     unawaited(_initialize());
     _openProfileHistory();
   }
@@ -197,15 +191,19 @@ class _SynastryPageState extends State<SynastryPage>
   @override
   void didUpdateWidget(covariant SynastryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncLight();
-    if (oldWidget.returnFromHistory == null) _openProfileHistory();
     if (!widget.active && oldWidget.active) {
+      // The tab stays mounted. Reset only its mode, including a pending switch,
+      // so swiping back already shows the pair and keeps both profiles intact.
+      _targetNight = false;
+      _mode.reset();
       _previewRelationship = null;
       if (_merge.isAnimating) {
         _merge.stop();
         _synastry.cancelManualCalculation();
       }
     }
+    _syncLight();
+    if (oldWidget.returnFromHistory == null) _openProfileHistory();
   }
 
   void _openProfileHistory() {
@@ -939,7 +937,7 @@ class _SynastryPageState extends State<SynastryPage>
           child: IconButton(
             key: _historyButton,
             style: ButtonStyle(
-              backgroundBuilder: FrostedButton.icon.clearLayer,
+              backgroundBuilder: FrostedButton.icon.clearToolbarLayer,
             ),
             onPressed: _merging ? null : _openHistory,
             tooltip: context.uiLabel('合盘记录'),
@@ -970,7 +968,7 @@ class _SynastryPageState extends State<SynastryPage>
             if (bounds.maxHeight < 435) {
               return Padding(
                 padding: EdgeInsets.only(top: jovianTabToolbarHeight(context)),
-                child: _modeControls(width, width, 0),
+                child: _modeControls(width, width),
               );
             }
             // Keep the controls in their original safe column while the
@@ -991,7 +989,7 @@ class _SynastryPageState extends State<SynastryPage>
               Size(frameWidth, frameHeight),
               Offset.zero & bounds.biggest,
             );
-            // Lower only the artwork into the gap above the navigation icons.
+            // The visible border extends into the gap above the dock.
             final hasDock = padding.bottom >= tabDockHeightWithSafeArea(0);
             final ornament = hasDock
                 ? Rect.fromLTRB(
@@ -1018,15 +1016,12 @@ class _SynastryPageState extends State<SynastryPage>
                     ),
                   ),
                 ),
-                Padding(
-                  padding: EdgeInsets.only(
-                    top: frame.top + SynastryOrnamentFrame.topInset(frame.size),
-                  ),
-                  child: _modeControls(
-                    width,
-                    frame.height * art.size.aspectRatio,
-                    frame.top + SynastryOrnamentFrame.bottomInset(frame.size),
-                  ),
+                _modeControls(
+                  width,
+                  frame.height * art.size.aspectRatio,
+                  pairArea: SynastryOrnamentFrame.pairArea(ornament),
+                  objectTop:
+                      frame.top + SynastryOrnamentFrame.topInset(frame.size),
                 ),
               ],
             );
@@ -1038,31 +1033,42 @@ class _SynastryPageState extends State<SynastryPage>
 
   // Give each scene its final constraints, including its own scroll extent.
   // Only the outer layers move when switching between the two modes.
-  Widget _modeControls(double width, double pairWidth, double pairInset) =>
-      FadeTransition(
-        opacity: _controlsOpacity,
-        child: SynastryModes(
-          progress: _mode,
-          people: _scrollableControls(
-            pairWidth,
-            _peopleControls,
-            bottomInset: pairInset,
-          ),
-          objects: Theme(
-            data: synastryNightTheme,
-            child: _scrollableControls(width, _objectControls, fullWidth: true),
-          ),
+  Widget _modeControls(
+    double width,
+    double pairWidth, {
+    Rect? pairArea,
+    double objectTop = 0,
+  }) => FadeTransition(
+    opacity: _controlsOpacity,
+    child: SynastryModes(
+      progress: _mode,
+      people: Padding(
+        padding: EdgeInsets.only(top: pairArea?.top ?? 0),
+        child: _scrollableControls(
+          pairWidth,
+          (context, width, height) =>
+              _peopleControls(context, width, height, pairArea?.width ?? width),
+          contentHeight: pairArea?.height,
         ),
-      );
+      ),
+      objects: Padding(
+        padding: EdgeInsets.only(top: objectTop),
+        child: Theme(
+          data: synastryNightTheme,
+          child: _scrollableControls(width, _objectControls, fullWidth: true),
+        ),
+      ),
+    ),
+  );
 
   Widget _scrollableControls(
     double width,
     Widget Function(BuildContext, double, double) content, {
-    double bottomInset = 0,
+    double? contentHeight,
     bool fullWidth = false,
   }) => LayoutBuilder(
     builder: (context, bounds) {
-      final height = (bounds.maxHeight - bottomInset - jovianItemGap).clamp(
+      final height = (contentHeight ?? bounds.maxHeight - jovianItemGap).clamp(
         0.0,
         double.infinity,
       );
@@ -1083,7 +1089,12 @@ class _SynastryPageState extends State<SynastryPage>
     },
   );
 
-  Widget _peopleControls(BuildContext context, double width, double height) {
+  Widget _peopleControls(
+    BuildContext context,
+    double width,
+    double areaHeight,
+    double frameWidth,
+  ) {
     final first = _synastry.manualProfile(SynastrySide.a);
     final second = _synastry.manualProfile(SynastrySide.b);
     final sampleOwner = first != null && _synastry.isSampleProfile(first);
@@ -1093,32 +1104,40 @@ class _SynastryPageState extends State<SynastryPage>
     final selectPerson = _synastry.busy
         ? null
         : () => _selectPerson(SynastrySide.a);
-    // The frame gets narrower on short phones. Let long names and enlarged
-    // text increase the scroll extent instead of clipping the controls.
-    final compact = height < 440;
-    final short = height < 350;
-    final avatarSlot = (width * .30).clamp(64.0, 120.0);
-    final diameter = avatarSlot * .90;
+    final compact = areaHeight < 475;
+    final short = areaHeight < 380;
+    final diameter = short
+        ? (width * .21).clamp(48.0, 60.0)
+        : (width * .27).clamp(57.6, 108.0);
     final gap = (width * .19).clamp(46.0, 82.0);
-    final dial = (width * .72).clamp(
-      152.0,
-      (height * .48 - ((460 - height) * .16).clamp(0.0, 12.0)).clamp(
-        152.0,
-        SynastryRelationshipPicker.maxDiameter - 20,
-      ),
-    );
-    // Grow equally into the space above and below, keeping the dial centered.
-    final extraRadius = short
-        ? 6.0
+    final headerGap = compact && !short ? 4.0 : 2.0;
+    final labelGap = compact ? 6.0 : 18.0;
+    final inviteGap = short
+        ? 0.0
         : compact
-        ? 8.0
-        : 10.0;
+        ? 2.0
+        : 6.0;
+    // Reserve room for the crest equally at both ends. Only the dial adapts
+    // to the remaining space, so the selected relationship never shifts it.
+    final clearance = frameWidth * 34 / SynastryOrnamentFrame.artwork.width + 5;
+    final partner = second == null
+        ? null
+        : _personName(context, SynastrySide.b, second);
+    final names = SynastryPairHeader.nameAreaHeight(context, compact: compact);
+    final prompt = MediaQuery.textScalerOf(context).scale(12) * 1.4;
+    // The last 7 pixels of the 48-pixel invite target are outside the glass.
+    final above = diameter + names + headerGap;
+    final below = labelGap + prompt + inviteGap + 41;
+    final available = areaHeight - 2 * clearance - above - below;
+    final dial = (width * .72 + 20).clamp(
+      152.0,
+      available.clamp(152.0, SynastryRelationshipPicker.maxDiameter),
+    );
     final statusWidth = (width * .67).clamp(172.0, 264.0);
     return Column(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        SizedBox(height: avatarSlot - diameter),
         FutureBuilder<Uint8List?>(
           future: _ownerAvatarPhoto(),
           builder: (context, snapshot) {
@@ -1130,6 +1149,7 @@ class _SynastryPageState extends State<SynastryPage>
               child: SynastryPairHeader(
                 diameter: diameter,
                 gap: gap,
+                compact: compact,
                 relationships: _relationships,
                 active: widget.active && !_merging,
                 owner: person,
@@ -1138,9 +1158,7 @@ class _SynastryPageState extends State<SynastryPage>
                     : ownerPhoto == null
                     ? null
                     : MemoryImage(ownerPhoto),
-                partner: second == null
-                    ? null
-                    : _personName(context, SynastrySide.b, second),
+                partner: partner,
                 partnerAvatar:
                     second != null && _synastry.isSampleProfile(second)
                     ? const AssetImage(synastrySamplePortraitB)
@@ -1153,9 +1171,9 @@ class _SynastryPageState extends State<SynastryPage>
             );
           },
         ),
-        SizedBox(height: (short ? 10 : 12) - extraRadius),
+        SizedBox(height: headerGap),
         SizedBox.square(
-          dimension: dial + 2 * extraRadius,
+          dimension: dial,
           child: SynastryRelationshipPicker(
             active: widget.active && !_merging,
             light: _light,
@@ -1165,7 +1183,7 @@ class _SynastryPageState extends State<SynastryPage>
             onStart: _canStartComparison ? _startComparison : null,
           ),
         ),
-        SizedBox(height: (compact ? 14 : 28) - extraRadius),
+        SizedBox(height: labelGap),
         SizedBox(
           width: width * .88,
           child: SynastryRelationshipLabel(
@@ -1173,7 +1191,7 @@ class _SynastryPageState extends State<SynastryPage>
             canStart: _canStartComparison,
           ),
         ),
-        SizedBox(height: compact ? 2 : 6),
+        SizedBox(height: inviteGap),
         SynastryInviteButton(onPressed: _merging ? null : _showInviteOptions),
         SizedBox(
           width: statusWidth,

@@ -65,30 +65,40 @@ class _SynastryPill extends StatelessWidget {
     return TextButton.icon(
       key: buttonKey,
       onPressed: onPressed,
-      style: TextButton.styleFrom(
-        minimumSize: Size(
-          0,
-          isModeSwitch ? jovianTabToolbarHeight(context) : 48,
-        ),
-        visualDensity: VisualDensity.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        overlayColor: Colors.transparent,
-        foregroundColor: theme.colorScheme.onSurface,
-        backgroundColor: Colors.transparent,
-        shape: const StadiumBorder(),
-      ).copyWith(backgroundBuilder: FrostedButton.toolbarPill.clearLayer),
+      style:
+          TextButton.styleFrom(
+            minimumSize: Size(
+              0,
+              isModeSwitch ? jovianTabToolbarHeight(context) : 48,
+            ),
+            visualDensity: VisualDensity.standard,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            overlayColor: Colors.transparent,
+            foregroundColor: theme.colorScheme.onSurface,
+            backgroundColor: Colors.transparent,
+            shape: const StadiumBorder(),
+          ).copyWith(
+            backgroundBuilder: (context, states, child) =>
+                FrostedButton.toolbarPill.clearToolbarLayer(
+                  context,
+                  states,
+                  child,
+                  // Unlike the toolbar, the invite sits over a plain surface.
+                  hasShadow: !isModeSwitch,
+                ),
+          ),
       iconAlignment: iconAlignment,
       icon: JovianIcon(
         icon,
-        size: 16,
+        size: isModeSwitch ? 18 : 16,
         color: isModeSwitch ? theme.colorScheme.onSurfaceVariant : null,
       ),
       label: UiText(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontSize: 13,
+        style: TextStyle(
+          fontSize: isModeSwitch ? 17 : 13,
           fontWeight: FontWeight.w600,
           letterSpacing: 0,
         ),

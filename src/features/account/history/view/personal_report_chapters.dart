@@ -5,14 +5,12 @@ class _ReportChapter {
     this.title,
     this.icon, {
     this.cover,
-    this.centerTitle = false,
     required this.reading,
   });
 
   final String title;
   final IconData icon;
   final Widget? cover;
-  final bool centerTitle;
   final Widget reading;
 }
 
@@ -472,7 +470,7 @@ class _ReportChapters {
         ),
       ],
     );
-    final funnel = _WealthLeakFunnel(risk: lens.leakLabel, tone: _tone);
+    final funnel = _WealthLeakFunnel(exampleReport: data.example);
     final opportunities = _bars(
       context,
       _reportAxes(data, const {
@@ -523,15 +521,14 @@ class _ReportChapters {
         '漏斗',
         Icons.filter_alt_outlined,
         cover: funnel,
-        centerTitle: true,
         reading: _withReading(
           funnel,
           _InsightEntries([
             (
               '如何看漏斗',
               const (
-                '从可用资源往下看，先核对中间的支出和承诺，再看真正留下了什么。三层宽窄表示资源经过的环节。',
-                'Start with available resources, check spending and commitments, then see what remains. The three widths illustrate the steps resources pass through.',
+                '每层代表一类支出，越宽表示占收入的比例越高。图中只列出四项示例，合计不必等于 100%。',
+                'Each band represents a spending category. Wider bands take up more of the example income. The four examples need not add up to 100%.',
               ),
             ),
             ('容易漏财的地方', lens.leak),

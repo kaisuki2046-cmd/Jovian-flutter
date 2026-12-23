@@ -21,7 +21,66 @@ import 'support/birth_picker_fixture.dart';
 Finder _tab(JovianTab value) => find.byKey(ValueKey(value));
 final _lens = find.byKey(const ValueKey('tab-glass-lens'));
 
+List<Invocation> _flatArtworkCommands(WidgetTester tester, Finder artwork) {
+  final render = tester.renderObject<RenderCustomPaint>(artwork);
+  final canvas = TestRecordingCanvas();
+  render.painter!.paint(canvas, render.size);
+  final commands = canvas.invocations.map((entry) => entry.invocation).toList();
+  for (final call in commands) {
+    expect(call.memberName, isNot(#drawShadow));
+    for (final paint in call.positionalArguments.whereType<Paint>()) {
+      expect(paint.shader, isNull);
+      expect(paint.maskFilter, isNull);
+    }
+  }
+  return commands;
+}
+
+// All tabs share an accent, so check the position of the blue fill to tell
+// which icon is selected, including before a drag commits its destination.
+void _expectBlueTab(WidgetTester tester, Finder artwork, JovianTab tab) {
+  final centers = <double>{};
+  var center = 0.0;
+  for (final call in _flatArtworkCommands(tester, artwork)) {
+    if (call.memberName == #translate) {
+      final x = call.positionalArguments.first as double;
+      if (x > 0) center = x;
+    }
+    for (final paint in call.positionalArguments.whereType<Paint>()) {
+      if (paint.style == PaintingStyle.fill &&
+          paint.color.toARGB32() == JovianPastels.dockBlue.toARGB32()) {
+        centers.add(center);
+      }
+    }
+  }
+  final expected =
+      tester.getCenter(_tab(tab)).dx - tester.getTopLeft(artwork).dx;
+  expect(centers, hasLength(1), reason: tab.name);
+  expect(centers.single, closeTo(expected, 2), reason: tab.name);
+}
+
 void main() {
+  testWidgets('all five dock selections use flat blue icons and blue labels', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_dockTestApp());
+    await tester.pumpAndSettle();
+    final artwork = find.byKey(const ValueKey('tab-dock-artwork'));
+    for (final tab in JovianTab.values) {
+      await tester.tap(_tab(tab));
+      await tester.pumpAndSettle();
+      _expectBlueTab(tester, artwork, tab);
+      final label = find.descendant(
+        of: _tab(tab),
+        matching: find.byType(RichText),
+      );
+      expect(
+        tester.widget<RichText>(label).text.style?.color?.toARGB32(),
+        JovianPastels.dockLabel(Brightness.light).toARGB32(),
+      );
+    }
+  });
+
   testWidgets('dock sits 4px above the visible bottom with no system inset', (
     tester,
   ) async {
@@ -208,7 +267,7 @@ void main() {
     await tester.pump();
     await tester.tap(chart);
     await tester.pump();
-    final edit = find.widgetWithText(TextButton, '填写出生资料');
+    final edit = find.widgetWithText(TextButton, '修改信息');
     await tester.ensureVisible(edit);
     await tester.pumpAndSettle();
     await tester.tap(edit);
@@ -432,19 +491,7 @@ void main() {
     final dockBlur = find.byType(BackdropFilter);
     final artwork = find.byKey(const ValueKey('tab-dock-artwork'));
     final fill = find.descendant(of: lens, matching: find.byType(ColoredBox));
-    List<Invocation> artworkCommands() {
-      final render = tester.renderObject<RenderCustomPaint>(artwork);
-      final canvas = TestRecordingCanvas();
-      render.painter!.paint(canvas, render.size);
-      return canvas.invocations.map((entry) => entry.invocation).toList();
-    }
-
-    Set<int> paintedFills() => {
-      for (final call in artworkCommands())
-        for (final arg in call.positionalArguments)
-          if (arg is Paint && arg.style == PaintingStyle.fill)
-            arg.color.toARGB32(),
-    };
+    List<Invocation> artworkCommands() => _flatArtworkCommands(tester, artwork);
 
     List<Path> iconMasks() => [
       for (final call in artworkCommands())
@@ -539,7 +586,7 @@ void main() {
     expect(pages.page, closeTo(1.5, .02));
     final masksBetweenTabs = iconMasks();
     expect(tester.widget<ColoredBox>(fill).color.a, 0);
-    // Each passing icon has one outline and one matching glass fill.
+    // Each passing icon has one outline and one matching flat fill.
     expect(masksBetweenTabs, hasLength(4));
     // The leading edge splits the receiving icon into a coloured portion and
     // an outline. The trailing edge clears the original icon the same way.
@@ -555,8 +602,7 @@ void main() {
     }
     await gesture.moveTo(Offset.lerp(start, target, .5)!.translate(0, -50));
     await tester.pump();
-    expect(paintedFills(), contains(JovianPastels.violet.toARGB32()));
-    expect(paintedFills(), isNot(contains(JovianPastels.mint.toARGB32())));
+    _expectBlueTab(tester, artwork, JovianTab.divination);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.synastry.index,
@@ -565,11 +611,7 @@ void main() {
     await tester.pump();
     expect(dockBlur, findsOneWidget);
     expect(tester.widget<ColoredBox>(fill).color.a, 0);
-    // Shu reveals the passing icon's fill without committing the destination.
-    expect(paintedFills(), contains(JovianPastels.mint.toARGB32()));
-    // The previously selected heart is already a grey outline before release.
-    expect(paintedFills(), isNot(contains(JovianPastels.blush.toARGB32())));
-    expect(paintedFills(), isNot(contains(JovianPastels.violet.toARGB32())));
+    _expectBlueTab(tester, artwork, JovianTab.messages);
     final artworkLeft = tester.getTopLeft(artwork).dx;
     final lensFace = iconMasks()[1].getBounds();
     expect(lensFace.center.dx + artworkLeft, closeTo(target.dx, 1));
@@ -605,8 +647,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<ColoredBox>(fill).color, restingTint);
     expect(iconMasks(), isEmpty);
-    expect(paintedFills(), contains(JovianPastels.mint.toARGB32()));
-    expect(paintedFills(), isNot(contains(JovianPastels.blush.toARGB32())));
+    _expectBlueTab(tester, artwork, JovianTab.messages);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       JovianTab.messages.index,

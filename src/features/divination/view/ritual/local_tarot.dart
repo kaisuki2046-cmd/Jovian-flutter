@@ -18,14 +18,26 @@ class LocalTarotEntry extends StatefulWidget {
 class _LocalTarotEntryState extends State<LocalTarotEntry> {
   LocalRitualSession? _paused;
 
-  Future<void> _open({bool restart = false}) async {
+  Future<void> _open(BuildContext button, {bool restart = false}) async {
     final draw = restart
         ? LocalRitualSession.practice()
         : _paused ?? LocalRitualSession.practice();
+    final box = button.findRenderObject() as RenderBox;
+    draw.presentation.sequence.entryCenter = box.localToGlobal(
+      box.size.center(Offset.zero),
+    );
+    final media = MediaQuery.of(context);
     final snapshot = await showDialog<GuideRitualSnapshot>(
       context: context,
       useSafeArea: false,
       barrierDismissible: false,
+      animationStyle: media.disableAnimations || media.accessibleNavigation
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 420),
+              curve: Curves.easeInOutCubic,
+              reverseCurve: Curves.easeOutCubic,
+            ),
       builder: (_) => _Practice(draw: draw),
     );
     if (!mounted) return;
@@ -53,16 +65,21 @@ class _LocalTarotEntryState extends State<LocalTarotEntry> {
     crossAxisAlignment: WrapCrossAlignment.center,
     spacing: 6,
     children: [
-      OutlinedButton.icon(
-        key: const ValueKey('try-tarot'),
-        icon: const DailyEntryIcon.tarot(),
-        label: UiText(_paused == null ? '每日塔罗' : '继续抽牌'),
-        onPressed: () => _open(),
+      Builder(
+        builder: (button) => OutlinedButton.icon(
+          key: const ValueKey('try-tarot'),
+          style: dailyEntryButtonStyle,
+          icon: const DailyEntryIcon.tarot(),
+          label: UiText(_paused == null ? '每日塔罗' : '继续抽牌'),
+          onPressed: () => _open(button),
+        ),
       ),
       if (_paused != null)
-        TextButton(
-          onPressed: () => _open(restart: true),
-          child: const UiText('重新洗牌'),
+        Builder(
+          builder: (button) => TextButton(
+            onPressed: () => _open(button, restart: true),
+            child: const UiText('重新洗牌'),
+          ),
         ),
     ],
   );

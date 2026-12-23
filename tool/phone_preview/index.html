@@ -131,10 +131,14 @@
         layout();
       }
 
-      function loadApp(defaultRoute = '#/synastry') {
+      const noteWidget = new URLSearchParams(location.search).get('noteWidget') === '1';
+      function loadApp(defaultRoute = noteWidget ? '#/' : '#/synastry') {
         const route = app.contentWindow?.location.hash || defaultRoute;
-        const playful = new URLSearchParams(location.search).get('playful') === '1';
-        app.src = `/?preview=${Date.now()}${playful ? '&playful=1' : ''}${route}`;
+        const options = new URLSearchParams(location.search);
+        const query = new URLSearchParams({preview: Date.now()});
+        if (noteWidget) query.set('noteWidget', '1');
+        if (options.has('sky')) query.set('sky', options.get('sky'));
+        app.src = `/?${query}${route}`;
       }
 
       size.addEventListener('change', saveLayout);

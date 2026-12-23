@@ -252,6 +252,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Five elements'), findsOneWidget);
       await tester.ensureVisible(find.text('Ten Gods'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Ten Gods'));
       await tester.pumpAndSettle();
       expect(find.text('Peer'), findsOneWidget);
@@ -259,16 +260,26 @@ void main() {
       await tester.tap(find.byTooltip('Back to report'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Shen Sha'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Shen Sha'));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('personal-report-shensha-deck')),
+        find.byKey(const ValueKey('personal-report-shensha-list')),
         findsOneWidget,
       );
       await tester.tap(find.byTooltip('Back to report'));
       await tester.pumpAndSettle();
       final strip = find.byKey(const ValueKey('personal-report-topic-strip'));
-      await tester.ensureVisible(strip);
+      await tester.scrollUntilVisible(
+        strip,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('personal-report-overview')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pump();
       final thumb = find.byKey(const ValueKey('personal-report-topic-thumb'));
       final start = tester.getCenter(thumb);

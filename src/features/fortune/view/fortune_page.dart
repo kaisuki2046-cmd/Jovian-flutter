@@ -114,6 +114,7 @@ class _FortuneSession extends StatefulWidget {
 class _FortuneSessionState extends State<_FortuneSession> {
   late final FortunePageController _fortune;
   final _scroll = ScrollController();
+  double get _moduleGap => widget.embedded ? reportModuleGap : jovianCardGap;
 
   @override
   void initState() {
@@ -184,6 +185,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
               context,
             ).copyWith(scrollbars: false),
             child: FortunePeriodPager(
+              embedded: widget.embedded,
               period: _fortune.displayedPeriod,
               onSelect: _fortune.selectPeriod,
               content: _periodContent(context),
@@ -236,6 +238,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
 
   EdgeInsets _periodPadding(BuildContext context) => widget.embedded
       ? jovianPagePadding.copyWith(
+          top: reportModuleGap,
           bottom:
               jovianPagePadding.bottom + MediaQuery.paddingOf(context).bottom,
         )
@@ -277,6 +280,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
                   _fortune.displayedWindow?.contextKey,
                 )),
                 fortune: _fortune,
+                moduleGap: _moduleGap,
                 date: date,
                 openAiPermissions: () => _openAiPermissions(context),
                 monthCalendar: monthCalendar,
@@ -290,7 +294,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
+                  spacing: _moduleGap,
                   children: [
                     if (monthCalendar != null) monthCalendar,
                     FortunePeriodPlanning(period: _fortune.displayedPeriod),
@@ -323,7 +327,9 @@ class _FortuneSessionState extends State<_FortuneSession> {
             ),
           ] else
             Padding(
-              padding: const EdgeInsets.only(top: jovianItemGap),
+              padding: EdgeInsets.only(
+                top: widget.embedded ? reportModuleGap : jovianItemGap,
+              ),
               child: UiText(
                 '登录或进入游客体验后，可以保存并查看运势解读。',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -333,9 +339,12 @@ class _FortuneSessionState extends State<_FortuneSession> {
             ),
           if (showSample)
             Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 24),
+              padding: widget.embedded
+                  ? const EdgeInsets.symmetric(vertical: reportModuleGap)
+                  : const EdgeInsets.only(top: 16, bottom: 24),
               child: FortunePeriodOverview(
                 key: ValueKey(_fortune.displayedPeriod),
+                moduleGap: _moduleGap,
                 period: _fortune.displayedPeriod,
                 date: date,
                 monthCalendar: monthCalendar,
@@ -344,7 +353,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
           if (_fortune.online == null)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
+              spacing: _moduleGap,
               children: [
                 if (_fortune.preview case final preview?)
                   _PreviewCard(
@@ -401,8 +410,9 @@ class _FortuneSessionState extends State<_FortuneSession> {
                 ? null
                 : '${context.uiLabel('日期时区')} ${_fortune.displayedZone}',
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: widget.embedded ? reportModuleGap : 16),
           FortunePeriodOverview(
+            moduleGap: _moduleGap,
             period: period,
             date: today,
             monthCalendar: period == FortunePeriod.month

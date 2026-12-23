@@ -82,7 +82,11 @@ class GuideLanding extends StatelessWidget {
     );
   }
 
-  Widget _landing(BuildContext context, GuideWeather weather, Widget _) {
+  Widget _landing(
+    BuildContext context,
+    GuideWeather weather,
+    Widget weatherButton,
+  ) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? const Color(0xffffedf6) : const Color(0xff302334);
     final deepSky = weather.sky.deepSky;
@@ -333,17 +337,20 @@ class GuideLanding extends StatelessWidget {
                                   ),
                               ],
                             ),
-                            const Spacer(),
+                            if (guidePreviewSky != null)
+                              Expanded(child: Center(child: weatherButton))
+                            else
+                              const Spacer(),
                             SizedBox(
                               width: actions.width,
                               child: IconButton(
                                 key: const ValueKey('guide-wardrobe'),
                                 style: bareIconStyle,
-                                tooltip: context.uiLabel('装扮'),
+                                tooltip: context.uiLabel('衣橱'),
                                 onPressed: () => JellyWardrobe.open(context),
                                 color: skyInk,
                                 iconSize: actions.iconSize,
-                                icon: const Icon(Icons.checkroom_rounded),
+                                icon: const JovianIcon(Icons.checkroom_rounded),
                               ),
                             ),
                             SizedBox(
@@ -412,7 +419,7 @@ class _Composer extends StatelessWidget {
   final bool busy;
 
   // Match the space on both sides so the hint and draft stay on the centerline.
-  static const _actionWidth = 48.0;
+  static const _actionWidth = 64.0;
 
   @override
   Widget build(BuildContext context) => FrostedGlass.control(
@@ -516,18 +523,42 @@ class _Composer extends StatelessWidget {
     }
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
-      builder: (context, value, _) =>
-          value.text.trim().isEmpty && !hasAttachments
-          ? const SizedBox.shrink()
-          : IconButton(
-              style: bareIconStyle,
-              tooltip: context.uiLabel('发送消息'),
-              color: accent,
-              icon: const JovianIcon(Icons.arrow_upward_rounded),
-              onPressed: value.text.trim().isEmpty || canSendText
+      builder: (context, value, _) {
+        final hasText = value.text.trim().isNotEmpty;
+        if (!hasText && !hasAttachments) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsetsDirectional.only(end: 4),
+          child: Tooltip(
+            message: context.uiLabel('发送消息'),
+            child: FilledButton(
+              onPressed: !hasText || canSendText
                   ? () => send(value.text)
                   : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xff3264dc),
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: const Color(0xff899ab9),
+                disabledForegroundColor: Colors.white,
+                overlayColor: Colors.white,
+                minimumSize: const Size(60, 36),
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.padded,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontFamily: 'JovianSansSC',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ).copyWith(backgroundBuilder: (_, _, child) => child!),
+              child: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: UiText('发送', maxLines: 1),
+              ),
             ),
+          ),
+        );
+      },
     );
   }
 }

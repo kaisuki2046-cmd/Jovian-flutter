@@ -19,7 +19,6 @@ class SynastryHistoryBook extends StatefulWidget {
     super.key,
     required this.entry,
     required this.edition,
-    required this.position,
     required this.scope,
     required this.isCurrent,
     required this.hidden,
@@ -31,7 +30,6 @@ class SynastryHistoryBook extends StatefulWidget {
 
   final ReportEntry entry;
   final SynastryEdition? edition;
-  final int position;
   final String scope;
   final bool Function() isCurrent;
   final bool hidden;
@@ -45,6 +43,7 @@ class SynastryHistoryBook extends StatefulWidget {
 }
 
 class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
+  late NotebookStyle _defaultStyle = NotebookStyle.defaultFor(widget.entry.id);
   late var _photos = _readPhotos();
   var _editing = false;
 
@@ -73,6 +72,7 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
     super.didUpdateWidget(oldWidget);
     if ((oldWidget.scope, oldWidget.entry.id) !=
         (widget.scope, widget.entry.id)) {
+      _defaultStyle = NotebookStyle.defaultFor(widget.entry.id);
       _photos = _readPhotos();
     }
   }
@@ -95,7 +95,11 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
       }
       final store = SynastryBookArtStore(scope);
       if (action == _BookAction.style) {
-        final choice = await selectNotebookStyle(context, selected);
+        final choice = await selectNotebookStyle(
+          context,
+          selected,
+          defaultStyle: _defaultStyle,
+        );
         if (choice == null || !current()) return;
         await store.setStyle(id, choice.name, current);
         if (current()) setState(() => _photos = _readPhotos());
@@ -142,6 +146,7 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
+    key: ValueKey((widget.scope, widget.entry.id)),
     future: _photos,
     builder: (context, snapshot) {
       final colors = Theme.of(context).colorScheme;
@@ -154,22 +159,20 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
         return photo == null ? fallback : MemoryImage(photo);
       }
 
-      final style =
-          art?.style ??
-          NotebookStyle.values[widget.position % NotebookStyle.values.length];
+      final style = art?.style ?? _defaultStyle;
       final paper = NotebookBinding(style);
       final actionsEnabled = !_editing && widget.isCurrent();
-      const actionInk = Colors.white;
+      final plain = cover == null && style.isSolid;
       final actionIcon = DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0x99202636),
+          color: plain ? const Color(0x42ffffff) : const Color(0x99202636),
           shape: BoxShape.circle,
         ),
         child: Padding(
           padding: const EdgeInsets.all(3),
           child: JovianIcon(
             Icons.more_horiz_rounded,
-            color: actionInk,
+            color: plain ? style.ink : Colors.white,
             size: 19,
           ),
         ),
@@ -178,7 +181,7 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
       final face = _BookFace(
         title: widget.entry.title,
         edition: widget.edition,
-        ink: const Color(0xff252436),
+        style: style,
         cover: cover,
         first: portrait(SynastryBookArt.first, widget.firstPortrait),
         second: portrait(SynastryBookArt.second, widget.secondPortrait),
@@ -270,7 +273,7 @@ class _BookFace extends StatelessWidget {
   const _BookFace({
     required this.title,
     required this.edition,
-    required this.ink,
+    required this.style,
     required this.cover,
     required this.first,
     required this.second,
@@ -278,7 +281,7 @@ class _BookFace extends StatelessWidget {
 
   final String title;
   final SynastryEdition? edition;
-  final Color ink;
+  final NotebookStyle style;
   final Uint8List? cover;
   final ImageProvider? first;
   final ImageProvider? second;
@@ -327,11 +330,18 @@ class _BookFace extends StatelessWidget {
         ),
       );
     }
+    // Portrait placeholders sit on ivory paper even on a dark book.
+    final portraitInk = style == NotebookStyle.midnight
+        ? style.spine
+        : style.ink;
+    final titleText = _bookTitle(name, theme, style.ink);
     return Padding(
       padding: const EdgeInsets.fromLTRB(17, 31, 7, 23),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Expanded(
+          Flexible(
+            fit: style.isSolid ? FlexFit.loose : FlexFit.tight,
             child: LayoutBuilder(
               builder: (context, bounds) {
                 final diameter = ((bounds.maxWidth - 6) / 2).clamp(
@@ -343,13 +353,13 @@ class _BookFace extends StatelessWidget {
                   spacing: 6,
                   children: [
                     _BookPortrait(
-                      ink: ink,
+                      ink: portraitInk,
                       diameter: diameter,
                       name: a,
                       photo: first,
                     ),
                     _BookPortrait(
-                      ink: ink,
+                      ink: portraitInk,
                       diameter: diameter,
                       name: b,
                       photo: second,
@@ -359,16 +369,22 @@ class _BookFace extends StatelessWidget {
               },
             ),
           ),
-          const SizedBox(height: 10),
-          BookLabel(
-            child: SizedBox(
-              width: double.infinity,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-                child: _bookTitle(name, theme, ink),
+          SizedBox(height: style.isSolid ? 18 : 10),
+          if (style.isSolid)
+            titleText
+          else
+            BookLabel(
+              child: SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 7,
+                  ),
+                  child: titleText,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

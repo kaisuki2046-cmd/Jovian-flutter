@@ -531,6 +531,10 @@ class _AppHome extends StatefulWidget {
 
 class _AppHomeState extends State<_AppHome> {
   String? _scope;
+  int _birthRevision = 0;
+  String? _sunSign;
+  bool _hasCurrentChart = false;
+  Completer<void>? _sunRequest;
   OnlineGuideController? _guide;
   final _socialReads = ValueNotifier(0);
   final _nightDock = ValueNotifier<ThemeData?>(null);
@@ -557,15 +561,72 @@ class _AppHomeState extends State<_AppHome> {
     }
   }
 
+  @override
+  void didUpdateWidget(_AppHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tab != widget.tab) _restoreSun();
+  }
+
+  void _cancelSunRequest() {
+    _sunRequest?.complete();
+    _sunRequest = null;
+  }
+
+  // A fresh local chart takes precedence, even before a cloud report exists.
+  void _onBirthChart(Object? chart) {
+    if (!mounted) return;
+    _cancelSunRequest();
+    setState(() {
+      _hasCurrentChart = true;
+      _sunSign = sunSignFromSnapshot(chart);
+    });
+  }
+
+  Future<void> _restoreSun() async {
+    final account = widget.account;
+    final owner = account?.authorizedSession;
+    if (widget.tab != JovianTab.divination ||
+        account == null ||
+        owner == null ||
+        owner.scope != _scope ||
+        _sunRequest != null ||
+        _hasCurrentChart ||
+        _sunSign != null)
+      return;
+    final request = _sunRequest = Completer<void>();
+    try {
+      final report = await loadPersonalReport(
+        account,
+        owner,
+        request.future,
+        preferBirthProfile: true,
+      );
+      if (mounted && !request.isCompleted && owner.scope == _scope) {
+        setState(() => _sunSign = report?.zodiacSigns['Sun']);
+      }
+    } finally {
+      if (_sunRequest == request) _cancelSunRequest();
+    }
+  }
+
   void _updateGuideOwner() {
     final account = widget.account!;
     final scope = account.sessionChanging
         ? null
         : account.authorizedSession?.scope;
-    if (scope == _scope) return;
+    if (scope == _scope && account.birthRevision == _birthRevision) return;
+    _cancelSunRequest();
+    _birthRevision = account.birthRevision;
+    _hasCurrentChart = false;
+    if (scope == _scope) {
+      setState(() => _sunSign = null);
+      _restoreSun();
+      return;
+    }
     _guide?.dispose();
     setState(() {
       _scope = scope;
+      _sunSign = null;
       _nightDock.value = null;
       _guideHistoryVisible = false;
       _guide = scope == null
@@ -575,6 +636,7 @@ class _AppHomeState extends State<_AppHome> {
               readNativeSession: account.readNativeSession,
             );
     });
+    _restoreSun();
   }
 
   Future<void> _openGuidePermissions() async {
@@ -591,6 +653,7 @@ class _AppHomeState extends State<_AppHome> {
   @override
   void dispose() {
     widget.account?.removeListener(_updateGuideOwner);
+    _cancelSunRequest();
     _guide?.dispose();
     _socialReads.dispose();
     _nightDock.dispose();
@@ -623,6 +686,7 @@ class _AppHomeState extends State<_AppHome> {
           key: ValueKey(_scope),
           loadPlaces: loadBirthPlaces,
           calculateReading: calculateDestinyReading,
+          onBirthChart: _onBirthChart,
           requestReport: configureDestinyReport(
             readNativeSession: widget.account?.readNativeSession,
           ),
@@ -660,6 +724,7 @@ class _AppHomeState extends State<_AppHome> {
       JovianTab.divination => ReadingTheme(
         child: DivinationPage(
           key: ValueKey(_scope),
+          sunSign: _sunSign,
           onlineGuide: widget.account == null ? widget.onlineGuide : _guide,
           openSynastry: () => selectTab(JovianTab.synastry),
           openAiPermissions: widget.account == null

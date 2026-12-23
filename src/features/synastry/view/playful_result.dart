@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../model/playful_archive.dart';
+import '../model/playful_badge.dart';
 import '../model/playful_sample.dart';
 import 'playful_report.dart';
 import 'synastry_night_scene.dart' show SynastryReportGarden;
@@ -16,7 +17,7 @@ Route<void> playfulResultRoute(
   PlayfulEntry entry, {
   Rect? origin,
   PlayfulSample? report,
-  Future<void> Function(String)? onRoleSelected,
+  Future<void> Function(StaffIssue)? onIssue,
   ValueGetter<Offset?>? historyTarget,
   bool fromHistory = false,
 }) {
@@ -46,7 +47,8 @@ Route<void> playfulResultRoute(
           report: report,
           fromHistory: fromHistory,
           staffNumber: entry.staffNumber,
-          onRoleSelected: onRoleSelected,
+          initialIssue: entry.issuedBadge,
+          onIssue: onIssue,
         );
 
   // Keep the garden visible behind a new reading. Archived reports
@@ -85,7 +87,7 @@ class _ReportPopup extends StatelessWidget {
       builder: (context, bounds) {
         final size = Size(
           math.min(420, bounds.maxWidth * .87),
-          math.min(780, bounds.maxHeight * .815),
+          math.min(840, bounds.maxHeight * .88),
         );
         // Keep the three meter labels on one line on narrow phones.
         // Below this scale, let the reading scroll instead of shrinking further.

@@ -12,7 +12,9 @@ import '../src/features/divination/view/guide_report_delivery.dart';
 import '../src/features/divination/view/jelly_assistant.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/ui/frosted_glass.dart' as assistantGlass;
+import '../src/ui/jovian_artwork.dart';
 import '../src/ui/reading_glass.dart';
+import '../src/ui/reading_theme.dart' show ReadingTheme;
 import '../src/ui/interface_language.dart';
 import 'support/divination_service_fixture.dart';
 
@@ -21,6 +23,46 @@ void main() {
   final head = find.byKey(const ValueKey('guide-assistant-head'));
   final glow = find.byKey(const ValueKey('guide-question-glow'));
   final field = find.byType(TextFormField);
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'landing icons share the chat ink and daily pills use clear glass ($brightness)',
+      (tester) async {
+        _screen(tester, const Size(320, 568));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: const ReadingTheme(child: GuideForm()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        Color ink(JovianSymbol symbol) => tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((p) => p.painter)
+            .whereType<JovianArtwork>()
+            .singleWhere((art) => art.symbol == symbol)
+            .edge;
+        expect(ink(JovianSymbol.hanger), ink(JovianSymbol.write));
+        expect(ink(JovianSymbol.menu), ink(JovianSymbol.write));
+        for (final key in ['try-tarot', 'try-liuyao']) {
+          final entry = find.byKey(ValueKey(key));
+          final face = find.descendant(
+            of: entry,
+            matching: find.byType(FrostedGlass),
+          );
+          final glass = tester.widget<FrostedGlass>(face);
+          expect(glass.control, isFalse);
+          expect(glass.hasShadow, isFalse);
+          expect(glass.borderRadius, BorderRadius.circular(999));
+          expect(tester.getSize(face).height, 34);
+          expect(tester.getSize(entry).height, greaterThanOrEqualTo(48));
+          expect(tester.getCenter(face), tester.getCenter(entry));
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   for (final (size, platform, inset, scale) in const [
     (Size(390, 844), TargetPlatform.iOS, 47.0, 1.0),

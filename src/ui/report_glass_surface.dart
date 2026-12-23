@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+const reportModuleGap = 26.0;
+const reportDetailChevronSize = 24.0;
+
 Color reportBackground(ColorScheme colors) =>
     colors.brightness == Brightness.dark
     ? colors.surface
@@ -7,7 +10,7 @@ Color reportBackground(ColorScheme colors) =>
 
 BoxDecoration reportIntroDecoration(
   ColorScheme colors, {
-  List<double> stops = const [0, .22],
+  List<double>? stops,
 }) => BoxDecoration(
   color: reportBackground(colors),
   gradient: colors.brightness == Brightness.light
@@ -16,9 +19,41 @@ BoxDecoration reportIntroDecoration(
           end: Alignment.bottomCenter,
           colors: [colors.surface, reportBackground(colors)],
           stops: stops,
+          transform: stops == null ? const _ReportIntroFade() : null,
         )
       : null,
 );
+
+// The chart scrolls with its cards, while the forecast fills the viewport.
+// Keep the same fade distance from the top of either body as its height changes.
+class _ReportIntroFade extends GradientTransform {
+  const _ReportIntroFade();
+
+  @override
+  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
+    if (bounds.isEmpty) return null;
+    const distance = 224.0;
+    final scale = distance / bounds.height;
+    return Matrix4.diagonal3Values(1, scale, 1)
+      ..setTranslationRaw(0, bounds.top * (1 - scale), 0);
+  }
+}
+
+/// The dashboard switch and the pinned report tabs share the same selection.
+class ReportSwitchStyle {
+  const ReportSwitchStyle(this.colors);
+
+  final ColorScheme colors;
+  bool get _dark => colors.brightness == Brightness.dark;
+
+  Color get selectedFill => _dark ? colors.primary : const Color(0xffd3e6f5);
+  Color get selectedInk => _dark ? colors.onPrimary : const Color(0xff3b5d78);
+  Color get idleInk =>
+      _dark ? colors.onSecondaryContainer : colors.onSurfaceVariant;
+  BorderSide get selectedSide => _dark
+      ? BorderSide.none
+      : BorderSide(color: selectedInk.withValues(alpha: .20));
+}
 
 class ReportGlassSurface extends StatelessWidget {
   const ReportGlassSurface({

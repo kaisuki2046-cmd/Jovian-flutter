@@ -15,6 +15,8 @@ import 'liuyao_form.dart';
 import 'meihua_page.dart';
 import 'reading_journal.dart';
 import 'reading_report.dart';
+import 'reading_text_panel.dart';
+import 'reading_typography.dart';
 import 'ritual/tarot_deck.dart' show TarotCardShape, tarotAspectRatio;
 import 'ritual/tarot_ritual.dart' show tarotPositionLabels;
 import 'tarot_cards.dart';
@@ -349,6 +351,7 @@ class ReadingReportDialog extends StatefulWidget {
 }
 
 class _ReadingReportDialogState extends State<ReadingReportDialog> {
+  final _text = ReadingTextController()..restore();
   final _pages = PageController(keepPage: false);
   final _position = ValueNotifier<double?>(null);
   late final _physics = DockPagePhysics(() => _previewing);
@@ -381,7 +384,6 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
         : report == null && !widget.localDraw
         ? '两套盘面'
         : '解读报告';
-    final dark = theme.brightness == Brightness.dark;
     final date = snapshot.castStartedAt ?? snapshot.chart?.castStartedAt;
     return Dialog(
       key: const ValueKey('reading-report-dialog'),
@@ -389,74 +391,71 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
       constraints: const BoxConstraints(maxWidth: 620, maxHeight: 900),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
-      backgroundColor: dark ? const Color(0xff1c1c1d) : const Color(0xfffffefa),
-      child: JournalPaper(
-        liuyao: typeface == JournalTypeface.liuyao,
-        page: tarotOnly ? null : _position,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 7, 6, 1),
-              child: Row(
-                children: [
+      backgroundColor: JournalPaper.background(theme.brightness),
+      surfaceTintColor: Colors.transparent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 7, 6, 1),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: UiText(
+                        title,
+                        style: typeface.caption.copyWith(fontSize: 26),
+                      ),
+                    ),
+                  ),
+                ),
+                if (date != null) ...[
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: FittedBox(
-                        alignment: Alignment.centerLeft,
-                        fit: BoxFit.scaleDown,
-                        child: UiText(
-                          title,
-                          style: typeface
-                              .heading(context)
-                              .copyWith(fontSize: 26),
-                        ),
-                      ),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: JournalDate(date, typeface: typeface),
                     ),
                   ),
-                  if (date != null) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: JournalDate(date, typeface: typeface),
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
-                  IconButton(
-                    tooltip: context.uiLabel('关闭报告'),
-                    style: ButtonStyle(
-                      backgroundBuilder: (_, _, child) => child!,
-                    ),
-                    icon: const JovianIcon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
+                ] else
+                  const Spacer(),
+                ReadingTextButton(controller: _text, typeface: typeface),
+                IconButton(
+                  tooltip: context.uiLabel('关闭报告'),
+                  style: ButtonStyle(
+                    backgroundBuilder: (_, _, child) => child!,
                   ),
-                ],
-              ),
+                  icon: const JovianIcon(Icons.close_rounded),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
             ),
-            if (!tarotOnly && snapshot.question.trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 7),
-                child: Text(
-                  snapshot.question,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: typeface
-                      .heading(context)
-                      .copyWith(
-                        fontSize: 16,
-                        height: 1.42,
-                        color: colors.onSurface,
-                      ),
+          ),
+          if (!tarotOnly && snapshot.question.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 7),
+              child: Text(
+                snapshot.question,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: typeface.caption.copyWith(
+                  fontSize: 16,
+                  height: 1.42,
+                  color: colors.onSurface,
                 ),
               ),
-            Expanded(
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false),
+            ),
+          Expanded(
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: ReadingTextScope(
+                notifier: _text,
                 child: _methodPages([
                   for (final method in methods)
                     _ReportPage(
@@ -477,8 +476,8 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
                 ]),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -519,6 +518,7 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
 
   @override
   void dispose() {
+    _text.dispose();
     _pages.dispose();
     _position.dispose();
     super.dispose();
@@ -584,11 +584,16 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
     final face = page.typeface.face;
     final tarot = page.method == ReadingReportMethod.tarot;
     final text = theme.textTheme.apply(
+      bodyColor: JournalPaper.ink(theme.brightness),
       fontFamily: face.fontFamily,
       fontFamilyFallback: face.fontFamilyFallback,
     );
     return Theme(
       data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(
+          onSurface: JournalPaper.ink(theme.brightness),
+          onSurfaceVariant: JournalPaper.secondary(theme.brightness),
+        ),
         textTheme: text.copyWith(
           labelSmall: text.labelSmall?.copyWith(
             fontSize: 13,
@@ -597,8 +602,8 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
           bodyMedium: text.bodyMedium?.copyWith(
             fontFeatures: face.fontFeatures,
             fontWeight: FontWeight.w500,
-            fontSize: tarot ? 15 : 16,
-            letterSpacing: tarot ? .6 : .15,
+            fontSize: page.typeface.basisSize,
+            letterSpacing: page.typeface.tracking,
           ),
         ),
       ),
@@ -612,6 +617,7 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
     }
     final behavior = ScrollConfiguration.of(context);
     final nav = NavigationBarTheme.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final selected = pages[_selected];
     final liuyao = selected.method == ReadingReportMethod.liuyao;
     return Column(
@@ -627,15 +633,24 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
                     Theme.of(context).textTheme.labelMedium!;
                 return style
                     .merge(selected.typeface.face)
-                    .copyWith(fontSize: liuyao ? 13 : style.fontSize);
+                    .copyWith(
+                      fontSize: liuyao ? 13 : style.fontSize,
+                      fontWeight: states.contains(WidgetState.selected)
+                          ? FontWeight.w500
+                          : FontWeight.w400,
+                    );
               }),
             ),
             child: JovianTabDock(
               key: const ValueKey('reading-report-methods'),
               lensKey: const ValueKey('reading-report-method-lens'),
               inline: true,
-              trayColor: const Color(0x40ffffff),
-              lensColor: const Color(0x52ba8d65),
+              trayColor: dark
+                  ? const Color(0x14ffffff)
+                  : const Color(0x0f4b5267),
+              lensColor: dark
+                  ? const Color(0x487f85aa)
+                  : const Color(0x30848aaa),
               selected: _selected,
               selectionFromBodySwipe: _bodySwipe,
               bodyPage: _position,
@@ -885,10 +900,6 @@ class _ReportPageState extends State<_ReportPage>
         final artWidth = (constraints.maxWidth * .31).clamp(55.0, 132.0);
         return JournalWriting(
           figureWidth: artWidth + JournalEntry.figureGap,
-          tinted:
-              method != ReadingReportMethod.tarot ||
-              widget.revealTarotOnOpen ||
-              _revealed.isNotEmpty,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -920,7 +931,6 @@ class _ReportPageState extends State<_ReportPage>
   ) {
     final method = widget.method;
     final paragraph = report?.sections[method.name]?[index];
-    final theme = Theme.of(context);
     final tarot = method == ReadingReportMethod.tarot;
     final card = tarot ? chart?.tarot.cards[index] : null;
     final revealed =
@@ -943,6 +953,7 @@ class _ReportPageState extends State<_ReportPage>
           motion: _motionOff || revealed ? null : _tarotCue,
           child: RepaintBoundary(
             child: TarotTurningCard(
+              cool: true,
               card: card,
               revealed: revealed,
               reducedMotion: motionOff,
@@ -995,14 +1006,11 @@ class _ReportPageState extends State<_ReportPage>
             Text(
               card.face.card.name,
               textAlign: TextAlign.center,
-              style: widget.typeface.heading(context).copyWith(fontSize: 17),
+              style: widget.typeface.basisLabel(context, 17),
             ),
             UiText(
               card.face.orientation == TarotOrientation.reversed ? '逆位' : '正位',
-              style: widget.typeface.caption.copyWith(
-                fontSize: 14,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: widget.typeface.basisLabel(context, 14),
             ),
           ],
           if (figure != null) ...[
@@ -1011,7 +1019,7 @@ class _ReportPageState extends State<_ReportPage>
               fit: BoxFit.scaleDown,
               child: Text(
                 figure.hexagram.name,
-                style: widget.typeface.heading(context).copyWith(fontSize: 17),
+                style: widget.typeface.basisLabel(context, 17),
               ),
             ),
           ],
@@ -1021,7 +1029,9 @@ class _ReportPageState extends State<_ReportPage>
         if (widget.localDraw && revealed && card != null)
           Text(
             card.face.plainMeaning,
-            style: readingBodyStyle(theme.textTheme),
+            style: readingBodyStyle(
+              context,
+            ).merge(ReadingTextScope.of(context).proseStyle(context)),
           ),
         if (revealed && report != null)
           ReadingReportSection(
@@ -1088,10 +1098,10 @@ class _ReportTarotCue extends StatelessWidget {
                         colors: [
                           Colors.transparent,
                           const Color(
-                            0xffffe3b3,
+                            0xffe2dcff,
                           ).withValues(alpha: .11 * strength),
                           const Color(
-                            0xfffff5df,
+                            0xfff4f6ff,
                           ).withValues(alpha: .43 * strength),
                           const Color(
                             0xffd6e8ff,

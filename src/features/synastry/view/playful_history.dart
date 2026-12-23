@@ -6,6 +6,7 @@ import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
 import '../model/playful_archive.dart';
+import '../model/playful_rarity.dart';
 import '../model/synastry_object.dart';
 import 'playful_report.dart';
 import 'playful_result.dart';
@@ -58,8 +59,8 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
           context,
           entry,
           fromHistory: true,
-          onRoleSelected: (role) async {
-            await widget.archive.assignRole(entry.id, role);
+          onIssue: (issue) async {
+            await widget.archive.issueBadge(entry.id, issue);
             if (mounted) {
               setState(() {
                 _records = widget.archive.read();
@@ -98,7 +99,7 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
         if (entry.sample != null) return false;
         if (widget.terms.isEmpty) return true;
         final text =
-            '${entry.person} ${entry.name} ${entry.title} ${entry.staffNumber} ${entry.staffRole?.label ?? ''}'
+            '${entry.person} ${entry.name} ${entry.title} ${entry.staffNumber} ${entry.staffRole?.label ?? ''} ${entry.staffDesign.stamp.label} ${entry.staffDesign.palette.label}'
                 .toLowerCase();
         return widget.terms.every(text.contains);
       }).toList();
@@ -142,6 +143,7 @@ class _BadgeRecord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final role = entry.staffRole;
+    final design = entry.staffDesign;
     final date = entry.created
         .toLocal()
         .toIso8601String()
@@ -162,12 +164,15 @@ class _BadgeRecord extends StatelessWidget {
                 child: MediaQuery.withNoTextScaling(
                   child: Stack(
                     children: [
+                      Positioned.fill(
+                        child: PlayfulBadgeBackdrop(palette: design.palette),
+                      ),
                       PlayfulStaffBadge(
                         partner: entry.name,
                         portrait: _Artwork(entry: entry, archive: archive),
                         role: role?.label ?? '默契搭子',
                         number: '工号   ${entry.staffNumber}',
-                        stamp: role?.stamp ?? '在岗',
+                        design: design,
                         footer: role?.footer ?? '默契度 ${entry.score}%',
                       ),
                       // Use the space beside the lanyard, leaving the card face
@@ -257,6 +262,7 @@ class _Artwork extends StatefulWidget {
 
 class _ArtworkState extends State<_Artwork> {
   late final _png = widget.archive.image(widget.entry.id);
+  late final _analysis = _png.then(analyzeDrawing);
 
   @override
   Widget build(BuildContext context) {
@@ -267,11 +273,14 @@ class _ArtworkState extends State<_Artwork> {
     return FutureBuilder<Uint8List>(
       future: _png,
       builder: (_, snap) => snap.hasData
-          ? Image.memory(
-              snap.requireData,
-              cacheWidth: 256,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => fallback,
+          ? PlayfulBadgePortrait(
+              analysis: widget.entry.segmented ? _analysis : null,
+              image: Image.memory(
+                snap.requireData,
+                cacheWidth: 256,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => fallback,
+              ),
             )
           : snap.hasError
           ? fallback

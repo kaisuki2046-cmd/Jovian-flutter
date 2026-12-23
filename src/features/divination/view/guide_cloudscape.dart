@@ -21,7 +21,7 @@ extension _Cloudscape on GuideWeatherPainter {
     final gray = sky == GuideSky.overcast;
     final snow = sky == GuideSky.snow;
     final base = math.min(s.width, s.height * .73);
-    final tint = dark ? const Color(0xffaabbde) : _white;
+    final tint = dark ? const Color(0xffb6bfd6) : _white;
     final depth = dark ? .26 : 1.0;
     void cloud(
       double x,
@@ -36,12 +36,12 @@ extension _Cloudscape on GuideWeatherPainter {
       c.scale(radius, radius * scale * (ceiling ? -1 : 1));
       final color = ceiling
           ? (dark
-                ? const Color(0xff010e27)
+                ? const Color(0xff101426)
                 : thunder
-                ? const Color(0xff22284c)
+                ? const Color(0xff2c3046)
                 : gray
-                ? const Color(0xff465872)
-                : const Color(0xff5f7a9f))
+                ? const Color(0xff505b70)
+                : const Color(0xff71819a))
           : tint;
       final a = alpha * (ceiling ? 1 : depth);
       c.drawPath(

@@ -149,7 +149,8 @@ class LiquidSegments extends StatelessWidget {
     required this.count,
     required this.thumbKey,
     required this.child,
-    required this.restingColor,
+    this.thumbDecoration,
+    this.restingColor = Colors.transparent,
     this.tint,
     this.focused = false,
   });
@@ -157,6 +158,7 @@ class LiquidSegments extends StatelessWidget {
   final int count;
   final Key thumbKey;
   final Widget child;
+  final Decoration? thumbDecoration;
   final Color restingColor;
   final Color? tint;
   final bool focused;
@@ -184,21 +186,24 @@ class LiquidSegments extends StatelessWidget {
         return Stack(
           fit: StackFit.passthrough,
           children: [
-            place(
-              // The track already blurs its backdrop. A second moving sample
-              // can pick up a grey seam between adjacent button layers.
-              CustomPaint(
-                key: thumbKey,
-                painter: _LiquidPainter(
-                  dark,
-                  tint,
-                  lift,
-                  alignment.start,
-                  focused,
-                  restingColor,
+            if (thumbDecoration case final decoration?)
+              place(DecoratedBox(key: thumbKey, decoration: decoration))
+            else
+              place(
+                // The track already blurs its backdrop. A second moving sample
+                // can pick up a grey seam between adjacent button layers.
+                CustomPaint(
+                  key: thumbKey,
+                  painter: _LiquidPainter(
+                    dark,
+                    tint,
+                    lift,
+                    alignment.start,
+                    focused,
+                    restingColor,
+                  ),
                 ),
               ),
-            ),
             child,
           ],
         );

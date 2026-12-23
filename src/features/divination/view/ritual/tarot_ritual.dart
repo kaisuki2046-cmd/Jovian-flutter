@@ -116,7 +116,6 @@ class _TarotRitualPanelState extends State<TarotRitualPanel>
     _preloaded = true;
     unawaited(precacheImage(tarotRingImage, context));
     unawaited(precacheImage(tarotBackImage, context));
-    unawaited(precacheImage(tarotFaceImage, context));
   }
 
   @override

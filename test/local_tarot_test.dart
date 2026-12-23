@@ -33,6 +33,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('try-tarot')));
       await tester.pumpAndSettle();
       await prepareTarot(tester);
+      expect(find.byKey(const ValueKey('tarot-parchment')), findsOneWidget);
       for (final slot in [37, 58, 6]) {
         expect(online.history, isEmpty);
         await tester.tapAt(await wheelPoint(tester, slot));
@@ -43,8 +44,12 @@ void main() {
       expect(original.tarotOnly, isTrue);
       expect(online.reading, isNull);
       expect(find.text('塔罗解读'), findsOneWidget);
-      expect(find.image(JournalPaper.tarotPaper), findsOneWidget);
-      expect(find.image(JournalPaper.liuyaoPaper), findsNothing);
+      expect(find.byKey(const ValueKey('tarot-parchment')), findsNothing);
+      final report = find.byKey(const ValueKey('reading-report-dialog'));
+      expect(
+        tester.widget<Dialog>(report).backgroundColor,
+        JournalPaper.background(Brightness.light),
+      );
       expect(find.text('重新洗牌'), findsNothing);
       expect(find.text('更多'), findsNothing);
       await tester.tap(find.byTooltip('关闭报告'));
@@ -110,7 +115,6 @@ void main() {
           '03',
           '现状',
           cards.first.face.card.name,
-          cards.first.face.plainMeaning,
           cards.first.face.traditionalMeaning,
         ])
           styleOf(find.text(content))!,
@@ -133,13 +137,9 @@ void main() {
       );
       for (final card in cards) {
         expect(find.text(card.face.plainMeaning), findsWidgets);
-        expect(
-          tester
-              .widget<Text>(find.text(card.face.plainMeaning).first)
-              .style
-              ?.fontWeight,
-          FontWeight.w500,
-        );
+        final prose = styleOf(find.text(card.face.plainMeaning))!;
+        expect(prose.fontFamily, 'JovianSansSC');
+        expect(prose.fontWeight, FontWeight.w400);
       }
       expect(restored.reading, isNull);
       expect(service.calls, isEmpty);

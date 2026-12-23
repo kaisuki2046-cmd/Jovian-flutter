@@ -49,7 +49,10 @@ void main() {
       expect(send, findsNothing);
       await tester.enterText(find.byType(TextFormField), '我这次面试后续会怎样？');
       await tester.pump();
-      await tester.tap(send);
+      final button = find.widgetWithText(FilledButton, '发送');
+      expect(button.hitTestable(), findsOneWidget);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      await tester.tap(button);
       await tester.pumpAndSettle();
 
       await prepareTarot(tester);
@@ -120,11 +123,7 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<IconButton>(
-            find.byWidgetPredicate(
-              (widget) => widget is IconButton && widget.tooltip == '发送消息',
-            ),
-          )
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '发送'))
           .onPressed,
       isNull,
     );

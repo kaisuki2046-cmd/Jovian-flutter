@@ -40,6 +40,14 @@ abstract final class TarotDaylight {
     ribbon: const Color(0xffead6bd),
   );
 
+  // Keep the lavender engraving consistent through shuffle, cut and draw.
+  static final _coolInk = _palette(
+    ground: const Color(0xfffbfaff),
+    shadow: const Color(0xff5d5383),
+    metal: const Color(0xff8387ba),
+    ribbon: const Color(0xffcfe0f2),
+  );
+
   static ColorFilter _palette({
     required Color ground,
     required Color shadow,
@@ -64,14 +72,14 @@ abstract final class TarotDaylight {
     ]);
   }
 
-  static Widget print(Widget image) => ColorFiltered(
-    colorFilter: _ink,
+  static Widget print(Widget image, {bool cool = false}) => ColorFiltered(
+    colorFilter: cool ? _coolInk : _ink,
     child: ColorFiltered(colorFilter: _bands, child: image),
   );
 
   // Resolve once per texture, not 78 times per frame while the rings move.
   // The owner of the returned image must dispose it.
-  static ui.Image ringTexture(ui.Image source) {
+  static ui.Image ringTexture(ui.Image source, {bool cool = false}) {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     final area = Rect.fromLTWH(
@@ -80,7 +88,7 @@ abstract final class TarotDaylight {
       source.width.toDouble(),
       source.height.toDouble(),
     );
-    canvas.saveLayer(area, Paint()..colorFilter = _ink);
+    canvas.saveLayer(area, Paint()..colorFilter = cool ? _coolInk : _ink);
     canvas.drawImage(source, Offset.zero, Paint()..colorFilter = _bands);
     canvas.restore();
     final picture = recorder.endRecording();
@@ -96,14 +104,14 @@ class TarotBackTexture {
   TarotBackTexture(this.onLoaded);
   final VoidCallback onLoaded;
   ImageStream? _stream;
-  bool _daylight = false;
+  bool _daylight = false, _cool = false;
   ui.Image? _image;
   ui.Image? get image => _image;
   late final _listener = ImageStreamListener((info, synchronous) {
     _image?.dispose();
     try {
       _image = _daylight
-          ? TarotDaylight.ringTexture(info.image)
+          ? TarotDaylight.ringTexture(info.image, cool: _cool)
           : info.image.clone();
     } finally {
       info.dispose();
@@ -115,9 +123,11 @@ class TarotBackTexture {
     ImageProvider source,
     ImageConfiguration configuration, {
     required bool daylight,
+    bool cool = false,
   }) {
     dispose();
     _daylight = daylight;
+    _cool = cool;
     _stream = source.resolve(configuration)..addListener(_listener);
   }
 

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph_style.dart';
 import 'interface_language.dart';
 import 'tab_glyph.dart';
 
@@ -26,7 +27,15 @@ List<NavigationDestination> jovianTabDestinations(BuildContext context) => [
           ? tab.englishCaption
           : tab.label,
       tooltip: context.uiLabel(tab.label),
-      icon: TabGlyph(tab.glyph),
-      selectedIcon: TabGlyph(tab.glyph, selected: true),
+      icon: _dockGlyph(tab),
+      selectedIcon: _dockGlyph(tab, selected: true),
     ),
 ];
+
+// The moving selection also fills the resting glyph as it crosses a tab.
+TabGlyph _dockGlyph(JovianTab tab, {bool selected = false}) => TabGlyph(
+  tab.glyph,
+  selected: selected,
+  flat: true,
+  selectedColor: JovianPastels.dockBlue,
+);

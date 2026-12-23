@@ -5,9 +5,12 @@ import '../../../ui/interface_language.dart';
 import 'jelly_assistant.dart';
 import 'jelly_outfit.dart';
 
+part 'jelly_zodiac_gallery.dart';
+
 class JellyWardrobe extends StatefulWidget {
-  const JellyWardrobe({super.key, required this.child});
+  const JellyWardrobe({super.key, required this.child, this.sunSign});
   final Widget child;
+  final String? sunSign;
 
   static JellyOutfit of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Look>()?.outfit ?? plainJelly;
@@ -27,7 +30,11 @@ class JellyWardrobe extends StatefulWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       clipBehavior: Clip.antiAlias,
-      builder: (_) => _FittingRoom(initial: owner.look),
+      builder: (_) => ValueListenableBuilder<JellyEars?>(
+        valueListenable: owner.gift,
+        builder: (_, gift, _) =>
+            _FittingRoom(initial: owner.visible, gift: gift),
+      ),
     );
     if (choice != null && owner.mounted) await owner.apply(choice);
   }
@@ -47,7 +54,29 @@ class _JellyWardrobeState extends State<JellyWardrobe> {
   static const store = FlutterSecureStorage();
   static const key = 'jovian.guide.outfit.v1';
   JellyOutfit look = plainJelly;
+  JellyEars? get currentGift => JellyEars.forSun(widget.sunSign);
+  late final gift = ValueNotifier(currentGift);
+  JellyOutfit get visible => look.ears.sign == null || look.ears == currentGift
+      ? look
+      : look.withEars(JellyEars.none);
   late final Future<void> ready;
+
+  @override
+  void didUpdateWidget(covariant JellyWardrobe oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The open fitting room lives in the navigator's overlay, outside this build.
+    if (oldWidget.sunSign != widget.sunSign) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) gift.value = currentGift;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    gift.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -60,15 +89,23 @@ class _JellyWardrobeState extends State<JellyWardrobe> {
       final parts = (await store.read(key: key))?.split('/');
       if (!mounted || parts == null || parts.length < 2 || parts.length > 4)
         return;
+      // Earlier releases stored the zodiac name in the hat field.
+      final legacy = JellyEars.zodiac
+          .where((e) => e.name == parts[1])
+          .firstOrNull;
       final saved = (
         clothes: JellyClothes.values.byName(parts.first),
-        hat: JellyHat.values.byName(parts[1]),
+        hat: legacy == null ? JellyHat.values.byName(parts[1]) : JellyHat.none,
         tone: parts.length == 4
             ? JellyTone.values.byName(parts[3])
             : JellyTone.original,
-        ears: parts.length >= 3
-            ? JellyEars.values.byName(parts[2] == 'mouse' ? 'wings' : parts[2])
-            : JellyEars.none,
+        ears:
+            legacy ??
+            (parts.length >= 3
+                ? JellyEars.values.byName(
+                    parts[2] == 'mouse' ? 'wings' : parts[2],
+                  )
+                : JellyEars.none),
       );
       setState(() => look = saved);
     } catch (_) {
@@ -77,6 +114,7 @@ class _JellyWardrobeState extends State<JellyWardrobe> {
   }
 
   Future<void> apply(JellyOutfit choice) async {
+    if (choice.ears.sign != null && choice.ears != currentGift) return;
     setState(() => look = choice);
     try {
       await store.write(
@@ -93,21 +131,40 @@ class _JellyWardrobeState extends State<JellyWardrobe> {
   }
 
   @override
-  Widget build(BuildContext context) => _Look(look, child: widget.child);
+  Widget build(BuildContext context) => _Look(visible, child: widget.child);
 }
 
 class _FittingRoom extends StatefulWidget {
-  const _FittingRoom({required this.initial});
+  const _FittingRoom({required this.initial, required this.gift});
   final JellyOutfit initial;
+  final JellyEars? gift;
   @override
   State<_FittingRoom> createState() => _FittingRoomState();
 }
 
 class _FittingRoomState extends State<_FittingRoom> {
   late JellyOutfit draft = widget.initial;
+  bool gallery = false;
+
+  @override
+  void didUpdateWidget(_FittingRoom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gift == widget.gift) return;
+    if (draft == oldWidget.initial) draft = widget.initial;
+    if (draft.ears.sign != null && draft.ears != widget.gift) {
+      draft = draft.withEars(JellyEars.none);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (gallery) {
+      return _ZodiacGallery(
+        draft: draft,
+        gift: widget.gift,
+        onBack: () => setState(() => gallery = false),
+      );
+    }
     final colors = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final h = MediaQuery.sizeOf(context).height;
@@ -142,13 +199,17 @@ class _FittingRoomState extends State<_FittingRoom> {
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              context.uiLabel('小章鱼衣橱'),
+                              context.uiLabel('衣橱'),
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
+                        ),
+                        _ZodiacEntry(
+                          gift: widget.gift,
+                          onTap: () => setState(() => gallery = true),
                         ),
                         const CloseButton(),
                       ],
@@ -169,7 +230,7 @@ class _FittingRoomState extends State<_FittingRoom> {
                 children: [
                   _row(
                     '衣服',
-                    const ['原样', '云朵裙', '星空斗篷', '莓果围巾', '圣诞裙', '女仆上衣'],
+                    const ['原样', '云朵裙', '星空斗篷', '莓果围巾', '圣诞裙', '女仆上衣', '黄色雨衣'],
                     [
                       for (final v in JellyClothes.values)
                         (
@@ -213,7 +274,7 @@ class _FittingRoomState extends State<_FittingRoom> {
                     '耳机装饰',
                     const ['原装', '天使翅膀', '卷羊角', '樱桃海豹', '糖果鹿', '冬青铃', '蕾丝边'],
                     [
-                      for (final v in JellyEars.values)
+                      for (final v in JellyEars.regular)
                         (
                           clothes: JellyClothes.none,
                           hat: JellyHat.none,
@@ -221,13 +282,9 @@ class _FittingRoomState extends State<_FittingRoom> {
                           ears: v,
                         ),
                     ],
-                    draft.ears.index,
-                    (i) => draft = (
-                      clothes: draft.clothes,
-                      hat: draft.hat,
-                      tone: draft.tone,
-                      ears: JellyEars.values[i],
-                    ),
+                    JellyEars.regular.indexOf(draft.ears),
+                    (i) => draft = draft.withEars(JellyEars.regular[i]),
+                    extraLabel: draft.ears.sign,
                   ),
                   const SizedBox(height: 6),
                   Row(
@@ -316,16 +373,32 @@ class _FittingRoomState extends State<_FittingRoom> {
     List<String> labels,
     List<JellyOutfit> items,
     int selected,
-    ValueChanged<int> select,
-  ) {
+    ValueChanged<int> select, {
+    String? extraLabel,
+  }) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final accent = dark ? const Color(0xffc8bfff) : const Color(0xff7264b6);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          context.uiLabel(title),
-          style: const TextStyle(fontWeight: FontWeight.w600),
+        Row(
+          children: [
+            Text(
+              context.uiLabel(title),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            if (extraLabel != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                context.uiLabel(extraLabel),
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
         ),
         const SizedBox(height: 7),
         Row(
@@ -391,6 +464,15 @@ class _FittingRoomState extends State<_FittingRoom> {
                                                 237,
                                               )
                                             : switch (items[i].hat) {
+                                                JellyHat.none
+                                                    when items[i].clothes ==
+                                                        JellyClothes.raincoat =>
+                                                  const Rect.fromLTRB(
+                                                    20,
+                                                    70,
+                                                    620,
+                                                    564,
+                                                  ),
                                                 JellyHat.none
                                                     when items[i].clothes ==
                                                             JellyClothes

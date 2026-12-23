@@ -6,9 +6,9 @@ import '../../../ui/interface_language.dart';
 
 import '../../../ui/report_body.dart';
 import 'guide_composer.dart';
-import 'reading_journal.dart' show journalEmphasis;
 import 'reading_reference.dart'
     if (dart.library.js_interop) 'reading_reference_web.dart';
+import 'reading_typography.dart';
 
 part 'reading_basis.dart';
 
@@ -35,11 +35,14 @@ typedef _ReadingStyles = ({
   TextStyle emphasis,
 });
 
-TextStyle readingBodyStyle(TextTheme theme) =>
-    (theme.bodyMedium ?? const TextStyle()).copyWith(
-      fontSize: (theme.bodyMedium?.fontSize ?? 14) + 1,
-      height: 1.62,
-    );
+TextStyle readingBodyStyle(BuildContext context) {
+  final body = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
+  final prose = ReadingTextScope.of(context).prose;
+  return body.copyWith(
+    fontSize: prose.size?.toDouble() ?? (body.fontSize ?? 14) + 1,
+    height: 1.72,
+  );
+}
 
 class ReadingReportSection extends StatelessWidget {
   const ReadingReportSection({
@@ -55,22 +58,18 @@ class ReadingReportSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bodyColor = theme.brightness == Brightness.dark
-        ? const Color(0xffededed)
-        : const Color(0xff191814);
-    final bodyStyle = readingBodyStyle(
-      theme.textTheme,
-    ).copyWith(color: bodyColor);
-    final emphasis = journalEmphasis(bodyColor);
+    final settings = ReadingTextScope.of(context);
+    final bodyStyle = readingBodyStyle(context);
+    final emphasis = method == ReadingReportMethod.meihua
+        ? settings.prose.style(context)
+        : settings.proseStyle(context);
     final typography = (
-      basis: TextStyle(
-        fontSize: bodyStyle.fontSize! - 2,
-        color: Color.lerp(
-          theme.colorScheme.onSurfaceVariant,
-          Colors.white,
-          .17,
-        ),
+      basis: settings.basis.style(
+        context,
+        fontSize:
+            settings.basis.size?.toDouble() ??
+            Theme.of(context).textTheme.bodyMedium?.fontSize ??
+            14,
       ),
       overview: emphasis.copyWith(fontSize: bodyStyle.fontSize! + 2),
       emphasis: emphasis,
@@ -127,14 +126,10 @@ class ReadingReportDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final valueStyle = theme.textTheme.bodyMedium
+    final basis = ReadingTextScope.of(context).basis;
+    final style = Theme.of(context).textTheme.bodyMedium
         ?.copyWith(height: 1.55)
-        .merge(journalEmphasis(theme.colorScheme.onSurface));
-    final labelColor = theme.colorScheme.onSurfaceVariant;
-    final labelStyle = valueStyle
-        ?.copyWith(color: labelColor)
-        .merge(journalEmphasis(labelColor));
+        .merge(basis.style(context, fontSize: basis.size?.toDouble()));
     return Table(
       columnWidths: const {0: IntrinsicColumnWidth()},
       children: [
@@ -143,11 +138,11 @@ class ReadingReportDetails extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(right: 12, bottom: 6),
-                child: Text(label, style: labelStyle),
+                child: Text(label, style: style),
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Text(value, style: valueStyle),
+                child: Text(value, style: style),
               ),
             ],
           ),

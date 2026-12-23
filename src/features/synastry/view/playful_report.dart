@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -7,17 +8,27 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
+import '../../account/profile/model/profile_details_storage_native.dart'
+    if (dart.library.js_interop) '../../account/profile/model/profile_details_storage_web.dart';
 import '../control/playful_download.dart';
+import '../control/badge_sound.dart'
+    if (dart.library.js_interop) '../control/badge_sound_web.dart';
+import '../model/local_report.dart';
+import '../model/playful_badge.dart';
 import '../model/playful_sample.dart';
 import '../model/playful_rarity.dart';
 import 'synastry_night_scene.dart' show SynastryReportGarden;
+import 'synastry_orb_field.dart' show synastryReduceMotion;
 export '../model/playful_sample.dart' show playfulSamples;
 
 part 'playful_illustration.dart';
+part 'playful_art_layout.dart';
+part 'playful_issue_action.dart';
 part 'playful_journal.dart';
 part 'playful_stamp.dart';
 part 'playful_souvenir.dart';
 part 'playful_staff_badge.dart';
+part 'playful_badge_motion.dart';
 
 const _ink = Color(0xff1d2026);
 const _readingPaper = BoxDecoration(
@@ -71,11 +82,13 @@ class PlayfulReport extends StatefulWidget {
     required this.report,
     this.fromHistory = false,
     this.staffNumber,
-    this.onRoleSelected,
+    this.initialIssue,
+    this.onIssue,
   });
   final bool fromHistory;
   final String? staffNumber;
-  final Future<void> Function(String)? onRoleSelected;
+  final StaffIssue? initialIssue;
+  final Future<void> Function(StaffIssue)? onIssue;
   final PlayfulSample report;
 
   @override
@@ -85,9 +98,71 @@ class PlayfulReport extends StatefulWidget {
 class _PlayfulReportState extends State<PlayfulReport> {
   final _poster = GlobalKey();
   final _reading = GlobalKey();
+  final _sealPercent = ValueNotifier<int>(100);
+  late final Future<void> _sealReady;
   int _outcome = 0;
   bool _expanded = false, _sharing = false;
   PlayfulSample get sample => widget.report;
+  late StaffIssue? _issue = widget.initialIssue;
+  late Future<DrawingAnalysis> _analysis = _readArt();
+
+  @override
+  void initState() {
+    super.initState();
+    _sealReady = _readSealPercent().then((percent) {
+      if (mounted) _sealPercent.value = percent;
+    });
+  }
+
+  @override
+  void dispose() {
+    _sealPercent.dispose();
+    super.dispose();
+  }
+
+  Future<void> _adjustSeal() async {
+    await _sealReady;
+    if (!mounted) return;
+    final before = _sealPercent.value;
+    await Scrollable.ensureVisible(_poster.currentContext!);
+    if (!mounted) return;
+    await _openSheet(
+      context,
+      (sheet) => _sheetPaper(sheet, null, _SealControls(_sealPercent)),
+      barrierColor: Colors.transparent,
+    );
+    if (!mounted || before == _sealPercent.value) return;
+    try {
+      await writeProfileDetailsDevice(
+        _sealSizeKey,
+        _sealPercent.value.toString(),
+      );
+    } catch (_) {
+      if (mounted) _notice(context, '印章大小已调整，但未能保存到本机');
+    }
+  }
+
+  Future<DrawingAnalysis> _readArt() async =>
+      sample.drawing?.analysis ??
+      await analyzeDrawing(await sample.pictureBytes());
+
+  @override
+  void didUpdateWidget(PlayfulReport oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.report != sample) {
+      _analysis = _readArt();
+      _issue = widget.initialIssue;
+    }
+  }
+
+  void _openSouvenir() => _openSheet(
+    context,
+    (_) =>
+        _Souvenir(sample, _analysis, widget.staffNumber, _issue, (issue) async {
+          if (mounted) setState(() => _issue = issue);
+          await widget.onIssue?.call(issue);
+        }),
+  );
 
   void _toggleReading() {
     setState(() => _expanded = !_expanded);
@@ -110,6 +185,12 @@ class _PlayfulReportState extends State<PlayfulReport> {
     _sharing = true;
     try {
       await precacheImage(sample.picture, context);
+      await _sealReady;
+      final analysis = await _analysis;
+      final rank = sample.drawing?.rarity ?? analysis.rarity;
+      if (!mounted) return;
+      await precacheImage(rank.seal, context);
+      if (!mounted) return;
       final bytes = await _snapshot(
         _poster,
         background: const Color(0xfff0effc),
@@ -164,8 +245,22 @@ class _PlayfulReportState extends State<PlayfulReport> {
 
   Widget _page(BuildContext context) {
     final outcome = sample.outcomes[_outcome];
-    final short = MediaQuery.sizeOf(context).height < 745;
-    final gap = short ? 8.0 : 16.0;
+    // Keep the issue action reachable when a photo needs the dialogue row.
+    final viewport = MediaQuery.sizeOf(context);
+    final short =
+        viewport.height - MediaQuery.paddingOf(context).vertical <
+        (sample.drawing == null ? 840 : 910);
+    final gap = short ? 7.0 : 16.0;
+    // Keep all ten title and action characters visible before adding icons.
+    final showToolIcons =
+        viewport.width >= 180 + MediaQuery.textScalerOf(context).scale(14) * 10;
+    final toolStyle = OutlinedButton.styleFrom(
+      backgroundColor: const Color(0x82191436),
+      foregroundColor: _white,
+      side: const BorderSide(color: _white),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      minimumSize: const Size(68, 34),
+    );
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SynastryReportGarden(
@@ -192,26 +287,34 @@ class _PlayfulReportState extends State<PlayfulReport> {
                           ),
                         ),
                         Expanded(
-                          child: Text(
-                            '趣味合盘',
-                            style: _type(14, color: _white),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          child: FittedBox(
+                            alignment: Alignment.centerLeft,
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '趣味合盘',
+                              style: _type(14, color: _white),
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 6),
+                        OutlinedButton.icon(
+                          onPressed: _adjustSeal,
+                          style: toolStyle,
+                          icon: showToolIcons
+                              ? const JovianIcon(Icons.tune_rounded, size: 17)
+                              : null,
+                          label: Text('印章大小', style: _type(14, color: _white)),
+                        ),
+                        const SizedBox(width: 8),
                         OutlinedButton.icon(
                           onPressed: _share,
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: const Color(0x82191436),
-                            foregroundColor: _white,
-                            side: const BorderSide(color: _white),
-                            padding: const EdgeInsets.symmetric(horizontal: 13),
-                            minimumSize: const Size(68, 34),
-                          ),
-                          icon: const JovianIcon(
-                            Icons.ios_share_rounded,
-                            size: 17,
-                          ),
+                          style: toolStyle,
+                          icon: showToolIcons
+                              ? const JovianIcon(
+                                  Icons.ios_share_rounded,
+                                  size: 17,
+                                )
+                              : null,
                           label: Text('分享', style: _type(14, color: _white)),
                         ),
                       ],
@@ -227,7 +330,17 @@ class _PlayfulReportState extends State<PlayfulReport> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _Journal(sample, outcome),
+                                FutureBuilder<DrawingAnalysis>(
+                                  key: ObjectKey(_analysis),
+                                  future: _analysis,
+                                  initialData: sample.drawing?.analysis,
+                                  builder: (context, result) => _Journal(
+                                    sample,
+                                    outcome,
+                                    result.data,
+                                    _sealPercent,
+                                  ),
+                                ),
                                 Container(
                                   margin: const EdgeInsets.symmetric(
                                     horizontal: 11,
@@ -305,7 +418,7 @@ class _PlayfulReportState extends State<PlayfulReport> {
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+                            padding: const EdgeInsets.fromLTRB(22, 5, 22, 0),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -325,65 +438,14 @@ class _PlayfulReportState extends State<PlayfulReport> {
                                       close: _toggleReading,
                                     ),
                                   ),
-                                Material(
-                                  color: sample.wash,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(15),
-                                    side: BorderSide(
-                                      color: sample.accent.withValues(
-                                        alpha: .22,
-                                      ),
-                                    ),
-                                  ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(15),
-                                    onTap: () => _showSheet(
-                                      context,
-                                      sample.sheetTitle,
-                                      (_) => _Souvenir(
-                                        sample,
-                                        widget.staffNumber,
-                                        widget.onRoleSelected,
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 10,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Image(
-                                            image: sample.picture,
-                                            width: 30,
-                                            height: 32,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              sample.hook,
-                                              style: _type(14),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            sample.cta,
-                                            style: _type(
-                                              14,
-                                              color: sample.accent,
-                                            ),
-                                          ),
-                                          JovianIcon(
-                                            Icons.chevron_right_rounded,
-                                            color: sample.accent,
-                                            size: 18,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                _IssueAction(
+                                  key: ObjectKey(_analysis),
+                                  sample: sample,
+                                  short: short,
+                                  issued: _issue != null,
+                                  onTap: _openSouvenir,
                                 ),
-                                SizedBox(height: gap),
+                                if (!short) SizedBox(height: gap),
                               ],
                             ),
                           ),
@@ -392,7 +454,12 @@ class _PlayfulReportState extends State<PlayfulReport> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 7, 22, 12),
+                    padding: EdgeInsets.fromLTRB(
+                      22,
+                      short ? 5 : 7,
+                      22,
+                      short ? 8 : 12,
+                    ),
                     child: _YellowButton(
                       widget.fromHistory ? '返回合盘记录' : '返回趣味合盘',
                       widget.fromHistory
@@ -536,7 +603,10 @@ class _Meter extends StatelessWidget {
           child: Text(
             '$value%',
             textAlign: TextAlign.right,
-            style: _type(19).copyWith(fontFamily: 'JovianCalendar'),
+            style: _type(19).copyWith(
+              fontFamily: 'JovianCalendar',
+              height: short ? 1.05 : 1.36,
+            ),
           ),
         ),
       ],
@@ -562,7 +632,7 @@ class _YellowButton extends StatelessWidget {
         foregroundColor: _ink,
         side: const BorderSide(color: _ink, width: 1.5),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: const Size(double.infinity, 52),
+        minimumSize: const Size(double.infinity, 46),
       ),
       onPressed: onPressed,
       icon: JovianIcon(icon, size: 21),

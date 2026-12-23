@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthPlace;
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,19 @@ import 'reading_reference.dart'
     if (dart.library.js_interop) 'reading_reference_web.dart';
 
 typedef GuideWeather = ({GuideSky sky, GuideForecast? live, bool preview});
+
+// Only a local phone simulator with an explicit sky gets a weather picker.
+// Keep normal web sessions and native builds on the live forecast.
+final GuideSky? guidePreviewSky = _localSky(Uri.base);
+
+GuideSky? _localSky(Uri uri) {
+  if (!kIsWeb ||
+      !const {'localhost', '127.0.0.1', '::1'}.contains(uri.host) ||
+      !uri.queryParameters.containsKey('preview')) {
+    return null;
+  }
+  return GuideSky.values.asNameMap()[uri.queryParameters['sky']];
+}
 
 class GuideWeatherStage extends StatefulWidget {
   const GuideWeatherStage({
@@ -44,7 +58,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
   DateTime? _due;
   BirthPlace _city = defaultWeatherCity;
   GuideForecast? _forecast;
-  GuideSky? _preview;
+  GuideSky? _preview = guidePreviewSky;
   int _request = 0;
   bool _fetching = false, _offline = false, _restored = false;
 
@@ -225,7 +239,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
       key: const ValueKey('guide-weather-button'),
       onPressed: _choose,
       style: TextButton.styleFrom(
-        minimumSize: const Size(48, 34),
+        minimumSize: const Size(48, 36),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         foregroundColor: dark
             ? const Color(0xffe8f1ff)
@@ -241,18 +255,18 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(sky.icon, size: 17),
+          Icon(sky.icon, size: 19),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
             ),
           ),
           const SizedBox(width: 4),
-          const Icon(Icons.expand_more_rounded, size: 16),
+          const Icon(Icons.expand_more_rounded, size: 18),
         ],
       ),
     );
@@ -312,7 +326,7 @@ extension on GuideSky {
     GuideSky.storm => '雷暴',
     GuideSky.snow => '雪天',
     GuideSky.clouds => '多云',
-    GuideSky.moon => '晴',
+    GuideSky.moon => '晴夜',
   };
 }
 
@@ -386,10 +400,12 @@ class _WeatherSheet extends StatelessWidget {
               children: [
                 for (final sky in const [
                   GuideSky.sun,
+                  GuideSky.clouds,
                   GuideSky.overcast,
                   GuideSky.rain,
                   GuideSky.storm,
                   GuideSky.snow,
+                  GuideSky.moon,
                 ])
                   Expanded(
                     child: Padding(
@@ -421,12 +437,15 @@ class _WeatherSheet extends StatelessWidget {
                                   ),
                                   child: Column(
                                     children: [
-                                      Icon(
-                                        sky.icon,
-                                        color: sky.deepSky
-                                            ? Colors.white
-                                            : const Color(0xff324c64),
-                                        size: 25,
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Icon(
+                                          sky.icon,
+                                          color: sky.deepSky
+                                              ? Colors.white
+                                              : const Color(0xff324c64),
+                                          size: 25,
+                                        ),
                                       ),
                                       const SizedBox(height: 8),
                                       FittedBox(

@@ -8,7 +8,7 @@ import '../src/features/divination/view/tarot_cards.dart';
 
 void main() {
   testWidgets(
-    'the lunar deck includes both supplied prints and all 78 illustrations',
+    'the deck bundles the back and 78 distinct full-bleed blue prints',
     (tester) async {
       final assets = (await AssetManifest.loadFromAssetBundle(
         rootBundle,
@@ -17,19 +17,29 @@ void main() {
         for (final card in tarotDeck) TarotFaceArt.imageFor(card.id).assetName,
       };
       expect(prints, hasLength(78));
-      expect(assets, containsAll([tarotFace, tarotBack, ...prints]));
+      const folder = 'src/features/divination/assets/tarot';
+      expect(assets, containsAll([tarotBack, ...prints]));
+      expect(assets, isNot(contains('$folder/nocturne-front.jpg')));
+      for (final card in tarotDeck) {
+        expect(
+          TarotFaceArt.imageFor(card.id).assetName,
+          '$folder/blue/${card.id}.webp',
+        );
+      }
     },
   );
 
   testWidgets(
-    'daylight shares one paper treatment across the two distinct plates',
+    'daylight keeps the original back treatment and the blue face colors',
     (tester) async {
       expect(tarotRingImage.imageProvider, tarotBackImage);
-      expect(tarotBackImage, isNot(tarotFaceImage));
       for (final theme in [ThemeData.light(), ThemeData.dark()]) {
-        for (final (widget, image) in const [
-          (TarotBackArt(), tarotBackImage),
-          (TarotFaceFrame(), tarotFaceImage),
+        for (final (widget, image) in [
+          (const TarotBackArt(), tarotBackImage),
+          (
+            const TarotFaceArt(cardId: 'major-0'),
+            TarotFaceArt.imageFor('major-0'),
+          ),
         ]) {
           await tester.pumpWidget(
             MaterialApp(
@@ -51,9 +61,9 @@ void main() {
               of: find.byWidget(widget),
               matching: find.byType(ColorFiltered),
             ),
-            theme.brightness == Brightness.dark
-                ? findsNothing
-                : findsNWidgets(2),
+            widget is TarotBackArt && theme.brightness == Brightness.light
+                ? findsNWidgets(2)
+                : findsNothing,
           );
         }
       }
@@ -61,7 +71,7 @@ void main() {
   );
 
   testWidgets(
-    'turning the card keeps the selected ID, orientation and matching frame',
+    'turning the card keeps the selected ID and rotates the full print',
     (tester) async {
       final draw = TarotDraw.fromJson({
         'deck': 'rider-waite-smith',
@@ -103,7 +113,6 @@ void main() {
           await tester.pump(const Duration(milliseconds: 440));
           expect(find.image(tarotBackImage), findsOneWidget);
           expect(find.byType(TarotFaceArt), findsNothing);
-          expect(find.byType(TarotFaceFrame), findsNothing);
           final back = tester.getRect(find.byType(TarotBackArt));
           await tester.pumpWidget(view(true));
           if (!dark) {
@@ -113,7 +122,6 @@ void main() {
           }
           expect(find.image(tarotBackImage), findsNothing);
           final face = find.byType(TarotFaceArt);
-          expect(find.byType(TarotFaceFrame), findsOneWidget);
           expect(tester.getRect(face), back);
           final rotation = tester.widget<RotatedBox>(
             find.ancestor(of: face, matching: find.byType(RotatedBox)),
@@ -122,10 +130,10 @@ void main() {
             rotation.quarterTurns,
             card.face.orientation == TarotOrientation.reversed ? 2 : 0,
           );
-          expect(
-            find.descendant(of: face, matching: find.image(tarotFaceImage)),
-            findsOneWidget,
-          );
+          final print = find.descendant(of: face, matching: find.byType(Image));
+          expect(print, findsOneWidget);
+          expect(tester.getRect(print), back);
+          expect(tester.widget<Image>(print).fit, BoxFit.fill);
           expect(
             find.descendant(
               of: face,

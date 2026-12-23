@@ -60,7 +60,7 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
   late LocalDoodle? _drawing = _item?.drawing;
   LocalDoodle? _previousCrop;
   late bool _details = widget.initial != null;
-  String? _suggestedName;
+  late String? _suggestedName = _item?.recognizedName;
   String? _notice;
   bool _reading = false;
   bool _picking = false;
@@ -187,6 +187,7 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
         material: _material.text.trim(),
         brand: _brand.text.trim(),
         drawing: _drawing,
+        recognizedName: _suggestedName,
         photo: _photo,
       ),
     );

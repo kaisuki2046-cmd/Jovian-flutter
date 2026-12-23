@@ -27,6 +27,7 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
     buildFeatures.buildConfig = true
+    sourceSets.getByName("main").assets.srcDir("../../widget_art")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

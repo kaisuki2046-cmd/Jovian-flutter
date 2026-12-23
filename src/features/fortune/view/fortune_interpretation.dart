@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/macaron_palette.dart';
+import '../../../ui/reading_theme.dart' show jovianCardGap;
 import '../../../ui/report_body.dart';
 import '../control/fortune_page_controller.dart';
 import '../model/online_fortune.dart';
@@ -20,12 +21,14 @@ class FortuneInterpretation extends StatefulWidget {
     required this.date,
     required this.openAiPermissions,
     this.monthCalendar,
+    this.moduleGap = jovianCardGap,
   });
 
   final FortunePageController fortune;
   final DateTime date;
   final VoidCallback openAiPermissions;
   final Widget? monthCalendar;
+  final double moduleGap;
 
   @override
   State<FortuneInterpretation> createState() => _FortuneInterpretationState();
@@ -253,7 +256,7 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
         : (context.uiLabel(fortuneSectionTitles['overall']!), opening);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+      spacing: widget.moduleGap,
       children: [
         FortuneOverviewReadingCard(
           period: period,
@@ -267,6 +270,7 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
         if (outing != null) outing,
         if (period != FortunePeriod.day) FortunePeriodPlanning(period: period),
         FortuneDashboardPair(
+          verticalGap: widget.moduleGap,
           left: wealth,
           right: highlight(
             section: 'romance',

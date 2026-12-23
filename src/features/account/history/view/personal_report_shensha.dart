@@ -86,344 +86,89 @@ String _pillarName(BuildContext context, Pillar pillar) =>
       Pillar.hour => '时柱',
     });
 
-const _shenLetterDirectory =
-    'src/features/account/history/assets/assistant-letter';
+class _ShenShaSummary extends StatelessWidget {
+  const _ShenShaSummary({required this.hits});
 
-typedef _ShenLetterCover = ({String file, Color paper, String seal});
+  final List<ReportShenSha> hits;
 
-extension on _ShenLetterCover {
-  bool get wide => file == 'guchen' || file == 'guasu';
+  static double lineWidth(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(_summaryLineStyle.fontSize!) *
+      (context.uiLanguage == InterfaceLanguage.english ? 8.6 : 6.4);
+
+  @override
+  Widget build(BuildContext context) {
+    if (hits.isEmpty) return const UiText('这份命盘暂无可展示的神煞。');
+    // Preserve the first occurrence across the pillars, including in the sample chart.
+    final names = {
+      for (final pillar in Pillar.values)
+        for (final hit in hits)
+          if (hit.pillars.contains(pillar)) hit.name,
+      for (final hit in hits)
+        if (hit.pillars.isEmpty) hit.name,
+    };
+    return DefaultTextStyle.merge(
+      style: _summaryLineStyle,
+      child: Column(
+        key: const ValueKey('personal-report-shensha-cover'),
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          for (final (index, name) in names.indexed) ...[
+            if (index > 0)
+              SizedBox(
+                width: _ShenShaSummary.lineWidth(context),
+                child: const Divider(height: 1),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(_shenName(context, name), textAlign: TextAlign.center),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
-const _shenLetterCovers = <String, _ShenLetterCover>{
-  '福星贵人': (file: 'fuxing', paper: Color(0xffe2afa4), seal: '福'),
-  '孤辰': (file: 'guchen', paper: Color(0xffafb8d9), seal: '孤'),
-  '寡宿': (file: 'guasu', paper: Color(0xffc6afd5), seal: '寡'),
-};
-
-final _coverFlow = TweenSequence<double>([
-  TweenSequenceItem(tween: ConstantTween<double>(1), weight: 17),
-  TweenSequenceItem(
-    tween: Tween(
-      begin: 1.0,
-      end: 2.0,
-    ).chain(CurveTween(curve: Curves.easeInOutCubic)),
-    weight: 14,
-  ),
-  TweenSequenceItem(tween: ConstantTween<double>(2), weight: 10),
-  TweenSequenceItem(
-    tween: Tween(
-      begin: 2.0,
-      end: 0.0,
-    ).chain(CurveTween(curve: Curves.easeInOutCubic)),
-    weight: 24,
-  ),
-  TweenSequenceItem(tween: ConstantTween<double>(0), weight: 12),
-  TweenSequenceItem(
-    tween: Tween(
-      begin: 0.0,
-      end: 1.0,
-    ).chain(CurveTween(curve: Curves.easeInOutCubic)),
-    weight: 13,
-  ),
-  TweenSequenceItem(tween: ConstantTween<double>(1), weight: 10),
-]);
-
-class _ShenShaCoverDeck extends StatefulWidget {
-  const _ShenShaCoverDeck({required this.hits});
+class _ShenShaDetail extends StatelessWidget {
+  const _ShenShaDetail({required this.hits});
 
   final List<ReportShenSha> hits;
 
   @override
-  State<_ShenShaCoverDeck> createState() => _ShenShaCoverDeckState();
-}
-
-class _ShenShaCoverDeckState extends State<_ShenShaCoverDeck>
-    with SingleTickerProviderStateMixin {
-  late final _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 7600),
-  );
-
-  void _syncMotion() {
-    final play =
-        widget.hits.length >= 2 &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
-    if (play && !_motion.isAnimating) {
-      _motion.repeat();
-    } else if (!play) {
-      _motion.stop();
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncMotion();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ShenShaCoverDeck oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.hits.length != oldWidget.hits.length) _syncMotion();
-  }
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final names = {
-      for (final hit in widget.hits) hit.name,
-      ..._shenLetterCovers.keys,
-    };
-    final cards = names
-        .map((name) => _shenLetterCovers[name])
-        .whereType<_ShenLetterCover>()
-        .take(3)
-        .toList();
-    return RepaintBoundary(
-      child: IgnorePointer(
-        child: ExcludeSemantics(
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              final width = math.min(95.0, bounds.maxWidth * .62);
-              return SizedBox.expand(
-                child: ClipRect(
-                  child: AnimatedBuilder(
-                    animation: _motion,
-                    builder: (context, _) {
-                      final at = _coverFlow.transform(_motion.value);
-                      final positions =
-                          [
-                            for (final (index, cover) in cards.indexed)
-                              (
-                                index: index,
-                                cover: cover,
-                                distance: (index - at + 1.5) % 3 - 1.5,
-                              ),
-                          ]..sort(
-                            (a, b) =>
-                                b.distance.abs().compareTo(a.distance.abs()),
-                          );
-                      return Stack(
-                        key: const ValueKey('personal-report-shensha-cover'),
-                        alignment: Alignment.center,
-                        children: [
-                          for (final card in positions)
-                            _ShenFlowCard(
-                              key: ValueKey(card.index),
-                              cover: card.cover,
-                              distance: card.distance,
-                              width: width,
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ShenFlowCard extends StatelessWidget {
-  const _ShenFlowCard({
-    super.key,
-    required this.cover,
-    required this.distance,
-    required this.width,
-  });
-
-  final _ShenLetterCover cover;
-  final double distance;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final depth = distance.abs();
-    final travel =
-        (math.min(depth, 1) + math.max(0, depth - 1) * .4) *
-        width *
-        .69 *
-        distance.sign;
-    final scale = (1 - depth * .10).clamp(.76, 1.0);
-    return Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.identity()
-        ..setEntry(3, 2, -1 / 660)
-        ..translateByDouble(travel, depth * 3, -18 * depth, 1)
-        ..rotateY(-distance.sign * math.min(depth, 1) * .92)
-        ..scaleByDouble(scale, scale, 1, 1),
-      child: Opacity(
-        opacity: (1 - depth * .23).clamp(.33, 1.0),
-        child: _ShenLetterPreview(cover: cover, width: width),
-      ),
-    );
-  }
-}
-
-const _shenEnvelopeHeight = .86;
-
-class _ShenLetterPreview extends StatelessWidget {
-  const _ShenLetterPreview({required this.cover, required this.width});
-
-  final _ShenLetterCover cover;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final artHeight = width * 1.31;
-    final artWidth = artHeight * (cover.wide ? 1055 / 1491 : 2 / 3);
-    return SizedBox(
-      width: width,
-      height: artHeight,
-      child: Center(
-        child: CustomPaint(
-          foregroundPainter: _ShenEnvelopePocket(cover),
-          child: SizedBox(
-            width: artWidth,
-            height: artHeight * _shenEnvelopeHeight,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: Image.asset(
-                '$_shenLetterDirectory/assets/card-${cover.file}-framed.png',
-                width: artWidth,
-                height: artHeight * .76,
-                fit: BoxFit.fitWidth,
-                alignment: Alignment.topCenter,
-                cacheWidth: (artWidth * MediaQuery.devicePixelRatioOf(context))
-                    .ceil(),
-                excludeFromSemantics: true,
+    final theme = Theme.of(context);
+    return Column(
+      key: const ValueKey('personal-report-shensha-list'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hits.isEmpty) const UiText('这份命盘暂无可展示的神煞。'),
+        for (final (index, hit) in hits.indexed) ...[
+          if (index > 0) const Divider(height: 32),
+          Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                _shenName(context, hit.name),
+                style: theme.textTheme.titleMedium,
               ),
-            ),
+              Text(
+                hit.pillars.map((p) => _pillarName(context, p)).join(' · '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ShenEnvelopePocket extends CustomPainter {
-  const _ShenEnvelopePocket(this.cover);
-
-  final _ShenLetterCover cover;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final width = size.width;
-    final artHeight = size.height / _shenEnvelopeHeight;
-    final left = width * .02;
-    final right = width - left;
-    final bottom = size.height * .996;
-    final shoulder = artHeight * (cover.wide ? .525 : .55);
-    final valley = artHeight * (cover.wide ? .595 : .615);
-    final corner = width * .07;
-    final pocket = Path()
-      ..moveTo(left, shoulder)
-      ..lineTo(width / 2, valley)
-      ..lineTo(right, shoulder)
-      ..lineTo(right, bottom - corner)
-      ..quadraticBezierTo(right, bottom, right - corner, bottom)
-      ..lineTo(left + corner, bottom)
-      ..quadraticBezierTo(left, bottom, left, bottom - corner)
-      ..close();
-
-    const cream = Color(0xfffbf4e8);
-    final lightPaper = Color.lerp(cover.paper, cream, .58)!;
-    final ink = Color.lerp(cover.paper, const Color(0xff26212b), .58)!;
-    final paperBounds = Rect.fromLTRB(left, shoulder, right, bottom);
-    final surface = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [lightPaper, cover.paper],
-    ).createShader(paperBounds);
-    canvas.drawPath(pocket, Paint()..shader = surface);
-    _paintPaperFibers(canvas, pocket, paperBounds);
-    final foil = const LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [
-        Color(0xffa8783e),
-        Color(0xffebcc87),
-        Color(0xfffff1c4),
-        Color(0xffb98846),
-        Color(0xffeccf8e),
-        Color(0xfffff2c5),
-        Color(0xffae7e42),
+          if (_shenNotes[hit.name] case final notes?) ...[
+            const SizedBox(height: 7),
+            Text(
+              _reportWords(context, notes.reading),
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.65),
+            ),
+          ],
+        ],
       ],
-      stops: [0, .26, .38, .56, .73, .82, 1],
-    ).createShader(paperBounds);
-    canvas.drawPath(
-      pocket,
-      Paint()
-        ..shader = foil
-        ..strokeWidth = (width * .018).clamp(1.15, 1.75)
-        ..style = PaintingStyle.stroke,
     );
-
-    final center = Offset(width / 2, size.height * .8466);
-    final radius = width * .072;
-    canvas.drawCircle(
-      center + const Offset(0, .7),
-      radius,
-      Paint()..color = const Color(0x254b3326),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()..color = Color.lerp(cover.paper, cream, .65)!,
-    );
-    canvas.drawCircle(
-      center,
-      radius * .84,
-      Paint()
-        ..color = const Color(0xa3a8783e)
-        ..strokeWidth = .6
-        ..style = PaintingStyle.stroke,
-    );
-    final seal = TextPainter(
-      text: TextSpan(
-        text: cover.seal,
-        style: TextStyle(color: ink, fontSize: width * .077, height: 1),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    seal.paint(canvas, center - Offset(seal.width / 2, seal.height / 2));
-    seal.dispose();
   }
-
-  void _paintPaperFibers(Canvas canvas, Path pocket, Rect bounds) {
-    final random = math.Random(747318);
-    final fiber = Paint()..strokeCap = StrokeCap.round;
-    canvas.save();
-    canvas.clipPath(pocket);
-    for (var index = 0; index < 245; index++) {
-      final start = Offset(
-        bounds.left + random.nextDouble() * bounds.width,
-        bounds.top + random.nextDouble() * bounds.height,
-      );
-      final length = .35 + random.nextDouble() * 1.1;
-      final end = start + Offset(length, (random.nextDouble() - .5) * length);
-      fiber
-        ..color = random.nextBool()
-            ? const Color(0x2cfff8e8)
-            : const Color(0x195b4938)
-        ..strokeWidth = .24 + random.nextDouble() * .22;
-      canvas.drawLine(start, end, fiber);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_ShenEnvelopePocket oldDelegate) =>
-      oldDelegate.cover != cover;
 }

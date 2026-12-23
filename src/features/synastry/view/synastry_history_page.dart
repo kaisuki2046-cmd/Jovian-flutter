@@ -575,9 +575,8 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
         });
     final records =
         [
-          for (final (position, (_, entry)) in entries.indexed)
+          for (final (_, entry) in entries)
             (
-              position: position,
               entry: entry,
               edition: SynastryEdition.matchArchiveTitle(entry.title),
             ),
@@ -654,7 +653,6 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                                       key: ValueKey(item.entry.id),
                                       entry: item.entry,
                                       edition: item.edition,
-                                      position: item.position,
                                       scope: scope,
                                       firstPortrait:
                                           samples[item.entry.id]?.firstSample ==

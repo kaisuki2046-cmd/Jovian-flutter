@@ -14,12 +14,14 @@ class FortunePeriodPager extends StatefulWidget {
     required this.onSelect,
     required this.content,
     required this.preview,
+    this.embedded = false,
   });
 
   final FortunePeriod period;
   final ValueChanged<FortunePeriod> onSelect;
   final Widget content;
   final Widget Function(FortunePeriod period) preview;
+  final bool embedded;
 
   @override
   State<FortunePeriodPager> createState() => _FortunePeriodPagerState();
@@ -196,7 +198,9 @@ class _FortunePeriodPagerState extends State<FortunePeriodPager>
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: widget.embedded
+          ? const EdgeInsets.symmetric(horizontal: 16)
+          : const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: SizedBox(
         key: const ValueKey('fortune-period-switcher'),
         width: 312,

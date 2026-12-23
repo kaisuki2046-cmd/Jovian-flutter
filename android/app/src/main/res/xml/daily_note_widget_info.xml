@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="150dp"
+    android:minResizeHeight="175dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="3"
+    android:resizeMode="horizontal|vertical"
+    android:initialLayout="@layout/daily_note_widget"
+    android:previewImage="@drawable/daily_note_preview"
+    android:description="@string/daily_note_description"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

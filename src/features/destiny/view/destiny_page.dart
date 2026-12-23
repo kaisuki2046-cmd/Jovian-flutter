@@ -27,6 +27,7 @@ class DestinyPage extends StatefulWidget {
     super.key,
     required this.loadPlaces,
     required this.calculateReading,
+    this.onBirthChart,
     this.requestReport,
     this.openFortune,
     this.openFortunePeriod,
@@ -37,6 +38,7 @@ class DestinyPage extends StatefulWidget {
   });
 
   final Future<List<BirthPlace>> Function() loadPlaces;
+  final ValueChanged<Object?>? onBirthChart;
   final Future<DestinyReading> Function(
     BirthProfile,
     Future<void>,
@@ -260,7 +262,6 @@ class _DestinyPageState extends State<DestinyPage> {
   }
 
   bool _viewingSavedReading = false;
-  bool _returnToReport = false;
 
   void _closeEditor() => setState(() => _editing = false);
 
@@ -274,7 +275,6 @@ class _DestinyPageState extends State<DestinyPage> {
     return DestinyDashboard(
       motion: widget.active,
       coveredByPage: widget.coveredByPage,
-      initiallyShowReport: _returnToReport,
       report: PersonalReportPage(
         account: widget.account,
         embedded: true,
@@ -282,10 +282,7 @@ class _DestinyPageState extends State<DestinyPage> {
             ? () => _openEditor(useCurrentDraft: true)
             : null,
         onOpenSavedReading: hasSavedReading
-            ? () => setState(() {
-                _returnToReport = true;
-                _viewingSavedReading = true;
-              })
+            ? () => setState(() => _viewingSavedReading = true)
             : null,
       ),
       fortune:
@@ -330,7 +327,6 @@ class _DestinyPageState extends State<DestinyPage> {
     final fallback = _birth.localProfile;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
-      _returnToReport = true;
       _baseline = current?.fields;
       _prefill = useCurrentDraft && _draft != null
           ? BirthProfileDraft.fromProfile(_draft!)
@@ -444,7 +440,7 @@ class _DestinyPageState extends State<DestinyPage> {
       _draft = confirmed;
       _editing = false;
     });
-    await _controller.submit(confirmed);
+    await _controller.submit(confirmed, onChart: widget.onBirthChart);
   }
 
   Widget _progress(BuildContext context, String stage) {

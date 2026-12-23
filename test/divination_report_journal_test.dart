@@ -207,6 +207,20 @@ void main() {
   });
 
   for (final dark in [false, true]) {
+    test('report ink stays legible on a near-neutral surface, dark=$dark', () {
+      final mode = dark ? Brightness.dark : Brightness.light;
+      final paper = JournalPaper.background(mode);
+      expect(paper.a, 1);
+      expect(paper.b - paper.r, inInclusiveRange(0, .03));
+      final base = paper.computeLuminance() + .05;
+      double contrast(Color ink) {
+        final text = ink.computeLuminance() + .05;
+        return dark ? text / base : base / text;
+      }
+
+      expect(contrast(JournalPaper.ink(mode)), greaterThanOrEqualTo(7));
+      expect(contrast(JournalPaper.secondary(mode)), greaterThanOrEqualTo(4.5));
+    });
     testWidgets(
       'journal keeps the cast date and plain brush diagrams, dark=$dark',
       (tester) async {
@@ -282,17 +296,19 @@ void main() {
           );
           expect(memo, findsOneWidget);
           void checkWritingPaper() {
-            final paper = find
-                .byWidgetPredicate((w) => w is JournalWriting && w.tinted)
-                .first;
+            final paper = find.ancestor(
+              of: entry,
+              matching: find.byType(JournalWriting),
+            );
             final background = find
                 .descendant(of: paper, matching: find.byType(DecoratedBox))
                 .first;
-            final box = tester.widget<DecoratedBox>(background);
-            final tint = (box.decoration as BoxDecoration).color!;
-            expect(tint.r, greaterThan(tint.g));
-            expect(tint.g, greaterThan(tint.b));
-            expect(tint.a, closeTo(dark ? .0225 : .055, .0001));
+            final decoration =
+                tester.widget<DecoratedBox>(background).decoration
+                    as BoxDecoration;
+            expect(decoration.color, isNull);
+            expect(decoration.image, isNull);
+            expect(decoration.border, isNotNull);
             expect(
               find.ancestor(of: memo, matching: find.byType(JournalWriting)),
               findsNothing,
@@ -373,14 +389,27 @@ void main() {
           );
           if (method == ReadingReportMethod.tarot) {
             expect(find.text('更多'), findsNothing);
+            final before = tester
+                .widget<Dialog>(
+                  find.byKey(const ValueKey('reading-report-dialog')),
+                )
+                .backgroundColor;
             expect(
-              tester
-                  .widgetList<JournalWriting>(find.byType(JournalWriting))
-                  .any((w) => w.tinted),
-              isFalse,
+              before,
+              JournalPaper.background(
+                dark ? Brightness.dark : Brightness.light,
+              ),
             );
             await tester.tap(entry);
             await tester.pumpAndSettle();
+            expect(
+              tester
+                  .widget<Dialog>(
+                    find.byKey(const ValueKey('reading-report-dialog')),
+                  )
+                  .backgroundColor,
+              before,
+            );
             checkWritingPaper();
             final more = find.text('更多');
             expect(more, findsOneWidget);

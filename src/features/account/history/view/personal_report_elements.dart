@@ -1,213 +1,188 @@
 part of 'personal_report_page.dart';
 
 const _elementTones = {
-  '金': Color(0xffdfce52),
-  '木': Color(0xff47bd77),
-  '水': Color(0xff6483e4),
-  '火': Color(0xffd9475a),
-  '土': Color(0xffd48b45),
+  '金': Color(0xfff8d477),
+  '木': Color(0xff83dbbc),
+  '水': Color(0xff94bdfb),
+  '火': Color(0xfff9a3b9),
+  '土': Color(0xfff8b88f),
 };
 
-class _ElementScale extends StatelessWidget {
-  const _ElementScale({required this.elements});
+class _ElementPanel extends StatelessWidget {
+  const _ElementPanel({required this.elements, this.onOpen});
+
+  final List<ReportElement> elements;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ordered = elements.indexed.toList()
+      ..sort((a, b) {
+        final byShare = b.$2.share.compareTo(a.$2.share);
+        return byShare != 0 ? byShare : a.$1.compareTo(b.$1);
+      });
+    final sorted = [for (final entry in ordered) entry.$2];
+    if (onOpen case final open?) {
+      return _SymbolCover(
+        title: '五行',
+        icon: Icons.grain_rounded,
+        onTap: open,
+        child: sorted.isEmpty ? const UiText('未提供') : _ElementStrip(sorted),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _ReportDetailHeading('五行比例', '金、木、水、火、土在这份命盘里的相对占比。'),
+        _ReportGlass(
+          child: sorted.isEmpty
+              ? const UiText('这份命盘的五行资料不足。')
+              : _ElementBars(elements: sorted),
+        ),
+      ],
+    );
+  }
+}
+
+class _ElementStrip extends StatelessWidget {
+  const _ElementStrip(this.elements);
 
   final List<ReportElement> elements;
 
   @override
-  Widget build(BuildContext context) {
-    if (elements.isEmpty)
-      return const UiText('未提供', style: TextStyle(fontSize: 11));
-    return Semantics(
-      label: [
-        for (final element in elements)
-          '${context.uiLabel(element.name)} ${_percent(element.share)}',
-      ].join(' · '),
-      excludeSemantics: true,
-      child: Row(
-        spacing: 4,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final compact = bounds.maxWidth < 300;
+      final fontSize = compact ? 12.0 : 13.0;
+      final scale = MediaQuery.textScalerOf(context).scale(fontSize);
+      // Use two rows of text when larger labels or decimal values need room.
+      final stacked =
+          context.uiLanguage == InterfaceLanguage.english ||
+          scale * 22 > bounds.maxWidth ||
+          (scale * 27 > bounds.maxWidth &&
+              elements.any((e) => _percent(e.share).contains('.')));
+      final style = TextStyle(
+        fontSize: fontSize,
+        height: 1.25,
+        color: Theme.of(context).colorScheme.onSurface,
+      );
+      return Column(
+        spacing: 10,
         children: [
-          for (final element in elements)
-            if (element.share > 0)
-              Expanded(
-                flex: math.max(1, (element.share * 100).round()),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: _elementTones[element.name],
-                    borderRadius: BorderRadius.circular(2),
+          // Row reserves the gaps first. Only positive shares take up space
+          // on the strip, but all five values remain in the legend.
+          Row(
+            spacing: 3,
+            children: [
+              for (final e in elements)
+                if (e.share > 0)
+                  Expanded(
+                    flex: math.max(1, (e.share * 10000).round()),
+                    child: _segment(e, compact ? 10 : 12),
                   ),
-                  child: const SizedBox(height: 4),
+            ],
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            spacing: 5,
+            children: [
+              for (final e in elements)
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Flex(
+                      key: ValueKey(('personal-report-element', e.name)),
+                      direction: stacked ? Axis.vertical : Axis.horizontal,
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 3,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 4,
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _elementTones[e.name],
+                              ),
+                              child: SizedBox.square(
+                                dimension: compact ? 8 : 9,
+                              ),
+                            ),
+                            Text(
+                              context.uiLabel(e.name),
+                              style: style.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(_percent(e.share), style: style),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _segment(ReportElement e, double height) {
+    final tone = _elementTones[e.name]!;
+    return Container(
+      key: ValueKey(('personal-report-segment', e.name)),
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(height / 2),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, .22, .68, 1],
+          colors: [
+            Color.lerp(tone, Colors.white, .38)!,
+            Color.lerp(tone, Colors.white, .13)!,
+            tone,
+            Color.lerp(tone, Colors.black, .03)!,
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: tone.withValues(alpha: .16),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
         ],
       ),
     );
   }
 }
 
-class _ElementDetail extends StatelessWidget {
-  const _ElementDetail({required this.data});
-
-  final PersonalReportData data;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const _ReportDetailHeading('五行比例', '金、木、水、火、土在这份命盘里的相对占比。'),
-      if (data.elements.isEmpty)
-        const _ReportGlass(child: UiText('这份命盘的五行资料不足。'))
-      else
-        _ReportGlass(
-          padding: const EdgeInsets.fromLTRB(14, 20, 14, 18),
-          child: _ElementBars(elements: data.elements),
-        ),
-    ],
-  );
-}
-
-class _ElementBars extends StatefulWidget {
+class _ElementBars extends StatelessWidget {
   const _ElementBars({required this.elements});
+
+  static const _rowHeight = 30.0;
+  static const _spacing = 8.0;
 
   final List<ReportElement> elements;
 
   @override
-  State<_ElementBars> createState() => _ElementBarsState();
-}
-
-class _ElementBarsState extends State<_ElementBars>
-    with SingleTickerProviderStateMixin {
-  late final _flow = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 5200),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) ||
-        !TickerMode.valuesOf(context).enabled) {
-      _flow.stop();
-    } else if (!_flow.isAnimating) {
-      _flow.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _flow.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (final (index, entry) in widget.elements.indexed)
-          Expanded(
-            child: Column(
-              spacing: 8,
-              children: [
-                Text(_percent(entry.share), style: theme.textTheme.labelSmall),
-                RepaintBoundary(
-                  child: CustomPaint(
-                    key: ValueKey(('personal-report-element', entry.name)),
-                    size: const Size(13, 112),
-                    willChange: _flow.isAnimating,
-                    painter: _ElementWaterPainter(
-                      flow: _flow,
-                      index: index,
-                      fraction: (entry.share / 100).clamp(0.0, 1.0),
-                      tone: _elementTones[entry.name]!,
-                      track: theme.colorScheme.surfaceContainerHighest,
-                    ),
-                  ),
-                ),
-                UiText(entry.name, style: theme.textTheme.labelMedium),
-              ],
-            ),
+  Widget build(BuildContext context) => Column(
+    spacing: _spacing,
+    children: [
+      for (final entry in elements)
+        ConstrainedBox(
+          key: ValueKey(('personal-report-element', entry.name)),
+          constraints: const BoxConstraints(minHeight: _rowHeight),
+          child: _InsightBar(
+            context.uiLabel(entry.name),
+            entry.share / 100,
+            _elementTones[entry.name]!,
+            percent: true,
+            gradient: true,
           ),
-      ],
-    );
-  }
-}
-
-class _ElementWaterPainter extends CustomPainter {
-  _ElementWaterPainter({
-    required this.flow,
-    required this.index,
-    required this.fraction,
-    required this.tone,
-    required this.track,
-  }) : super(repaint: flow);
-
-  final Animation<double> flow;
-  final int index;
-  final double fraction;
-  final Color tone;
-  final Color track;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final tube = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(size.width / 2),
-    );
-    canvas.drawRRect(tube, Paint()..color = track);
-    if (fraction == 0) return;
-
-    final depth = size.height * fraction;
-    final level = size.height - depth;
-    final amplitude = math.min(2.1, math.min(depth, level) * .35);
-    const turn = 2 * math.pi;
-    final phase = flow.value * turn;
-    final offset = index * 1.8;
-
-    // One wavelength across the tube keeps the mean level at the given share.
-    Path water(double angle) {
-      final path = Path()..moveTo(0, size.height);
-      for (var step = 0; step <= 16; step++) {
-        final x = step / 16;
-        path.lineTo(
-          size.width * x,
-          level + amplitude * math.sin(turn * x + angle),
-        );
-      }
-      return path
-        ..lineTo(size.width, size.height)
-        ..close();
-    }
-
-    canvas.save();
-    canvas.clipRRect(tube);
-    canvas.drawPath(
-      water(phase - offset + 1.2),
-      Paint()..color = tone.withValues(alpha: .42),
-    );
-    final crest = offset - phase * 2;
-    canvas.drawPath(
-      water(crest),
-      Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(0, level),
-          Offset(0, size.height),
-          [
-            Color.lerp(tone, Colors.white, .24)!,
-            tone,
-            Color.lerp(tone, Colors.black, .08)!,
-          ],
-          const [0, .32, 1],
         ),
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_ElementWaterPainter old) =>
-      flow != old.flow ||
-      index != old.index ||
-      fraction != old.fraction ||
-      tone != old.tone ||
-      track != old.track;
+    ],
+  );
 }

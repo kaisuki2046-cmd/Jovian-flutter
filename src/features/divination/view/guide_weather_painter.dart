@@ -38,46 +38,46 @@ class GuideWeatherPainter extends CustomPainter {
 
   List<Color> get _colors => switch (sky) {
     GuideSky.sun => const [
-      Color(0xff7ac5f3),
-      Color(0xff9bdafa),
-      Color(0xffd6effc),
-      Color(0xffe4f0fd),
+      Color(0xff94cef6),
+      Color(0xffbde4fb),
+      Color(0xffe7f3ff),
+      Color(0xfff3eff9),
     ],
     GuideSky.moon => const [
-      Color(0xff768bbb),
-      Color(0xffa7b8e3),
-      Color(0xffe4daec),
-      Color(0xffcccdf1),
+      Color(0xff8996b6),
+      Color(0xffb4bed9),
+      Color(0xffe8e2ef),
+      Color(0xffdcdcef),
     ],
     GuideSky.overcast => const [
-      Color(0xff62748f),
-      Color(0xff90a1ba),
-      Color(0xffc3cedc),
-      Color(0xffd9dee9),
+      Color(0xff727c90),
+      Color(0xff9da8ba),
+      Color(0xffcbd1de),
+      Color(0xffe2e4ed),
     ],
     GuideSky.clouds => const [
-      Color(0xffa3c3e3),
-      Color(0xffd0e4f1),
-      Color(0xfff5ebe6),
-      Color(0xffc5d6ec),
+      Color(0xffb8cae1),
+      Color(0xffdae4f0),
+      Color(0xfff3edf0),
+      Color(0xffdce0ee),
     ],
     GuideSky.rain => const [
-      Color(0xff829cbc),
-      Color(0xffbed2e7),
-      Color(0xffc8dcef),
-      Color(0xffa5bcda),
+      Color(0xff929fba),
+      Color(0xffc7d2e3),
+      Color(0xffd6e0ed),
+      Color(0xffbdc9de),
     ],
     GuideSky.storm => const [
-      Color(0xff303857),
-      Color(0xff50658b),
-      Color(0xff93a6c9),
-      Color(0xffc1d1e7),
+      Color(0xff35394e),
+      Color(0xff5e6a84),
+      Color(0xffa0adc5),
+      Color(0xffcdd6e7),
     ],
     GuideSky.snow => const [
-      Color(0xff99a9e8),
-      Color(0xffbfc5f4),
-      Color(0xffe3e4fc),
-      Color(0xffc0cbf5),
+      Color(0xffadb8db),
+      Color(0xffcdd2eb),
+      Color(0xffe9eaf6),
+      Color(0xffd6dcef),
     ],
   };
 
@@ -97,7 +97,7 @@ class GuideWeatherPainter extends CustomPainter {
           Offset(0, h),
           [
             for (final shade in _colors)
-              dark ? Color.lerp(shade, const Color(0xff08132b), .78)! : shade,
+              dark ? Color.lerp(shade, const Color(0xff13182b), .78)! : shade,
           ],
           const [0, .31, .67, 1],
         ),
@@ -123,16 +123,22 @@ class GuideWeatherPainter extends CustomPainter {
   // the way to the portrait so the light has no visible point of origin.
   void _sunlight(Canvas c, Size s, double t) {
     final w = s.width, h = s.height;
-    final warmth = dark ? .22 : .49;
+    final warmth = dark ? .22 : .74;
     final sway = math.sin(t * .38);
-    final origin = Offset(w * 1.03, h * .02);
+    final origin = Offset(w * .98, h * .015);
     c.drawRect(
       Offset.zero & s,
       Paint()
-        ..shader = ui.Gradient.radial(origin, math.min(w * .99, h * .72), [
-          const Color(0xffffe7a7).withValues(alpha: warmth),
-          const Color(0x00ffe5c6),
-        ]),
+        ..shader = ui.Gradient.radial(
+          origin,
+          math.min(w * .84, h * .62),
+          [
+            const Color(0xfffffdf1).withValues(alpha: warmth),
+            const Color(0xffffe6a4).withValues(alpha: warmth * .61),
+            const Color(0x00fff4d4),
+          ],
+          const [0, .37, 1],
+        ),
     );
     c.save();
     c.translate(w * .73, h * .32);
@@ -149,7 +155,7 @@ class GuideWeatherPainter extends CustomPainter {
       c.scale(width, .65);
       light.shader = ui.Gradient.radial(Offset.zero, 1, [
         const Color(
-          0xffffedbf,
+          0xfffff3cb,
         ).withValues(alpha: warmth * intensity * (.92 + .08 * sway)),
         const Color(0x00fff7de),
       ]);

@@ -9,9 +9,9 @@ extension _Cumulus on GuideWeatherPainter {
     final recorder = ui.PictureRecorder();
     final c = Canvas(recorder)..scale(1.5);
     final rng = math.Random(704);
-    const shade = Color(0xffc2e9fa);
-    const halfLight = Color(0xffedfaff);
-    const white = Color(0xfffffcf1);
+    const shade = Color(0xffd1e9fb);
+    const halfLight = Color(0xfff2faff);
+    const white = Color(0xfffffcef);
     final ink = Paint()
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
 
@@ -48,8 +48,8 @@ extension _Cumulus on GuideWeatherPainter {
         [
           shadow ? halfLight : white,
           shadow ? shade : halfLight,
-          const Color(0x82d0effc),
-          const Color(0x00d0effc),
+          const Color(0x82d7edfc),
+          const Color(0x00d7edfc),
         ],
         const [0, .36, .76, 1],
       );
@@ -116,9 +116,10 @@ extension _Cumulus on GuideWeatherPainter {
       }
     }
 
-    layer(.22, 1.14, .30, .033, .04, .51);
-    layer(.34, 1.35, .37, .046, .91, .39);
-    layer(.67, 1.84, 1.00, .077, .18, .97);
+    // Keep the upper sky open and the warm cloud crests below the composer.
+    layer(.22, 1.04, .23, .033, .04, .29);
+    layer(.34, 1.20, .28, .046, .91, .27);
+    layer(.70, 1.84, .92, .077, .18, .97);
     layer(.78, 1.68, .78, .105, .92, .84);
     layer(.86, 1.94, .53, .12, .27, .44);
   }

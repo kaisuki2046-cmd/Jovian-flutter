@@ -153,12 +153,13 @@ class _ReportTopicStrip extends StatefulWidget {
     required this.onStep,
   });
 
+  static const labelSize = 13.0;
   static double heightOf(BuildContext context) =>
       math.max(
         48.0,
-        MediaQuery.textScalerOf(context).scale(_reportTagFontSize) + 32,
+        MediaQuery.textScalerOf(context).scale(labelSize) * 1.25 + 30,
       ) +
-      7;
+      8;
 
   final double height;
 
@@ -221,14 +222,7 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    Color selectionColor(_ReportTopic topic) {
-      if (topic == _ReportTopic.overview &&
-          colors.brightness == Brightness.light) {
-        return const Color(0xffeac277);
-      }
-      return topic.tone.withValues(alpha: .20);
-    }
-
+    final style = ReportSwitchStyle(colors);
     final focusOutline =
         _focus.hasFocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
@@ -243,9 +237,13 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
         child: SizedBox(
           key: const ValueKey('personal-report-topic-strip'),
           height: widget.height,
-          child: FrostedGlass.control(
+          child: FrostedGlass(
+            borderRadius: BorderRadius.circular(widget.height / 2),
+            tintOpacity: colors.brightness == Brightness.dark
+                ? .75
+                : ReportGlassSurface.translucentFill.a,
             child: Padding(
-              padding: const EdgeInsets.all(3.5),
+              padding: const EdgeInsets.all(4),
               child: LayoutBuilder(
                 builder: (context, bounds) {
                   final slotWidth = bounds.maxWidth / _topics.length;
@@ -268,77 +266,27 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
                         builder: (context, _) {
                           final position = widget.position.value;
                           final highlighted = _topics[position.round()];
-                          final tone = Color.lerp(
-                            selectionColor(_topics[position.floor()]),
-                            selectionColor(_topics[position.ceil()]),
-                            position - position.floor(),
-                          )!;
                           return LiquidSegments(
                             thumbKey: const ValueKey(
                               'personal-report-topic-thumb',
                             ),
                             position: position,
                             count: _topics.length,
-                            tint: tone,
-                            focused: focusOutline,
-                            restingColor: tone,
+                            thumbDecoration: ShapeDecoration(
+                              color: style.selectedFill,
+                              shape: StadiumBorder(
+                                side: focusOutline
+                                    ? BorderSide(
+                                        color: style.selectedInk,
+                                        width: 1.5,
+                                      )
+                                    : style.selectedSide,
+                              ),
+                            ),
                             child: Row(
                               children: [
                                 for (final topic in _topics)
-                                  Expanded(
-                                    child: Semantics(
-                                      selected: widget.selected == topic,
-                                      button: true,
-                                      child: InkWell(
-                                        overlayColor:
-                                            const WidgetStatePropertyAll(
-                                              Colors.transparent,
-                                            ),
-                                        borderRadius: BorderRadius.circular(18),
-                                        onTap: () {
-                                          if (!_focus.hasFocus) {
-                                            _focus.requestFocus();
-                                          }
-                                          widget.onChoose(topic);
-                                        },
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          spacing: 3,
-                                          children: [
-                                            JovianIcon(
-                                              topic.icon,
-                                              size: 17,
-                                              selected: topic == highlighted,
-                                              color: topic == highlighted
-                                                  ? colors.onSurface
-                                                  : colors.onSurfaceVariant,
-                                            ),
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 3,
-                                                  ),
-                                              child: FittedBox(
-                                                fit: BoxFit.scaleDown,
-                                                child: UiText(
-                                                  topic.label,
-                                                  style: TextStyle(
-                                                    fontSize:
-                                                        _reportTagFontSize,
-                                                    fontWeight:
-                                                        topic == highlighted
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w500,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                                  _item(topic, topic == highlighted, style),
                               ],
                             ),
                           );
@@ -349,6 +297,55 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
                 },
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _item(_ReportTopic topic, bool highlighted, ReportSwitchStyle style) {
+    final ink = highlighted ? style.selectedInk : style.idleInk;
+    return Expanded(
+      child: Semantics(
+        selected: widget.selected == topic,
+        inMutuallyExclusiveGroup: true,
+        button: true,
+        child: InkWell(
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          customBorder: const StadiumBorder(),
+          onTap: () {
+            if (!_focus.hasFocus) _focus.requestFocus();
+            widget.onChoose(topic);
+          },
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 2,
+            children: [
+              JovianIcon(
+                topic.icon,
+                size: 20,
+                selected: highlighted,
+                color: ink,
+                outlineColor: ink,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: UiText(
+                    topic.label,
+                    style: TextStyle(
+                      fontSize: _ReportTopicStrip.labelSize,
+                      height: 1.25,
+                      color: ink,
+                      fontWeight: highlighted
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -387,7 +384,6 @@ class _TopicReport extends StatelessWidget {
             chapter.title,
             chapter.icon,
             tone: topic.tone,
-            centerTitle: chapter.centerTitle,
             onOpen: () => onOpen((topic: topic, title: chapter.title)),
             child: chapter.cover,
           ),

@@ -30,7 +30,33 @@ Future<ObjectGuess> identifyObject(Uint8List photo) async {
   } finally {
     codec.dispose();
   }
-  final scale = (_edge - 8) / math.max(image.width, image.height);
+  try {
+    final network = _MobileNet(await rootBundle.load(_modelPath));
+    final scene = await _thumbnail(
+      image,
+      (_edge - 8) / math.max(image.width, image.height),
+    );
+    final whole = await network.predict(scene.rgb);
+    // A tight view is evidence, not a replacement for the original frame.
+    // Skip the extra pass when an ordinary object is unambiguous.
+    final zoom = _needsDetail(whole)
+        ? await network.predict(
+            (await _thumbnail(
+              image,
+              _edge / math.min(image.width, image.height),
+            )).rgb,
+          )
+        : null;
+    return (name: _classify(whole, zoom, scene.multicolor), color: scene.color);
+  } finally {
+    image.dispose();
+  }
+}
+
+Future<({Uint8List rgb, String color, bool multicolor})> _thumbnail(
+  ui.Image image,
+  double scale,
+) async {
   final target = ui.Rect.fromCenter(
     center: const ui.Offset(_edge / 2, _edge / 2),
     width: image.width * scale,
@@ -46,7 +72,6 @@ Future<ObjectGuess> identifyObject(Uint8List photo) async {
       ui.Paint()..filterQuality = ui.FilterQuality.medium,
     );
   final picture = recorder.endRecording();
-  image.dispose();
   final thumb = await picture.toImage(_edge, _edge);
   picture.dispose();
   final data = await thumb.toByteData();
@@ -72,9 +97,78 @@ Future<ObjectGuess> identifyObject(Uint8List photo) async {
   final color = colors.isEmpty
       ? ''
       : colors.keys.reduce((a, b) => colors[a]! > colors[b]! ? a : b);
-  final network = _MobileNet(await rootBundle.load(_modelPath));
-  final prediction = await network.predict(input);
-  return (name: prediction, color: color);
+  final vivid = colors.entries.where(
+    (e) => !const {'黑色', '灰色', '白色'}.contains(e.key) && e.value > 280,
+  );
+  return (rgb: input, color: color, multicolor: vivid.length >= 4);
+}
+
+class _Scores {
+  _Scores(this.logits, this.step);
+  final Uint8List logits;
+  final double step;
+  late final peak = logits.reduce(math.max);
+  late final index = logits.indexOf(peak);
+  late final confidence =
+      1 / logits.fold<double>(0, (s, v) => s + math.exp((v - peak) * step));
+  double operator [](int i) => confidence * math.exp((logits[i] - peak) * step);
+}
+
+bool _needsDetail(_Scores s) =>
+    s.confidence < .45 ||
+    s[866] + s[851] > .03 ||
+    const {
+      418,
+      454,
+      482,
+      519,
+      550,
+      611,
+      612,
+      614,
+      693,
+      710,
+      720,
+      723,
+      894,
+      917,
+      918,
+      922,
+    }.contains(s.index);
+
+String? _classify(_Scores scene, _Scores? crop, bool multicolor) {
+  double support(int id) => math.max(scene[id], crop?[id] ?? 0);
+  // Related classes often split the evidence. A toy shop by itself is a
+  // setting, a comic is not necessarily a physical book, etc.
+  final toys = support(851), display = support(866);
+  if (support(918) > .14 &&
+      (scene[918] + scene[917] > .03 || support(918) > .45)) {
+    return '漫画书';
+  }
+  if (display > .15 && toys > .015) return '玩偶陈列';
+  if (display > .06 && support(454) > .4) return '周边货架';
+  // Jersey and sweatshirt are competing guesses for the same garment.
+  if (support(611) > .35 && support(842) > .15) return '上衣';
+  if (toys > .12 || (toys > .035 && display > .05)) {
+    if (support(389) > .20 && support(389) > toys) return '熊猫玩偶';
+    return '玩偶';
+  }
+  if (support(482) > .025 &&
+      (support(614) > .02 || support(869) > .04 || support(693) > .04)) {
+    return '卡带';
+  }
+  if (multicolor &&
+      scene.confidence < .4 &&
+      support(710) + support(894) + support(612) > .35)
+    return '彩色印花';
+  if (support(720) > .25 && display > .015) return '卡通摆件';
+  final i = scene.index;
+  if (scene.confidence < .20 &&
+      (crop == null || crop.index != i || crop.confidence < .16))
+    return null;
+  if (i >= 282 && i <= 286) return '猫';
+  if (i >= 152 && i <= 269) return '狗';
+  return _objects[i];
 }
 
 String _color(int r, int g, int b) {
@@ -176,7 +270,7 @@ class _MobileNet {
     }
   }
 
-  Future<String?> predict(Uint8List input) async {
+  Future<_Scores> predict(Uint8List input) async {
     final clock = Stopwatch()..start();
     // Initial 3x3 convolution, then 13 pairs of depthwise and pointwise
     // convolutions, global average pooling, and the ImageNet classifier.
@@ -268,22 +362,18 @@ class _MobileNet {
       }
       input = output;
     }
-    final best = input.reduce(math.max);
-    final index = input.indexOf(best);
-    final step = _scale(_tensor(86));
-    final confidence =
-        1 / input.fold<double>(0, (s, v) => s + math.exp((v - best) * step));
-    if (confidence < .13) return null;
-    if (index >= 282 && index <= 286) return '猫';
-    if (index >= 152 && index <= 269) return '狗';
-    return _objects[index];
+    return _Scores(input, _scale(_tensor(86)));
   }
 }
 
 // Offer a name only for a known everyday category. The editor always
 // accepts a different name, including things outside the network's labels.
 const _objects = <int, String>{
+  331: '兔子',
+  332: '兔子',
+  333: '兔子',
   334: '仓鼠',
+  389: '熊猫',
   399: '算盘',
   402: '手风琴',
   403: '吉他',
@@ -346,6 +436,8 @@ const _objects = <int, String>{
   614: '游戏手柄',
   621: '笔记本电脑',
   623: '镜头盖',
+  628: '汽车',
+  657: '汽车',
   630: '口红',
   632: '乳液',
   633: '音箱',
@@ -372,6 +464,7 @@ const _objects = <int, String>{
   743: '打印机',
   746: '投影仪',
   749: '手提包',
+  752: '汽车',
   753: '球拍',
   755: '收音机',
   760: '相机',
@@ -386,6 +479,7 @@ const _objects = <int, String>{
   806: '足球',
   807: '袜子',
   810: '碗',
+  818: '汽车',
   811: '键盘',
   827: '秒表',
   832: '沙发',

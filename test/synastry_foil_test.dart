@@ -157,7 +157,7 @@ void main() {
   });
 
   test(
-    'a single border follows the exact strong and weak beats of the star',
+    'the compass rim stays on the glass edge through strong and weak star pulses',
     () {
       const ink = Color(0xffbe225f);
       double starWidth(double seconds) {
@@ -179,13 +179,12 @@ void main() {
         return star.getBounds().width;
       }
 
-      double borderRadius(double seconds, {bool selected = true}) {
+      double borderRadius({required bool selected}) {
         final canvas = TestRecordingCanvas();
         const size = Size.square(72 + SynastryCompassBorder.margin * 2);
         SynastryCompassBorder(
           ink,
           synastryRomanceGlow,
-          AlwaysStoppedAnimation(seconds / 18),
           selected,
         ).paint(canvas, size);
         final circles = canvas.invocations
@@ -221,23 +220,15 @@ void main() {
       expect(starWidth(.12), greaterThan(starWidth(0) * 1.2));
       expect(starWidth(.12), greaterThan(starWidth(.82)));
       expect(starWidth(18), closeTo(starWidth(0), .001));
-      final low = borderRadius(0), high = borderRadius(.12);
-      expect(high, greaterThan(low + 9));
-      // Keep the peak inside the gap between the centre and the selected option.
+      final radius = borderRadius(selected: true);
+      expect(radius, closeTo(36, .01));
+      expect(borderRadius(selected: false), radius);
       final orbitRadius = 72 / SynastryCompass.diameterRatio;
       expect(
-        high + 1.25,
-        lessThan(orbitRadius * (synastryOrbit - synastrySatellite)),
+        radius + 1.25,
+        lessThan(orbitRadius * (synastryOrbit - synastrySelectedSatellite)),
       );
-      expect(
-        borderRadius(.12, selected: false),
-        borderRadius(0, selected: false),
-      );
-      for (final t in [.06, .36, .82, 1.62, 2.48, 3.12, 18.0]) {
-        final growth =
-            (starWidth(t) - starWidth(0)) / (starWidth(.12) - starWidth(0));
-        expect(borderRadius(t), closeTo(low + (high - low) * growth, .001));
-      }
+      expect(starWidth(1.62), lessThan(starWidth(.12)));
     },
   );
 

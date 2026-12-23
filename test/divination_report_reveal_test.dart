@@ -6,6 +6,7 @@ import '../src/features/divination/view/reading_journal.dart';
 import '../src/features/divination/view/reading_report.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/ritual/tarot_deck.dart';
+import '../src/features/divination/view/ritual/tarot_parchment.dart';
 import '../src/features/divination/view/tarot_cards.dart';
 import '../src/ui/tab_dock.dart';
 import '../src/ui/tab_glyph.dart';
@@ -49,23 +50,32 @@ void main() {
             ),
           )
           .color;
-      expect(backing, const Color(0x40ffffff));
+      expect(backing, const Color(0x14ffffff));
       final glass = find.descendant(
         of: lens,
         matching: find.byType(TabLensGlass),
       );
       final tint = tester.widget<TabLensGlass>(glass).tint;
-      expect(tint, const Color(0x52ba8d65));
-      final paper = find.byType(JournalPaper);
-      expect(
-        tester.getSize(paper),
-        tester.getSize(find.image(JournalPaper.tarotPaper)),
-      );
-      double liuyaoOpacity() => tester
-          .widget<Image>(find.image(JournalPaper.liuyaoPaper))
-          .opacity!
-          .value;
-      expect(liuyaoOpacity(), 0);
+      expect(tint, const Color(0x487f85aa));
+      void checkSurface() {
+        final dialog = tester.widget<Dialog>(
+          find.byKey(const ValueKey('reading-report-dialog')),
+        );
+        expect(
+          dialog.backgroundColor,
+          JournalPaper.background(Brightness.dark),
+        );
+        expect(dialog.surfaceTintColor, Colors.transparent);
+        expect(find.byType(TarotParchment), findsNothing);
+        expect(
+          find.image(
+            const AssetImage('src/features/divination/assets/paper/liuyao.png'),
+          ),
+          findsNothing,
+        );
+      }
+
+      checkSurface();
       final icons = dock().destinations.map((tab) => tab.icon);
       expect(icons, everyElement(isA<DailyEntryIcon>()));
       expect(icons.cast<DailyEntryIcon>().map((icon) => icon.shape), [
@@ -83,14 +93,14 @@ void main() {
       await cancelled.moveTo(halfway);
       await tester.pump();
       expect(pages.page, closeTo(.5, .01));
-      expect(liuyaoOpacity(), closeTo(.5, .01));
+      checkSurface();
       expect(tester.getCenter(lens).dx, closeTo(halfway.dx, 1));
       await tester.pump(const Duration(milliseconds: 300));
       expect(pages.page, closeTo(.5, .01));
       await cancelled.cancel();
       await tester.pumpAndSettle();
       expect(pages.page, 0);
-      expect(liuyaoOpacity(), 0);
+      checkSurface();
       expect(dock().selected, 0);
 
       final drag = await tester.startGesture(tarot);
@@ -101,12 +111,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(pages.page, 1);
       expect(dock().selected, 1);
-      expect(liuyaoOpacity(), 1);
+      checkSurface();
       expect(tester.widget<TabLensGlass>(glass).tint, tint);
       await tester.drag(viewer, const Offset(258, 0));
       await tester.pumpAndSettle();
       expect(dock().selected, 0);
-      expect(liuyaoOpacity(), 0);
+      checkSurface();
       expect(tester.getCenter(lens).dx, closeTo(tarot.dx, 1));
       expect(tester.takeException(), isNull);
     },
@@ -141,6 +151,20 @@ void main() {
     double tilt(int index) =>
         tester.widget<Transform>(cue(index)).transform.entry(0, 2);
     expect(hint, findsOneWidget);
+    expect(find.byType(TarotParchment), findsNothing);
+    expect(
+      tester
+          .widget<Dialog>(find.byKey(const ValueKey('reading-report-dialog')))
+          .backgroundColor,
+      JournalPaper.background(Brightness.light),
+    );
+    expect(find.byType(TarotBackArt), findsNWidgets(3));
+    expect(
+      tester
+          .widgetList<TarotBackArt>(find.byType(TarotBackArt))
+          .every((card) => card.cool),
+      isTrue,
+    );
     expect(
       tester.getBottomLeft(hint).dy,
       lessThan(tester.getTopLeft(entry(0)).dy),
@@ -171,6 +195,19 @@ void main() {
     );
     // The remaining cards still move after several full cycles.
     await tester.pump(const Duration(milliseconds: 25000));
+    final face = tester.widget<TarotFaceArt>(find.byType(TarotFaceArt));
+    expect(
+      find.descendant(of: entry(0), matching: find.byType(TarotFaceArt)),
+      findsOneWidget,
+    );
+    expect(find.image(TarotFaceArt.imageFor(face.cardId)), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.image(TarotFaceArt.imageFor(face.cardId)),
+        matching: find.byType(ColorFiltered),
+      ),
+      findsNothing,
+    );
     final currentTilt = tilt(1);
     await tester.pump(const Duration(milliseconds: 450));
     expect(tilt(1), isNot(closeTo(currentTilt, .02)));
@@ -241,8 +278,7 @@ void main() {
         find.descendant(of: art, matching: find.byType(Image)),
       );
       expect(images.map((image) => image.image), [
-        tarotFaceImage,
-        AssetImage('src/features/divination/assets/tarot/$id.jpg'),
+        AssetImage('src/features/divination/assets/tarot/blue/$id.webp'),
       ]);
     }
     expect(find.text('轻触牌面翻开牌'), findsNothing);

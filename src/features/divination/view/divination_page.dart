@@ -7,6 +7,7 @@ class DivinationPage extends StatelessWidget {
   const DivinationPage({
     super.key,
     this.onlineGuide,
+    this.sunSign,
     this.openSynastry,
     this.openAiPermissions,
     this.active = true,
@@ -15,6 +16,7 @@ class DivinationPage extends StatelessWidget {
   });
 
   final OnlineGuideController? onlineGuide;
+  final String? sunSign;
   final VoidCallback? openSynastry;
   final VoidCallback? openAiPermissions;
   final bool active;
@@ -25,6 +27,7 @@ class DivinationPage extends StatelessWidget {
   Widget build(BuildContext context) => GuideForm(
     key: ObjectKey(onlineGuide),
     online: onlineGuide,
+    sunSign: sunSign,
     openSynastry: openSynastry,
     openAiPermissions: openAiPermissions,
     active: active,

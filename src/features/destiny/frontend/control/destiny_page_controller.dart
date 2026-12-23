@@ -68,7 +68,10 @@ class DestinyPageController extends ChangeNotifier {
     if (!_disposed.isCompleted) notifyListeners();
   }
 
-  Future<void> submit(BirthProfile profile) async {
+  Future<void> submit(
+    BirthProfile profile, {
+    ValueChanged<Object?>? onChart,
+  }) async {
     if (busy) return;
     _revision++;
     calculating = true;
@@ -91,7 +94,10 @@ class DestinyPageController extends ChangeNotifier {
         stage = value;
         _refresh();
       });
-      if (!task.isCompleted) reading = result;
+      if (!task.isCompleted) {
+        reading = result;
+        onChart?.call(result.archive['chartSnapshot']);
+      }
     } on FormatException catch (error) {
       if (!task.isCompleted) calculationError = error.message;
     } catch (_) {

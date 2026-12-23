@@ -7,6 +7,8 @@ export 'auth/view/account_page.dart' show AccountPage;
 export 'auth/view/nickname_setup.dart' show NicknameSetupGate;
 export 'history/control/report_history_controller.dart'
     show ReportHistoryController;
+export 'history/control/personal_report_loader.dart' show loadPersonalReport;
+export 'history/model/personal_report_data.dart' show sunSignFromSnapshot;
 export 'history/model/report_history.dart'
     show ArchivedReport, ReportEntry, ReportHistoryPage, ReportKind;
 export 'history/model/archived_charts.dart'

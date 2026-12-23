@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, PathMetric;
 
 import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
@@ -24,6 +25,7 @@ class SynastryPairHeader extends StatelessWidget {
     required this.relationships,
     this.active = true,
     this.traceRings = true,
+    this.compact = false,
     this.ownerAvatar,
     this.partnerAvatar,
   });
@@ -32,6 +34,7 @@ class SynastryPairHeader extends StatelessWidget {
   final String? partner;
   final ImageProvider? ownerAvatar;
   final ImageProvider? partnerAvatar;
+
   final VoidCallback? onOwnerPressed;
   final VoidCallback? onPartnerPressed;
   final double diameter;
@@ -39,6 +42,17 @@ class SynastryPairHeader extends StatelessWidget {
   final Set<SynastryRelationship> relationships;
   final bool active;
   final bool traceRings;
+  final bool compact;
+
+  // Keep the dial size stable even when a longer name replaces a short one.
+  static double nameAreaHeight(BuildContext context, {required bool compact}) {
+    final style = Theme.of(context).textTheme.titleSmall;
+    final fontSize = MediaQuery.textScalerOf(
+      context,
+    ).scale(style?.fontSize ?? 14);
+    final lineHeight = compact ? 1.14 : style?.height ?? 20 / 14;
+    return compact ? 6 + fontSize * lineHeight : 14 + 2 * fontSize * lineHeight;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +66,7 @@ class SynastryPairHeader extends StatelessWidget {
           children: [
             _PersonBadge(
               diameter: diameter,
+              compact: compact,
               name: owner,
               avatar: ownerAvatar,
               tooltip: '选择 A 方',
@@ -59,6 +74,7 @@ class SynastryPairHeader extends StatelessWidget {
             ),
             _PersonBadge(
               diameter: diameter,
+              compact: compact,
               name: partner,
               avatar: partnerAvatar,
               tooltip: '选择 B 方',
@@ -85,6 +101,7 @@ class SynastryPairHeader extends StatelessWidget {
 class _PersonBadge extends StatelessWidget {
   const _PersonBadge({
     required this.diameter,
+    required this.compact,
     required this.name,
     required this.tooltip,
     required this.onPressed,
@@ -92,6 +109,7 @@ class _PersonBadge extends StatelessWidget {
   });
 
   final double diameter;
+  final bool compact;
   final String? name;
   final ImageProvider? avatar;
   final String tooltip;
@@ -144,7 +162,7 @@ class _PersonBadge extends StatelessWidget {
               onTap: onPressed,
               borderRadius: BorderRadius.circular(18),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
+                padding: EdgeInsets.only(top: 7, bottom: compact ? 3 : 7),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -164,17 +182,32 @@ class _PersonBadge extends StatelessWidget {
                             )
                           : disc,
                     ),
-                    const SizedBox(height: 7),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Text(
-                        name ?? '',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleSmall,
+                    SizedBox(height: compact ? 3 : 7),
+                    if (compact)
+                      OverflowBox(
+                        fit: OverflowBoxFit.deferToChild,
+                        maxWidth: diameter + 24,
+                        child: Text(
+                          name ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            height: 1.14,
+                          ),
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Text(
+                          name ?? '',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleSmall,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

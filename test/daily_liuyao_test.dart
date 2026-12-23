@@ -87,6 +87,17 @@ void main() {
     await tester.tap(coins);
     await tester.pumpAndSettle();
     expect(find.text('投掷铜钱'), findsOneWidget);
+    final surface = find.byKey(const ValueKey('guide-ritual-surface'));
+    final paper = find.byKey(const ValueKey('coin-ritual-background'));
+    expect(tester.getRect(paper), tester.getRect(surface));
+    expect(
+      find.descendant(of: surface, matching: find.byType(Card)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: surface, matching: find.byType(Divider)),
+      findsNothing,
+    );
     final tosses = <List<int>>[];
     for (var count = 0; count < 6; count++) {
       expect(result, findsNothing);
@@ -99,19 +110,24 @@ void main() {
     }
     final reading = readLiuYao(tosses);
     expect(result, findsOneWidget);
-    expect(find.image(JournalPaper.liuyaoPaper), findsOneWidget);
-    expect(find.image(JournalPaper.tarotPaper), findsNothing);
+    expect(
+      tester.widget<Dialog>(result).backgroundColor,
+      JournalPaper.background(Brightness.light),
+    );
+    expect(
+      find.descendant(of: result, matching: find.byType(Image)),
+      findsNothing,
+    );
     final body = find.text(reading.interpretation);
     expect(find.byType(SegmentedButton<JournalTypeface>), findsNothing);
     expect(
       tester.widget<HexagramGroup>(find.byType(HexagramGroup)).typeface,
       JournalTypeface.liuyao,
     );
-    for (final label in [body, find.text('卦象解读')]) {
-      final style = tester.widget<Text>(label).style!;
-      expect(style.fontFamily, 'JovianLiuyaoChangHei');
-      expect(style.fontFamilyFallback?.first, 'JovianSansSC');
-    }
+    final heading = tester.widget<Text>(find.text('卦象解读')).style!;
+    expect(heading.fontFamily, 'JovianLiuyaoChangHei');
+    expect(heading.fontFamilyFallback?.first, 'JovianSansSC');
+    expect(tester.widget<Text>(body).style?.fontFamily, 'JovianSansSC');
     expect(
       tester
           .widgetList<BrushHexagram>(find.byType(BrushHexagram))

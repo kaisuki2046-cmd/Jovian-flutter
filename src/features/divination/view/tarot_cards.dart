@@ -17,10 +17,11 @@ class TarotTurningCard extends StatefulWidget {
     required this.revealed,
     required this.reducedMotion,
     this.animateBack = false,
+    this.cool = false,
   });
 
   final TarotDrawnCard card;
-  final bool revealed, reducedMotion, animateBack;
+  final bool revealed, reducedMotion, animateBack, cool;
 
   @override
   State<TarotTurningCard> createState() => _TarotTurningCardState();
@@ -33,7 +34,6 @@ class _TarotTurningCardState extends State<TarotTurningCard> {
     if (widget.revealed || id == _prepared) return;
     _prepared = id;
     // Decode only the chosen illustrations, ahead of the edge-on frame.
-    unawaited(precacheImage(tarotFaceImage, context));
     unawaited(precacheImage(TarotFaceArt.imageFor(id), context));
   }
 
@@ -65,6 +65,8 @@ class _TarotTurningCardState extends State<TarotTurningCard> {
         final card = widget.card;
         final turn = (turned ? progress - 1 : progress) * math.pi;
         final tilt = math.sin(turn).abs();
+        final cool =
+            widget.cool && Theme.of(context).brightness == Brightness.light;
         final surface = turned
             ? RotatedBox(
                 quarterTurns: card.face.orientation == TarotOrientation.reversed
@@ -73,6 +75,7 @@ class _TarotTurningCardState extends State<TarotTurningCard> {
                 child: TarotFaceArt(cardId: card.face.card.id),
               )
             : TarotFoilBack(
+                cool: widget.cool,
                 active: widget.animateBack && !widget.reducedMotion,
               );
 
@@ -96,7 +99,10 @@ class _TarotTurningCardState extends State<TarotTurningCard> {
                       colors: [
                         const Color(0xff170f22).withValues(alpha: .44 * tilt),
                         const Color(0xff170f22).withValues(alpha: .12 * tilt),
-                        const Color(0xfffae5b0).withValues(alpha: .22 * tilt),
+                        (cool
+                                ? const Color(0xffe1e5ff)
+                                : const Color(0xfffae5b0))
+                            .withValues(alpha: .22 * tilt),
                       ],
                       stops: const [0, .75, 1],
                     ),

@@ -1,10 +1,15 @@
 import 'dart:math';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 import 'local_art.dart';
 import 'playful_sample.dart';
 
-// All text is local. Words in the confirmed name select a scene; the photo
-// seed keeps the same object and its punchlines together on reopening.
+part 'playful_stories.dart';
+part 'playful_roles.dart';
+
+// Keep the first edition unchanged for archived reports. The new topics
+// reuse the original scenes and include more episodes for each subject.
 typedef _Bit = (String, String, String, String, String, String, String, String);
 const _bits = <_Bit>[
   (
@@ -248,10 +253,10 @@ _Bit _scenario(String key, int seed) => _bits.firstWhere(
 
 // The history list can display the offered job without loading a drawing or
 // rebuilding the entire report for each card.
-List<PlayfulReply> _staffRoles(_Bit scene) => [
+List<PlayfulReply> _staffRoles(String job, String line) => [
   (
-    label: scene.$8,
-    reply: scene.$6.replaceAll('\n', ''),
+    label: job,
+    reply: line.replaceAll('\n', ''),
     stamp: '转正',
     footer: '工龄从拆封那天算起',
   ),
@@ -259,15 +264,34 @@ List<PlayfulReply> _staffRoles(_Bit scene) => [
   (label: '下班提醒员', reply: '第一条工作通知，麻烦你现在就下班。', stamp: '早退', footer: '今天先到这儿'),
 ];
 
-PlayfulReply localStaffRole(String name, int seed, String? selected) {
-  final roles = _staffRoles(_scenario(name.toLowerCase().trim(), seed));
-  return roles.firstWhere(
-    (r) => r.label == selected,
-    orElse: () => roles.first,
-  );
+PlayfulReply localStaffRole(
+  String name,
+  int seed,
+  String? selected, {
+  String? storyTitle,
+  int? meterSeed,
+}) {
+  final saved = _byTitle[storyTitle];
+  final scene = _scenario(name.toLowerCase().trim(), seed);
+  final legacy = saved == null
+      ? _staffRoles(scene.$8, scene.$6)
+      : _staffRoles(saved.$1.job, saved.$2.line);
+  if (saved == null) {
+    return legacy.firstWhere(
+      (r) => r.label == selected,
+      orElse: () => legacy.first,
+    );
+  }
+  if (selected != null) {
+    for (final reply in [..._jobPool(saved.$1, saved.$2), ...legacy]) {
+      if (reply.label == selected) return reply;
+    }
+  }
+  if (meterSeed == null) return legacy.first;
+  return _offer(saved.$1, saved.$2, meterSeed).first;
 }
 
-PlayfulSample localReport(
+PlayfulSample _legacyReport(
   String name,
   LocalDoodle art, {
   int? meterSeed,
@@ -353,6 +377,232 @@ PlayfulSample localReport(
     question: '每天都要随叫随到，我申请转正。工牌上能写「$job」吗？',
     again: '换个职位',
     souvenir: '工牌',
-    replies: _staffRoles(bit),
+    replies: _staffRoles(job, line),
   );
 }
+
+// Each saved title points to a specific scene, including the job on its badge.
+// A replay never draws from the live rotation, even when the user renamed it.
+class _Scene {
+  const _Scene(
+    this.title,
+    this.tag,
+    this.setup,
+    this.punch,
+    this.line,
+    this.story,
+  );
+  final String title, tag, setup, punch, line, story;
+}
+
+class _Topic {
+  _Topic(this.words, this.job, this.meters, this.tip, this.quips, this.scenes);
+  final String words, job, meters, tip;
+  final List<String> quips;
+  final List<_Scene> scenes;
+}
+
+_Topic _extend(
+  String title,
+  String aliases,
+  String meters,
+  String tip,
+  List<String> quips,
+  List<_Scene> more,
+) {
+  final (words, _, note, setup, punch, line, details, job) = _bits.singleWhere(
+    (bit) => bit.$2 == title,
+  );
+  return _Topic('$words|$aliases', job, meters, tip, quips, [
+    _Scene(title, note, setup, punch, line, details),
+    ...more,
+  ]);
+}
+
+final _byTitle = {
+  for (final topic in [..._topics, _surprise])
+    for (final scene in topic.scenes) scene.title: (topic, scene),
+};
+
+// Prefer a specific noun over a substring, e.g. 耳机包 over 耳机, 向日葵 over 花.
+// A nickname without a category leaves the visual suggestion intact.
+_Topic? _match(String? text) {
+  if (text == null || text.isEmpty || text == '神秘搭子') return null;
+  final key = text.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+  _Topic? result;
+  var length = 0;
+  for (final topic in _topics) {
+    for (final term in topic.words.split('|')) {
+      if (term.length == 1 &&
+          '包被镜熊茶花'.contains(term) &&
+          key != term &&
+          !key.endsWith(term))
+        continue;
+      // Later specialist topics (e.g. 玩偶) override equally long legacy aliases.
+      if (term.length >= length && key.contains(term)) {
+        result = topic;
+        length = term.length;
+      }
+    }
+  }
+  return result;
+}
+
+// One shuffled cycle per topic, so even a sequence straddling the end of
+// a cycle covers every scene before repeating. No names or photos are kept.
+final _decks = <_Topic, List<_Scene>>{};
+
+_Scene _nextStory(_Topic topic, Random random) {
+  final deck = _decks.putIfAbsent(
+    topic,
+    () => [...topic.scenes]..shuffle(random),
+  );
+  final next = deck.removeLast();
+  deck.insert(0, next);
+  return next;
+}
+
+PlayfulSample localReport(
+  String name,
+  LocalDoodle art, {
+  String? recognized,
+  int? meterSeed,
+  String? storyTitle,
+  bool legacyStory = false,
+  bool legacyMeters = false,
+}) {
+  final saved = _byTitle[storyTitle];
+  if (legacyStory ||
+      (storyTitle != null && saved == null) ||
+      (legacyMeters && saved == null)) {
+    return _legacyReport(
+      name,
+      art,
+      meterSeed: meterSeed,
+      legacyMeters: legacyMeters,
+    );
+  }
+  final topic =
+      saved?.$1 ??
+      _match(name) ??
+      _match(recognized) ??
+      _match(art.suggestion) ??
+      (art.segmented && art.analysis?.expression != null
+          ? _expressive
+          : _surprise);
+  final roll = meterSeed ?? _newReportSeed(topic);
+  final lead =
+      saved?.$2 ??
+      (meterSeed == null
+          ? _nextStory(topic, Random(roll))
+          : topic.scenes[roll % topic.scenes.length]);
+  final random = Random(roll);
+  final rest = topic.scenes.where((s) => s != lead).toList()..shuffle(random);
+  final scenes = [lead, ...rest.take(2)];
+  final nick = name
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .characters
+      .take(8)
+      .toString();
+  final alias = nick == '神秘搭子' ? '本搭子' : nick;
+  final labels = topic.meters.split(' ')..shuffle(random);
+  final meters = legacyMeters
+      ? ['形影不离', '默契程度', '下班概率']
+      : labels.take(3).toList();
+  final base = [
+    86 + random.nextInt(15),
+    48 + random.nextInt(33),
+    3 + random.nextInt(34),
+  ];
+  final signs = ['月亮合金星', '水星落第三宫', '火星拱木星', '金星合天王星', '月亮拱水星', '太阳落第五宫']
+    ..shuffle(random);
+  final extras = [..._asides]..shuffle(random);
+  final quips = [...topic.quips]..shuffle(random);
+  final remarks = [
+    '叫我$alias，\n有事才叫宝。',
+    '$alias收到。\n先说有奖吗？',
+    '小声点，\n$alias在装睡。',
+    '$alias本人。\n照片仅供参考。',
+    '都叫$alias了，\n咱还客气啥？',
+  ];
+  final insight = [
+    '别人问「这是谁」，你说「$alias」。对方又问「所以它是干嘛的」，你把照片放大了一点，开始从名字的由来讲起。',
+    '你给$alias拍了张单人照。照片发出去三分钟，你已经替它回了六条评论。经纪人这份工作，你上手挺快。',
+    '你把手机递过去说「看，$alias」。朋友顺手往左划，还是它。再划，还是它。你说别急，下一张角度不一样。',
+    '$alias给这段关系打了满分。被问到打分依据，它指了指你刚才特意为它腾出的那一格相册。',
+    '朋友夸$alias可爱，你嘴上说「还好啦」，手上已经翻到它第一次出现在你相册的那天。',
+  ];
+  final lines = <String>{
+    lead.line,
+    quips.first,
+    remarks[random.nextInt(remarks.length)],
+    rest.first.line,
+    extras.first,
+    quips[1],
+    rest[1].line,
+    extras[1],
+  };
+  final roles = _offer(topic, lead, roll);
+  final job = roles.first.label;
+  final hooks = ['它想当「$job」', '$job来报到', '给$job发张工牌', '「$job」求转正'];
+  return (
+    meterSeed: roll,
+    asset: '',
+    drawing: art,
+    note: lead.tag,
+    chips: art.wide,
+    partner: name,
+    title: lead.title,
+    alt: '照片里的$name说，',
+    lines: lines.toList(),
+    meters: meters,
+    outcomes: [
+      for (final (i, scene) in scenes.indexed)
+        (
+          answer:
+              '${scene.tag} · ${scene.setup.replaceFirst(RegExp(r'[，。！]$'), '')}',
+          setup: scene.setup,
+          punch: scene.punch,
+          values: legacyMeters
+              ? [100, 91 + art.seed % 10, art.seed % 6]
+              : [
+                  for (final anchor in base)
+                    (anchor + random.nextInt(15) - 7).clamp(1, 100),
+                ],
+          sign: signs[i],
+          explain: scene.story,
+        ),
+    ],
+    other: '$alias的相册供词',
+    insight: insight[random.nextInt(insight.length)],
+    advice: topic.tip,
+    hook: hooks[random.nextInt(hooks.length)],
+    cta: '签发',
+    cardTitle: '搭子事务所',
+    sheetTitle: '给它签发工牌',
+    question: staffQuestion(alias, job, roll ~/ 256),
+    again: '换个职位',
+    souvenir: '工牌',
+    replies: roles,
+  );
+}
+
+const _asides = [
+  '别截屏。\n我还没摆好。',
+  '这张发群里，\n记得替我回。',
+  '先别夸，\n我录个音。',
+  '这张算工时吗？',
+  '合照一张，\n各洗一份。',
+  '你笑这么大声，\n是要外放吗？',
+  '我申请重拍。\n刚才在眨眼。',
+  '别光收藏，\n也带我出去呀。',
+  '咱俩这关系，\n得加个星标。',
+  '你先发。\n我来装路人夸。',
+  '我没意见。\n我有小脾气。',
+  '说好五分钟，\n天怎么黑了？',
+  '你负责脸皮，\n我负责可爱。',
+  '照片我收了。\n原图也发我。',
+  '刚才那句夸我，\n能再说一遍吗？',
+  '别划走。\n下句更离谱。',
+];

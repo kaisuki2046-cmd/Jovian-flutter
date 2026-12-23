@@ -333,6 +333,20 @@ String? _sign(Object? longitude) => longitude is num && longitude.isFinite
       ][(longitude % 360) ~/ 30]
     : null;
 
+// A time range straddling a sign change has no single confirmed sun sign.
+String? sunSignFromSnapshot(Object? snapshot) =>
+    _planetSign(_rows(_field(_field(snapshot, 'western'), 'rawResult')), 'Sun');
+
+String? _planetSign(Iterable<Object?> rows, String planet) => _same<String?>(
+  rows.map((row) {
+    final bodies = _rows(_field(row, 'positions'));
+    final body = bodies
+        .where((item) => _field(item, 'planet') == planet)
+        .firstOrNull;
+    return _sign(_field(body, 'longitude'));
+  }),
+);
+
 Map<String, String> _readZodiac(Object? snapshot, bool exact) {
   final rows = _rows(_field(_field(snapshot, 'western'), 'rawResult'));
   return {
@@ -345,17 +359,7 @@ Map<String, String> _readZodiac(Object? snapshot, bool exact) {
       'NorthNode',
       'Juno',
     ])
-      if (_same(
-            rows.map((row) {
-              final bodies = _rows(_field(row, 'positions'));
-              final body = bodies
-                  .where((item) => _field(item, 'planet') == planet)
-                  .firstOrNull;
-              return _sign(_field(body, 'longitude'));
-            }),
-          )
-          case final name?)
-        planet: name,
+      if (_planetSign(rows, planet) case final name?) planet: name,
     if (exact && rows.length == 1) ...{
       if (_sign(_field(rows.single, 'ascendant')) case final name?)
         'Ascendant': name,

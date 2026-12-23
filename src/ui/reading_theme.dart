@@ -63,8 +63,8 @@ double jovianPageScale(BuildContext context) =>
 TextStyle jovianToolbarTitle(ThemeData theme) =>
     theme.textTheme.titleMedium!.copyWith(
       color: theme.colorScheme.onSurface,
-      fontSize: 18,
-      height: 24 / 18,
+      fontSize: 20,
+      height: 24 / 20,
       letterSpacing: 0,
       fontWeight: FontWeight.w600,
     );

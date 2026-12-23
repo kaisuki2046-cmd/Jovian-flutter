@@ -23,6 +23,7 @@ public final class MainActivity extends FlutterActivity {
     private MethodChannel legacyPreferencesChannel;
     private MethodChannel legacyReadingChannel;
     private MethodChannel synastryInviteChannel;
+    private MethodChannel noteWidgetChannel;
 
     @Override
     public void configureFlutterEngine(FlutterEngine flutterEngine) {
@@ -60,6 +61,14 @@ public final class MainActivity extends FlutterActivity {
         ritualHaptics = new RitualHaptics(this);
         ritualHapticsChannel = new MethodChannel(messenger, "jovian/ritual_haptics");
         ritualHapticsChannel.setMethodCallHandler(ritualHaptics);
+        noteWidgetChannel = new MethodChannel(messenger, "jovian/note_widget");
+        noteWidgetChannel.setMethodCallHandler((call, result) -> {
+            if ("requestPin".equals(call.method)) {
+                result.success(DailyNoteWidget.requestPin(this));
+            } else {
+                result.notImplemented();
+            }
+        });
         synastryInviteChannel = new MethodChannel(messenger, "jovian/synastry_invite");
         synastryInviteChannel.setMethodCallHandler((call, result) -> {
             if ("share".equals(call.method)) {
@@ -154,6 +163,7 @@ public final class MainActivity extends FlutterActivity {
         if (legacyPreferencesChannel != null) legacyPreferencesChannel.setMethodCallHandler(null);
         if (legacyReadingChannel != null) legacyReadingChannel.setMethodCallHandler(null);
         if (synastryInviteChannel != null) synastryInviteChannel.setMethodCallHandler(null);
+        if (noteWidgetChannel != null) noteWidgetChannel.setMethodCallHandler(null);
         if (coinAudio != null) coinAudio.release();
         super.cleanUpFlutterEngine(flutterEngine);
     }

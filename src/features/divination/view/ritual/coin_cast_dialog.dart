@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
-import '../../../../ui/jovian_icon.dart';
 import 'coin_cast_ritual.dart';
+import 'ritual_dialog.dart';
 
 class CoinCastDialog extends StatelessWidget {
   const CoinCastDialog({
@@ -31,7 +31,6 @@ class CoinCastDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final viewportHeight = MediaQuery.sizeOf(context).height;
     final lines = tosses;
     final castPanel = lines == null
@@ -48,71 +47,33 @@ class CoinCastDialog extends StatelessWidget {
             onToss: onToss,
             onSettled: onSettled,
           );
-    return SafeArea(
-      child: Dialog(
-        key: const ValueKey('guide-ritual-dialog'),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 900),
-        child: Column(
-          key: const ValueKey('guide-ritual-surface'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-              child: Row(
+    return RitualDialog(
+      title: castPanel != null ? '投掷铜钱' : '选择三张塔罗牌',
+      closeLabel: closeLabel,
+      onClose: onClose,
+      background: ColoredBox(
+        key: const ValueKey('coin-ritual-background'),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+      ),
+      child: castPanel == null
+          ? SingleChildScrollView(
+              key: const ValueKey('cards'),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [...notices, const UiText('这次算事的进度暂时无法读取。')],
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(width: 48),
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      header: true,
-                      child: UiText(
-                        castPanel != null ? '投掷铜钱' : '选择三张塔罗牌',
-                        style: theme.textTheme.headlineSmall,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 48,
-                    child: IconButton(
-                      tooltip: context.uiLabel(closeLabel),
-                      style: IconButton.styleFrom(
-                        overlayColor: Colors.transparent,
-                      ),
-                      icon: const JovianIcon(Icons.close),
-                      onPressed: onClose,
-                    ),
-                  ),
+                  ...notices,
+                  Expanded(child: castPanel),
                 ],
               ),
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: castPanel == null
-                  ? SingleChildScrollView(
-                      key: const ValueKey('cards'),
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [...notices, const UiText('这次算事的进度暂时无法读取。')],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ...notices,
-                          Expanded(child: castPanel),
-                        ],
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
     );
   }
 }

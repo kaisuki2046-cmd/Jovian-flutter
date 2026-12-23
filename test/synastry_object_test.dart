@@ -63,7 +63,7 @@ Future<void> showPage(
 }
 
 void main() {
-  testWidgets('the night scene and its dock colours stay in playful mode', (
+  testWidgets('entering the tab always opens the pair with its normal dock', (
     tester,
   ) async {
     final dispatcher = tester.binding.platformDispatcher;
@@ -95,6 +95,8 @@ void main() {
     expect(find.byKey(const ValueKey('synastry-mode-switch')), findsNothing);
     expect(find.text('邀请好友合盘').hitTestable(), findsOneWidget);
     expect(people, findsNothing);
+    await tester.tap(find.text('友情'));
+    await tester.pumpAndSettle();
     await tester.tap(items);
     await tester.pumpAndSettle();
     expect(dock(), Brightness.dark);
@@ -132,6 +134,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(dock(), Brightness.light);
     await tester.tap(find.byKey(const ValueKey(JovianTab.synastry)));
+    await tester.pumpAndSettle();
+    expect(dock(), Brightness.light);
+    expect(garden, findsNothing);
+    expect(people, findsNothing);
+    expect(items.hitTestable(), findsOneWidget);
+    expect(
+      tester
+          .widget<SynastryRelationshipPicker>(
+            find.byType(SynastryRelationshipPicker),
+          )
+          .selected,
+      SynastryRelationship.friendship,
+    );
+    await tester.tap(items);
     await tester.pumpAndSettle();
     expect(dock(), Brightness.dark);
     await tester.tap(people);
@@ -486,6 +502,33 @@ void main() {
     },
   );
 
+  testWidgets('leaving during a mode switch cancels the transition', (
+    tester,
+  ) async {
+    Widget scene(bool active) => MaterialApp(
+      home: SynastryPage(active: active, loadPlaces: () async => []),
+    );
+    await tester.pumpWidget(scene(true));
+    await tester.pumpAndSettle();
+    for (final elapsed in [120, 270]) {
+      await tester.tap(items);
+      await tester.pump();
+      await tester.pump(Duration(milliseconds: elapsed));
+      final progress = tester
+          .widget<SynastryModes>(find.byType(SynastryModes))
+          .progress;
+      expect(progress.value, inExclusiveRange(0, 1));
+      await tester.pumpWidget(scene(false));
+      expect(progress.isAnimating, isFalse);
+      expect(progress.value, 0);
+      await tester.pumpWidget(scene(true));
+      await tester.pumpAndSettle();
+      expect(items.hitTestable(), findsOneWidget);
+      expect(people, findsNothing);
+      expect(find.byType(SynastryRelationshipPicker), findsOneWidget);
+    }
+  });
+
   testWidgets('toolbar opens and returns with the page transition', (
     tester,
   ) async {
@@ -719,6 +762,25 @@ void main() {
               .report
               .partner,
           rename ? '团团' : '仓鼠',
+        );
+        final result = tester
+            .widget<PlayfulReport>(find.byType(PlayfulReport))
+            .report;
+        final offers = result.replies.map((r) => r.label).toSet();
+        expect(offers, hasLength(3));
+        expect(
+          offers,
+          everyElement(
+            isIn(const [
+              '零食仓管员',
+              '腮帮快递员',
+              '跑轮发电员',
+              '瓜子拆迁队',
+              '木屑建筑师',
+              '夜班鼓手',
+              '口袋称重员',
+            ]),
+          ),
         );
         expect(attempts, rename ? 2 : 1);
         expect(tester.takeException(), isNull);

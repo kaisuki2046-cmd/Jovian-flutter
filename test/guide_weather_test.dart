@@ -14,6 +14,8 @@ import '../src/features/divination/view/guide_landing.dart';
 import '../src/features/divination/view/guide_weather.dart';
 import '../src/features/divination/view/guide_weather_painter.dart';
 import '../src/features/divination/view/jelly_assistant.dart';
+import '../src/features/divination/view/reading_journal.dart' show JournalPaper;
+import '../src/features/divination/view/ritual/local_tarot.dart';
 
 GuideForecast _sample(int code, {double wind = 3, int day = 1}) =>
     GuideForecast.fromJson({
@@ -253,6 +255,110 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'daily tarot keeps static paper through shuffle and cut during a storm',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      var requests = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GuideWeatherStage(
+              active: true,
+              ambientMotion: true,
+              fetch: (_) async {
+                requests++;
+                return _sample(95, wind: 29);
+              },
+              builder: (_, sky, button) => Stack(
+                children: [
+                  Align(alignment: Alignment.topCenter, child: button),
+                  const Align(
+                    alignment: Alignment(-.35, -.3),
+                    child: LocalTarotEntry(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('跟随实时天气'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      GuideWeatherPainter sky(Key key) =>
+          tester.widget<CustomPaint>(find.byKey(key)).painter!
+              as GuideWeatherPainter;
+      final phase = sky(const ValueKey(GuideSky.storm)).clock!.value;
+      expect(phase, greaterThan(0));
+      await tester.tap(find.byKey(const ValueKey('try-tarot')));
+      await tester.pump();
+      final table = find.byKey(const ValueKey('guide-ritual-dialog'));
+      final route = ModalRoute.of(tester.element(table))!;
+      expect(route.barrierDismissible, isFalse);
+      expect(route.barrierColor?.a, greaterThan(0));
+      final panel = find.byKey(const ValueKey('guide-ritual-surface'));
+      final frame = tester.getRect(panel);
+      expect(frame, const Rect.fromLTWH(12, 8, 296, 552));
+      final paper = find.byKey(const ValueKey('tarot-parchment'));
+      final paperElement = tester.element(paper);
+      BoxDecoration texture() =>
+          tester.widget<DecoratedBox>(paper).decoration as BoxDecoration;
+      final initial = texture();
+      expect(initial.image?.image, JournalPaper.tarotPaper);
+      expect(initial.image?.colorFilter, isNotNull);
+      expect(
+        find.descendant(
+          of: table,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint && widget.painter is GuideWeatherPainter,
+          ),
+        ),
+        findsNothing,
+      );
+      await tester.pump(const Duration(milliseconds: 210));
+      final heading = find
+          .ancestor(of: find.text('洗牌'), matching: find.byType(FadeTransition))
+          .first;
+      expect(tester.widget<FadeTransition>(heading).opacity.value, 0);
+      await tester.pump(const Duration(milliseconds: 480));
+      expect(tester.widget<FadeTransition>(heading).opacity.value, 1);
+      expect(find.text('塔罗问事 · 三张牌阵'), findsNothing);
+      expect(find.byKey(const ValueKey('tarot-next')), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(texture(), initial);
+      expect(find.text('知道了'), findsOneWidget);
+      await tester.tap(find.text('知道了'));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tarot-next')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(find.text('切牌'), findsOneWidget);
+      expect(tester.getRect(panel), frame);
+      expect(tester.element(paper), same(paperElement));
+      expect(texture(), initial);
+      expect(requests, 1);
+      await tester.tap(find.byTooltip('暂停仪式'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('继续抽牌'), findsOneWidget);
+      expect(paper, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   const width = 195, height = 422;
   Future<List<int>> render(

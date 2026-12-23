@@ -33,6 +33,7 @@ class GuideForm extends StatefulWidget {
   const GuideForm({
     super.key,
     this.online,
+    this.sunSign,
     this.openSynastry,
     this.openAiPermissions,
     this.active = true,
@@ -45,6 +46,7 @@ class GuideForm extends StatefulWidget {
   });
 
   final OnlineGuideController? online;
+  final String? sunSign;
   final VoidCallback? openSynastry;
   final VoidCallback? openAiPermissions;
   final bool active;
@@ -908,7 +910,7 @@ class _GuideFormState extends State<GuideForm>
                 _closeLegacyPage();
               }
             },
-      child: JellyWardrobe(child: page),
+      child: JellyWardrobe(sunSign: widget.sunSign, child: page),
     );
   }
 
@@ -1045,6 +1047,7 @@ class _GuideFormState extends State<GuideForm>
               LocalTarotEntry(key: ObjectKey(online), onReading: _saveTarot),
               OutlinedButton.icon(
                 key: const ValueKey('try-liuyao'),
+                style: dailyEntryButtonStyle,
                 icon: const DailyEntryIcon.liuyao(),
                 label: const UiText('每日六爻'),
                 onPressed: () {

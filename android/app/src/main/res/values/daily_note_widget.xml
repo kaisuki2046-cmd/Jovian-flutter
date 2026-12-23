@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="daily_note_title">每日便签</string>
+    <string name="daily_note_description">轻点便签，切换出行建议、幸运色、财运和桃花运。</string>
+</resources>

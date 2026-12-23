@@ -1,136 +1,153 @@
-// Draw measured face features over the flat colour layers. The geometry
-// follows the photographed head angle, gaze, eyelid opening and mouth.
+// Face landmarks select sampling precision only. All colours and strokes
+// come from the photograph, including any occlusion of the eyes or mouth.
 'use strict';
 (() => {
-  const ink='#251c1d';
-  function curve(points,closed=true){
-    const p=new Path2D(),n=points.length;
-    const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
-    p.moveTo(...(closed?mid(points[n-1],points[0]):points[0]));
-    for(let i=closed?0:1;i<(closed?n:n-1);i++){
-      p.quadraticCurveTo(...points[i],...mid(points[i],points[(i+1)%n]));
+  // Where a fuzzy matte includes a strip of the backdrop, follow the
+  // nearby colour break. Only move the outside edge if adjacent rows
+  // agree and the entire strip matches the exterior. Leave occlusions alone.
+  function trimFringe({w,h,scene,source:p},mask,focus){
+    if(scene)return;
+    const row=new Int32Array(h),start=new Int32Array(h);
+    function distance(a,b){
+      const r=p[4*a]-p[4*b],g=p[4*a+1]-p[4*b+1],z=p[4*a+2]-p[4*b+2];
+      return (Math.abs(r)+2*Math.abs(g)+Math.abs(z))/4+Math.abs(r-g)+Math.abs(z-g);
     }
-    if(closed)p.closePath();else p.lineTo(...points[n-1]);
-    return p;
-  }
-  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-  const jaw=[127,234,93,132,58,172,136,150,149,176,148,152,377,400,378,379,365,397,288,361,323,454,356];
-  const forehead=[389,251,284,332,297,338,10,109,67,103,54,21,162];
-  function facePlan(points,model,mask){
-    const {frame:[ox,oy,sx,sy],raw,w,h}=model;
-    const p=points.map(([u,v])=>[ox+u*sx,oy+v*sy]);
-    const size=dist(p[234],p[454]),length=dist(p[10],p[152]);
-    if(size<25||length<size*.69||length>size*2.5)return;
-    const pick=indices=>indices.map(i=>p[i]);
-    const samples=[];
-    for(const [x,y] of pick([50,101,205,187,4,197,168,151,425,330,280,411,36,266,116,345,117,346])){
-      const xx=Math.round(x),yy=Math.round(y),i=yy*w+xx;
-      if(xx<0||yy<0||xx>=w||yy>=h||!mask[i])continue;
-      samples.push([raw[4*i],raw[4*i+1],raw[4*i+2]]);
-    }
-    if(samples.length<10)return;
-    samples.sort((a,b)=>a[1]-b[1]);
-    const [r,g,b]=samples[Math.floor(samples.length*.60)];
-    const skin='rgb('+[r,g,b].join(',')+')';
-    // On a turned head the far temple can project inside the visible eye.
-    // Extend just that edge, tapering the correction down to the chin.
-    for(const [side,corner,brow] of [[-1,33,70],[1,263,300]]){
-      const offset=side*Math.min(size*.19,Math.max(0,
-        side*(p[corner][0]-p[side<0?234:454][0])+size*.055,
-        side*(p[brow][0]-p[side<0?127:356][0])+size*.018));
-      const cheek=side<0?jaw.slice(0,11):jaw.slice(-11).reverse();
-      cheek.forEach((id,i)=>{p[id][0]+=offset*Math.max(0,1-i/10)});
-      const temple=side<0?forehead.slice(-5).reverse():forehead.slice(0,5);
-      temple.forEach((id,i)=>{p[id][0]+=offset*(1-(i+1)/6)});
-    }
-    const upper=forehead.map(i=>{
-      // Follow the skin/hair transition nearest the brow rather than
-      // flattening bangs, hat edges or strong partings into the skin.
-      const x=p[i][0],y=p[i][1],low=p[9][1],center=p[9][0];
-      let u=x,v=y;
-      for(let j=0;j<9;j++){
-        const k=Math.round(v)*w+Math.round(u);
-        if(raw[k*4+1]>g*.55||Math.abs(low-v)<.04*length)break;
-        v+=(low-y)*.08;u+=(center-x)*.022;
-      }
-      return [u,v];
-    });
-    const zone=curve([...pick(jaw),...upper]);
-    const scale=Math.max(.82,size/70);
-    return {center:p[1],size,paint(ctx){
-      ctx.save();
-      const stroke=(shape,width=1.16,color=ink)=>{
-        ctx.lineWidth=width*scale;ctx.strokeStyle=color;ctx.stroke(shape);
-      };
-      const fill=(shape,color)=>{ctx.fillStyle=color;ctx.fill(shape)};
-      const path=(ids,closed=false)=>curve(pick(ids),closed);
-      const dot=([x,y],radius,color)=>{
-        ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()
-      };
-      fill(zone,skin);
-      stroke(path(jaw.slice(1,-1)),1.25);
-      ctx.clip(zone);
-      function eye(top,base,iris,brow){
-        const upper=pick(top),lower=pick(base),a=upper[0],b=upper.at(-1);
-        const width=dist(a,b),gap=dist(upper[3],lower[3]);
-        if(width<size*.055)return;
-        const shape=curve([...upper,...lower.slice(1,-1)]);
-        if(gap>width*.11){
-          fill(shape,'#fffdf8');
-          const eyeCenter=[(a[0]+b[0])*.5,(upper[3][1]+lower[3][1])*.5];
-          const glance=p[iris]||eyeCenter;
-          const pupil=eyeCenter.map((v,j)=>v+Math.max(-.21*width,Math.min(.21*width,
-            1.55*(glance[j]-v)+.073*(p[1][j]-(p[234][j]+p[454][j])*.5))));
-          ctx.save();ctx.clip(shape);dot(pupil,width*.166,ink);
-          if(width>10)dot([pupil[0]-width*.048,pupil[1]-width*.046],width*.032,'#fff');
-          ctx.restore();
-          stroke(curve(lower.slice(0,5),false),.60);
+    for(const d of [1,-1]){
+      const first=d>0?0:w-1;
+      for(let y=0;y<h;y++){
+        let i=y*w+first,x=0;
+        while(x<w&&!mask[i]){i+=d;x++}
+        start[y]=row[y]=x;
+        if(x<5||x>w-36||(!focus[i+12*d]&&!focus[i+24*d]&&!focus[i+24*d-24*w]))continue;
+        const ref=i-4*d;
+        if(p[4*ref+3]<245||distance(i,ref)>49)continue;
+        for(let j=1;j<28;j++){
+          const k=i+j*d;
+          if(!mask[k]||distance(k,ref)>116)break;
+          if(distance(k,k+6*d)>46&&distance(k+6*d,ref)>110){
+            row[y]=x+j+4;break;
+          }
         }
-        stroke(curve(upper,false),1.35);
-        stroke(path(brow),1.54);
       }
-      eye([33,246,160,159,158,157,133],[133,155,153,145,144,163,33],468,[70,63,105,66,107]);
-      eye([263,466,387,386,385,384,362],[362,382,380,374,373,390,263],473,[300,293,334,296,336]);
-      const turn=(p[1][0]-(p[234][0]+p[454][0])*.5)/size;
-      if(Math.abs(turn)>.16){
-        stroke(path([6,4,1,2]),.86);
-        stroke(path(turn<0?[2,326,327]:[2,97,98]),.73);
-      }else{
-        const tip=[p[1][0],p[1][1]-length*.009];
-        const a=[tip[0]-size*.068,tip[1]-size*.022];
-        const b=[tip[0]+size*.068,tip[1]-size*.022];
-        stroke(curve([a,[a[0],tip[1]+size*.018],tip,[b[0],tip[1]+size*.018],b],false),.92);
+      for(let y=3;y<h-3;y++){
+        const x=start[y];
+        if(x<5||x>w-36)continue;
+        let votes=0,sum=0,total=0;
+        for(let j=Math.max(0,y-6);j<=Math.min(h-1,y+6);j++){
+          if(row[j]<=start[j]||Math.abs(row[j]-x)>32)continue;
+          const weight=8-Math.abs(y-j);
+          sum+=row[j]*weight;
+          total+=weight;
+          if(weight>=5)votes++;
+        }
+        if(votes<3)continue;
+        const target=Math.round(sum/total);
+        if(target<=x||target>x+31)continue;
+        let i=y*w+first+x*d;
+        const ref=i-4*d;
+        if(p[4*ref+3]<245||!mask[i+2*(target-x)*d]||x+2*(target-x)>=w)continue;
+        for(let j=x;j<target&&mask[i]&&distance(i,ref)<133;j++,i+=d)mask[i]=0;
       }
-      const mouth=path([61,40,37,0,267,270,291,321,314,17,84,91],true);
-      const gap=dist(p[13],p[14]),width=dist(p[61],p[291]);
-      if(gap>width*.085){
-        fill(mouth,'#412423');
-        const open=path([78,81,13,311,308,402,14,178],true);
-        fill(open,'#e88e79');
-        ctx.save();ctx.clip(open);
-        const teeth=[78,81,13,311,308,402,14,178].map((n,i)=>{
-          if(i<=4)return p[n];
-          const center=p[[0,0,0,0,0,311,13,81][i]];
-          return [.65*p[n][0]+.35*center[0],.65*p[n][1]+.35*center[1]];
-        });
-        fill(curve(teeth),'#fffefa');ctx.restore();
-        stroke(mouth,.72);
-      } else {
-        fill(mouth,'#e58977');
-        stroke(path([61,78,81,13,311,308,291]),1.05);
-      }
-      ctx.restore();
-    }};
-  }
-  self.portraits=(model,mask)=>{
-    if(!model.frame||!model.raw)return null;
-    const faces=[];
-    for(const f of model.faces){
-      if(f.length<468)continue;
-      const item=facePlan(f,model,mask);
-      if(!item||faces.some(a=>dist(a.center,item.center)<.43*Math.min(item.size,a.size)))continue;
-      faces.push(item);
     }
-    return (ctx)=>{for(const face of faces)face.paint(ctx)};
+  }
+  function precision({w,h,frame:[ox,oy,sx,sy],faces}){
+    const focus=new Uint8Array(w*h);
+    for(const face of faces){
+      if(face.length<468)continue;
+      const p=face.map(([x,y])=>[x*sx+ox,y*sy+oy]);
+      const distance=(a,b)=>Math.hypot(p[a][0]-p[b][0],p[a][1]-p[b][1]);
+      const span=Math.max(distance(234,454),distance(10,152)*.65);
+      function mark(index,r,level){
+        const [x,y]=p[index];
+        for(let j=Math.max(0,Math.ceil(y-r));j<=Math.min(h-1,y+r);j++){
+          const half=Math.sqrt(r*r-(j-y)**2);
+          for(let i=Math.max(0,Math.ceil(x-half));i<=Math.min(w-1,x+half);i++){
+            const k=j*w+i;
+            focus[k]=Math.max(focus[k],level);
+          }
+        }
+      }
+      mark(168,span*.78,1);
+      mark(6,span*.33,2);
+      for(const id of [33,159,133,362,386,263,61,13,291,1,168,105,334])mark(id,Math.max(6,span*.148),2);
+    }
+    return focus;
+  }
+
+  // At 2x, look for actual local peaks and valleys, not expected
+  // colours or shapes. Group the evidence before fitting a closed curve.
+  function detailPaint({closeup:p,w,h},focus,mask,contours,regions){
+    const W=w*2,H=h*2,N=W*H,gray=new Uint8Array(N),tags=new Uint8Array(N);
+    for(let i=0;i<N;i++)gray[i]=(p[4*i]+2*p[4*i+1]+p[4*i+2])>>2;
+    const offsets=[3,3*W,2*W+2,2*W-2,7,7*W,5*W+5,5*W-5,12,12*W,8*W-8,8*W+8];
+    for(let k=0;k<focus.length;k++){
+      const x=k%w,y=k/w|0;
+      if(focus[k]!==2||!mask[k]||x<7||y<7||x>=w-7||y>=h-7)continue;
+      for(let dy=0;dy<=1;dy++)for(let dx=0;dx<=1;dx++){
+        const i=(y*2+dy)*W+2*x+dx;
+        const l=gray[i];
+        let dark=0,light=0;
+        for(const d of offsets){
+          const a=gray[i-d],b=gray[i+d];
+          dark=Math.max(dark,Math.min(a,b)-l);
+          light=Math.max(light,l-Math.max(a,b));
+        }
+        const sat=Math.max(p[4*i],p[4*i+1],p[4*i+2])-Math.min(p[4*i],p[4*i+1],p[4*i+2]);
+        if(l>56&&light>23+sat*.38)tags[i]=2;
+        else if(l<135&&dark>19+l*.39)tags[i]=1;
+      }
+    }
+    const result=[];
+    regions(tags,W,H,queue=>{
+      const count=queue.length,id=tags[queue[0]];
+      if(count<(id===2?6:13))return;
+      let l=W,t=H,r=0,b=0,R=0,G=0,B=0;
+      for(const k of queue){
+        const x=k%W,y=k/W|0;
+        l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);
+        R+=p[k*4];G+=p[k*4+1];B+=p[k*4+2];
+      }
+      const lum=(R+2*G+B)/(4*count);
+      if(id===2&&lum>180&&Math.max(R,G,B)-Math.min(R,G,B)>26*count)return;
+      const width=r-l+1,height=b-t+1,patch=new Uint8Array(width*height);
+      for(let j=0;j<count;j++){
+        const k=queue[j];patch[((k/W|0)-t)*width+k%W-l]=1;
+      }
+      const shape=contours(patch,width,height,3.3,3,(x,y)=>[(x+l)*.5,(y+t)*.5]);
+      const color=[R,G,B].map(c=>Math.round(id===1?c/count*.62:Math.min(255,c/count+Math.min(41,(255-c/count)*.37))));
+      result.push({shape,color:'rgb('+color.join(',')+')'});
+    });
+    return result;
+  }
+
+  self.portraits=(model,mask,{contours,centreline,eachStroke,regions,fair,traceBends})=>{
+    const {w,h,lines,source}=model,n=w*h;
+    const focus=precision(model);
+    trimFringe(model,mask,focus);
+    const light=new Uint8Array(n),edge=new Uint8Array(n);
+    for(let i=0;i<n;i++)light[i]=(source[4*i]+2*source[4*i+1]+source[4*i+2])>>2;
+    for(let i=4*w;i<n-4*w;i++){
+      if(!mask[i]||i%w<4||i%w>=w-4||!mask[i-3]||!mask[i+3]||!mask[i-3*w]||!mask[i+3*w])continue;
+      if(lines[i]>=.38||focus[i]===2)continue;
+      let contrast=0;
+      for(const d of [3,3*w,2*w-2,2*w+2]){
+        const a=light[i-d],b=light[i+d];
+        contrast=Math.max(contrast,Math.abs(a-b),Math.abs(a-light[i]));
+      }
+      if(contrast>(focus[i]?25:9))edge[i]=1;
+    }
+    const strokes=new Path2D();
+    eachStroke(centreline(edge,w),w,indices=>{
+      if(indices.length<(focus[indices[0]]?8:12))return;
+      const points=indices.map(k=>[k%w+.5,(k/w|0)+.5]);
+      const path=fair(points,.93);
+      strokes.moveTo(...path[0]);traceBends(strokes,path);
+    });
+    const accents=detailPaint(model,focus,mask,contours,regions);
+    return {focus,draw(ctx,pen){
+      ctx.strokeStyle='#211d1e';
+      ctx.lineWidth=pen*2.08;ctx.stroke(strokes);
+      for(const {shape,color} of accents){ctx.fillStyle=color;ctx.fill(shape,'evenodd')}
+    }};
   };
 })();

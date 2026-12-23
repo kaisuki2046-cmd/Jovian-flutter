@@ -1443,16 +1443,14 @@ void main() {
         expect(first.toPlainText(), basis);
         final context = tester.element(paragraph);
         expect(
-          first.style!.color!.computeLuminance(),
-          greaterThan(
-            Theme.of(context).colorScheme.onSurfaceVariant.computeLuminance(),
-          ),
+          first.style!.color,
+          Theme.of(context).colorScheme.onSurfaceVariant,
         );
         expect(
           first.style!.fontSize,
-          DefaultTextStyle.of(context).style.fontSize! - 2,
+          DefaultTextStyle.of(context).style.fontSize! - 1,
         );
-        expect(DefaultTextStyle.of(context).style.height, 1.62);
+        expect(DefaultTextStyle.of(context).style.height, 1.72);
         expect(
           DefaultTextStyle.of(context).style.fontFamily,
           Theme.of(context).textTheme.bodyMedium!.fontFamily,

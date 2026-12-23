@@ -423,13 +423,13 @@ class _CutPainter extends CustomPainter {
     c.drawPath(
       ground.transform(pile.floor.storage).shift(Offset(1.8, 6) * scale),
       Paint()
-        ..color = const Color(0x55352217)
+        ..color = const Color(0x55444170)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 12 * scale),
     );
     c.drawPath(
       ground.transform(pile.base.storage).shift(Offset(0, 1.9) * scale),
       Paint()
-        ..color = const Color(0x73302318)
+        ..color = const Color(0x73323350)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * scale),
     );
   }
@@ -439,13 +439,13 @@ class _CutPainter extends CustomPainter {
     final stock = Paint()
       ..shader = const LinearGradient(
         colors: [
-          Color(0xff847565),
-          Color(0xffd2c1a6),
-          Color(0xfff8efdb),
-          Color(0xfffff8ea),
-          Color(0xffe6d8bd),
-          Color(0xffb8a38e),
-          Color(0xff897d6e),
+          Color(0xff777892),
+          Color(0xffbdc3dd),
+          Color(0xffedf2ff),
+          Color(0xfffbfbff),
+          Color(0xffd5dbee),
+          Color(0xffa8acce),
+          Color(0xff797a99),
         ],
         stops: [0, .022, .10, .34, .9, .982, 1],
       ).createShader(rect);
@@ -472,13 +472,13 @@ class _CutPainter extends CustomPainter {
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = (rect.width / 730).clamp(.26, .65);
-    canvas.drawPath(fine, stroke..color = const Color(0x58695b4e));
-    canvas.drawPath(dark, stroke..color = const Color(0x99695745));
+    canvas.drawPath(fine, stroke..color = const Color(0x5856597d));
+    canvas.drawPath(dark, stroke..color = const Color(0x9951537b));
     canvas.drawPath(glints, stroke..color = const Color(0xd0fffffa));
     canvas.drawPath(
       Path()..addPolygon(low, false),
       stroke
-        ..color = const Color(0x9659423c)
+        ..color = const Color(0x964f5077)
         ..strokeWidth = .8,
     );
   }
@@ -551,7 +551,7 @@ class _CutPainter extends CustomPainter {
     canvas.drawRRect(
       top,
       Paint()
-        ..color = const Color(0xffb59b70)
+        ..color = const Color(0xff9091b1)
         ..style = PaintingStyle.stroke
         ..strokeWidth = .13,
     );
@@ -574,28 +574,36 @@ class _CutPainter extends CustomPainter {
     c.save();
     c.clipPath(pile.paperSide);
     final pen = Paint()..strokeCap = StrokeCap.round;
+    // Keep the glow behind the marker so it never washes out the cut.
     c.drawLine(
       start,
       end,
       pen
-        ..color = const Color(0xcc7e4613)
-        ..strokeWidth = 4,
+        ..color = const Color(0xbb8975fa)
+        ..strokeWidth = 8 + scene.flash * 5
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.6),
     );
     c.drawLine(
       start,
       end,
       pen
-        ..color = const Color(0xffffbe4d)
-        ..strokeWidth = 6 + scene.flash * 7
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-    c.drawLine(
-      start,
-      end,
-      pen
-        ..color = const Color(0xfffff9d5)
         ..maskFilter = null
-        ..strokeWidth = 1.6 + scene.flash * 1.6,
+        ..color = const Color(0xe36155b8)
+        ..strokeWidth = 5.2 + scene.flash * 2,
+    );
+    c.drawLine(
+      start,
+      end,
+      pen
+        ..color = const Color(0xff978dff)
+        ..strokeWidth = 3.6 + scene.flash * 1.4,
+    );
+    c.drawLine(
+      start,
+      end,
+      pen
+        ..color = const Color(0xffe1deff)
+        ..strokeWidth = 1.1 + scene.flash * 1.2,
     );
     c.restore();
   }

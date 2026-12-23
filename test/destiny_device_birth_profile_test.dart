@@ -57,10 +57,20 @@ Future<void> _openBirthEditor(WidgetTester tester) async {
   await tester.pump();
   await tester.tap(chart);
   await tester.pump();
-  final edit = find.widgetWithText(TextButton, '填写出生资料');
+  final edit = find.widgetWithText(TextButton, '修改信息');
   await tester.ensureVisible(edit);
   await tester.tap(edit);
   await tester.pumpAndSettle();
+}
+
+// Visible report illustrations loop indefinitely. These tests wait for the
+// profile and chart requests, not for the illustrations to finish.
+void _reduceReportMotion(WidgetTester tester) {
+  final dispatcher = tester.binding.platformDispatcher;
+  dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+    disableAnimations: true,
+  );
+  addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
 }
 
 void main() {
@@ -89,6 +99,7 @@ void main() {
   testWidgets(
     'destiny authorization preserves the chart and cancels stale reports',
     (tester) async {
+      _reduceReportMotion(tester);
       FlutterSecureStorage.setMockInitialValues({_tokenKey: 'test-token'});
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(430, 1100);
@@ -103,6 +114,7 @@ void main() {
       var calculations = 0;
       var reportRequests = 0;
       var archiveWrites = 0;
+      String? sun;
       Map<String, Object?> agreementState() => {
         'requiredAccepted': true,
         'permissions': {
@@ -196,6 +208,7 @@ void main() {
           home: DestinyPage(
             account: account,
             loadPlaces: _places,
+            onBirthChart: (snapshot) => sun = sunSignFromSnapshot(snapshot),
             calculateReading: (profile, _, _) async {
               calculations++;
               return DestinyReading.fromLegacy({
@@ -203,7 +216,17 @@ void main() {
                   'version': 1,
                   'calculatedAt': calculatedAt,
                   'timeKnown': profile.time.timeKnown,
-                  'chartSnapshot': {},
+                  'chartSnapshot': {
+                    'western': {
+                      'rawResult': [
+                        {
+                          'positions': [
+                            {'planet': 'Sun', 'longitude': 137.0},
+                          ],
+                        },
+                      ],
+                    },
+                  },
                   'charts': [
                     for (final method in ['bazi', 'ziwei', 'western'])
                       {'method': method, 'rows': []},
@@ -252,6 +275,11 @@ void main() {
       await tap('核对出生资料');
       await tap('确认并同步测算');
       expect(calculations, 1);
+      expect(
+        sun,
+        '狮子',
+        reason: 'The local sun sign is ready before AI consent',
+      );
       expect(reportRequests, 0);
       expect(find.text('查看命盘'), findsOneWidget);
 
@@ -288,6 +316,7 @@ void main() {
   testWidgets(
     'member validates complete time, refreshes archives, and manages the local copy',
     (tester) async {
+      _reduceReportMotion(tester);
       FlutterSecureStorage.setMockInitialValues({_tokenKey: 'test-token'});
       tester.view.physicalSize = const Size(430, 1150);
       tester.view.devicePixelRatio = 1;
@@ -414,6 +443,7 @@ void main() {
       }
 
       await mount('new-reading');
+      final previousBirthRevision = account.birthRevision;
       await _openBirthEditor(tester);
       expect(find.text('12 时 · 分钟未知'), findsOneWidget);
       await tester.tap(find.text('核对出生资料'));
@@ -421,6 +451,7 @@ void main() {
       expect(find.text('请填写并核对出生小时和分钟。'), findsOneWidget);
       expect(find.text('确认并同步测算'), findsNothing);
       expect(birthUpdates, 0);
+      expect(account.birthRevision, previousBirthRevision);
       expect(calculations, 0);
       expect(remoteBirth['birthTime'], '12:??');
       await selectBirthTime(tester, 12, 30);
@@ -429,6 +460,7 @@ void main() {
       await tester.tap(find.text('确认并同步测算'));
       await tester.pumpAndSettle();
       expect(find.text('已保存，下次进入命理页可直接查看。'), findsOneWidget);
+      expect(account.birthRevision, previousBirthRevision + 1);
       expect(calculations, 1);
       expect(await readLocalDestinyBirthProfile(_member, _places), isNull);
       final saveLocally = find.text('保存出生资料到本机');
@@ -447,11 +479,27 @@ void main() {
       await tester.pump();
       await tester.tap(chart);
       await tester.pump();
-      final savedReading = find.widgetWithText(TextButton, '查看已存解读');
-      await tester.ensureVisible(savedReading);
-      await tester.pump();
-      await tester.tap(savedReading);
-      await tester.pumpAndSettle();
+      Future<void> openSavedReading() async {
+        final savedReading = find.widgetWithText(TextButton, '查看已存解读');
+        await tester.dragUntilVisible(
+          savedReading,
+          find.byKey(const ValueKey('personal-report-overview')),
+          const Offset(0, -390),
+        );
+        await tester.pumpAndSettle();
+        expect(savedReading.hitTestable(), findsOneWidget);
+        final topics = find.byKey(
+          const ValueKey('personal-report-topic-content'),
+        );
+        expect(
+          tester.getTopLeft(savedReading).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(topics).dy),
+        );
+        await tester.tap(savedReading);
+        await tester.pumpAndSettle();
+      }
+
+      await openSavedReading();
       expect(find.text('上次解读'), findsOneWidget);
       expect(find.text('测试解读。'), findsOneWidget);
       final beforeReturn = latestReads;
@@ -496,10 +544,7 @@ void main() {
       await tester.tap(find.text('返回入口'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.ensureVisible(savedReading);
-      await tester.pump();
-      await tester.tap(savedReading);
-      await tester.pumpAndSettle();
+      await openSavedReading();
 
       final deleteLocal = find.text('删除本机档案');
       await tester.ensureVisible(deleteLocal);

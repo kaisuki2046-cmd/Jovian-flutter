@@ -133,6 +133,9 @@ enum FrostedButton {
   outlined,
   toolbarPill;
 
+  // Align the painted edges even when toolbar and touch-target heights differ.
+  static const _toolbarFaceHeight = 32.0;
+
   Widget layer(BuildContext context, Set<WidgetState> states, Widget? child) =>
       _layer(context, states, child, clear: false);
 
@@ -143,14 +146,32 @@ enum FrostedButton {
     Widget? child,
   ) => _layer(context, states, child, clear: true);
 
+  Widget clearToolbarLayer(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child, {
+    bool hasShadow = false,
+    double? tintOpacity,
+  }) => _layer(
+    context,
+    states,
+    child,
+    clear: true,
+    faceHeight: 34,
+    hasShadow: hasShadow,
+    tintOpacity: tintOpacity,
+  );
+
   Widget _layer(
     BuildContext context,
     Set<WidgetState> states,
     Widget? child, {
     required bool clear,
+    double faceHeight = _toolbarFaceHeight,
+    bool hasShadow = false,
+    double? tintOpacity,
   }) {
     final inset = this == text ? 2.0 : 0.0;
-    final vertical = this == toolbarPill ? 8.0 : inset;
     final enabled = !states.contains(WidgetState.disabled);
     // Paint feedback inside the same rounded clip as the glass. The larger
     // invisible Material target still accepts touch and keyboard input.
@@ -169,7 +190,12 @@ enum FrostedButton {
       child: const SizedBox.expand(),
     );
     final face = clear
-        ? FrostedGlass(borderRadius: radius, child: feedback)
+        ? FrostedGlass(
+            borderRadius: radius,
+            hasShadow: hasShadow,
+            tintOpacity: tintOpacity,
+            child: feedback,
+          )
         : FrostedGlass.control(borderRadius: radius, child: feedback);
     return Stack(
       fit: StackFit.passthrough,
@@ -179,10 +205,16 @@ enum FrostedButton {
         Positioned.fill(
           left: inset,
           right: inset,
-          top: vertical,
-          bottom: vertical,
-          child: this == icon
-              ? Center(child: SizedBox.square(dimension: 32, child: face))
+          top: inset,
+          bottom: inset,
+          child: this == icon || this == toolbarPill
+              ? Center(
+                  child: SizedBox(
+                    width: this == icon ? faceHeight : double.infinity,
+                    height: faceHeight,
+                    child: face,
+                  ),
+                )
               : face,
         ),
         ?child,

@@ -39,10 +39,39 @@ void main() {
         );
       }
       final strip = find.byKey(const ValueKey('destiny-shortcut-switcher'));
-      expect(
-        find.descendant(of: strip, matching: find.byType(FilledButton)),
-        findsNWidgets(2),
+      final topics = tester.getRect(
+        find.ancestor(
+          of: icon(FortuneNoteTopic.daily),
+          matching: find.byType(TextButton),
+        ),
       );
+      final paper = tester.getRect(_front);
+      final above = topics.top - tester.getRect(find.text('今日运势')).bottom;
+      final below = paper.top - topics.bottom;
+      expect(above, closeTo(below, .01));
+      expect(below, closeTo(26, .01));
+      final setup = find.byKey(const ValueKey('destiny-widget-setup'));
+      final sheets = find.byType(FortuneNotePaper);
+      final lowestCorner = [
+        for (var i = 0; i < sheets.evaluate().length; i++) ...[
+          tester.getBottomLeft(sheets.at(i)).dy,
+          tester.getBottomRight(sheets.at(i)).dy,
+        ],
+      ].reduce((a, b) => a > b ? a : b);
+      expect(lowestCorner, greaterThan(paper.bottom));
+      expect(tester.getRect(setup).top - lowestCorner, closeTo(below, .01));
+      expect(
+        tester.getRect(strip).top - tester.getRect(setup).bottom,
+        closeTo(below, .01),
+      );
+      expect(tester.getCenter(setup).dx, closeTo(paper.center.dx, .01));
+      final buttons = find.descendant(
+        of: strip,
+        matching: find.byType(FilledButton),
+      );
+      expect(buttons, findsNWidgets(2));
+      expect(tester.getSize(buttons.first), tester.getSize(buttons.last));
+      expect(tester.getSize(buttons.first).height, greaterThanOrEqualTo(48));
       final track = tester.widget<DecoratedBox>(
         find.descendant(of: strip, matching: find.byType(DecoratedBox)).first,
       );
@@ -50,15 +79,21 @@ void main() {
         (track.decoration as BoxDecoration).color,
         const Color(0x99ffffff),
       );
-      for (final label in ['命理', '运势']) {
+      expect(find.byKey(const ValueKey('chart-body')), findsOneWidget);
+      for (final (i, label) in ['命理', '运势', '命理'].indexed) {
         final button = find.descendant(of: strip, matching: find.text(label));
         await tester.ensureVisible(button);
-        await tester.tap(button);
+        if (i > 0) await tester.tap(button);
         await tester.pumpAndSettle();
+        expect(
+          find.byKey(ValueKey(label == '命理' ? 'chart-body' : 'fortune-body')),
+          findsOneWidget,
+        );
         final selected = tester.widget<FilledButton>(
           find.ancestor(of: button, matching: find.byType(FilledButton)),
         );
         final style = selected.style!;
+        expect(DefaultTextStyle.of(tester.element(button)).style.fontSize, 16);
         expect(style.backgroundColor!.resolve({}), const Color(0xffd3e6f5));
         expect(style.foregroundColor!.resolve({}), const Color(0xff3b5d78));
         expect(tester.takeException(), isNull);
@@ -82,22 +117,29 @@ void main() {
         final glyph = tester.widget<CustomPaint>(icon(topic));
         final canvas = TestRecordingCanvas();
         glyph.painter!.paint(canvas, glyph.size);
-        final colors = {
-          for (final call in canvas.invocations)
-            for (final paint
-                in call.invocation.positionalArguments.whereType<Paint>())
-              paint.color.toARGB32(),
-        };
+        expect(
+          canvas.invocations.any(
+            (call) => call.invocation.memberName == #drawShadow,
+          ),
+          isFalse,
+        );
+        final paints = canvas.invocations.expand(
+          (call) => call.invocation.positionalArguments.whereType<Paint>(),
+        );
+        expect(
+          paints.every(
+            (paint) => paint.shader == null && paint.maskFilter == null,
+          ),
+          isTrue,
+          reason: topic.name,
+        );
+        final colors = paints.map((paint) => paint.color.toARGB32()).toSet();
         if (topic == selected) {
           expect(colors.length, greaterThanOrEqualTo(2));
         } else {
           expect(colors, hasLength(1));
           expect(
-            canvas.invocations.any(
-              (call) => call.invocation.positionalArguments
-                  .whereType<Paint>()
-                  .any((paint) => paint.style == PaintingStyle.stroke),
-            ),
+            paints.any((paint) => paint.style == PaintingStyle.stroke),
             isTrue,
           );
         }
@@ -553,8 +595,8 @@ Future<void> _mount(
       home: Scaffold(
         body: DestinyDashboard(
           motion: active,
-          report: const SizedBox(),
-          fortune: const SizedBox(),
+          report: const SizedBox(key: ValueKey('chart-body')),
+          fortune: const SizedBox(key: ValueKey('fortune-body')),
           onOpenPeriod: null,
         ),
       ),

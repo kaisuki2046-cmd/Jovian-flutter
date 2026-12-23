@@ -1,0 +1,272 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../ui/interface_language.dart';
+import '../../../ui/reading_glass.dart';
+import '../../fortune/model/fortune_daily_note_archive.dart';
+import '../../fortune/model/fortune_note_content.dart';
+import '../../fortune/view/fortune_widget_deck.dart';
+
+part 'destiny_widget_preview.dart';
+
+class DestinyWidgetButton extends StatelessWidget {
+  const DestinyWidgetButton({super.key, required this.note});
+
+  final FortuneDailyNote note;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final blue = dark ? const Color(0xffafcef5) : const Color(0xff3b6087);
+    return Center(
+      child: TextButton.icon(
+        key: const ValueKey('destiny-widget-setup'),
+        onPressed: () => showFortuneWidgetSetup(context, note),
+        icon: const Icon(Icons.add_to_home_screen_rounded, size: 19),
+        label: const UiText('添加桌面小组件'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          foregroundColor: blue,
+          backgroundColor: blue.withValues(alpha: dark ? .12 : .06),
+          side: BorderSide(color: blue.withValues(alpha: .18)),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          shape: const StadiumBorder(),
+        ).copyWith(backgroundBuilder: useParentGlass),
+      ),
+    );
+  }
+}
+
+Future<void> showFortuneWidgetSetup(
+  BuildContext context,
+  FortuneDailyNote note,
+) => showModalBottomSheet<void>(
+  context: context,
+  useRootNavigator: true,
+  useSafeArea: true,
+  isScrollControlled: true,
+  constraints: const BoxConstraints(maxWidth: 460),
+  backgroundColor: Theme.of(context).colorScheme.surface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  ),
+  builder: (_) => _WidgetSetup(note: note),
+);
+
+class _WidgetSetup extends StatefulWidget {
+  const _WidgetSetup({required this.note});
+  final FortuneDailyNote note;
+
+  @override
+  State<_WidgetSetup> createState() => _WidgetSetupState();
+}
+
+class _WidgetSetupState extends State<_WidgetSetup> {
+  static const _channel = MethodChannel('jovian/note_widget');
+  bool _busy = false;
+  bool _requested = false;
+  bool _guide = false;
+  bool _apple = defaultTargetPlatform == TargetPlatform.iOS;
+
+  Future<void> _add() async {
+    if (_busy) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      setState(() => _guide = true);
+      return;
+    }
+    setState(() => _busy = true);
+    var requested = false;
+    try {
+      requested = await _channel.invokeMethod<bool>('requestPin') ?? false;
+    } on MissingPluginException {
+      // The system widget gallery is available even without the pinning API.
+    } on PlatformException {
+      // Some launchers advertise pinning but reject the request.
+    }
+    if (!mounted) return;
+    setState(() {
+      _requested = requested;
+      _guide = !requested;
+      _busy = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final accent = dark ? const Color(0xffafcef5) : const Color(0xff375e8a);
+    return SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final previewWidth = math.min(
+            constraints.maxWidth - 56,
+            ((constraints.maxHeight - 242) / _DesktopPreview.aspect).clamp(
+              160.0,
+              307.0,
+            ),
+          );
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 9, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 32,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurface.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 34),
+                      child: UiText(
+                        _guide ? '添加步骤' : '桌面小组件',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: context.uiLabel('关闭'),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_guide)
+                  _WidgetGuide(
+                    apple: _apple,
+                    onSelect: (apple) => setState(() => _apple = apple),
+                  )
+                else ...[
+                  SizedBox(
+                    width: previewWidth,
+                    child: _DesktopPreview(note: widget.note),
+                  ),
+                  const SizedBox(height: 16),
+                  UiText(
+                    _requested ? '请在系统弹窗中确认添加' : '轻点便签换一张，四张便签每小时轮换',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const ValueKey('note-widget-primary'),
+                  onPressed: _busy
+                      ? null
+                      : _guide
+                      ? () => setState(() => _guide = false)
+                      : _add,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: dark
+                        ? const Color(0xff172836)
+                        : Colors.white,
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size(double.infinity, 48),
+                    textStyle: theme.textTheme.labelLarge?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ).copyWith(backgroundBuilder: useParentGlass),
+                  child: UiText(
+                    _guide
+                        ? '返回预览'
+                        : _requested
+                        ? '再次请求添加'
+                        : '添加到桌面',
+                  ),
+                ),
+                if (_requested && !_guide)
+                  TextButton(
+                    onPressed: () => setState(() => _guide = true),
+                    child: const UiText('没有弹窗？查看手动添加步骤'),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _WidgetGuide extends StatelessWidget {
+  const _WidgetGuide({required this.apple, required this.onSelect});
+  final bool apple;
+  final ValueChanged<bool> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final steps = apple
+        ? const [
+            '在 iPhone 主屏幕长按空白处，轻点“编辑”或左上角的加号。',
+            '选择“添加小组件”，搜索“木星环”。',
+            '选择“每日便签”，轻点“添加小组件”，放到喜欢的位置。',
+          ]
+        : const [
+            '回到手机桌面，长按空白处或双指捏合。',
+            '打开“小组件”或“桌面插件”，搜索“木星环”。',
+            '长按“每日便签”，拖到桌面空白处，松手即可。',
+          ];
+    return Column(
+      children: [
+        if (kIsWeb) ...[
+          const UiText('当前为桌面模拟。请在手机安装新版木星环后添加。', textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: UiText('安卓手机')),
+              ButtonSegment(value: true, label: Text('iPhone')),
+            ],
+            selected: {apple},
+            onSelectionChanged: (values) => onSelect(values.single),
+            showSelectedIcon: false,
+          ),
+        ],
+        for (final (i, step) in steps.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 15,
+                  backgroundColor: theme.colorScheme.secondaryContainer,
+                  foregroundColor: theme.colorScheme.onSecondaryContainer,
+                  child: Text(
+                    '${i + 1}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(child: UiText(step, style: theme.textTheme.bodyLarge)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}

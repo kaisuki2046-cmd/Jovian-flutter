@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/gestures.dart'
@@ -123,9 +124,7 @@ void main() {
     expect(stage.phase, TarotCutPhase.ready2);
     expect(stage.piles, [39, 39]);
     expect(find.text('按住上方牌堆，上下滑动选择切牌位置\n松手即可切牌'), findsOneWidget);
-    final screen = tester.getCenter(
-      find.byKey(const ValueKey('guide-ritual-surface')),
-    );
+    final screen = tester.getCenter(cut);
     final fingertip = tester.getCenter(guide);
     expect((tester.getCenter(target) - screen).distance, lessThan(3));
     expect(fingertip.dx, greaterThan(screen.dx));
@@ -367,7 +366,10 @@ void main() {
           service.calls.where((call) => call == 'POST /reading/pick'),
           hasLength(3),
         );
-        expect(tester.getSize(flight).width, closeTo(320 * .66, 1));
+        final wheel = tester.getRect(find.byKey(const ValueKey('tarot-wheel')));
+        final side = math.min(wheel.width, wheel.height * .485);
+        expect(tester.getSize(flight).width, closeTo(side * .66, 1));
+        expect(tester.getCenter(flight).dx, closeTo(wheel.center.dx, 1));
         expect(reveal, findsNothing);
         if (reject) {
           expect(retry, findsNothing);
@@ -423,7 +425,23 @@ void main() {
     await tester.pumpAndSettle();
     final surface = find.byKey(const ValueKey('guide-ritual-surface'));
     final bounds = tester.getRect(surface);
-    expect(bounds, const Rect.fromLTWH(0, 0, 320, 568));
+    expect(bounds, const Rect.fromLTWH(12, 8, 296, 552));
+    final close = find.byTooltip('暂停仪式');
+    final closeCenter = tester.getCenter(close);
+    expect(closeCenter.dx, greaterThan(bounds.center.dx));
+    expect(tester.getCenter(find.text('洗牌')).dx, bounds.center.dx);
+    final paper = tester.getRect(find.byKey(const ValueKey('tarot-parchment')));
+    expect(paper, bounds);
+    expect(paper.contains(closeCenter), isTrue);
+    expect(paper.contains(tester.getCenter(find.text('洗牌'))), isTrue);
+    expect(
+      find.descendant(of: surface, matching: find.byType(Card)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: surface, matching: find.byType(Divider)),
+      findsNothing,
+    );
     final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
     expect(toss, findsNothing);
 
@@ -462,6 +480,21 @@ void main() {
     expect(service.calls, isNot(contains('POST /reading/report')));
     expect(find.text('第 2 步 · 六爻起卦'), findsNothing);
     final castTitle = find.text('投掷铜钱');
+    expect(find.byKey(const ValueKey('tarot-parchment')), findsNothing);
+    expect(
+      find.descendant(of: surface, matching: find.byType(Divider)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: surface, matching: find.byType(Card)),
+      findsNothing,
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('coin-ritual-background'))),
+      bounds,
+    );
+    expect(tester.getRect(surface), bounds);
+    expect(tester.getCenter(close), closeCenter);
     expect(tester.widget<Text>(castTitle).textAlign, TextAlign.center);
     expect(
       tester.getCenter(castTitle).dx,
@@ -627,7 +660,10 @@ void main() {
     final zoomOut = find.byKey(const ValueKey('tarot-zoom-out'));
     expect(zoomIn, findsNothing);
     expect(zoomOut, findsNothing);
-    expect(tester.getTopLeft(find.byTooltip('暂停仪式')).dy, lessThanOrEqualTo(5));
+    final close = tester.getRect(find.byTooltip('暂停仪式'));
+    final table = tester.getRect(wheel);
+    expect(close.bottom, lessThan(table.top));
+    expect(close.center.dx, greaterThan(table.center.dx));
     final prompt = find.text('请抽取三张塔罗牌');
     final step = find.text('抽取第一张牌');
     expect(
@@ -635,7 +671,8 @@ void main() {
       lessThan(tester.getTopLeft(step).dy),
     );
     final heading = tester.getRect(step);
-    expect(heading.bottom, lessThan(90));
+    expect(heading.top, greaterThanOrEqualTo(table.top));
+    expect(heading.bottom, lessThan(table.top + 50));
     final targets = find.byWidgetPredicate(
       (w) => w.key.toString().contains('tarot-slot-'),
     );
@@ -698,7 +735,7 @@ void main() {
     expect(tester.getSize(flight).width, lessThan(390 * .36));
     expect(find.text('确定'), findsNothing);
     await tester.pumpAndSettle();
-    expect(tester.getSize(flight).width, closeTo(390 * .66, 1));
+    expect(tester.getSize(flight).width, closeTo(table.width * .66, 1));
     expect(find.byType(TarotBackArt), findsOneWidget);
     expect(find.text('确定'), findsOneWidget);
     expect(find.text('换一张'), findsOneWidget);

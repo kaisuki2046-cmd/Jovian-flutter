@@ -5,7 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderRepaintBoundary;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -20,8 +21,8 @@ import '../src/features/account/settings/model/agreements.dart';
 import '../src/features/destiny/view/destiny_page.dart';
 import '../src/features/social/view/message_inbox_page.dart';
 import '../src/shared/http/json_client.dart';
-import '../src/ui/tab_dock.dart';
-import '../src/ui/tab_glyph.dart';
+import '../src/ui/jovian_icon.dart' show JovianIcon;
+import '../src/ui/report_glass_surface.dart' show reportBackground;
 import '../src/ui/theme.dart' show jovianTheme;
 
 void main() {
@@ -214,17 +215,53 @@ void main() {
       );
 
       await select(JovianTab.destiny);
+      final switcher = find.byKey(const ValueKey('destiny-shortcut-switcher'));
+      await tester.ensureVisible(switcher);
+      await tester.pumpAndSettle();
+      final report = find.byKey(const ValueKey('personal-report-overview'));
+      expect(tester.getRect(report).bottom, screen.height);
+      final stripBottom = tester.getRect(switcher).bottom;
+      expect(tester.getRect(report).top - stripBottom, closeTo(26, .01));
+      // Sample the clear left margin above and below the start of the fade.
+      final start = tester.getRect(report).top.round();
+      Future<List<int>> backdrop() async {
+        final samples = await tester.runAsync(() async {
+          final boundary =
+              capture.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage();
+          try {
+            final rgba = (await image.toByteData())!;
+            return [
+              for (final dy in [-32, -8, 24, 80, 150, 220])
+                rgba.getUint32(4 * ((start + dy) * image.width + 2)),
+            ];
+          } finally {
+            image.dispose();
+          }
+        });
+        return samples!;
+      }
+
+      final chartColors = await backdrop();
+      expect(chartColors.first, chartColors[1]);
+      if (mode == ThemeMode.light) {
+        expect(chartColors[2], isNot(chartColors.first));
+        expect(chartColors[3], isNot(chartColors.last));
+      }
+      final fortuneTab = find.descendant(
+        of: switcher,
+        matching: find.text('运势'),
+      );
+      await tester.tap(fortuneTab);
+      await tester.pumpAndSettle();
       final fortune = find.byKey(
         const PageStorageKey('fortune-current-period-scroll'),
       );
       expect(tester.getRect(fortune).bottom, screen.height);
-      final switcher = find.byKey(const ValueKey('destiny-shortcut-switcher'));
-      await tester.tap(
-        find.descendant(of: switcher, matching: find.text('命理')),
-      );
-      await tester.pumpAndSettle();
-      final report = find.byKey(const ValueKey('personal-report-overview'));
-      expect(tester.getRect(report).bottom, screen.height);
+      final periods = find.byKey(const ValueKey('fortune-period-switcher'));
+      expect(tester.getRect(periods).top - stripBottom, closeTo(26, .01));
+      expect(await backdrop(), chartColors);
     });
   }
 
@@ -701,22 +738,33 @@ void main() {
     final bounds = tester.getRect(sheet);
     expect(bounds, const Rect.fromLTRB(10, 24, 310, 624));
     expect(find.byType(NavigationBar), findsNothing);
-    expect(tester.hasRunningAnimations, isTrue);
+    expect(
+      tester.hasRunningAnimations,
+      isTrue,
+      reason: 'The visible zodiac cover animates its seasonal ornaments.',
+    );
     final archive = find.byTooltip('已保存的报告');
     final back = find.byTooltip('返回上一级报告');
     final close = find.byTooltip('关闭报告');
     expect(archive, findsNothing);
     expect(back, findsNothing);
-    expect(_orbitImage(tester), endsWith('/01_aries.png'));
-    final cover = find
-        .ancestor(
-          of: find.byKey(const ValueKey('personal-report-zodiac-art')),
-          matching: find.byType(Stack),
-        )
-        .first;
-    final dots = find.descendant(of: cover, matching: find.byType(CustomPaint));
-    expect(dots, paints..circle(color: const Color(0xffef4651)));
-    expect(dots, paintsExactlyCountTimes(#drawRawAtlas, 0));
+    expect(_orbitImage(tester), isNull);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('personal-report-sun-symbol')),
+        matching: find.image(
+          ResizeImage(
+            const AssetImage(
+              'src/features/account/history/assets/zodiac/01_aries.png',
+            ),
+            width: 256,
+          ),
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('星座'));
+    await tester.pump();
 
     await tester.tap(find.text('星座'));
     await tester.pump();
@@ -834,14 +882,12 @@ void main() {
       );
       addTearDown(platform.clearAccessibilityFeaturesTestValue);
       final strip = find.byKey(const ValueKey('personal-report-topic-strip'));
-      final tray = find.descendant(
-        of: strip,
-        matching: find.byKey(const ValueKey('tab-dock-solid-surface')),
-      );
-      final glass = find.descendant(
-        of: tray,
-        matching: find.byKey(const ValueKey('tab-dock-glass-surface')),
-      );
+      final tray = find
+          .ancestor(of: strip, matching: find.byType(ColoredBox))
+          .first;
+      final glass = find
+          .descendant(of: strip, matching: find.byType(DecoratedBox))
+          .first;
       for (final (index, brightness) in [
         Brightness.light,
         Brightness.dark,
@@ -862,14 +908,18 @@ void main() {
 
         expect(Theme.of(tester.element(strip)).brightness, brightness);
         final backing = tester.widget<ColoredBox>(tray).color;
-        expect(backing, theme.colorScheme.surfaceContainer);
+        expect(backing, reportBackground(theme.colorScheme));
         expect(backing.a, 1);
         final finish =
             tester.widget<DecoratedBox>(glass).decoration as BoxDecoration;
         expect(finish.border, isNotNull);
         expect(finish.color!.a, inExclusiveRange(0, 1));
         final label = find.descendant(of: strip, matching: find.text('情感'));
-        final ink = tester.widget<Text>(label).style!.color!;
+        final ink = tester
+            .renderObject<RenderParagraph>(label)
+            .text
+            .style!
+            .color!;
         expect(ThemeData.estimateBrightnessForColor(ink), isNot(brightness));
       }
     },
@@ -908,24 +958,24 @@ void main() {
       final strip = find.byKey(const ValueKey('personal-report-topic-strip'));
       final thumb = find.byKey(const ValueKey('personal-report-topic-thumb'));
       final pages = find.byKey(const ValueKey('personal-report-topic-content'));
-      final dock = tester.widget<JovianTabDock>(strip);
-      expect(dock.inline, isTrue);
-      expect(dock.destinations.map((item) => (item.icon as TabGlyph).shape), [
-        TabGlyphShape.overview,
-        TabGlyphShape.romance,
-        TabGlyphShape.collaboration,
-        TabGlyphShape.wealth,
-        TabGlyphShape.study,
+      // Start with the topics in view but not yet pinned, regardless of chart height.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey(('personal-report-summary', '十神'))),
+      );
+      await tester.pumpAndSettle();
+      final icons = find.descendant(
+        of: strip,
+        matching: find.byType(JovianIcon),
+      );
+      expect(tester.widgetList<JovianIcon>(icons).map((icon) => icon.icon), [
+        Icons.auto_awesome_outlined,
+        Icons.favorite_border_rounded,
+        Icons.work_outline_rounded,
+        Icons.currency_yen_rounded,
+        Icons.menu_book_outlined,
       ]);
       expect(
         find.descendant(of: strip, matching: find.byType(BackdropFilter)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: strip,
-          matching: find.byKey(const ValueKey('tab-dock-artwork')),
-        ),
         findsOneWidget,
       );
       Finder topicLabel(String name) =>
@@ -939,9 +989,9 @@ void main() {
       final pinnedTop = tester.getTopLeft(strip).dy;
       expect(pinnedTop, lessThan(initialTop));
       expect(pinnedTop, lessThan(tester.getTopLeft(sheet).dy + 68));
-      final backdrop = find.byKey(
-        const ValueKey('personal-report-topic-backdrop'),
-      );
+      final backdrop = find
+          .ancestor(of: strip, matching: find.byType(ColoredBox))
+          .first;
       final band = tester.getRect(backdrop);
       expect(tester.widget<ColoredBox>(backdrop).color.a, 1);
       expect(band.width, tester.getSize(sheet).width);
@@ -1022,17 +1072,50 @@ void main() {
       final funnel = find.text('漏斗');
       expect(funnel.hitTestable(), findsOneWidget);
       expect(find.text('容易漏财的地方'), findsNothing);
-      for (final label in ['可用资源', '漏财环节', '人情与共同开支']) {
-        expect(
-          tester.getCenter(find.text(label)).dx,
-          closeTo(tester.getCenter(sheet).dx, 1),
-        );
+      expect(tester.getTopLeft(funnel).dx, tester.getTopLeft(wealthTitle).dx);
+      void checkFunnel() {
+        expect(find.text('什么地方容易漏财'), findsOneWidget);
+        expect(find.text('按占比排序 · 宽度 = 各项占收入的比例'), findsOneWidget);
+        expect(find.text('可用资源'), findsNothing);
+        expect(find.text('漏财环节'), findsNothing);
+        double? fullWidth;
+        var lastBottom = double.negativeInfinity;
+        for (final (label, percent) in const [
+          ('人情往来', 32),
+          ('冲动消费', 25),
+          ('高风险投机', 17),
+          ('情绪性支出', 12),
+        ]) {
+          final name = find.text(label);
+          final band = find
+              .ancestor(of: name, matching: find.byType(CustomPaint))
+              .first;
+          final value = find.descendant(
+            of: band,
+            matching: find.text('$percent%'),
+          );
+          final rect = tester.getRect(band);
+          fullWidth ??= rect.width;
+          expect(rect.width, closeTo(fullWidth * percent / 32, .01));
+          expect(rect.top, greaterThan(lastBottom));
+          expect(rect.center.dx, closeTo(tester.getCenter(sheet).dx, 1));
+          expect(tester.getCenter(name).dx, closeTo(rect.center.dx, 1));
+          expect(tester.getCenter(value).dx, closeTo(rect.center.dx, 1));
+          expect(
+            tester.getTopLeft(value).dy,
+            greaterThan(tester.getCenter(name).dy),
+          );
+          lastBottom = rect.bottom;
+        }
       }
+
+      checkFunnel();
       await tester.ensureVisible(funnel);
       await tester.pumpAndSettle();
       final funnelTop = tester.getTopLeft(funnel).dy;
       await _press(tester, '漏斗');
       expect(find.text('如何看漏斗'), findsOneWidget);
+      checkFunnel();
       expect(find.text('容易漏财的地方'), findsOneWidget);
       await _backFromReport(tester);
       expect(tester.getTopLeft(strip).dy, pinnedTop);
@@ -1071,7 +1154,7 @@ void main() {
   );
 
   testWidgets(
-    'report uses chart data for ten gods and opens matching illustrated shen sha cards',
+    'report uses saved chart data for the symbol, ten gods and plain shen sha readings',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -1153,51 +1236,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('基于最近一次保存的命盘'), findsOneWidget);
       expect(find.text('太阳 天秤  ·  日主 甲木'), findsOneWidget);
-      expect(_orbitImage(tester), endsWith('/07_libra.png'));
+      final libra = ResizeImage(
+        const AssetImage(
+          'src/features/account/history/assets/zodiac/07_libra.png',
+        ),
+        width: 256,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('personal-report-sun-symbol')),
+          matching: find.image(libra),
+        ),
+        findsOneWidget,
+      );
       await _press(tester, '十神');
       expect(find.text('55%'), findsOneWidget);
       expect(find.text('40%'), findsNothing);
       await _backFromReport(tester);
       final cover = find.byKey(const ValueKey('personal-report-shensha-cover'));
-      const directory = 'src/features/account/history/assets/shensha';
-      final images = tester.widgetList<Image>(
-        find.descendant(of: cover, matching: find.byType(Image)),
-      );
+      final names = find.descendant(of: cover, matching: find.byType(Text));
+      expect(tester.widgetList<Text>(names).map((label) => label.data), [
+        '桃花',
+        '华盖',
+        '空亡',
+        '禄神',
+      ]);
       expect(
-        images.map((image) {
-          final provider = image.image as ResizeImage;
-          return (provider.imageProvider as AssetImage).assetName;
-        }),
-        unorderedEquals(
-          [
-            'blossom',
-            'canopy',
-            'canopy',
-          ].map((name) => '$directory/$name.webp'),
-        ),
+        find.descendant(of: cover, matching: find.byType(Image)),
+        findsNothing,
       );
-
       await _press(tester, '神煞');
-      final deck = find.byKey(const ValueKey('personal-report-shensha-deck'));
-      expect(deck, findsOneWidget);
-      expect(find.text('1 / 4'), findsOneWidget);
-      await tester.tap(find.text('查看详情'));
-      await tester.pumpAndSettle();
+      final list = find.byKey(const ValueKey('personal-report-shensha-list'));
+      expect(list, findsOneWidget);
       expect(find.textContaining('在人群里比较容易被留意'), findsOneWidget);
       expect(find.text('年柱 · 日柱'), findsWidgets);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('收藏'));
-      await tester.pumpAndSettle();
-      expect(find.text('已收藏'), findsOneWidget);
-      final cards = find.descendant(of: deck, matching: find.byType(PageView));
-      await tester.drag(cards, const Offset(400, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('4 / 4'), findsOneWidget);
-      await tester.tap(find.byTooltip('下一张神煞卡'));
-      await tester.pumpAndSettle();
-      expect(find.text('1 / 4'), findsOneWidget);
-      expect(find.text('已收藏'), findsOneWidget);
+      expect(
+        find.descendant(of: list, matching: find.byType(PageView)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: list, matching: find.byType(Image)),
+        findsNothing,
+      );
       await _backFromReport(tester);
       await _press(tester, '星座');
       expect(find.text('太阳天秤'), findsOneWidget);

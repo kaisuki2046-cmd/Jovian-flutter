@@ -265,18 +265,31 @@ class AccountController extends ChangeNotifier {
     cancel: cancel,
   );
 
+  int _birthRevision = 0;
+  int get birthRevision => _birthRevision;
+
+  void _birthSaved(String owner) {
+    if (memberId != owner) return;
+    _birthRevision++;
+    notifyListeners();
+  }
+
   Future<AccountReadingProfile> saveBirthSettings(
     String owner,
     AccountReadingProfile expected,
     AccountReadingProfile profile, {
     Future<void>? cancel,
-  }) => _birth.saveWithVisibility(
-    owner,
-    expected,
-    profile,
-    isCurrent: () => memberId == owner,
-    cancel: cancel,
-  );
+  }) async {
+    final saved = await _birth.saveWithVisibility(
+      owner,
+      expected,
+      profile,
+      isCurrent: () => memberId == owner,
+      cancel: cancel,
+    );
+    _birthSaved(owner);
+    return saved;
+  }
 
   Future<AccountBirthFields> readBirthFields(
     String owner, {
@@ -288,13 +301,17 @@ class AccountController extends ChangeNotifier {
     AccountBirthFields expected,
     AccountBirthFields profile, {
     Future<void>? cancel,
-  }) => _birth.confirm(
-    owner,
-    expected,
-    profile,
-    isCurrent: () => memberId == owner,
-    cancel: cancel,
-  );
+  }) async {
+    final saved = await _birth.confirm(
+      owner,
+      expected,
+      profile,
+      isCurrent: () => memberId == owner,
+      cancel: cancel,
+    );
+    _birthSaved(owner);
+    return saved;
+  }
 
   Future<Map<String, Object?>> requestSocial(
     String memberId,

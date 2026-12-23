@@ -7,6 +7,7 @@ import '../../../ui/swipe_back.dart';
 import 'cast_content.dart';
 import 'hexagram_card.dart';
 import 'reading_journal.dart';
+import 'reading_typography.dart';
 import 'ritual/coin_cast_dialog.dart';
 import 'ritual/coin_cast_ritual.dart';
 
@@ -89,11 +90,14 @@ class _LiuYaoFormState extends State<LiuYaoForm>
           const SizedBox(height: 16),
           JingfangResult(reading: reading),
         ] else
-          CoinCastRitual(
-            tosses: _tosses,
-            onToss: _toss,
-            onSettled: _settle,
-            active: widget.active,
+          Card(
+            margin: EdgeInsets.zero,
+            child: CoinCastRitual(
+              tosses: _tosses,
+              onToss: _toss,
+              onSettled: _settle,
+              active: widget.active,
+            ),
           ),
       ],
     );
@@ -121,67 +125,67 @@ class _DailyLiuYaoReport extends StatelessWidget {
         key: const ValueKey('daily-liuyao-report'),
         insetPadding: const EdgeInsets.all(14),
         constraints: const BoxConstraints(maxWidth: 460),
-        backgroundColor: theme.brightness == Brightness.dark
-            ? const Color(0xff1c1c1d)
-            : const Color(0xfffffefa),
+        backgroundColor: JournalPaper.background(theme.brightness),
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         clipBehavior: Clip.antiAlias,
-        child: JournalPaper(
-          liuyao: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-                child: Row(
-                  children: [
-                    const SizedBox(width: 48),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: UiText(
-                          '每日六爻',
-                          style: heading.copyWith(fontSize: 22),
-                          textAlign: TextAlign.center,
-                        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: Row(
+                children: [
+                  const SizedBox(width: 48),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: UiText(
+                        '每日六爻',
+                        style: heading.copyWith(fontSize: 22),
+                        textAlign: TextAlign.center,
                       ),
                     ),
-                    IconButton(
-                      tooltip: context.uiLabel('关闭报告'),
-                      icon: const JovianIcon(Icons.close),
-                      onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  IconButton(
+                    tooltip: context.uiLabel('关闭报告'),
+                    icon: const JovianIcon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    HexagramGroup(
+                      typeface: font,
+                      figures: _figures(reading),
+                      style: HexagramStyle.liuyao,
+                      compact: true,
+                    ),
+                    const Divider(height: 36),
+                    UiText('卦象解读', style: heading.copyWith(fontSize: 18)),
+                    const SizedBox(height: 8),
+                    Text(
+                      reading.interpretation,
+                      style: theme.textTheme.bodyLarge
+                          ?.merge(readingProseFace)
+                          .copyWith(
+                            color: JournalPaper.ink(theme.brightness),
+                            fontSize: 17,
+                            height: 1.72,
+                          ),
                     ),
                   ],
                 ),
               ),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      HexagramGroup(
-                        typeface: font,
-                        figures: _figures(reading),
-                        style: HexagramStyle.liuyao,
-                        compact: true,
-                      ),
-                      const Divider(height: 36),
-                      UiText('卦象解读', style: heading.copyWith(fontSize: 18)),
-                      const SizedBox(height: 8),
-                      Text(
-                        reading.interpretation,
-                        style: theme.textTheme.bodyLarge
-                            ?.merge(font.face)
-                            .copyWith(fontSize: 17, height: 1.7),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

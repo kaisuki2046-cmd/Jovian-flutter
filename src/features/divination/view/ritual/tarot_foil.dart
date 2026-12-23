@@ -6,9 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import 'tarot_deck.dart' show TarotBackArt;
 
 class TarotFoilBack extends StatefulWidget {
-  const TarotFoilBack({super.key, this.active = true, this.flightAngle});
+  const TarotFoilBack({
+    super.key,
+    this.active = true,
+    this.flightAngle,
+    this.cool = false,
+  });
 
   final bool active;
+  final bool cool;
   final double? flightAngle;
 
   @override
@@ -64,7 +70,7 @@ class _TarotFoilBackState extends State<TarotFoilBack>
     return Stack(
       fit: StackFit.expand,
       children: [
-        const TarotBackArt(),
+        TarotBackArt(cool: widget.cool),
         RepaintBoundary(
           child: CustomPaint(painter: _FoilMotion(_orbit, view, dark)),
         ),
@@ -75,7 +81,7 @@ class _TarotFoilBackState extends State<TarotFoilBack>
   @override
   Widget build(BuildContext context) {
     if (!_animated) {
-      return const _FoilStill();
+      return TarotBackArt(cool: widget.cool);
     }
     final flightAngle = widget.flightAngle;
     if (flightAngle != null) {
@@ -126,13 +132,6 @@ class _TarotFoilBackState extends State<TarotFoilBack>
       },
     );
   }
-}
-
-class _FoilStill extends StatelessWidget {
-  const _FoilStill();
-
-  @override
-  Widget build(BuildContext context) => const TarotBackArt();
 }
 
 class _FoilMotion extends CustomPainter {

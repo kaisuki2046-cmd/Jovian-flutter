@@ -20,16 +20,18 @@ import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../control/personal_report_loader.dart';
 import '../model/personal_report_data.dart';
-import 'shensha_letter_native.dart'
-    if (dart.library.js_interop) 'shensha_letter_web.dart';
+import 'report_motion.dart';
+import 'zodiac_emblem.dart';
 
 part 'personal_report_bottle.dart';
+part 'personal_report_water.dart';
 part 'personal_report_chapters.dart';
 part 'personal_report_chapter_copy.dart';
 part 'personal_report_elements.dart';
 part 'personal_report_orbit.dart';
 part 'personal_report_relationship_radar.dart';
 part 'personal_report_shensha.dart';
+part 'personal_report_shensha_orbit.dart';
 part 'personal_report_topics.dart';
 part 'personal_report_topic_graphics.dart';
 part 'personal_report_topic_copy.dart';
@@ -191,21 +193,13 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
   @override
   Widget build(BuildContext context) => FutureBuilder<PersonalReportData?>(
     future: _reading,
-    builder: (context, snapshot) => _buildReport(
-      context,
-      snapshot.data ?? PersonalReportData.sample,
-      snapshot.connectionState == ConnectionState.waiting,
-    ),
+    builder: (context, snapshot) =>
+        _buildReport(context, snapshot.data ?? PersonalReportData.sample),
   );
 
-  Widget _buildReport(
-    BuildContext context,
-    PersonalReportData data,
-    bool loading,
-  ) {
+  Widget _buildReport(BuildContext context, PersonalReportData data) {
     final overview = _ReportOverview(
       data: data,
-      loading: loading,
       name: data.example ? '一束' : widget.owner?.displayName,
       embedded: widget.embedded,
       onPrepareChart: widget.onPrepareChart,
@@ -344,7 +338,6 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                                   data: data,
                                   chapter: _chapter,
                                   zodiacIndex: _zodiacIndex,
-                                  onBack: _back,
                                   onZodiacChanged: (index) =>
                                       _zodiacIndex = index,
                                 ),
@@ -380,11 +373,6 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                 data: data,
                 chapter: chapter,
                 zodiacIndex: _zodiacIndex,
-                onBack: () {
-                  if (ModalRoute.isCurrentOf(context) == true) {
-                    unawaited(Navigator.of(context).maybePop());
-                  }
-                },
                 onZodiacChanged: (index) => _zodiacIndex = index,
               ),
             );
@@ -446,7 +434,6 @@ double _reportInset(double width) => width < 350 ? 12.0 : 18.0;
 class _ReportOverview extends StatefulWidget {
   const _ReportOverview({
     required this.data,
-    required this.loading,
     required this.name,
     required this.onOpen,
     required this.onOpenChapter,
@@ -456,7 +443,6 @@ class _ReportOverview extends StatefulWidget {
   });
 
   final PersonalReportData data;
-  final bool loading;
   final String? name;
   final ValueChanged<_ReportView> onOpen;
   final ValueChanged<_ReportChapterTarget> onOpenChapter;
@@ -547,13 +533,16 @@ class _ReportOverviewState extends State<_ReportOverview>
     _choose(_ReportTopic.values[index]);
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _reportHeading(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final muted = colors.onSurfaceVariant;
+    final identityStyle = TextStyle(
+      fontSize: 17,
+      fontWeight: FontWeight.normal,
+      color: Color.lerp(muted, colors.onSurface, .22),
+    );
     final data = widget.data;
     final name = widget.name;
-    final placements = _reportPlacements(data);
     final sun = data.zodiacSigns['Sun'];
     final dayMaster = data.dayMaster;
     final headline = [
@@ -562,20 +551,77 @@ class _ReportOverviewState extends State<_ReportOverview>
         '${context.uiLabel('日主')} ${_dayMasterText(context, dayMaster)}',
     ].join('  ·  ');
     final source = switch (data.origin) {
-      PersonalReportOrigin.example =>
-        widget.loading ? '正在读取命盘 · 下方为示例' : '示例报告 · 命盘与解读为示例',
+      PersonalReportOrigin.example => null,
       PersonalReportOrigin.archive => '基于最近一次保存的命盘',
       PersonalReportOrigin.birthProfile => '基于你的出生资料',
     };
+    final editInk = colors.brightness == Brightness.dark
+        ? colors.onSurface
+        : ReportSwitchStyle(colors).selectedInk;
+    return Column(
+      children: [
+        if (widget.embedded) ...[
+          TextButton(
+            onPressed: widget.onPrepareChart,
+            style: TextButton.styleFrom(
+              foregroundColor: editInk,
+              backgroundColor: editInk.withValues(alpha: .06),
+              side: BorderSide(color: editInk.withValues(alpha: .18)),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              minimumSize: const Size(0, 34),
+              shape: const StadiumBorder(),
+            ),
+            child: const UiText('修改信息'),
+          ),
+          const SizedBox(height: 5),
+        ],
+        Text(
+          name?.trim().isNotEmpty == true ? name! : context.uiLabel('访客'),
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: identityStyle.copyWith(
+            fontSize: 34,
+            height: 1.2,
+            letterSpacing: -1.4,
+          ),
+        ),
+        if (headline.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text(headline, textAlign: TextAlign.center, style: identityStyle),
+        ],
+        if (source != null) ...[
+          const SizedBox(height: 10),
+          UiText(
+            source,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: muted),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final data = widget.data;
+    final placements = _reportPlacements(data);
+    final sun = placements.first.art;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 350;
         final inset = _reportInset(constraints.maxWidth);
-        final gap = narrow ? 8.0 : 10.0;
         final stripHeight = _ReportTopicStrip.heightOf(context);
+        final stripPadding = EdgeInsets.fromLTRB(inset, 6, inset, 9);
         final bottomInset = widget.embedded
             ? MediaQuery.paddingOf(context).bottom
             : 0.0;
+        final pagePadding = EdgeInsets.fromLTRB(
+          inset,
+          7,
+          inset,
+          widget.onOpenSavedReading == null ? 24 + bottomInset : 10,
+        );
         return CustomScrollView(
           key: const ValueKey('personal-report-overview'),
           controller: widget.embedded ? null : _scroll,
@@ -587,113 +633,57 @@ class _ReportOverviewState extends State<_ReportOverview>
                 decoration: widget.embedded
                     ? reportIntroDecoration(colors)
                     : null,
-                padding: EdgeInsets.fromLTRB(inset, 16, inset, 13),
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  widget.embedded ? 0 : 16,
+                  inset,
+                  reportModuleGap - stripPadding.top,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: reportModuleGap,
                   children: [
-                    if (widget.onPrepareChart != null ||
-                        widget.onOpenSavedReading != null)
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 6,
-                        children: [
-                          if (widget.onOpenSavedReading case final open?)
-                            TextButton(
-                              onPressed: open,
-                              child: const UiText('查看已存解读'),
-                            ),
-                          if (widget.onPrepareChart case final prepare?)
-                            TextButton(
-                              onPressed: prepare,
-                              child: const UiText('填写出生资料'),
-                            ),
-                        ],
-                      ),
-                    Column(
-                      children: [
-                        UiText(
-                          '我的报告：',
-                          style: TextStyle(fontSize: 12, color: muted),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          name?.trim().isNotEmpty == true
-                              ? name!
-                              : context.uiLabel('访客'),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 34,
-                            height: 1.2,
-                            letterSpacing: -1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        if (headline.isNotEmpty)
-                          Text(
-                            headline,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 17, color: muted),
-                          ),
-                        const SizedBox(height: 10),
-                        UiText(
-                          source,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11, color: muted),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    _ReportGlass(
-                      translucent: true,
-                      radius: 18,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      onTap: () => widget.onOpen(_ReportView.elements),
-                      child: Row(
-                        spacing: 14,
-                        children: [
-                          const _ReportLabel('五行', Icons.grain_rounded),
-                          Expanded(
-                            child: _ElementScale(elements: data.elements),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: gap),
-                    _ReportGlass(
-                      translucent: true,
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                    _reportHeading(context),
+                    _SymbolCover(
+                      title: '星座',
+                      icon: Icons.star_border_rounded,
                       onTap: () => widget.onOpen(_ReportView.zodiac),
-                      child: _ZodiacSummary(placements: placements),
-                    ),
-                    SizedBox(height: gap),
-                    SizedBox(
-                      height: narrow ? 168 : 188,
-                      child: Row(
-                        spacing: gap,
-                        children: [
-                          Expanded(
-                            child: _SymbolCover(
-                              title: '十神',
-                              icon: Icons.science_outlined,
-                              onTap: () => widget.onOpen(_ReportView.tenGods),
-                              child: _TenGodBottle(gods: data.gods),
-                            ),
-                          ),
-                          Expanded(
-                            child: _SymbolCover(
-                              title: '神煞',
-                              icon: Icons.style_outlined,
-                              onTap: () => widget.onOpen(_ReportView.shenSha),
-                              child: _ShenShaCoverDeck(hits: data.shenSha),
-                            ),
-                          ),
-                        ],
+                      minTextWidth: _ZodiacSummary.lineWidth(context),
+                      trailing: FittedBox(
+                        key: const ValueKey('personal-report-sun-symbol'),
+                        fit: sun == null ? BoxFit.scaleDown : BoxFit.contain,
+                        child: sun == null
+                            ? _ZodiacSymbol(
+                                placements.first.glyph,
+                                size: 80,
+                                color: colors.onSurface,
+                              )
+                            : ZodiacEmblem(sun),
                       ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 182),
+                        child: _ZodiacSummary(placements: placements),
+                      ),
+                    ),
+                    _ElementPanel(
+                      elements: data.elements,
+                      onOpen: () => widget.onOpen(_ReportView.elements),
+                    ),
+                    _SymbolCover(
+                      title: '十神',
+                      icon: Icons.science_outlined,
+                      onTap: () => widget.onOpen(_ReportView.tenGods),
+                      leading: _TenGodBottle(gods: data.gods),
+                      child: _TenGodSummary(gods: data.gods),
+                    ),
+                    _SymbolCover(
+                      title: '神煞',
+                      icon: Icons.auto_awesome_outlined,
+                      onTap: () => widget.onOpen(_ReportView.shenSha),
+                      minTextWidth: _ShenShaSummary.lineWidth(context),
+                      maxArtSize: 192,
+                      trailing: const _ShenShaOrbit(),
+                      child: _ShenShaSummary(hits: data.shenSha),
                     ),
                   ],
                 ),
@@ -703,7 +693,7 @@ class _ReportOverviewState extends State<_ReportOverview>
               child: ColoredBox(
                 color: reportBackground(colors),
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(inset, 6, inset, 9),
+                  padding: stripPadding,
                   child: _ReportTopicStrip(
                     height: stripHeight,
                     selected: _topic,
@@ -722,15 +712,30 @@ class _ReportOverviewState extends State<_ReportOverview>
                 scrollPastStrip: _topicScrollOffset,
                 onMove: _moveTopics,
                 onChoose: _choose,
-                padding: EdgeInsets.fromLTRB(inset, 7, inset, 24 + bottomInset),
+                padding: pagePadding,
                 minimumHeight: math.max(
                   0.0,
-                  constraints.maxHeight - stripHeight - 46 - bottomInset,
+                  constraints.maxHeight -
+                      stripHeight -
+                      stripPadding.vertical -
+                      pagePadding.vertical,
                 ),
                 data: data,
                 onOpen: widget.onOpenChapter,
               ),
             ),
+            if (widget.onOpenSavedReading case final open?)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 24 + bottomInset),
+                  child: Center(
+                    child: TextButton(
+                      onPressed: open,
+                      child: const UiText('查看已存解读'),
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
       },
@@ -742,21 +747,18 @@ class _ReportGlass extends StatelessWidget {
   const _ReportGlass({
     required this.child,
     this.translucent = false,
-    this.radius = 21,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     this.onTap,
   });
 
   final Widget child;
   final bool translucent;
-  final double radius;
   final EdgeInsets padding;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => ReportGlassSurface(
     translucent: translucent,
-    radius: radius,
     child: InkWell(
       onTap: onTap,
       child: Padding(padding: padding, child: child),
@@ -765,10 +767,11 @@ class _ReportGlass extends StatelessWidget {
 }
 
 class _ReportLabel extends StatelessWidget {
-  const _ReportLabel(this.label, this.icon);
+  const _ReportLabel(this.label, this.icon, {this.heading = false});
 
   final String label;
   final IconData icon;
+  final bool heading;
 
   @override
   Widget build(BuildContext context) {
@@ -777,14 +780,14 @@ class _ReportLabel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
       children: [
-        Icon(icon, size: 15, color: ink),
+        Icon(icon, size: heading ? 20 : 15, color: ink),
         Flexible(
           child: UiText(
             label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: heading ? null : 1,
+            overflow: heading ? null : TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: heading ? 16 : 11,
               fontWeight: FontWeight.w600,
               color: ink,
             ),
@@ -802,7 +805,6 @@ class _PersonalReportDetail extends StatelessWidget {
     required this.data,
     required this.chapter,
     required this.zodiacIndex,
-    required this.onBack,
     required this.onZodiacChanged,
   });
 
@@ -810,7 +812,6 @@ class _PersonalReportDetail extends StatelessWidget {
   final PersonalReportData data;
   final _ReportChapterTarget? chapter;
   final int zodiacIndex;
-  final VoidCallback onBack;
   final ValueChanged<int> onZodiacChanged;
 
   @override
@@ -826,19 +827,14 @@ class _PersonalReportDetail extends StatelessWidget {
             onChanged: onZodiacChanged,
             availableHeight: bounds.maxHeight - top - bottom,
           ),
-          _ReportView.elements => _ElementDetail(data: data),
+          _ReportView.elements => _ElementPanel(elements: data.elements),
           _ReportView.tenGods => _TenGodDetail(data: data),
-          _ReportView.shenSha => ShenShaLetterViewport(
-            key: const ValueKey('personal-report-shensha-letter'),
-            asset: '$_shenLetterDirectory/index.html',
-            onBack: onBack,
-          ),
+          _ReportView.shenSha => _ShenShaDetail(hits: data.shenSha),
           _ReportView.chapter => _ReportChapterReader(
             data: data,
             target: chapter!,
           ),
         };
-        if (view == _ReportView.shenSha) return body;
         if (chapter?.topic == _ReportTopic.overview) {
           final inset = _reportInset(bounds.maxWidth);
           return ListView(

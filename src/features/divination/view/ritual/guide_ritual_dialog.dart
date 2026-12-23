@@ -136,7 +136,6 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
         !cardInFlight &&
         snapshot?.tosses.length == _settled;
     if (finished) _finishAfterFrame();
-    final fullPage = snapshot != null && !casting;
     final busy = widget.busy();
     final error = widget.error();
     final retry = widget.retry();
@@ -155,24 +154,20 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
       if (!busy && retry != null && !finished && !cardInFlight)
         TextButton(onPressed: retry, child: const UiText('重试仪式同步')),
     ];
-    const key = ValueKey('guide-ritual-dialog');
-    if (snapshot != null && fullPage) {
-      return Dialog.fullscreen(
-        key: key,
-        child: TarotSequence(
-          state: presentation.sequence,
-          seed: presentation.seed,
-          count: slotCount,
-          selected: selected,
-          active: _active,
-          blocked: busy || retry != null || finished,
-          choose: widget.choose,
-          pause: widget.pause,
-          flight: (value) {
-            if (mounted) setState(() => _cardInFlight = value);
-          },
-          notices: notices,
-        ),
+    if (snapshot != null && !casting) {
+      return TarotSequence(
+        state: presentation.sequence,
+        seed: presentation.seed,
+        count: slotCount,
+        selected: selected,
+        active: _active,
+        blocked: busy || retry != null || finished,
+        choose: widget.choose,
+        pause: widget.pause,
+        flight: (value) {
+          if (mounted) setState(() => _cardInFlight = value);
+        },
+        notices: notices,
       );
     }
     return CoinCastDialog(

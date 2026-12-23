@@ -28,13 +28,17 @@ class TabGlyph extends StatelessWidget {
     this.shape, {
     super.key,
     this.selected = false,
+    this.flat = false,
     this.color,
+    this.selectedColor,
     this.size = 24,
   });
 
   final TabGlyphShape shape;
   final bool selected;
+  final bool flat;
   final Color? color;
+  final Color? selectedColor;
   final double size;
 
   @override
@@ -43,8 +47,16 @@ class TabGlyph extends StatelessWidget {
     painter: artwork(Theme.of(context).brightness),
   );
 
-  CustomPainter artwork(Brightness brightness, {bool? filled}) =>
-      _GlassTab(shape, filled ?? selected, brightness, color);
+  CustomPainter artwork(Brightness brightness, {bool? filled}) {
+    final active = filled ?? selected;
+    return _TabArtwork(
+      shape,
+      active,
+      brightness,
+      active ? selectedColor : color,
+      flat,
+    );
+  }
 }
 
 typedef _Layers = GlassGlyphLayers;
@@ -406,8 +418,13 @@ final _forms = <TabGlyphShape, _Layers>{
   TabGlyphShape.study: _study(),
 };
 
-// The dock reveals the glass through a moving clip. Trace the same contours
-// in the same 24 dp coordinates outside it, with no solid silhouette or glow.
+// Keep the resting contours aligned with the moving selection.
+final _planetDisc = _oval(11.9, 12.12, 8.38, 8.38);
+final _orbitAcrossPlanet = Path.combine(
+  PathOperation.intersect,
+  _planetDisc,
+  _orbit,
+);
 final _orbitLine = Path()
   ..moveTo(3.6, 12.8)
   ..cubicTo(-2.8, 19.6, 4.6, 18.15, 13.35, 14.38)
@@ -422,8 +439,7 @@ final _headphones = Path()
 final _dockLines = <TabGlyphShape, Path>{
   TabGlyphShape.liuyao: _hexagramRows(1.7),
   TabGlyphShape.meihua: _forms[TabGlyphShape.meihua]!.front,
-  TabGlyphShape.chart: _oval(11.9, 12.12, 8.38, 8.38)
-    ..addPath(_orbitLine, Offset.zero),
+  TabGlyphShape.chart: Path.from(_planetDisc)..addPath(_orbitLine, Offset.zero),
   for (final shape in [
     TabGlyphShape.match,
     TabGlyphShape.oracle,
@@ -489,10 +505,52 @@ void _paintOutline(Canvas canvas, TabGlyphShape shape, Path lines, Color ink) {
   }
 }
 
-class _GlassTab extends CustomPainter {
-  const _GlassTab(this.shape, this.active, this.brightness, this.color);
+// Use the original outlines for both states, with solid inks on selection.
+void _paintFlat(
+  Canvas canvas,
+  TabGlyphShape shape,
+  Color foreground,
+  Color background,
+) {
+  final layers = _forms[shape]!;
+  final ink = Paint()..color = foreground;
+  final secondary = Paint()..color = background;
+  final detail = Paint()..color = JovianPastels.pearl;
+  switch (shape) {
+    case TabGlyphShape.chart:
+      canvas.drawPath(_planetDisc, ink);
+      canvas.drawPath(_orbit, ink);
+      canvas.drawPath(_orbitAcrossPlanet, detail);
+      canvas.drawPath(layers.mark, detail);
+      canvas.drawPath(_satellite, ink);
+    case TabGlyphShape.profile:
+      canvas.drawPath(layers.front, ink);
+      canvas.drawPath(_headphones, jovianGlyphOutline(background));
+      for (final x in [9.42, 14.58]) {
+        canvas.drawLine(
+          Offset(x, 12.1),
+          Offset(x, 13.45),
+          jovianGlyphOutline(JovianPastels.pearl, width: 1.85),
+        );
+      }
+    default:
+      canvas.drawPath(layers.back, secondary);
+      canvas.drawPath(layers.front, ink);
+      if (shape != TabGlyphShape.romance) canvas.drawPath(layers.mark, detail);
+  }
+}
+
+class _TabArtwork extends CustomPainter {
+  const _TabArtwork(
+    this.shape,
+    this.active,
+    this.brightness,
+    this.color,
+    this.flat,
+  );
   final TabGlyphShape shape;
   final bool active;
+  final bool flat;
   final Brightness brightness;
   final Color? color;
 
@@ -577,6 +635,17 @@ class _GlassTab extends CustomPainter {
     const pearl = JovianPastels.pearl;
     canvas.save();
     canvas.scale(size.width / 24, size.height / 24);
+    if (flat) {
+      final accent = color;
+      _paintFlat(
+        canvas,
+        shape,
+        accent ?? Color.lerp(base, shade, .52)!,
+        accent == null ? base : Color.lerp(accent, pearl, .38)!,
+      );
+      canvas.restore();
+      return;
+    }
     layers.paintSurface(
       canvas,
       dark: dark,
@@ -614,8 +683,9 @@ class _GlassTab extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GlassTab old) =>
+  bool shouldRepaint(_TabArtwork old) =>
       old.shape != shape ||
+      old.flat != flat ||
       old.active != active ||
       old.brightness != brightness ||
       old.color != color;

@@ -33,86 +33,54 @@ Widget _centered(
   );
 }
 
-Widget _preparationHeading(
+Widget _tableHint(
   _Layout l, {
-  required String title,
   required String hint,
   bool excludeSemantics = false,
   bool showSpread = false,
+  Animation<double> opacity = kAlwaysCompleteAnimation,
 }) {
-  final ink = l.ink;
   return Positioned(
-    top: 4,
-    left: 0,
-    right: 0,
-    child: IgnorePointer(
-      child: ExcludeSemantics(
-        excluding: excludeSemantics,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 44,
-              child: Center(
-                child: SizedBox(
-                  width: math.max(1, l.w - 104),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: UiText(
-                      title,
-                      style: TextStyle(
-                        fontSize: (l.w * .068).clamp(21, 28),
-                        fontFamily: 'JovianSerif',
-                        fontFamilyFallback: const ['JovianSansSC'],
-                        color: ink,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-              height: l.hintHeight * (hint.contains('\n') ? 2 : 1),
-              width: l.w * .9,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: UiText(
-                  hint,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: (l.w * .042).clamp(14, 17),
-                    color: ink.withValues(alpha: .86),
-                    letterSpacing: .35,
-                  ),
-                ),
-              ),
-            ),
-            if (showSpread && l.h > 455)
-              Container(
-                height: math.min(27, l.h * .042),
-                margin: const EdgeInsets.only(top: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 2,
-                ),
-                decoration: const ShapeDecoration(
-                  color: Color(0x18907847),
-                  shape: StadiumBorder(),
-                ),
+    top: l.hintTop,
+    left: 12,
+    right: 12,
+    child: FadeTransition(
+      opacity: opacity,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          excluding: excludeSemantics,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: l.hintHeight * (hint.contains('\n') ? 2 : 1),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: UiText(
-                    '塔罗问事 · 三张牌阵',
+                    hint,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: math.min(l.w * .034, 14),
-                      color: l.accent,
+                      fontSize: (l.w * .05).clamp(14, 16),
+                      fontWeight: FontWeight.w600,
+                      color: l.ink,
                     ),
                   ),
                 ),
               ),
-          ],
+              if (showSpread && l.h > 455)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: UiText(
+                      '塔罗问事 · 三张牌阵',
+                      style: TextStyle(fontSize: 14, color: l.accent),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     ),
@@ -127,10 +95,10 @@ Widget _button(
 }) {
   return Material(
     color: night
-        ? _guideGold
+        ? const Color(0xffdbd9ff)
         : action == null
-        ? const Color(0xffcdbfa4)
-        : _gold,
+        ? const Color(0xffa7a9c6)
+        : _indigo,
     shape: const StadiumBorder(),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -142,7 +110,7 @@ Widget _button(
           child: UiText(
             label,
             style: TextStyle(
-              fontSize: width * .049,
+              fontSize: (width * .049).clamp(15, 19),
               letterSpacing: 1,
               color: night
                   ? _ink
@@ -158,10 +126,11 @@ Widget _button(
 }
 
 Widget _primary(_Layout l, double y, String label, VoidCallback? action) {
-  final height = math.min(l.h * .086, l.side * .155);
+  final height = math.min(l.h * .10, (l.side * .135).clamp(44.0, 54.0));
+  final inset = (l.w - math.min(l.w * .84, math.max(156, l.side * .59))) / 2;
   return Positioned(
-    left: l.w * .069,
-    right: l.w * .069,
+    left: inset,
+    right: inset,
     top: l.h * y - height / 2,
     height: height,
     child: _button(l.side, label, action, night: l.night),
@@ -177,7 +146,7 @@ Widget _dots(int length, int current) => Row(
         height: 6,
         margin: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: current == i ? _gold : const Color(0xffd6cdbb),
+          color: current == i ? _indigo : const Color(0xffc9cce4),
           shape: BoxShape.circle,
         ),
       ),
@@ -205,7 +174,7 @@ class _Help extends StatelessWidget {
 
     return BlockSemantics(
       child: ColoredBox(
-        color: const Color(0x53241b18),
+        color: const Color(0x53333855),
         child: Stack(
           children: [
             const Positioned.fill(child: ModalBarrier(dismissible: false)),
@@ -217,8 +186,8 @@ class _Help extends StatelessWidget {
               child: Material(
                 borderRadius: BorderRadius.circular(l.side * .09),
                 color: l.night
-                    ? const Color(0xff302b37)
-                    : const Color(0xfffffaf2),
+                    ? const Color(0xff28273f)
+                    : const Color(0xfff6f9ff),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(
                   fit: StackFit.expand,
@@ -340,7 +309,7 @@ class _GestureHint extends CustomPainter {
       const Radius.circular(15),
     );
     final motion = .5 - .5 * math.cos(4 * math.pi * progress);
-    c.drawRRect(box, Paint()..color = const Color(0xffede3d2));
+    c.drawRRect(box, Paint()..color = const Color(0xffe3e9f7));
     c.save();
     c.clipRRect(box);
     for (int i = -7; i <= 7; i++) {
@@ -356,12 +325,12 @@ class _GestureHint extends CustomPainter {
         const Rect.fromLTWH(-130, -20, 98, 40),
         const Radius.circular(4),
       );
-      c.drawRRect(card, Paint()..color = const Color(0xfffff8e8));
+      c.drawRRect(card, Paint()..color = const Color(0xfffafaff));
       c.drawRRect(
         card,
         Paint()
           ..style = PaintingStyle.stroke
-          ..color = const Color(0xffb79767),
+          ..color = const Color(0xff8387ba),
       );
       c.restore();
     }
@@ -374,7 +343,7 @@ class _GestureHint extends CustomPainter {
       c.drawCircle(
         p,
         11 + (slide ? 0 : 4 * motion),
-        Paint()..color = const Color(0xbbdda757),
+        Paint()..color = const Color(0xbb8e93cf),
       );
     }
     final hand = Path();

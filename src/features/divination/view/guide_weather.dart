@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthPlace;
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +26,21 @@ class GuideSkySource extends InheritedWidget {
   @override
   bool updateShouldNotify(GuideSkySource oldWidget) =>
       sky.shouldRepaint(oldWidget.sky);
+}
+
+// A local phone preview may request a specific sky on first paint.
+_Scene? _localScene(Uri uri) {
+  if (!kIsWeb ||
+      !const {'localhost', '127.0.0.1', '::1'}.contains(uri.host) ||
+      !uri.queryParameters.containsKey('preview')) {
+    return null;
+  }
+  final sky = GuideSky.values.asNameMap()[uri.queryParameters['sky']];
+  if (sky == null) return null;
+  return (
+    sky: sky,
+    period: sky == GuideSky.moon ? GuidePeriod.night : GuidePeriod.day,
+  );
 }
 
 class GuideWeatherStage extends StatefulWidget {
@@ -60,7 +76,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
   DateTime? _due;
   BirthPlace _city = defaultWeatherCity;
   GuideForecast? _forecast;
-  _Scene? _preview;
+  _Scene? _preview = _localScene(Uri.base);
   bool _followLive = false;
   bool _choosing = false;
   _Scene get _scene =>
@@ -334,7 +350,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
             key: const ValueKey('guide-weather-button'),
             onPressed: _choose,
             style: TextButton.styleFrom(
-              minimumSize: const Size(48, 34),
+              minimumSize: const Size(48, 36),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               foregroundColor: dark
                   ? const Color(0xffe8f1ff)
@@ -350,7 +366,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(sky.icon, size: 17),
+                Icon(sky.icon, size: 19),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
@@ -358,13 +374,13 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 15,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.expand_more_rounded, size: 16),
+                const Icon(Icons.expand_more_rounded, size: 18),
               ],
             ),
           );
@@ -532,12 +548,15 @@ class _WeatherSheet extends StatelessWidget {
               width: double.infinity,
               child: CustomPaint(
                 painter: painter,
-                child: Icon(
-                  current.icon,
-                  size: 21,
-                  color: painter.usesLightInk
-                      ? Colors.white
-                      : const Color(0xff30314c),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Icon(
+                    current.icon,
+                    size: 21,
+                    color: painter.usesLightInk
+                        ? Colors.white
+                        : const Color(0xff30314c),
+                  ),
                 ),
               ),
             ),
@@ -634,6 +653,7 @@ class _WeatherSheet extends StatelessWidget {
                   GuideSky.rain,
                   GuideSky.storm,
                   GuideSky.snow,
+                  GuideSky.moon,
                 ])
                   weather(sky),
               ],

@@ -7,12 +7,22 @@ const _ratio = 1.78;
 
 /// One set of coordinates for drawing, touch tests and accessibility targets.
 class _Layout {
-  _Layout(this.size, this.count, this.angle, this.zoom, this.order, this.night);
+  _Layout(
+    this.size,
+    this.count,
+    this.angle,
+    this.zoom,
+    this.order,
+    this.night,
+    this.entryCenter,
+  );
   final bool night;
+  final Offset Function()? entryCenter;
   Color get ink => night ? _guideCream : _ink;
-  Color get accent => night ? _guideGold : const Color(0xff746041);
-  double get hintHeight => (h * .038).clamp(19, 29);
-  double get headingBottom => 48 + hintHeight;
+  Color get accent => night ? const Color(0xffdfddff) : const Color(0xff4a476b);
+  double get hintHeight => (h * .038).clamp(23, 29);
+  double get hintTop => (h * .025).clamp(8, 18);
+  double get headingBottom => hintTop + hintHeight;
   final List<int>? order;
   final Size size;
   final int count;
@@ -20,8 +30,9 @@ class _Layout {
   double get w => size.width;
   double get h => size.height;
   double get side => math.min(w, h * .485);
-  double get shuffleSize => math.min(w, h * .54);
-  Offset get pile => Offset(w / 2, h * .49);
+  // Leave the bottom quarter free for the controls on short phones.
+  double get shuffleSize => math.min(w, h * .50);
+  Offset get pile => Offset(w / 2, h * .455);
   Offset toDeck(Offset p) {
     final local = (p - pile) / shuffleSize;
     return Offset(local.dx / .86, local.dy / 1.16);
@@ -117,8 +128,8 @@ class _TableArt extends CustomPainter {
   final _edge = Paint()
     ..style = PaintingStyle.stroke
     ..color = const Color(0xffb89b6f);
-  final _paperPaint = Paint()..color = const Color(0xffeadabc);
-  final _shade = Paint()..color = const Color(0x352e1c0e);
+  final _paperPaint = Paint()..color = const Color(0xffeef1ff);
+  final _shade = Paint()..color = const Color(0x45322d57);
 
   void _back(
     Canvas c,
@@ -150,7 +161,7 @@ class _TableArt extends CustomPainter {
     c.drawRRect(
       shape,
       _edge
-        ..color = dense ? const Color(0xffad956e) : const Color(0xffb59b70)
+        ..color = l.night ? const Color(0xffb59b70) : const Color(0xff9699bf)
         ..strokeWidth = dense
             ? (width * .0046).clamp(.48, .85)
             : (width * .015).clamp(.75, 3.2),
@@ -170,6 +181,13 @@ class _TableArt extends CustomPainter {
   void _shuffle(Canvas c) {
     final side = l.shuffleSize;
     final gather = move == _Move.gather;
+    // Lift the small stack out of the actual entry button, then deal it.
+    final entry = move == _Move.deal ? l.entryCenter?.call() : null;
+    final opening = entry != null;
+    final lift = opening
+        ? Curves.easeInOutCubic.transform(_window(progress, 0, .36))
+        : 1.0;
+    final deal = opening ? _window(progress, .19, 1) : progress;
     for (final (i, card) in deck.cards.indexed) {
       final t = i / deck.cards.length;
       final depth = 1 - t;
@@ -177,7 +195,7 @@ class _TableArt extends CustomPainter {
       if (move == _Move.deal) {
         spread = Curves.easeInOutCubic.transform(
           _window(
-            progress,
+            deal,
             .05 + .18 * t + .08 * card.stagger,
             .78 + .12 * t + .1 * card.stagger,
           ),
@@ -191,14 +209,17 @@ class _TableArt extends CustomPainter {
       } else {
         spread = 1;
       }
-      final base = Offset(l.w * .5, l.h * .54 + side * .10 * depth);
+      final stackCenter = Offset(l.w * .5, l.h * .54 + side * .10 * depth);
+      final base = opening
+          ? Offset.lerp(entry, stackCenter, lift)!
+          : stackCenter;
       final path = card.position;
       final swirl = (1 - spread) * (gather ? -1.6 : 1.85) * card.speed;
       final scattered = l.fromDeck(
         Offset.fromDirection(path.direction + swirl, path.distance),
       );
       final center = Offset.lerp(base, scattered, spread)!;
-      final width = side * (.35 - .14 * spread);
+      final width = side * (.35 - .14 * spread) * (.18 + .82 * lift);
       if (spread == 0 && i < deck.cards.length - 1) {
         final stack = RRect.fromRectAndRadius(
           Rect.fromCenter(center: center, width: width, height: width * _ratio),
@@ -208,8 +229,8 @@ class _TableArt extends CustomPainter {
           stack,
           _paperPaint
             ..color = Color.lerp(
-              const Color(0xffefe3cd),
-              const Color(0xffbca989),
+              const Color(0xfff3f4ff),
+              const Color(0xffa6a5c7),
               depth * .65 + (i % 4 == 0 ? .18 : 0),
             )!,
         );
@@ -279,6 +300,8 @@ class _TableArt extends CustomPainter {
   bool shouldRepaint(_TableArt old) => true;
 }
 
+const _liftToCenter = Interval(.35, .74, curve: Curves.easeInOutCubic);
+
 Widget _flight(
   _Layout l,
   _Pose origin,
@@ -288,9 +311,7 @@ Widget _flight(
 ) {
   // Pull the card radially free of its neighbours before straightening it.
   final out = Curves.easeOutCubic.transform(_window(value, 0, .315));
-  final face = confirmed
-      ? 1.0
-      : Curves.easeInOutCubic.transform(_window(value, .35, .74));
+  final face = confirmed ? 1.0 : _liftToCenter.transform(value);
   final actions = confirmed
       ? 0.0
       : Curves.easeOutCubic.transform(_window(value, .76, 1));
@@ -304,16 +325,6 @@ Widget _flight(
   return Stack(
     fit: StackFit.expand,
     children: [
-      ClipRect(
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 12 * face, sigmaY: 12 * face),
-          child: ColoredBox(
-            color: l.night
-                ? Color.fromRGBO(24, 20, 32, .32 * face)
-                : Color.fromRGBO(244, 233, 206, .22 * face),
-          ),
-        ),
-      ),
       Positioned.fromRect(
         rect: Rect.fromCenter(center: center, width: w, height: w * _ratio),
         child: Opacity(
@@ -326,7 +337,7 @@ Widget _flight(
               shadowColor: Color(0x503d3023),
               shape: TarotCardShape(),
               clipBehavior: Clip.antiAlias,
-              child: TarotBackArt(),
+              child: TarotBackArt(cool: true),
             ),
           ),
         ),
@@ -344,8 +355,8 @@ Widget _flight(
                   _primary(l, .797, '确定', () => decide(true)),
                   _centered(
                     l,
-                    .882,
-                    .08,
+                    .902,
+                    .10,
                     InkResponse(
                       key: const ValueKey('tarot-replace'),
                       onTap: () => decide(false),
@@ -357,7 +368,7 @@ Widget _flight(
                         child: UiText(
                           '换一张',
                           style: TextStyle(
-                            fontSize: l.side * .048,
+                            fontSize: (l.side * .048).clamp(14, 18),
                             color: l.ink,
                           ),
                         ),

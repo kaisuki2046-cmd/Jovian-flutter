@@ -2,11 +2,47 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-enum JellyClothes { none, sailor, cape, scarf, christmas, maid }
+part 'jelly_zodiac.dart';
+
+enum JellyClothes { none, sailor, cape, scarf, christmas, maid, raincoat }
 
 enum JellyHat { none, bow, crown, sprout, santa, glasses }
 
-enum JellyEars { none, wings, ram, seal, deer, holly, lace }
+enum JellyEars {
+  none,
+  wings,
+  ram,
+  seal,
+  deer,
+  holly,
+  lace,
+  aries('白羊座', Color(0xfff48a62)),
+  taurus('金牛座', Color(0xff50b996)),
+  gemini('双子座', Color(0xfffa9eba)),
+  cancer('巨蟹座', Color(0xffff7b72)),
+  leo('狮子座', Color(0xffffb138)),
+  virgo('处女座', Color(0xff9dbf60)),
+  libra('天秤座', Color(0xffc997ea)),
+  scorpio('天蝎座', Color(0xff946bea)),
+  sagittarius('射手座', Color(0xff7c8fea)),
+  capricorn('摩羯座', Color(0xffbc8967)),
+  aquarius('水瓶座', Color(0xff44bed7)),
+  pisces('双鱼座', Color(0xff909eee));
+
+  const JellyEars([this.sign, this.tint]);
+  final String? sign;
+  final Color? tint;
+
+  static final regular = values
+      .where((v) => v.sign == null)
+      .toList(growable: false);
+  static final zodiac = values
+      .where((v) => v.sign != null)
+      .toList(growable: false);
+
+  static JellyEars? forSun(String? sun) =>
+      zodiac.where((v) => v.sign == sun || v.sign == '${sun}座').firstOrNull;
+}
 
 enum JellyTone {
   original('耳机原色', Color(0xff84c8ff), Color(0xffbddcff), Color(0xffe1eeff)),
@@ -633,6 +669,114 @@ class JellyOutfitPainter extends CustomPainter {
     }
   }
 
+  void _raincoat(Canvas c) {
+    const yellow = [
+      Color(0xffffb222),
+      Color(0xffffdf42),
+      Color(0xfffff28a),
+      Color(0xffffda36),
+      Color(0xffffb21b),
+    ];
+    const seam = Color(0xffe3911f);
+    const gloss = Color(0xcfffffe1);
+    // The hood sits inside the headphone arch. Leave the expression layer
+    // and the tips of all four feet visible when the portrait moves.
+    final hood = Path()
+      ..fillType = PathFillType.evenOdd
+      ..moveTo(118, 198)
+      ..cubicTo(206, 87, 434, 87, 522, 198)
+      ..cubicTo(478, 242, 525, 367, 572, 371)
+      ..cubicTo(614, 476, 501, 520, 320, 516)
+      ..cubicTo(139, 520, 26, 476, 68, 371)
+      ..cubicTo(115, 367, 162, 242, 118, 198)
+      ..close()
+      ..moveTo(320, 192)
+      ..cubicTo(470, 192, 525, 287, 525, 391)
+      ..cubicTo(525, 464, 439, 478, 320, 478)
+      ..cubicTo(201, 478, 115, 464, 115, 391)
+      ..cubicTo(115, 287, 170, 192, 320, 192)
+      ..close();
+    _silk(c, hood, yellow, depth: 12);
+    // A short waterproof brim and a highlight following its curved edge.
+    final brim = Path()
+      ..moveTo(145, 241)
+      ..cubicTo(177, 124, 463, 124, 495, 241)
+      ..quadraticBezierTo(500, 257, 478, 244)
+      ..cubicTo(401, 195, 239, 195, 162, 244)
+      ..quadraticBezierTo(140, 257, 145, 241)
+      ..close();
+    _fabric(c, brim, const [
+      Color(0xfffff99e),
+      Color(0xffffde30),
+      Color(0xffffaa14),
+    ]);
+    _line(
+      c,
+      Path()
+        ..moveTo(187, 208)
+        ..quadraticBezierTo(222, 177, 284, 173),
+      gloss,
+      7,
+    );
+    _light(c, 391, 175, 62, 20, const Color(0xbfffffef));
+
+    final body = Path()
+      ..moveTo(98, 434)
+      ..cubicTo(176, 486, 464, 486, 542, 434)
+      ..quadraticBezierTo(568, 449, 597, 506)
+      ..cubicTo(532, 538, 425, 517, 320, 536)
+      ..cubicTo(215, 517, 108, 538, 43, 506)
+      ..quadraticBezierTo(72, 449, 98, 434)
+      ..close();
+    _silk(c, body, yellow, depth: 10);
+    _line(
+      c,
+      Path()
+        ..moveTo(320, 477)
+        ..lineTo(320, 531),
+      seam,
+      4,
+    );
+    for (final side in [-1.0, 1.0]) {
+      c.save();
+      c.translate(320, 0);
+      c.scale(side, 1);
+      _line(
+        c,
+        Path()
+          ..moveTo(26, 521)
+          ..cubicTo(111, 510, 209, 525, 258, 499),
+        gloss,
+        6,
+      );
+      final collar = Path()
+        ..moveTo(4, 477)
+        ..cubicTo(114, 475, 202, 454, 212, 419)
+        ..quadraticBezierTo(239, 432, 212, 455)
+        ..quadraticBezierTo(178, 481, 78, 497)
+        ..quadraticBezierTo(49, 505, 4, 477)
+        ..close();
+      _fabric(c, collar, const [
+        Color(0xfffff8ab),
+        Color(0xffffdf36),
+        Color(0xffffb11e),
+      ]);
+      _line(
+        c,
+        Path()
+          ..moveTo(62, 483)
+          ..quadraticBezierTo(128, 477, 172, 456),
+        gloss,
+        4,
+      );
+      c.restore();
+    }
+    for (final y in [486.0, 515.0]) {
+      c.drawCircle(Offset(320, y + 2), 12, Paint()..color = seam);
+      _pearl(c, 320, y, 10, const Color(0xffc6efff));
+    }
+  }
+
   void _winterDress(Canvas c) {
     final dress = Path()
       ..moveTo(178, 490)
@@ -808,6 +952,7 @@ class JellyOutfitPainter extends CustomPainter {
   // Tentacles start near y=509. Keep the cuff on their roots and the tips
   // visible above the portrait crop at y=573.
   void _clothing(Canvas c) {
+    if (outfit.clothes == JellyClothes.raincoat) return _raincoat(c);
     if (outfit.clothes == JellyClothes.maid) return _maidTop(c);
     if (outfit.clothes == JellyClothes.none) return;
     if (outfit.clothes == JellyClothes.christmas) {
@@ -972,8 +1117,14 @@ class JellyOutfitPainter extends CustomPainter {
     }
     for (final side in [-1.0, 1.0]) {
       c.save();
-      c.translate(320 + side * 182, 102);
-      c.scale(side, 1);
+      if (outfit.ears.sign != null) {
+        // Zodiac accessories wrap the outer plate of each ear cup.
+        c.translate(320 + side * 245, 276);
+        c.scale(-side, 1);
+      } else {
+        c.translate(320 + side * 182, 102);
+        c.scale(side, 1);
+      }
       switch (outfit.ears) {
         case JellyEars.lace:
         case JellyEars.none:
@@ -1105,9 +1256,34 @@ class JellyOutfitPainter extends CustomPainter {
           _pearl(c, -33, -38, 11, const Color(0xff5fbbac));
           _pearl(c, 71, -49, 11, _gold[1]);
           _pearl(c, 7, 32, 17, const Color(0xffec5472));
+        case JellyEars.aries:
+          _aries(c);
+        case JellyEars.taurus:
+          _taurus(c);
+        case JellyEars.gemini:
+          _gemini(c, right: side > 0);
+        case JellyEars.cancer:
+          _cancer(c);
+        case JellyEars.leo:
+          _leo(c);
+        case JellyEars.virgo:
+          _virgo(c);
+        case JellyEars.libra:
+          _libra(c, right: side > 0);
+        case JellyEars.scorpio:
+          _scorpio(c);
+        case JellyEars.sagittarius:
+          _sagittarius(c);
+        case JellyEars.capricorn:
+          _capricorn(c);
+        case JellyEars.aquarius:
+          _aquarius(c);
+        case JellyEars.pisces:
+          _pisces(c, right: side > 0);
       }
       c.restore();
     }
+    if (outfit.ears == JellyEars.sagittarius) _bowAndArrow(c);
   }
 
   static const _cream = Color(0xfffff8ee);

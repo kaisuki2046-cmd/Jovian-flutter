@@ -4,6 +4,7 @@ import 'dart:ui' as ui show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/report_glass_surface.dart' show reportModuleGap;
 import '../model/fortune_note_content.dart';
 import 'fortune_lucky_color_swatches.dart';
 
@@ -22,11 +23,12 @@ class FortuneNoteLayout {
   }
 
   static const sideBleed = 11.0;
+  static const stageInset = reportModuleGap;
   final double width;
   late final double height;
   late final double sideOverhang;
 
-  double get stageHeight => height + 52;
+  double get stageHeight => height + 2 * stageInset;
   Size get previewSize => Size(width + 2 * sideOverhang + 8, stageHeight);
 }
 
@@ -43,6 +45,8 @@ class FortuneNoteSheet extends StatelessWidget {
     this.assistantMaxHeight = double.infinity,
     this.mouseCursor = SystemMouseCursors.click,
     this.stickerMotion,
+    this.dateLine,
+    this.footer,
   });
 
   final DateTime date;
@@ -55,6 +59,8 @@ class FortuneNoteSheet extends StatelessWidget {
   final double assistantMaxHeight;
   final MouseCursor mouseCursor;
   final Animation<double>? stickerMotion;
+  final Widget? dateLine;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +97,12 @@ class FortuneNoteSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 4,
                   children: [
-                    _CalendarDate(date: date, topic: topic, ink: accent),
+                    _CalendarDate(
+                      date: date,
+                      topic: topic,
+                      ink: accent,
+                      dateLine: dateLine,
+                    ),
                     if (topic == FortuneNoteTopic.outfit)
                       FortuneLuckyColorSwatches(
                         colors: luckyColors,
@@ -114,15 +125,16 @@ class FortuneNoteSheet extends StatelessWidget {
                         assistantMaxHeight: assistantMaxHeight,
                       ),
                     ),
-                    UiText(
-                      '点击查看详细',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: ink.withValues(alpha: .72),
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
+                    footer ??
+                        UiText(
+                          '点击查看详细',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: ink.withValues(alpha: .72),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
                   ],
                 ),
               ),
@@ -139,8 +151,10 @@ class _CalendarDate extends StatelessWidget {
     required this.date,
     required this.topic,
     required this.ink,
+    required this.dateLine,
   });
 
+  final Widget? dateLine;
   final DateTime date;
   final FortuneNoteTopic topic;
   final Color ink;
@@ -168,17 +182,18 @@ class _CalendarDate extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
-          Text(
-            caption,
-            key: const ValueKey('destiny-note-date'),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: ink.withValues(alpha: .84),
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          dateLine ??
+              Text(
+                caption,
+                key: const ValueKey('destiny-note-date'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ink.withValues(alpha: .84),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
         ],
       ),
     );

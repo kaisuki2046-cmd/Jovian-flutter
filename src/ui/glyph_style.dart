@@ -3,6 +3,11 @@ import 'package:material_ui/material_ui.dart';
 /// Cool, muted outlines retain contrast against the translucent dock.
 /// The paired softer tones are reserved for the selected artwork.
 abstract final class JovianPastels {
+  static const dockBlue = Color(0xff5483f7);
+  static Color dockLabel(Brightness brightness) => brightness == Brightness.dark
+      ? const Color(0xffa6c4ff)
+      : const Color(0xff305dc1);
+
   static const sky = Color(0xff93c8ef);
   static const blue = Color(0xff7399d3);
   static const lilac = Color(0xffb4a0ee);

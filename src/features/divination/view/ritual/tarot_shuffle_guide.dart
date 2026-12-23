@@ -1,29 +1,6 @@
 part of 'tarot_sequence.dart';
 
-const _guideCream = Color(0xfffff7e5);
-const _guideGold = Color(0xfff3d49a);
-const _shuffleTable = BoxDecoration(
-  gradient: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xff322c37), Color(0xff211e2a), Color(0xff2e2730)],
-  ),
-);
-
-/// Light the actual cards from behind so the edge of every card stays sharp.
-Widget _shuffleLight(_Layout l) => Positioned.fromRect(
-  rect: Rect.fromCircle(center: l.pile, radius: l.shuffleSize * .65),
-  child: const IgnorePointer(
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          colors: [Color(0x89cfaa73), Color(0x227e6041), Color(0x007e6041)],
-          stops: [0, .55, 1],
-        ),
-      ),
-    ),
-  ),
-);
+const _guideCream = Color(0xfffffbff);
 
 /// Only the buttons take input. The demonstration shares the table's
 /// coordinates but never moves a card or intercepts the player's first drag.
@@ -47,7 +24,9 @@ class _ShuffleGuideState extends State<_ShuffleGuide>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final still = MediaQuery.disableAnimationsOf(context);
+    final still =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
     if (_still == still) return;
     _still = still;
     if (still) {
@@ -66,88 +45,98 @@ class _ShuffleGuideState extends State<_ShuffleGuide>
   @override
   Widget build(BuildContext context) {
     final l = widget.layout;
-    return Stack(
-      key: const ValueKey('tarot-shuffle-guide'),
-      fit: StackFit.expand,
-      children: [
-        IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              key: const ValueKey('tarot-shuffle-gesture'),
-              painter: _CircleGesture(l, _demo),
-            ),
-          ),
-        ),
-        _centered(
-          l,
-          .84,
-          .10,
-          Material(
-            key: const ValueKey('tarot-shuffle-dismiss'),
-            color: const Color(0x15ffdfaa),
-            shape: StadiumBorder(
-              side: BorderSide(color: l.accent.withValues(alpha: .8)),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const ValueKey('tarot-next'),
-              onTap: widget.onClose,
-              child: SizedBox(
-                width: l.side * .45,
-                height: math.max(48, l.side * .135),
-                child: Center(
-                  child: UiText(
-                    '知道了',
-                    style: TextStyle(
-                      fontSize: l.side * .045,
-                      letterSpacing: 1,
-                      color: l.ink,
-                    ),
-                  ),
-                ),
+    return TweenAnimationBuilder<double>(
+      duration: _still! ? Duration.zero : const Duration(milliseconds: 240),
+      tween: Tween(begin: 0, end: 1),
+      curve: Curves.easeOut,
+      builder: (_, value, child) => Opacity(opacity: value, child: child),
+      child: Stack(
+        key: const ValueKey('tarot-shuffle-guide'),
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                key: const ValueKey('tarot-shuffle-gesture'),
+                painter: _CircleGesture(l, _demo),
               ),
             ),
           ),
-          interactive: true,
-        ),
-        if (_still == false)
           _centered(
             l,
-            .928,
-            .083,
+            .825,
+            .10,
             Material(
-              type: MaterialType.transparency,
+              key: const ValueKey('tarot-shuffle-dismiss'),
+              color: l.night
+                  ? const Color(0x49363264)
+                  : const Color(0xaaffffff),
+              shape: const StadiumBorder(
+                side: BorderSide(color: Color(0xb3ffffff)),
+              ),
+              elevation: 4,
+              shadowColor: const Color(0x407281b3),
+              clipBehavior: Clip.antiAlias,
               child: InkWell(
-                key: const ValueKey('tarot-shuffle-replay'),
-                onTap: () => _demo.forward(from: 0),
-                customBorder: const StadiumBorder(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      JovianIcon(
-                        Icons.replay_rounded,
-                        size: 17,
-                        color: l.accent,
-                        outlineColor: l.accent,
+                key: const ValueKey('tarot-next'),
+                onTap: widget.onClose,
+                child: SizedBox(
+                  width: math.max(156, l.side * .54),
+                  height: math.max(48, l.side * .133),
+                  child: Center(
+                    child: UiText(
+                      '知道了',
+                      style: TextStyle(
+                        fontSize: (l.side * .044).clamp(15, 19),
+                        letterSpacing: 1,
+                        color: l.ink,
                       ),
-                      const SizedBox(width: 5),
-                      UiText(
-                        '再看一遍',
-                        style: TextStyle(color: l.accent, fontSize: 14),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
             interactive: true,
           ),
-      ],
+          if (_still == false)
+            _centered(
+              l,
+              .928,
+              .10,
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: const ValueKey('tarot-shuffle-replay'),
+                  onTap: () => _demo.forward(from: 0),
+                  customBorder: const StadiumBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        JovianIcon(
+                          Icons.replay_rounded,
+                          size: 17,
+                          color: l.accent,
+                          outlineColor: l.accent,
+                        ),
+                        const SizedBox(width: 5),
+                        UiText(
+                          '再看一遍',
+                          style: TextStyle(color: l.accent, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              interactive: true,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -191,7 +180,7 @@ class _CircleGesture extends CustomPainter {
           ..shader = ui.Gradient.linear(
             tail,
             tip,
-            const [Color(0x00382339), Color(0xdf382339), Color(0xff442942)],
+            const [Color(0x005357a1), Color(0xcf5357a1), Color(0xff625296)],
             const [0, .65, 1],
           ),
       );
@@ -201,7 +190,7 @@ class _CircleGesture extends CustomPainter {
           ..shader = ui.Gradient.linear(
             tail,
             tip,
-            const [Color(0x00efad6a), Color(0xecffc26e), Color(0xfffff6cc)],
+            const [Color(0x00b19bff), Color(0xecafa2ff), Color(0xffdbffff)],
             const [0, .61, 1],
           ),
       );
@@ -278,7 +267,7 @@ class _CutGesture extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..strokeWidth = 2 * unit
-      ..color = const Color(0xff805329);
+      ..color = const Color(0xff554879);
     final path = Path()
       ..moveTo(0, -travel)
       ..lineTo(0, travel);
@@ -321,7 +310,7 @@ void _paintFinger(Canvas canvas, double pulse) {
       ..shader = ui.Gradient.radial(
         Offset.zero,
         glow,
-        const [Color(0xfffff7cf), Color(0xbaffc161), Color(0x00ffb246)],
+        const [Color(0xfffaffff), Color(0xc490dbff), Color(0x008389ff)],
         const [0, .42, 1],
       ),
   );
@@ -349,6 +338,6 @@ void _paintFinger(Canvas canvas, double pulse) {
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeWidth = 2
-      ..color = const Color(0xff49303b),
+      ..color = const Color(0xff49426c),
   );
 }

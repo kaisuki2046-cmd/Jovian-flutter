@@ -359,14 +359,12 @@ const _workLenses = <ReportGodGroup, _WorkLens>{
 typedef _WealthLens = ({
   _ReportWords earning,
   _ReportWords returns,
-  _ReportWords leakLabel,
   _ReportWords leak,
   _ReportWords guard,
 });
 
 const _wealthLenses = <ReportGodGroup, _WealthLens>{
   ReportGodGroup.peers: (
-    leakLabel: ('人情与共同开支', 'Favors and shared expenses'),
     earning: (
       '通过协作做项目，把个人技能和互补资源合起来。',
       'Combine your skills with complementary resources on shared projects.',
@@ -385,7 +383,6 @@ const _wealthLenses = <ReportGodGroup, _WealthLens>{
     ),
   ),
   ReportGodGroup.expression: (
-    leakLabel: ('工具与体验支出', 'Tools and experiences'),
     earning: (
       '把作品、内容或可重复的手艺变成能按期交付的服务。',
       'Package work, content or a repeatable skill as something you can deliver on schedule.',
@@ -404,7 +401,6 @@ const _wealthLenses = <ReportGodGroup, _WealthLens>{
     ),
   ),
   ReportGodGroup.wealth: (
-    leakLabel: ('未落实的收入与承诺', 'Unconfirmed income and commitments'),
     earning: (
       '把稳定交付与对资源的判断结合，先做能反复验证的收入来源。',
       'Combine reliable delivery and resource judgment, starting with work that can be verified repeatedly.',
@@ -423,7 +419,6 @@ const _wealthLenses = <ReportGodGroup, _WealthLens>{
     ),
   ),
   ReportGodGroup.responsibility: (
-    leakLabel: ('超额承诺的隐性成本', 'The hidden cost of overcommitting'),
     earning: (
       '用职责明确、可以持续积累经验的工作做立足点。',
       'Build from work with clear responsibilities and room to accumulate experience.',
@@ -442,7 +437,6 @@ const _wealthLenses = <ReportGodGroup, _WealthLens>{
     ),
   ),
   ReportGodGroup.learning: (
-    leakLabel: ('买了却没用上的课程与资料', 'Unused courses and materials'),
     earning: (
       '把熟悉的知识慢慢整理成可交付的方法或服务。',
       'Turn knowledge you know well into methods or services someone can use.',

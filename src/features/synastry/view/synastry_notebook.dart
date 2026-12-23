@@ -1,27 +1,57 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/jovian_icon.dart';
 
 enum NotebookStyle {
+  mistBlue.solid('雾蓝', Color(0xffc3d9ef), Color(0xff89a9ca), Color(0xff293f59)),
+  sage.solid('鼠尾草绿', Color(0xffc7ddd1), Color(0xff8bab9a), Color(0xff29463c)),
+  oat.solid('燕麦色', Color(0xfff1e3cd), Color(0xffc9ac87), Color(0xff594332)),
+  rose.solid('藕粉', Color(0xffebccd0), Color(0xffc3929e), Color(0xff59353f)),
+  lilac.solid('雾紫', Color(0xffd9d3ec), Color(0xffa499c5), Color(0xff413b60)),
+  midnight.solid(
+    '墨蓝色',
+    Color(0xff334964),
+    Color(0xff1c2d44),
+    Color(0xfffff4dd),
+  ),
   plaid('蓝白格纹', Color(0xff465675), Color(0xff293653)),
   stripe('海军条纹', Color(0xff24243a), Color(0xff191823)),
   dots('深海波点', Color(0xff183445), Color(0xff0b2432)),
   stars('水彩星空', Color(0xff3d568e), Color(0xff201e31)),
   tartan('复古红格', Color(0xffb42c33), Color(0xff304638));
 
-  const NotebookStyle(this.label, this.color, this.spine);
+  const NotebookStyle(this.label, this.color, this.spine)
+    : ink = const Color(0xff252436),
+      isSolid = false;
+
+  const NotebookStyle.solid(this.label, this.color, this.spine, this.ink)
+    : isSolid = true;
+
+  // A permanent draw per record, independent of list order, device and theme.
+  // Keep this palette stable even if the picker gains or reorders styles.
+  static NotebookStyle defaultFor(String recordId) {
+    const palette = [mistBlue, sage, oat, rose, lilac, midnight];
+    final bytes = sha256.convert(utf8.encode(recordId)).bytes;
+    return palette[(bytes[0] * 256 + bytes[1]) % palette.length];
+  }
 
   final String label;
   final Color color;
   final Color spine;
+  final Color ink;
+  final bool isSolid;
 }
 
 Future<NotebookStyle?> selectNotebookStyle(
   BuildContext context,
-  NotebookStyle? selected,
-) => showModalBottomSheet<NotebookStyle>(
+  NotebookStyle? selected, {
+  required NotebookStyle defaultStyle,
+}) => showModalBottomSheet<NotebookStyle>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
@@ -29,89 +59,141 @@ Future<NotebookStyle?> selectNotebookStyle(
   builder: (context) => SafeArea(
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          UiText('封面样式', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 18),
-          Wrap(
-            alignment: WrapAlignment.center,
-            runSpacing: 12,
-            spacing: 6,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final style in NotebookStyle.values)
-                Semantics(
-                  selected: selected == style,
-                  button: true,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => Navigator.pop(context, style),
-                    child: SizedBox(
-                      width: 98,
-                      child: Column(
-                        children: [
+              UiText(
+                '封面样式',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              for (final solid in [true, false]) ...[
+                SizedBox(height: solid ? 12 : 20),
+                UiText(
+                  solid ? '纯色' : '花纹',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, bounds) => Wrap(
+                    runSpacing: 12,
+                    children: [
+                      for (final style in NotebookStyle.values)
+                        if (style.isSolid == solid)
                           SizedBox(
-                            width: 78,
-                            height: 104,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                CustomPaint(painter: NotebookBinding(style)),
-                                const Align(
-                                  alignment: Alignment(.08, -.38),
-                                  child: SizedBox(
-                                    width: 42,
-                                    height: 23,
-                                    child: BookLabel(
-                                      child: Center(
-                                        child: Text(
-                                          '✦',
-                                          style: TextStyle(
-                                            color: Color(0xff38323a),
-                                            fontSize: 10,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                if (selected == style)
-                                  const Positioned(
-                                    right: 5,
-                                    top: 5,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        Icons.check_circle_rounded,
-                                        size: 20,
-                                        color: Color(0xff395784),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                            width: bounds.maxWidth / 3,
+                            child: _CoverChoice(
+                              style: style,
+                              selected: selected == style,
+                              isDefault: defaultStyle == style,
                             ),
                           ),
-                          const SizedBox(height: 5),
-                          UiText(
-                            style.label,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.labelMedium,
-                          ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
                 ),
+              ],
             ],
           ),
-        ],
+        ),
       ),
     ),
   ),
 );
+
+class _CoverChoice extends StatelessWidget {
+  const _CoverChoice({
+    required this.style,
+    required this.selected,
+    required this.isDefault,
+  });
+
+  final NotebookStyle style;
+  final bool selected;
+  final bool isDefault;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => Navigator.pop(context, style),
+        child: Column(
+          children: [
+            SizedBox(
+              width: 63,
+              height: 84,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(painter: NotebookBinding(style)),
+                  if (!style.isSolid)
+                    const Align(
+                      alignment: Alignment(.08, .56),
+                      child: SizedBox(
+                        width: 38,
+                        height: 20,
+                        child: BookLabel(
+                          child: Center(
+                            child: JovianIcon(
+                              Icons.stars_outlined,
+                              color: Color(0xff38323a),
+                              size: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (selected)
+                    const Positioned(
+                      right: 4,
+                      top: 4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.check_circle_rounded,
+                          size: 20,
+                          color: Color(0xff395784),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 5),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                UiText(
+                  style.label,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium,
+                ),
+                if (isDefault)
+                  UiText(
+                    '默认',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class BookLabel extends StatelessWidget {
   const BookLabel({super.key, required this.child});
@@ -268,6 +350,26 @@ class NotebookBinding extends CustomPainter {
             }
           }
         }
+      default:
+        // Keep the cover matte. Only the rounded spine and its fold catch light.
+        const hinge = Rect.fromLTWH(0, 0, 16, 212);
+        canvas.drawRect(
+          hinge,
+          Paint()
+            ..shader = LinearGradient(
+              colors: [
+                style.spine,
+                Color.lerp(style.color, Colors.white, .18)!,
+                style.color,
+                style.spine,
+                Color.lerp(style.color, Colors.white, .28)!,
+                style.color,
+              ],
+              stops: const [0, .24, .59, .74, .84, 1],
+            ).createShader(hinge),
+        );
+        canvas.restore();
+        return;
     }
     // Fine threads run through the fabric but stop at the cloth spine.
     if (style != NotebookStyle.stars) {

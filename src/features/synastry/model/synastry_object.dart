@@ -26,6 +26,7 @@ class SynastryObject extends SynastryTarget {
     this.material = '',
     this.brand = '',
     this.drawing,
+    this.recognizedName,
     super.photo,
   });
 
@@ -35,6 +36,8 @@ class SynastryObject extends SynastryTarget {
 
   final String color, material, brand;
   final LocalDoodle? drawing;
+  // A nickname can change without losing the original photo category.
+  final String? recognizedName;
   final DateTime? acquired;
 
   @override

@@ -43,8 +43,7 @@ class SynastryRelationshipPicker extends StatefulWidget {
 
 class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
     with SingleTickerProviderStateMixin {
-  // Preserve the narrow star rays under this lens, including on small dials.
-  static final _compassBlur = ui.ImageFilter.blur(sigmaX: .55, sigmaY: .55);
+  static final _compassBlur = ui.ImageFilter.blur(sigmaX: 2, sigmaY: 2);
 
   static const _icons = {
     SynastryRelationship.family: TabGlyphShape.family,
@@ -527,67 +526,108 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
     final diameter = radius * SynastryCompass.diameterRatio;
     final relation = _preview ?? widget.selected;
     final (ink, glow) = synastryConnectionColors(Theme.of(context), relation);
-    final border = SynastryCompassBorder(ink, glow, light, relation != null);
-    // The dock's frosted surface sits behind the needle. Only the face
-    // and its border scale, leaving the tap target and the star unchanged.
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        IgnorePointer(
+    final border = SynastryCompassBorder(ink, glow, relation != null);
+    final bezelSize = Size.square(diameter + 2 * SynastryCompassBorder.margin);
+    // Dragging across a relationship only previews it until release.
+    final hasSelection = widget.selected != null;
+    final label = hasSelection ? context.uiLabel('开始合盘') : '';
+    final labelColor = widget.onStart == null
+        ? synastryIris(dark)
+        : Color.lerp(ink, dark ? Colors.white : const Color(0xff162235), .55)!;
+    final face = FrostedGlass(
+      key: const ValueKey('synastry-compass-frost'),
+      blur: _compassBlur,
+      tintOpacity: dark ? .80 : .72,
+      borderRadius: const BorderRadius.all(Radius.circular(999)),
+      hasShadow: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: const [0, .35, .52, 1],
+            colors: dark
+                ? const [
+                    Color(0x50ffffff),
+                    Color(0x15ffffff),
+                    Color(0x00272c31),
+                    Color(0x30272c31),
+                  ]
+                : const [
+                    Color(0x96ffffff),
+                    Color(0x32ffffff),
+                    Color(0x00ffffff),
+                    Color(0x36e8edf0),
+                  ],
+          ),
+        ),
+      ),
+    );
+    // Keep the needle clear until it becomes the backdrop for the label.
+    final artwork = Opacity(
+      opacity: hasSelection ? (dark ? .36 : .32) : 1,
+      child: CustomPaint(
+        painter: SynastryCompass(dark),
+        child: Transform.rotate(
+          key: const ValueKey('synastry-relationship-needle'),
+          angle: angle + math.pi / 2,
           child: CustomPaint(
-            foregroundPainter: border,
-            child: Padding(
-              padding: const EdgeInsets.all(SynastryCompassBorder.margin),
-              child: SizedBox.square(
-                dimension: diameter,
-                child: AnimatedBuilder(
-                  animation: light,
-                  builder: (_, face) =>
-                      Transform.scale(scale: border.scale, child: face),
-                  child: FrostedGlass(
-                    key: const ValueKey('synastry-compass-frost'),
-                    blur: relation == null ? null : _compassBlur,
-                    tintOpacity: relation == null ? null : (dark ? .16 : .08),
-                    borderRadius: const BorderRadius.all(Radius.circular(999)),
-                    hasShadow: true,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: switch ((relation != null, dark)) {
-                            (true, false) => const [
-                              Color(0x35ffffff),
-                              Color(0x15e8edf0),
-                            ],
-                            (true, true) => const [
-                              Color(0x253d4347),
-                              Color(0x12272c31),
-                            ],
-                            (false, false) => const [
-                              Color(0xb3ffffff),
-                              Color(0x76e8edf0),
-                            ],
-                            (false, true) => const [
-                              Color(0x883d4347),
-                              Color(0x63272c31),
-                            ],
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            painter: SynastryCompassNeedle(
+              dark,
+              ink,
+              glow,
+              light,
+              relation != null,
             ),
           ),
         ),
+      ),
+    );
+    final title = FadeTransition(
+      opacity: reduceMotion || !widget.active
+          ? const AlwaysStoppedAnimation(1.0)
+          : light.drive(const SynastryStartPulse()),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: diameter * .12,
+          vertical: diameter * .25,
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            context.uiLanguage == InterfaceLanguage.chinese
+                ? '开始\n合盘'
+                : label.replaceFirst(' ', '\n'),
+            semanticsLabel: label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              height: 1.1,
+              letterSpacing: 1,
+              color: labelColor,
+              shadows: [
+                Shadow(
+                  color: dark ? const Color(0xcc141a22) : Colors.white,
+                  blurRadius: 3,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Stack(
+      alignment: Alignment.center,
+      children: [
         SizedBox.square(
           // Include the fingertip and palm without reaching any option.
           dimension: math.max(48.0, diameter * 1.36),
           child: ClipOval(
             child: Tooltip(
-              message: context.uiLabel('开始合盘'),
+              message: label,
+              excludeFromSemantics: true,
               child: TextButton(
                 key: const ValueKey('synastry-compass-start'),
                 onPressed: widget.onStart,
@@ -602,26 +642,19 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
                       overlayColor: glassFocusOverlay,
                       backgroundBuilder: useParentGlass,
                     ),
-                child: CustomPaint(
-                  painter: SynastryCompass(dark),
-                  child: Transform.rotate(
-                    key: const ValueKey('synastry-relationship-needle'),
-                    angle: angle + math.pi / 2,
-                    child: CustomPaint(
-                      size: Size.square(diameter),
-                      painter: SynastryCompassNeedle(
-                        dark,
-                        ink,
-                        glow,
-                        light,
-                        relation != null,
-                      ),
-                    ),
+                child: SizedBox.square(
+                  dimension: diameter,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [face, artwork, if (hasSelection) title],
                   ),
                 ),
               ),
             ),
           ),
+        ),
+        IgnorePointer(
+          child: CustomPaint(size: bezelSize, foregroundPainter: border),
         ),
         if (widget.active &&
             widget.onStart != null &&
@@ -630,7 +663,7 @@ class _SynastryRelationshipPickerState extends State<SynastryRelationshipPicker>
           IgnorePointer(
             child: CustomPaint(
               key: const ValueKey('synastry-compass-tap-cue'),
-              size: Size.square(diameter + 2 * SynastryCompassBorder.margin),
+              size: bezelSize,
               painter: SynastryTapCue(
                 Color.lerp(ink, const Color(0xff342538), dark ? .62 : .18)!,
                 light,

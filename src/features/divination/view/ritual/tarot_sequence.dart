@@ -11,9 +11,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart';
 import 'ritual_haptics.dart';
+import 'ritual_dialog.dart';
 import 'tarot_cut_stage.dart';
 import 'tarot_daylight.dart';
 import 'tarot_deck.dart';
+import 'tarot_parchment.dart';
 
 part 'tarot_motion.dart';
 part 'tarot_sequence_art.dart';
@@ -25,6 +27,7 @@ enum _Step { shuffle, cut, help, draw }
 /// Kept by the reading while the dialog is paused. Slots are the original
 /// indices expected by the reading service, even after rotating the wheel.
 class TarotSequenceState {
+  Offset? entryCenter;
   _Step _step = _Step.shuffle;
   _DeckMotion? _deck;
   List<int> _cuts = const [];
@@ -33,21 +36,8 @@ class TarotSequenceState {
   double _angle = 1.5 * math.pi + .09, _zoom = 1;
 }
 
-const _ink = Color(0xff302923);
-const _gold = Color(0xff967e49);
-const _paper = BoxDecoration(
-  gradient: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      Color(0xffefded5),
-      Color(0xfff1ebd9),
-      Color(0xfff2eddf),
-      Color(0xffecdfd1),
-    ],
-    stops: [0, .37, .62, 1],
-  ),
-);
+const _ink = Color(0xff30283e);
+const _indigo = Color(0xff605b92);
 const _instructions = ['选取第一张牌', '选取第二张牌', '选取第三张牌'];
 
 class TarotSequence extends StatefulWidget {
@@ -80,7 +70,9 @@ class TarotSequence extends StatefulWidget {
 class _TarotSequenceState extends State<TarotSequence>
     with TickerProviderStateMixin {
   TarotSequenceState get s => widget.state;
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  bool get _still =>
+      MediaQuery.disableAnimationsOf(context) ||
+      MediaQuery.accessibleNavigationOf(context);
   late final _deck = s._deck ??= _DeckMotion(
     math.max(1, widget.count),
     widget.seed,
@@ -98,6 +90,10 @@ class _TarotSequenceState extends State<TarotSequence>
       )..addStatusListener((status) {
         if (status == AnimationStatus.dismissed && _flying != null) _land();
       });
+  // Fade the wheel alone so the paper stays continuous under the header.
+  late final _wheelOpacity = ReverseAnimation(
+    _lift.drive(CurveTween(curve: _liftToCenter)),
+  );
   late final AnimationController _glide =
       AnimationController(
         vsync: this,
@@ -160,6 +156,16 @@ class _TarotSequenceState extends State<TarotSequence>
 
   void _acceptGuide() => _guidePending = false;
 
+  // Let the question and toolbar disappear before their replacements arrive.
+  // The moving deck stays visible as the landing page fades into the paper.
+  late final _dealHeading = _motion.drive(
+    CurveTween(curve: const Interval(.27, .46, curve: Curves.easeOut)),
+  );
+  Animation<double> get _headingOpacity =>
+      _move == _Move.deal && s.entryCenter != null
+      ? _dealHeading
+      : kAlwaysCompleteAnimation;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -174,6 +180,7 @@ class _TarotSequenceState extends State<TarotSequence>
         tarotBackImage,
         createLocalImageConfiguration(context),
         daylight: !dark,
+        cool: true,
       );
     }
     if (!_started) {
@@ -268,7 +275,8 @@ class _TarotSequenceState extends State<TarotSequence>
   void _start(int id, Offset p, _Layout l) {
     if (widget.blocked || !_visible) return;
     if (!_ready && !(_move == _Move.coast && widget.active)) return;
-    if (l.toDeck(p).distance > .57) return;
+    // Accept contact just outside the cards on the narrower dialog table.
+    if (l.toDeck(p).distance > .60) return;
     setState(() {
       _motion.stop();
       _move = _Move.idle;
@@ -537,12 +545,12 @@ class _TarotSequenceState extends State<TarotSequence>
             s._cuts = piles;
           },
         ),
-        _preparationHeading(l, title: '切牌', hint: hint),
+        _tableHint(l, hint: hint),
         if (_phase.canCut)
           _centered(
             l,
-            _phase == TarotCutPhase.done ? .837 : .908,
-            .08,
+            _phase == TarotCutPhase.done ? .82 : .908,
+            .10,
             TextButton.icon(
               key: const ValueKey('tarot-auto-cut'),
               style: TextButton.styleFrom(foregroundColor: l.accent),
@@ -599,10 +607,8 @@ class _TarotSequenceState extends State<TarotSequence>
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (guide) _shuffleLight(l),
         if (wash)
           Semantics(
-            // Retain the listener when the light behind it is removed mid-drag.
             key: const ValueKey('tarot-preparation-surface'),
             button: true,
             label: context.uiLabel('在牌堆上画圈洗牌'),
@@ -618,34 +624,29 @@ class _TarotSequenceState extends State<TarotSequence>
             ),
           )
         else if (s._step == _Step.draw)
-          _wheel(l, held, art),
+          _wheel(l, held, FadeTransition(opacity: _wheelOpacity, child: art)),
         if (wash)
-          _preparationHeading(
+          _tableHint(
             l,
-            title: '洗牌',
             hint: '在牌堆上画圈洗牌',
-            showSpread: !guide,
+            opacity: _headingOpacity,
+            showSpread: !_guidePending,
           )
         else if (!flying)
-          _preparationHeading(
-            l,
-            title: '请抽取三张塔罗牌',
-            hint: title,
-            excludeSemantics: true,
-          ),
+          _tableHint(l, hint: title, excludeSemantics: true),
         if (guide)
           _ShuffleGuide(layout: l, onClose: () => setState(_acceptGuide))
-        else if (wash && !gathering) ...[
+        else if (wash && !gathering && _move != _Move.deal) ...[
           _centered(
             l,
-            .84,
-            .064,
+            .82,
+            .10,
             InkWell(
               key: const ValueKey('tarot-repeat'),
               onTap: ready ? _again : null,
               customBorder: const StadiumBorder(),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                padding: const EdgeInsets.all(6),
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
                     shape: StadiumBorder(
@@ -656,9 +657,9 @@ class _TarotSequenceState extends State<TarotSequence>
                     ),
                   ),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: l.w * .031,
-                      vertical: l.w * .011,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -666,15 +667,12 @@ class _TarotSequenceState extends State<TarotSequence>
                         JovianIcon(
                           Icons.touch_app_outlined,
                           color: l.accent,
-                          size: l.w * .04,
+                          size: 16,
                         ),
                         const SizedBox(width: 4),
                         UiText(
                           '再次洗牌',
-                          style: TextStyle(
-                            color: l.accent,
-                            fontSize: l.w * .033,
-                          ),
+                          style: TextStyle(color: l.accent, fontSize: 14),
                         ),
                       ],
                     ),
@@ -698,83 +696,69 @@ class _TarotSequenceState extends State<TarotSequence>
 
   @override
   Widget build(BuildContext context) {
-    final preparing = s._step == _Step.shuffle || s._step == _Step.cut;
     final night = _dark == true;
-    return AnimatedContainer(
-      duration: Duration(milliseconds: _still ? 0 : 240),
-      decoration: night ? _shuffleTable : _paper,
-      child: SafeArea(
-        bottom: preparing,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                final l = _Layout(
-                  bounds.biggest,
-                  math.max(1, widget.count),
-                  s._angle,
-                  s._zoom,
-                  s._order,
-                  night,
-                );
-                return TickerMode(
-                  enabled: widget.active,
-                  child: Stack(
-                    key: const ValueKey('guide-ritual-surface'),
-                    fit: StackFit.expand,
-                    clipBehavior: Clip.hardEdge,
-                    children: [
-                      _table(l),
-                      Positioned(
-                        left: 4,
-                        top: 4,
-                        child: Tooltip(
-                          message: context.uiLabel('暂停仪式'),
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: InkResponse(
-                              radius: 20,
-                              onTap: () {
-                                _shuffleHaptics.stop();
-                                widget.pause();
-                              },
-                              child: JovianIcon(
-                                Icons.close,
-                                color: l.ink,
-                                size: l.w * .054,
-                              ),
-                            ),
-                          ),
+    final title = switch (s._step) {
+      _Step.shuffle => '洗牌',
+      _Step.cut => '切牌',
+      _Step.help || _Step.draw => '请抽取三张塔罗牌',
+    };
+    return RitualDialog(
+      title: title,
+      titleOpacity: _headingOpacity,
+      closeLabel: '暂停仪式',
+      onClose: () {
+        _shuffleHaptics.stop();
+        widget.pause();
+      },
+      background: TarotParchment(night: night),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final entry = s.entryCenter;
+          final l = _Layout(
+            bounds.biggest,
+            math.max(1, widget.count),
+            s._angle,
+            s._zoom,
+            s._order,
+            night,
+            // Resolve at paint time, once the dialog has been positioned.
+            entry == null
+                ? null
+                : () => (context.findRenderObject() as RenderBox).globalToLocal(
+                    entry,
+                  ),
+          );
+          return TickerMode(
+            enabled: widget.active,
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.hardEdge,
+              children: [
+                _table(l),
+                if (widget.notices.isNotEmpty)
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Material(
+                      color: TarotParchment.baseColor(night),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: widget.notices,
                         ),
                       ),
-                      if (widget.notices.isNotEmpty)
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Material(
-                            color: Theme.of(context).colorScheme.surface,
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: widget.notices,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (s._step == _Step.help)
-                        _Help(
-                          layout: l,
-                          state: s,
-                          onClose: _closeHelp,
-                          onChange: () => setState(() {}),
-                        ),
-                    ],
+                    ),
                   ),
-                );
-              },
+                if (s._step == _Step.help)
+                  _Help(
+                    layout: l,
+                    state: s,
+                    onClose: _closeHelp,
+                    onChange: () => setState(() {}),
+                  ),
+              ],
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

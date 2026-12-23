@@ -177,6 +177,11 @@ void main() {
         const ValueKey('destiny-scrolling-title'),
       );
       expect(find.widgetWithText(AppBar, '今日运势'), findsNothing);
+      final title = find.descendant(
+        of: scrollingTitle,
+        matching: find.byType(Text),
+      );
+      expect(tester.widget<Text>(title).style?.fontSize, 20);
       expect(tester.getCenter(scrollingTitle).dx, closeTo(160, 1));
       expect(find.byTooltip('关闭动效'), findsNothing);
       expect(find.text('开始解读'), findsNothing);
@@ -1001,7 +1006,7 @@ void main() {
       await tester.pump();
       await tester.tap(chart);
       await tester.pump();
-      final edit = find.widgetWithText(TextButton, '填写出生资料');
+      final edit = find.widgetWithText(TextButton, '修改信息');
       await tester.ensureVisible(edit);
       await tester.pump();
       await tester.tap(edit);
@@ -1041,7 +1046,10 @@ void _expectModuleTitle(WidgetTester tester, String label) {
   final scale =
       MediaQuery.sizeOf(tester.element(bar)).width.clamp(0, 460) / 576;
   expect(tester.widget<AppBar>(bar).toolbarHeight, closeTo(64 * scale, .01));
-  expect(tester.widget<Text>(title).style?.fontSize, closeTo(26 * scale, .01));
+  expect(
+    tester.widget<Text>(title).style?.fontSize,
+    closeTo(26 * scale + 2, .01),
+  );
 }
 
 int _selection(WidgetTester tester) =>

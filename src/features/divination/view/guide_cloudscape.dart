@@ -40,12 +40,12 @@ extension _Cloudscape on GuideWeatherPainter {
       c.scale(radius, radius * scale * (ceiling ? -1 : 1));
       final color = ceiling
           ? (_dim
-                ? const Color(0xff010e27)
+                ? const Color(0xff101426)
                 : thunder
-                ? const Color(0xff22284c)
+                ? const Color(0xff2c3046)
                 : gray
-                ? const Color(0xff465872)
-                : const Color(0xff5f7a9f))
+                ? const Color(0xff505b70)
+                : const Color(0xff71819a))
           : tint;
       final a = alpha * (ceiling ? 1 : depth);
       c.drawPath(

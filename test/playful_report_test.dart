@@ -1,6 +1,10 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import '../src/features/synastry/model/playful_badge.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
+import '../src/features/synastry/control/local_capture.dart';
 import '../src/features/synastry/model/local_art.dart';
 import '../src/features/synastry/model/playful_archive.dart';
 import '../src/features/synastry/model/playful_rarity.dart';
@@ -32,9 +36,281 @@ void returnPhoto(WidgetTester tester) {
   );
 }
 
+void expectPaperSeal(WidgetTester tester, {double side = 80}) {
+  final paper = tester.renderObject<RenderBox>(
+    find.byKey(const ValueKey('playful-report-art')),
+  );
+  final stamp = tester.renderObject<RenderBox>(
+    find.byKey(const ValueKey('playful-rarity-stamp')),
+  );
+  final rect = MatrixUtils.transformRect(
+    stamp.getTransformTo(paper),
+    Offset.zero & stamp.size,
+  );
+  final slip = tester.renderObject<RenderBox>(
+    find.byKey(const ValueKey('playful-report-slip')),
+  );
+  final label = MatrixUtils.transformRect(
+    slip.getTransformTo(paper),
+    Offset.zero & slip.size,
+  );
+  expect(rect.bottom, closeTo(side / 3, .01));
+  expect(paper.size.width - rect.center.dx, closeTo(38, .01));
+  expect(rect.overlaps(label), isTrue);
+  expect(rect.center.dx, greaterThan(label.right));
+  expect(rect.center.dy, lessThan(0));
+  expect(rect.width, closeTo(side, .01));
+  expect(rect.height, closeTo(side, .01));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    // A widget host has no native player. Exercise the silent fallback.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('xyz.luan/audioplayers.global/events'),
+          (_) async => null,
+        );
+  });
+
+  test(
+    'a reissue always changes both draws and legacy roles retain their seal',
+    () {
+      expect(StaffPalette.values, hasLength(10));
+      expect(StaffStamp.values.map((s) => s.label).toSet(), hasLength(10));
+      final report = localReport(
+        '水杯',
+        LocalDoodle(
+          color: Uint8List(0),
+          seed: 42,
+          suggestion: null,
+          segmented: true,
+          wide: false,
+        ),
+      );
+      final raw = PlayfulEntry.create('小可', report: report).toJson();
+      for (final (i, palette) in StaffPalette.values.indexed) {
+        final stamp = StaffStamp.values[i];
+        raw['badgePalette'] = palette.name;
+        raw['badgeStamp'] = stamp.name;
+        final design = PlayfulEntry.parse(raw)!.staffDesign;
+        expect(design, (palette: palette, stamp: stamp));
+        final next = drawStaffDesign(previous: design);
+        expect(next.palette, isNot(design.palette));
+        expect(next.stamp, isNot(design.stamp));
+      }
+      raw
+        ..remove('badgePalette')
+        ..remove('badgeStamp');
+      for (final reply in report.replies) {
+        raw['role'] = reply.label;
+        final old = PlayfulEntry.parse(raw)!;
+        expect(old.issuedBadge!.role, reply.label);
+        expect(old.staffDesign.palette, StaffPalette.mint);
+        expect(old.staffDesign.stamp.label, reply.stamp);
+      }
+    },
+  );
+
+  test('only a round silhouette supports a ball, and ears require a toy', () {
+    LocalDoodle shape(bool round, {String? hint, bool segmented = true}) {
+      final pixels = Uint8List(96 * 96 * 4);
+      for (var y = 0; y < 96; y++) {
+        for (var x = 0; x < 96; x++) {
+          final dx = x - 48, dy = y - 48;
+          final inside = round
+              ? dx * dx + dy * dy < 39 * 39
+              : y > 5 && y < 91 && dx.abs() < (y < 26 ? 10 : 23);
+          if (inside) pixels[(y * 96 + x) * 4 + 3] = 255;
+        }
+      }
+      return LocalDoodle(
+        color: Uint8List(0),
+        suggestion: hint,
+        seed: 7,
+        segmented: segmented,
+        wide: false,
+        analysis: analyzeDrawingPixels(pixels, 96, 96),
+      );
+    }
+
+    final tall = shape(false), disk = shape(true);
+    expect(resolveObjectName(tall, '乒乓球'), isNot('乒乓球'));
+    expect(resolveObjectName(tall, '玩偶'), '长耳兔玩偶');
+    expect(resolveObjectName(tall, '水瓶'), '水瓶');
+    expect(resolveObjectName(disk, '乒乓球'), '乒乓球');
+    expect(resolveObjectName(disk, '玩偶'), '玩偶');
+    expect(resolveObjectName(shape(false, hint: '水杯'), '玩偶'), '水杯');
+    expect(resolveObjectName(shape(false, segmented: false), '漫画书'), '表情包');
+  });
+
+  test(
+    'photo subjects, nicknames and specific corrections choose relevant stories',
+    () {
+      final art = LocalDoodle(
+        color: Uint8List(0),
+        suggestion: '玩偶',
+        seed: 42,
+        segmented: true,
+        wide: false,
+      );
+      final pet = localReport('团团', art, recognized: '仓鼠', meterSeed: 1);
+      expect(pet.title, '原地千里');
+      expect(pet.lines, contains(contains('团团')));
+      expect(
+        pet.meters,
+        everyElement(isIn(['囤粮天分', '夜班出勤', '跑轮热情', '腮帮容量', '开饭默契', '作息重叠'])),
+      );
+      final saved = PlayfulEntry.create('小可', report: pet);
+      final entry = PlayfulEntry.parse(saved.toJson())!;
+      final again = entry.fullReport(art.color);
+      expect(again.title, pet.title);
+      expect(again.note, pet.note);
+      expect(again.lines, pet.lines);
+      expect(again.meters, pet.meters);
+      expect(again.outcomes.first.values, pet.outcomes.first.values);
+      expect(again.insight, pet.insight);
+      expect(entry.staffRole, pet.replies.first);
+      for (final (name, recognized, job) in [
+        ('小葵', '水杯', '追光小队长'),
+        ('耳机包', null, '物证管理员'),
+        ('毛绒小熊', null, '拥抱质检员'),
+        ('冰美式咖啡', null, '灵魂唤醒师'),
+        ('团团', null, '拥抱质检员'),
+        ('青柠味薯片', null, '袋口守门员'),
+      ]) {
+        final r = localReport(name, art, recognized: recognized, meterSeed: 0);
+        expect(r.replies.first.label, job);
+      }
+    },
+  );
+
+  test(
+    'each topic rotates in full with stable, distinct dialogue and scores',
+    () {
+      final art = LocalDoodle(
+        color: Uint8List(0),
+        suggestion: null,
+        seed: 71,
+        segmented: true,
+        wide: true,
+      );
+      final allTitles = <String>{};
+      for (final (name, count) in [
+        ('神秘搭子', 12),
+        ('向日葵', 4),
+        ('毛绒玩具', 4),
+        ('表情包', 7),
+        for (final name in [
+          '鼠标',
+          '耳机',
+          '键盘',
+          '咖啡',
+          '奶茶',
+          '水杯',
+          '手机',
+          '充电线',
+          '电脑',
+          '枕头',
+          '书',
+          '猫',
+          '背包',
+          '雨伞',
+          '眼镜',
+          '口红',
+          '相机',
+          '钢笔',
+          '饼干',
+          '运动鞋',
+          '仓鼠',
+          '薯片',
+          '茉莉清抹',
+          '玩偶陈列',
+          '长耳兔玩偶',
+          '印花',
+          '周边货架',
+          '运动球',
+          '汽车',
+          '卡带',
+          '闺蜜合照',
+          '气球',
+          '时钟',
+          '发夹',
+          '卫衣',
+          '吉他',
+          '球拍',
+          '钥匙',
+          '吉祥物',
+          '摆件',
+          '碗',
+        ])
+          (name, 3),
+      ]) {
+        final seen = <String>{};
+        final lines = <String>{};
+        var previous = <String>{};
+        for (var i = 0; i < count; i++) {
+          final r = localReport(name, art);
+          expect(seen.add(r.title), isTrue, reason: name);
+          expect(allTitles.add(r.title), isTrue, reason: '$name / ${r.title}');
+          expect(lines.add(r.lines.first), isTrue);
+          expect(r.lines.toSet(), hasLength(8));
+          expect(r.hook, contains(r.replies.first.label));
+          expect(r.question, contains(r.replies.first.label));
+          final jobs = r.replies.map((o) => o.label).toSet();
+          expect(jobs, hasLength(3));
+          expect(jobs.intersection(previous), isEmpty, reason: name);
+          expect(jobs, isNot(contains('带薪躺平官')));
+          expect(jobs, isNot(contains('下班提醒员')));
+          previous = jobs;
+          final next = otherStaffRoles(r, r.replies, r.replies.first.label);
+          expect(next.map((r) => r.label).toSet(), hasLength(3));
+          for (final role in next) {
+            expect(jobs, isNot(contains(role.label)));
+            final record = PlayfulEntry.create('我', report: r).toJson()
+              ..['role'] = role.label;
+            expect(PlayfulEntry.parse(record)!.staffRole, role);
+          }
+          expect(r.meters.toSet(), hasLength(3));
+          expect(r.outcomes.map((s) => s.setup).toSet(), hasLength(3));
+          for (final outcome in r.outcomes) {
+            expect(outcome.values, everyElement(inInclusiveRange(1, 100)));
+          }
+          final restored = PlayfulEntry.parse(
+            PlayfulEntry.create('我', report: r).toJson(),
+          )!.fullReport(art.png);
+          expect(restored.lines, r.lines);
+          expect(restored.replies, r.replies);
+          expect(restored.question, r.question);
+          expect(restored.title, r.title);
+          expect(restored.outcomes.first.punch, r.outcomes.first.punch);
+        }
+        expect(localReport(name, art).title, isNot(seen.last));
+      }
+    },
+  );
+
+  test(
+    'previous archives keep the original story even when the new vocabulary matches',
+    () {
+      final art = LocalDoodle(
+        color: Uint8List(0),
+        suggestion: null,
+        seed: 1,
+        segmented: true,
+        wide: true,
+      );
+      final old = PlayfulEntry.create(
+        '我',
+        report: localReport('雏菊', art, legacyStory: true, meterSeed: 15),
+      ).toJson()..remove('story');
+      final saved = PlayfulEntry.parse(old)!;
+      expect(saved.fullReport(art.png).title, '物证确凿');
+      expect(saved.staffRole!.label, '搬迁办主任');
+    },
+  );
 
   test(
     'plain color, color panels, repeats and intricate multicolor patterns rank in order',
@@ -52,15 +328,28 @@ void main() {
         return classifyDrawingRarity(data, 96, 96);
       }
 
-      expect(grade((x, y) => inks.first), PlayfulRarity.r);
+      expect(PlayfulRarity.values.map((g) => g.label), [
+        'N',
+        'R',
+        'SR',
+        'SSR',
+        'UR',
+      ]);
+      expect(grade((x, y) => inks.first), PlayfulRarity.n);
       expect(
         grade(
           (x, y) => x > 26 && x < 70 && y > 8 && y < 80 ? 0x303030 : 0xffffff,
         ),
-        PlayfulRarity.r,
+        PlayfulRarity.n,
       );
+      expect(grade((x, y) => inks[(x ~/ 7 + y ~/ 7) % 2]), PlayfulRarity.r);
+      expect(grade((x, y) => inks[(x ~/ 5 + y ~/ 5) % 2]), PlayfulRarity.sr);
       expect(
         grade((x, y) => x ~/ 2 % 2 == 0 ? 0xffffff : 0x222222),
+        PlayfulRarity.sr,
+      );
+      expect(
+        grade((x, y) => x.isEven ? 0xffffff : 0x222222),
         PlayfulRarity.ssr,
       );
       expect(grade((x, y) => inks[x ~/ 32]), PlayfulRarity.sr);
@@ -114,6 +403,11 @@ void main() {
       expect(replay.meters, report.meters);
       expect(replay.outcomes.first.values, report.outcomes.first.values);
       expect(replay.drawing!.rarity, PlayfulRarity.sr);
+      final normal = entry.toJson()..['rarity'] = 'n';
+      expect(
+        PlayfulEntry.parse(normal)!.fullReport(art.png).drawing!.rarity,
+        PlayfulRarity.n,
+      );
       final variants = {
         for (var i = 0; i < 12; i++)
           localReport('薯片', art, meterSeed: i).meters.join('/'),
@@ -127,10 +421,13 @@ void main() {
       expect(previous.outcomes.first.values, [100, 93, 0]);
       expect(replay.lines, report.lines);
       expect(replay.drawing!.png, orderedEquals(art.color));
-      expect(PlayfulEntry.parse(old)!.staffRole, report.replies.first);
+      expect(PlayfulEntry.parse(old)!.staffRole!.label, '袋口守门员');
+      old['role'] = '带薪躺平官';
+      expect(PlayfulEntry.parse(old)!.staffRole!.footer, '躺平也算全勤');
       final duplicate = PlayfulEntry.create('小可', report: report);
       await store.add(duplicate, art.color);
-      await store.assignRole(entry.id, report.replies[1].label);
+      final issue = (role: report.replies[1].label, design: drawStaffDesign());
+      await store.issueBadge(entry.id, issue);
       final unaffected = (await reopened.read()).singleWhere(
         (e) => e.id == duplicate.id,
       );
@@ -140,11 +437,23 @@ void main() {
         (e) => e.id == entry.id,
       );
       expect(issued.staffRole, report.replies[1]);
+      expect(issued.issuedBadge, issue);
+      final newIssue = (
+        role: issue.role,
+        design: drawStaffDesign(previous: issue.design),
+      );
+      await store.issueBadge(entry.id, newIssue);
+      expect(
+        (await reopened.read())
+            .singleWhere((e) => e.id == entry.id)
+            .issuedBadge,
+        newIssue,
+      );
       expect(issued.staffNumber, entry.staffNumber);
       expect(issued.staffNumber, matches(RegExp(r'^\d{4}$')));
       expect((await reopened.image(entry.id)), orderedEquals(art.color));
       await reopened.remove(entry.id);
-      await store.assignRole(entry.id, report.replies.last.label);
+      await store.issueBadge(entry.id, issue);
       expect((await store.read()).single.name, '鼠标');
       expect(dir.listSync(recursive: true).whereType<File>(), isEmpty);
     },
@@ -272,6 +581,7 @@ void main() {
     expect(panel.left, greaterThan(16));
     expect(panel.top, greaterThan(48));
     expect(find.text('分享').hitTestable(), findsOneWidget);
+    expect(find.text('签发').hitTestable(), findsOneWidget);
     await tap(find.text('合盘解读'));
     expect(find.text('相处建议'), findsOneWidget);
     expect(tester.getRect(report), panel);
@@ -279,10 +589,42 @@ void main() {
       tester.widget<PlayfulReport>(find.byType(PlayfulReport)).report.partner,
       '小水杯',
     );
+    final options = tester.widget<PlayfulReport>(report).report.replies;
     await tap(find.text('签发'));
-    await tap(find.text('带薪躺平官'));
+    for (final option in options) {
+      expect(find.text(option.label), findsOneWidget);
+    }
+    await tap(find.text(options[1].label));
     final badge = find.byType(PlayfulStaffBadge);
-    final number = tester.widget<PlayfulStaffBadge>(badge).number;
+    final firstBadge = tester.widget<PlayfulStaffBadge>(badge);
+    final number = firstBadge.number;
+    final backdrop = find.byType(PlayfulBadgeBackdrop);
+    expect(backdrop, findsNothing);
+    final capture = find
+        .ancestor(of: badge, matching: find.byType(RepaintBoundary))
+        .first;
+    final boundary = tester.renderObject<RenderRepaintBoundary>(capture);
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      try {
+        final pixels = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        int alpha(double x, double y) => pixels.getUint8(
+          4 *
+                  ((image.height * y).floor() * image.width +
+                      (image.width * x).floor()) +
+              3,
+        );
+        expect(alpha(.12, .1), 0); // Upper stationery pattern must not leak.
+        expect(alpha(.5, .05), 255); // Lanyard.
+        expect(alpha(.5, .17), 0); // Centre of the metal loop.
+        expect(alpha(.4, .6), 255); // Card face.
+        expect(alpha(.02, .6), 0);
+      } finally {
+        image.dispose();
+      }
+    });
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tap(find.text('返回趣味合盘'));
@@ -291,8 +633,10 @@ void main() {
     await tap(find.byTooltip('合盘记录'));
     expect(find.text('小水杯'), findsOneWidget);
     expect(badge, findsOneWidget);
-    expect(find.text('在岗'), findsOneWidget);
-    expect(find.text('带薪躺平官'), findsOneWidget);
+    expect(backdrop, findsOneWidget);
+    expect(tester.widget<PlayfulStaffBadge>(badge).design, firstBadge.design);
+    expect(find.text(firstBadge.stamp), findsOneWidget);
+    expect(find.text(options[1].label), findsOneWidget);
     expect(find.text(number), findsOneWidget);
     for (final s in playfulSamples) {
       expect(find.text(s.partner), findsNothing);
@@ -300,14 +644,29 @@ void main() {
     await tap(find.text('小水杯'));
     expect(tester.getSize(report), const Size(390, 844));
     expect(tester.getRect(glass), tester.getRect(report));
-    await tap(find.text('签发'));
-    await tap(find.text('下班提醒员'));
-    expect(find.text('职位未能同步到合盘记录，请重试'), findsNothing);
+    await tap(find.text('查看'));
+    expect(tester.widget<PlayfulStaffBadge>(badge).design, firstBadge.design);
+    await tap(find.text('换个职位'));
+    for (final option in options) {
+      expect(find.text(option.label), findsNothing);
+    }
+    final alternatives = find.ancestor(
+      of: find.byKey(const ValueKey('staff-option')),
+      matching: find.byType(OutlinedButton),
+    );
+    expect(alternatives, findsNWidgets(3));
+    await tap(alternatives.last);
+    final secondBadge = tester.widget<PlayfulStaffBadge>(badge);
+    expect(secondBadge.design.palette, isNot(firstBadge.design.palette));
+    expect(secondBadge.stamp, isNot(firstBadge.stamp));
+    expect(find.text('工牌未能同步到合盘记录，请重试'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tap(find.text('返回合盘记录'));
-    expect(find.text('下班提醒员'), findsOneWidget);
-    expect(find.text('早退'), findsOneWidget);
+    expect(find.text(secondBadge.role), findsOneWidget);
+    expect(tester.widget<PlayfulStaffBadge>(badge).footer, secondBadge.footer);
+    expect(tester.widget<PlayfulStaffBadge>(badge).design, secondBadge.design);
+    expect(find.text(secondBadge.stamp), findsOneWidget);
     expect(find.text(number), findsOneWidget);
     await tap(find.byTooltip('搜索合盘记录'));
     await tester.enterText(find.byType(TextField), '水杯');
@@ -450,7 +809,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
-  testWidgets('the photo is centered with each grade inside its upper right', (
+  testWidgets('every grade bridges the blue slip, grid and white print', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -467,6 +826,7 @@ void main() {
         color: png,
         suggestion: null,
         seed: rank == PlayfulRarity.sr ? 23 : 42,
+        analysis: analyzeDrawingPixels(Uint8List(96 * 96 * 4), 96, 96),
         segmented: true,
         wide: true,
         rarity: rank,
@@ -489,24 +849,28 @@ void main() {
       final photo = tester.getRect(art);
       final memo = tester.getRect(find.byKey(const ValueKey('playful-speech')));
       final frame = tester.renderObject<RenderBox>(art);
-      final imprint = tester.renderObject<RenderBox>(stamp);
-      final local = MatrixUtils.transformRect(
-        imprint.getTransformTo(frame),
-        Offset.zero & imprint.size,
+      final stage = tester.getSize(
+        find.byKey(const ValueKey('playful-illustration')),
       );
-      expect(local.left, greaterThan(0));
-      expect(local.top, greaterThan(0));
-      expect(local.right, lessThan(frame.size.width));
-      expect(local.bottom, lessThan(frame.size.height / 2));
+      expect(frame.size.height, greaterThan(stage.height * .95));
+      expectPaperSeal(tester);
       expect(seal.center.dx, greaterThan(photo.center.dx));
       final page = tester.getRect(find.byType(PlayfulReport));
       expect(photo.center.dx, closeTo(page.center.dx, 2));
-      expect(photo.width, greaterThan(page.width * .5));
-      if (rank == PlayfulRarity.ssr) {
-        expect(local.width, greaterThanOrEqualTo(frame.size.width * .5));
-      }
+      expect(photo.width, greaterThan(page.width * .72));
+      final image = find.descendant(of: art, matching: find.byType(Image));
+      expect(tester.getSize(image).width, greaterThan(frame.size.width * .95));
+      expect(tester.getSize(image).height, greaterThan(frame.size.height * .9));
+      final print = tester.renderObject<RenderBox>(image);
+      expect(print.getTransformTo(frame).getMaxScaleOnAxis(), greaterThan(1.1));
+      final decoration =
+          tester.widget<DecoratedBox>(stamp).decoration as BoxDecoration;
+      expect(
+        decoration.image!.image,
+        AssetImage('src/features/synastry/assets/wax-${rank.name}.png'),
+      );
       expect(seal.overlaps(title), isFalse);
-      expect(seal.bottom, lessThan(memo.top));
+      expect(seal.overlaps(memo), isFalse);
       expect(
         seal.bottom,
         lessThan(tester.getRect(find.text(sample.outcomes.first.setup)).top),
@@ -517,6 +881,467 @@ void main() {
       expect(tester.getRect(stamp), seal);
     }
   });
+  testWidgets(
+    'full photos keep their edges and long dialogue wraps on the side',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final drawing = LocalDoodle(
+        color: File(
+          'src/features/synastry/assets/jasmine.png',
+        ).readAsBytesSync(),
+        suggestion: null,
+        seed: 42,
+        segmented: false,
+        wide: false,
+        rarity: PlayfulRarity.ssr,
+      );
+      final sample = localReport('一个很长很长的名', drawing, meterSeed: 42);
+      await tester.pumpWidget(MaterialApp(home: PlayfulReport(report: sample)));
+      await tester.pumpAndSettle();
+      final art = find.byKey(const ValueKey('playful-report-art'));
+      final image = find.descendant(of: art, matching: find.byType(Image));
+      final photo = tester.widget<Image>(image);
+      expect(photo.fit, BoxFit.contain);
+      expect(photo.alignment, Alignment.center);
+      expect(tester.getRect(image), tester.getRect(art));
+      final bubble = find.byKey(const ValueKey('playful-speech'));
+      final hint = find.text('戳我换一句');
+      final fixedHint = tester.getCenter(hint);
+      for (final line in sample.lines) {
+        final memo = tester.getRect(bubble);
+        final caption = tester.getRect(find.text(line));
+        expect(memo.contains(caption.topLeft), isTrue);
+        expect(memo.contains(caption.bottomRight), isTrue);
+        expect(memo.center.dx, greaterThan(tester.getCenter(art).dx));
+        expect((tester.getCenter(hint) - fixedHint).distance, lessThan(.01));
+        await tester.tap(hint);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'expression hints help unnamed drawings without overriding the subject',
+    () {
+      final pixels = Uint8List(96 * 96 * 4)..fillRange(0, 96 * 96 * 4, 255);
+      void dot(int x, int y, int side) {
+        for (var i = 0; i < side; i++) {
+          for (var j = 0; j < side; j++) {
+            pixels.setAll(((y + i) * 96 + x + j) * 4, [55, 40, 35, 255]);
+          }
+        }
+      }
+
+      dot(30, 40, 6);
+      dot(60, 40, 6);
+      expect(analyzeDrawingPixels(pixels, 96, 96).expression, isNull);
+      dot(46, 52, 4);
+      final analysis = analyzeDrawingPixels(pixels, 96, 96);
+      expect(analysis.expression!.contains(const Offset(.5, .56)), isTrue);
+      final art = LocalDoodle(
+        color: Uint8List(0),
+        suggestion: null,
+        seed: 19,
+        wide: true,
+        segmented: true,
+        analysis: analysis,
+      );
+      expect(
+        localReport('神秘搭子', art, meterSeed: 0).replies.first.label,
+        '对视冠军',
+      );
+      expect(
+        localReport(
+          '神秘搭子',
+          art,
+          recognized: '玩偶',
+          meterSeed: 0,
+        ).replies.first.label,
+        '拥抱质检员',
+      );
+      expect(
+        localReport(
+          '鼠标',
+          art,
+          recognized: '玩偶',
+          meterSeed: 0,
+        ).replies.first.label,
+        '首席背锅侠',
+      );
+    },
+  );
+
+  testWidgets('badge uses the limiting axis and includes detached fine marks', (
+    tester,
+  ) async {
+    final pixels = Uint8List(96 * 96 * 4)..fillRange(0, 96 * 96 * 4, 255);
+    for (var y = 27; y < 68; y++) {
+      for (var x = 30; x < 68; x++) {
+        pixels.setAll((y * 96 + x) * 4, [170, 25, 50, 255]);
+      }
+    }
+    pixels.setAll((15 * 96 + 22) * 4, [35, 20, 10, 255]);
+    final png = File(
+      'src/features/synastry/assets/chips.png',
+    ).readAsBytesSync();
+    for (final size in const [Size(720, 1110), Size(1120, 690)]) {
+      final analysis = analyzeDrawingPixels(pixels, 96, 96, size: size);
+      final ink = analysis.inkBounds;
+      expect(ink.contains(const Offset(22 / 96, 15 / 96)), isTrue);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 105,
+              height: 109,
+              child: PlayfulBadgePortrait(
+                initial: analysis,
+                image: Image.memory(png, fit: BoxFit.contain),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final frame = tester
+          .getRect(find.byType(PlayfulBadgePortrait))
+          .deflate(3);
+      final view = tester.getRect(find.byType(Image));
+      final photo = Alignment.center.inscribe(
+        applyBoxFit(BoxFit.contain, size, view.size).destination,
+        view,
+      );
+      final content = Rect.fromLTWH(
+        photo.left + ink.left * photo.width,
+        photo.top + ink.top * photo.height,
+        ink.width * photo.width,
+        ink.height * photo.height,
+      );
+      expect((content.center - frame.center).distance, lessThan(.01));
+      expect(frame.inflate(.01).contains(content.topLeft), isTrue);
+      expect(frame.inflate(.01).contains(content.bottomRight), isTrue);
+      expect(
+        size.width > size.height ? content.width : content.height,
+        closeTo(size.width > size.height ? frame.width : frame.height, .01),
+      );
+    }
+  });
+
+  testWidgets('speech and hint follow available paper and avoid the seal', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final png = File(
+      'src/features/synastry/assets/chips.png',
+    ).readAsBytesSync();
+    for (final corner in ['upper-left', 'lower-right', 'solid']) {
+      final pixels = Uint8List(96 * 96 * 4);
+      for (var y = 0; y < 96; y++) {
+        for (var x = 0; x < 96; x++) {
+          final blank =
+              (corner == 'upper-left' && x < 52 && y < 55) ||
+              (corner == 'lower-right' && x > 42 && y > 43);
+          pixels.setAll(
+            (y * 96 + x) * 4,
+            blank ? [255, 255, 255, 255] : [48, 130, 32, 255],
+          );
+        }
+      }
+      final analysis = analyzeDrawingPixels(pixels, 96, 96);
+      final sample = localReport(
+        '表情包',
+        LocalDoodle(
+          color: png,
+          suggestion: null,
+          seed: 8,
+          wide: true,
+          segmented: false,
+          analysis: analysis,
+        ),
+        meterSeed: 2,
+      );
+      await tester.pumpWidget(MaterialApp(home: PlayfulReport(report: sample)));
+      await tester.pumpAndSettle();
+      final art = find.byKey(const ValueKey('playful-report-art'));
+      final memo = find.byKey(const ValueKey('playful-speech'));
+      final hint = find.text('戳我换一句');
+      final footprint = tester
+          .getRect(memo)
+          .expandToInclude(tester.getRect(hint));
+      final paper = tester.getRect(art);
+      final seal = tester.getRect(
+        find.byKey(const ValueKey('playful-rarity-stamp')),
+      );
+      expect(footprint.overlaps(seal), isFalse);
+      expectPaperSeal(tester);
+      expect(seal.overlaps(tester.getRect(find.text(sample.title))), isFalse);
+      if (corner == 'solid') {
+        expect(footprint.top, greaterThan(paper.bottom - 2));
+      }
+      if (corner == 'upper-left') {
+        expect(footprint.right, lessThan(paper.center.dx));
+        expect(footprint.bottom, lessThan(paper.center.dy));
+      } else if (corner == 'lower-right') {
+        expect(footprint.left, greaterThan(paper.center.dx));
+        expect(footprint.top, greaterThan(paper.center.dy));
+      }
+      final picture = find.descendant(of: art, matching: find.byType(Image));
+      final before = tester.getRect(picture);
+      expect(before.center.dx, closeTo(paper.center.dx, .01));
+      expect(before.center.dy, closeTo(paper.center.dy, .01));
+      expect(footprint.contains(paper.center), isFalse);
+      await tester.tap(hint);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(picture), before);
+      expect(find.text(sample.lines[1]), findsOneWidget);
+      expect(
+        tester.getRect(memo).expandToInclude(tester.getRect(hint)),
+        footprint,
+      );
+    }
+  });
+
+  testWidgets(
+    'seal size previews in place, persists across reports and resets',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      Future<void> open(PlayfulRarity rank, {bool history = false}) async {
+        // Simulate a subject whose head is at the top right of the cutout.
+        final pixels = Uint8List(96 * 96 * 4);
+        for (var y = 7; y < 27; y++) {
+          for (var x = 68; x < 92; x++) {
+            pixels[(y * 96 + x) * 4 + 3] = 255;
+          }
+        }
+        final sample = localReport(
+          '神秘搭子',
+          LocalDoodle(
+            color: File(
+              'src/features/synastry/assets/chips.png',
+            ).readAsBytesSync(),
+            suggestion: null,
+            seed: 42,
+            segmented: true,
+            wide: false,
+            analysis: analyzeDrawingPixels(pixels, 96, 96),
+            rarity: rank,
+          ),
+          meterSeed: 9,
+          storyTitle: '眼熟得很',
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PlayfulReport(report: sample, fromHistory: history),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      final slider = find.byKey(const ValueKey('playful-seal-slider'));
+      final memo = find.byKey(const ValueKey('playful-speech'));
+      final stamp = find.byKey(const ValueKey('playful-rarity-stamp'));
+      await open(PlayfulRarity.n);
+      expectPaperSeal(tester);
+      final art = find.byKey(const ValueKey('playful-report-art'));
+      final picture = find.descendant(of: art, matching: find.byType(Image));
+      final beforePicture = tester.getRect(picture);
+      await tap('印章大小');
+      final before = tester.getRect(memo);
+      final finger = await tester.startGesture(tester.getCenter(slider));
+      await finger.moveBy(const Offset(160, 0));
+      await tester.pump();
+      expectPaperSeal(tester, side: 120);
+      expect(tester.getRect(picture), beforePicture);
+      final frame = tester.renderObject<RenderBox>(art);
+      final image = tester.renderObject<RenderBox>(picture);
+      final head = image.localToGlobal(
+        Offset(
+          image.size.width / 2,
+          (image.size.height - image.size.width) / 2 +
+              image.size.width * 7 / 96,
+        ),
+        ancestor: frame,
+      );
+      expect(head.dy, greaterThan(120 / 3));
+      expect(
+        tester.getRect(stamp).overlaps(tester.getRect(find.text('眼熟得很'))),
+        isFalse,
+      );
+      expect(tester.getRect(memo), before);
+      expect(tester.getRect(stamp).overlaps(before), isFalse);
+      await finger.up();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('缩小印章'));
+      await tester.pumpAndSettle();
+      expect(find.text('149%'), findsOneWidget);
+      await tap('完成');
+      expectPaperSeal(tester, side: 119.2);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await open(PlayfulRarity.ur, history: true);
+      expectPaperSeal(tester, side: 119.2);
+      await tap('印章大小');
+      await tester.drag(slider, const Offset(-160, 0));
+      await tester.pumpAndSettle();
+      expectPaperSeal(tester, side: 40);
+      final focus = tester.widget<FocusableActionDetector>(
+        find.descendant(
+          of: slider,
+          matching: find.byType(FocusableActionDetector),
+        ),
+      );
+      focus.focusNode!.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expectPaperSeal(tester, side: 40.8);
+      await tap('重置');
+      expectPaperSeal(tester);
+      await tap('完成');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'only the unissued badge prompt nudges until activation and respects reduced motion',
+    (tester) async {
+      final sample = playfulSamples.singleWhere((s) => s.souvenir == '工牌');
+      final action = find.byKey(const ValueKey('playful-issue-action'));
+      final pill = find.byKey(const ValueKey('playful-issue-pulse'));
+      double offset() => tester.widget<Transform>(pill).transform.entry(0, 3);
+      for (final reduced in [true, false]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: PlayfulReport(report: sample),
+            ),
+          ),
+        );
+        final row = tester.getRect(action);
+        await tester.pump(const Duration(milliseconds: 850));
+        await tester.pump(const Duration(milliseconds: 104));
+        expect(offset().abs(), reduced ? equals(0) : greaterThan(1));
+        expect(tester.getRect(action), row);
+        if (!reduced) {
+          Focus.of(tester.element(find.text('签发'))).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(find.text(sample.replies.first.label), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(milliseconds: 850));
+          await tester.pump(const Duration(milliseconds: 104));
+          expect(offset(), 0);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets('only issuing a badge drops, swings twice and stamps it once', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final sample = playfulSamples.singleWhere((s) => s.souvenir == '工牌');
+    final issued = <StaffIssue>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayfulReport(
+          report: sample,
+          onIssue: (value) async {
+            issued.add(value);
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final item = find.text(label);
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    final badge = find.byType(PlayfulStaffBadge);
+    final drop = find.byKey(const ValueKey('badge-drop'));
+    final swing = find.byKey(const ValueKey('badge-swing'));
+    final press = find.byKey(const ValueKey('badge-press'));
+    final save = find.text('存下这张工牌').hitTestable();
+    PlayfulStaffBadge card() => tester.widget<PlayfulStaffBadge>(badge);
+    await tap('签发');
+    Focus.of(
+      tester.element(find.text(sample.replies.first.label)),
+    ).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(issued, hasLength(1));
+    expect(tester.getBottomLeft(badge).dy, lessThan(0));
+    expect(card().showSeal, isFalse);
+    expect(save, findsNothing);
+    var ms = 0;
+    Future<void> advanceTo(int time) async {
+      await tester.pump(Duration(milliseconds: time - ms));
+      ms = time;
+    }
+
+    double last = 1;
+    for (final time in [420, 650, 880, 1110]) {
+      await advanceTo(time);
+      final angle = tester.widget<Transform>(swing).transform.entry(1, 0);
+      expect(angle.abs(), lessThan(last.abs()));
+      expect(angle.sign, time == 420 || time == 880 ? 1 : -1);
+      last = angle;
+    }
+    await advanceTo(1399);
+    expect(press, findsOneWidget);
+    expect(card().showSeal, isFalse);
+    await advanceTo(1400);
+    expect(card().showSeal, isTrue);
+    expect(save, findsNothing);
+    await advanceTo(1800);
+    await tester.pumpAndSettle();
+    expect(save, findsOneWidget);
+    expect(drop, findsNothing);
+    expect(press, findsNothing);
+    expect(card().design, issued.single.design);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap('查看');
+    expect(drop, findsNothing);
+    expect(card().showSeal, isTrue);
+    expect(card().design, issued.single.design);
+    await tap(sample.again);
+    await tester.tap(find.text(sample.replies.last.label));
+    await tester.pump();
+    expect(drop, findsOneWidget);
+    expect(issued, hasLength(2));
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(badge, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final sample in playfulSamples) {
     testWidgets(sample.title + ' fits a narrow phone with larger text', (
       tester,
@@ -543,8 +1368,36 @@ void main() {
       final bubble = find.byKey(const ValueKey('playful-speech'));
       final picture = tester.getRect(art);
       final memo = tester.getRect(bubble);
-      expect(memo.left, greaterThan(picture.center.dx + picture.width * .25));
-      expect(memo.top, greaterThan(picture.center.dy));
+      final hint = tester.getRect(
+        find.ancestor(of: find.text('戳我换一句'), matching: find.byType(Row)),
+      );
+      expect(picture.contains(memo.topLeft), isTrue);
+      expect(picture.contains(memo.bottomRight), isTrue);
+      expect(picture.contains(hint.bottomRight), isTrue);
+      expect(memo.contains(picture.center), isFalse);
+      expect(
+        memo.center.dx,
+        sample.chips
+            ? lessThan(picture.center.dx)
+            : greaterThan(picture.center.dx),
+      );
+      expect(hint.top, greaterThan(memo.bottom));
+      expect(hint.center.dx, closeTo(memo.center.dx, 3));
+      final hintStyle = tester.widget<Text>(find.text('戳我换一句')).style!;
+      expect(hintStyle.fontFamily, 'JovianSansSC');
+      for (final label in [
+        sample.title,
+        sample.note,
+        sample.outcomes.first.setup,
+        sample.outcomes.first.punch,
+      ]) {
+        final style = tester.widget<Text>(find.text(label)).style!;
+        expect(style.fontFamily, hintStyle.fontFamily, reason: label);
+      }
+      expect(
+        find.descendant(of: bubble, matching: find.text('戳我换一句')),
+        findsNothing,
+      );
       expect(
         memo.bottom,
         lessThan(tester.getRect(find.text(sample.outcomes.first.setup)).top),
@@ -554,6 +1407,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(sample.lines.first), findsOneWidget);
       for (var i = 0; i < sample.lines.length; i++) {
+        final lineStyle = tester
+            .widget<Text>(find.text(sample.lines[i]))
+            .style!;
+        expect(lineStyle.fontFamily, hintStyle.fontFamily);
+        expect(lineStyle.fontWeight, hintStyle.fontWeight);
+        expect(lineStyle.fontSize, greaterThan(hintStyle.fontSize!));
         await tester.tap(
           i.isEven ? find.text('戳我换一句') : find.text(sample.lines[i]),
         );
@@ -578,7 +1437,10 @@ void main() {
       expect(find.text(sample.replies.last.footer), findsOneWidget);
       if (sample.souvenir == '工牌') {
         expect(find.text(sample.cardTitle), findsOneWidget);
-        expect(find.text(sample.replies.last.stamp), findsOneWidget);
+        final first = tester.widget<PlayfulStaffBadge>(
+          find.byType(PlayfulStaffBadge),
+        );
+        expect(find.text(first.stamp), findsOneWidget);
         expect(find.text('存下这张工牌'), findsOneWidget);
         await tester.ensureVisible(find.text(sample.again));
         await tester.tap(find.text(sample.again));

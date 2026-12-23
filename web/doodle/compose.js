@@ -30,7 +30,24 @@ async function illustrate({photo,edit,mask,faces,options}){
   for(let i=3;i<source.length;i+=4)if(source[i]<255){
     for(let j=i-3;j<i;j++)source[j]=255-(255-source[j])*source[i]/255;
   }
+  // Preserve the original resampling of the subject. The expanded
+  // sample is only used for detecting hairlines crossing the silhouette.
+  const pad=scene||faces.length?0:96;
+  let rim;
+  if(pad){
+    const W=w+2*pad,H=h+2*pad;
+    const c=new OffscreenCanvas(W,H).getContext('2d');
+    c.translate(pad,pad);c.imageSmoothingQuality='high';c.drawImage(photo,...frame);
+    const data=c.getImageData(0,0,W,H).data;c.canvas.width=1;
+    rim=new Uint8Array(W*H);
+    for(let i=0;i<rim.length;i++){
+      const j=4*i;
+      rim[i]=data[j+3]===255?(data[j]+2*data[j+1]+data[j+2])>>2:255;
+    }
+  }
   const print=!scene&&!faces.length?sample(photo,3):null;
+  // Retain one higher resolution sample for photo-derived facial strokes.
+  const closeup=faces.length?sample(photo,2):null;
   photo.close();edit?.close();
   const m=new OffscreenCanvas(320,320);
   const alpha=m.getContext('2d'),img=alpha.createImageData(320,320);
@@ -49,7 +66,7 @@ async function illustrate({photo,edit,mask,faces,options}){
     }
   }
   const lines=await (await ready)('ink',pix,w,h);
-  return {w,h,lines,raw,source,print,fills,frame,faces,scene,options};
+  return {w,h,rim,pad,lines,raw,source,print,closeup,fills,frame,faces,scene,options};
 }
 self.onmessage=async({data})=>{
   try{

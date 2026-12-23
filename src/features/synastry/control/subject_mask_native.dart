@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:crypto/crypto.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'doodle_runtime.dart';
 
@@ -25,18 +26,9 @@ const _assets = [
   'face_landmarker.task',
 ];
 
-// Keep the pinned native runtime in the signed APK. Only the static asset
-// crosses the local bridge, never an input photo. No network fallback.
-const _vision = 'vision_wasm_internal.wasm';
-Future<Uint8List> _prepare() async {
-  final bytes = Uint8List.sublistView(await rootBundle.load('$_root$_vision'));
-  final spec = doodleRuntimes[_vision]!;
-  if (bytes.length != spec.bytes ||
-      sha256.convert(bytes).toString() != spec.sha) {
-    throw const FormatException('转绘资源校验失败，请重新安装应用。');
-  }
-  return bytes;
-}
+// Keep the controller, callbacks and image outside the isolate's closure.
+Future<Uint8List> _prepare(Directory dir) =>
+    Isolate.run(() => readRuntime(dir, 'vision_wasm_internal.wasm'));
 
 Future<Uint8List?> _bundled(String name) async {
   if (!_assets.contains(name) &&
@@ -115,7 +107,7 @@ Future<_Result> renderPhoto(Uint8List photo, {bool keepFrame = false}) async {
 class _Session {
   static const channel = 'JovianArt';
   bool loaded = false;
-
+  final runtimes = <String, Uint8List>{};
   HttpServer? server;
   Uri? start;
   final view = WebViewController();
@@ -132,7 +124,7 @@ class _Session {
   }
 
   Future<void> open() async {
-    final vision = await _prepare();
+    final dir = await getApplicationSupportDirectory();
     await view.setJavaScriptMode(JavaScriptMode.unrestricted);
     await view.setNavigationDelegate(
       NavigationDelegate(
@@ -181,11 +173,7 @@ class _Session {
       final key = base64Url.encode(
         List.generate(18, (_) => random.nextInt(256)),
       );
-      server = await serveDoodle(
-        key,
-        const {},
-        (name) async => name == _vision ? vision : await _bundled(name),
-      );
+      server = await serveDoodle(key, runtimes, _bundled);
       start = Uri.parse('http://127.0.0.1:${server!.port}/$key/native.html');
       await view.loadRequest(start!);
       await ready.future.timeout(const Duration(seconds: 4));
@@ -201,8 +189,23 @@ class _Session {
       await view.loadFlutterAsset('${_root}native.html');
       await ready.future.timeout(const Duration(seconds: 12));
     }
+    try {
+      runtimes['vision_wasm_internal.wasm'] = await _prepare(dir);
+    } on Exception {
+      throw const FormatException('转绘资源加载失败，请联网重试。');
+    }
     if (server == null) {
-      await send(_vision, vision);
+      final unzip = await view.runJavaScriptReturningResult(
+        "typeof DecompressionStream === 'function'",
+      );
+      for (final e in runtimes.entries) {
+        if (unzip == true || unzip == 1) {
+          await send('${e.key}.gz', e.value);
+        } else {
+          await send(e.key, Uint8List.fromList(gzip.decode(e.value)));
+        }
+      }
+      runtimes.clear();
       for (final name in _assets) {
         await send(name, (await _bundled(name))!);
       }

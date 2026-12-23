@@ -7,7 +7,6 @@ class _InsightPanel extends StatelessWidget {
     this.child,
     this.tone,
     this.onOpen,
-    this.centerTitle = false,
   });
 
   final String title;
@@ -15,7 +14,6 @@ class _InsightPanel extends StatelessWidget {
   final Widget? child;
   final Color? tone;
   final VoidCallback? onOpen;
-  final bool centerTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -34,37 +32,27 @@ class _InsightPanel extends StatelessWidget {
               header: true,
               child: Row(
                 children: [
-                  if (centerTitle && onOpen != null) const SizedBox(width: 18),
+                  Icon(
+                    icon,
+                    size: 17,
+                    color: tone == null
+                        ? colors.onSurface
+                        : _readableTone(colors, tone!),
+                  ),
+                  const SizedBox(width: 7),
                   Expanded(
-                    child: Row(
-                      spacing: 7,
-                      mainAxisAlignment: centerTitle
-                          ? MainAxisAlignment.center
-                          : MainAxisAlignment.start,
-                      children: [
-                        Icon(
-                          icon,
-                          size: 17,
-                          color: tone == null
-                              ? colors.onSurface
-                              : _readableTone(colors, tone!),
-                        ),
-                        Flexible(
-                          child: UiText(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                    child: UiText(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   if (onOpen != null)
                     Icon(
                       Icons.chevron_right_rounded,
-                      size: 18,
+                      size: reportDetailChevronSize,
                       color: colors.onSurfaceVariant,
                     ),
                 ],
@@ -321,16 +309,26 @@ class _RadarInk extends CustomPainter {
 }
 
 class _InsightBar extends StatelessWidget {
-  const _InsightBar(this.label, this.value, this.tone, {this.percent = false});
+  const _InsightBar(
+    this.label,
+    this.value,
+    this.tone, {
+    this.percent = false,
+    this.gradient = false,
+  });
 
   final String label;
   final double value;
   final Color tone;
   final bool percent;
+  final bool gradient;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final fraction = value.clamp(0.0, 1.0);
+    final radius = BorderRadius.circular(8);
+    final track = colors.onSurface.withValues(alpha: .09);
     return Column(
       spacing: 5,
       children: [
@@ -352,15 +350,36 @@ class _InsightBar extends StatelessWidget {
               ),
           ],
         ),
-        LinearProgressIndicator(
-          minHeight: 5,
-          borderRadius: BorderRadius.circular(8),
-          value: value.clamp(0, 1),
-          color: tone,
-          backgroundColor: colors.onSurface.withValues(alpha: .09),
-          semanticsLabel: label,
-          semanticsValue: percent ? _percent(value * 100) : null,
-        ),
+        if (gradient)
+          Container(
+            width: double.infinity,
+            height: 5,
+            decoration: BoxDecoration(color: track, borderRadius: radius),
+            child: FractionallySizedBox(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: fraction,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [Color.lerp(colors.surface, tone, .28)!, tone],
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          LinearProgressIndicator(
+            minHeight: 5,
+            borderRadius: radius,
+            value: fraction,
+            color: tone,
+            backgroundColor: track,
+            semanticsLabel: label,
+            semanticsValue: percent ? _percent(value * 100) : null,
+          ),
       ],
     );
   }
@@ -444,122 +463,129 @@ class _LifeStageRail extends StatelessWidget {
 }
 
 class _WealthLeakFunnel extends StatelessWidget {
-  const _WealthLeakFunnel({required this.risk, required this.tone});
+  const _WealthLeakFunnel({required this.exampleReport});
 
-  final _ReportWords risk;
-  final Color tone;
+  final bool exampleReport;
+
+  // The example only lists four types of spending. Keep their original shares of income.
+  static const _shares = [
+    (label: '人情往来', percent: 32, fill: Color(0x21a78551)),
+    (label: '冲动消费', percent: 25, fill: Color(0x3bbd7182)),
+    (label: '高风险投机', percent: 17, fill: Color(0x21729987)),
+    (label: '情绪性支出', percent: 12, fill: Color(0x216a91ad)),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    const leak = Color(0xffbd7182);
-    final stages = [tone, leak, const Color(0xff729987)];
-    const widths = [.88, .69, .53];
-    return Center(
-      child: Column(
-        spacing: 10,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 284),
-            child: SizedBox(
-              width: double.infinity,
-              height: 112,
-              child: CustomPaint(
-                painter: _LeakFunnelInk(stages),
-                child: Column(
-                  children: [
-                    for (final (index, name) in const [
-                      '可用资源',
-                      '支出与承诺',
-                      '留下的积累',
-                    ].indexed)
-                      Expanded(
-                        child: FractionallySizedBox(
-                          widthFactor: widths[index],
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: UiText(
-                                name,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: _readableTone(colors, stages[index]),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+    return Column(
+      spacing: 9,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: UiText(
+                '什么地方容易漏财',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),
-          ),
-          Column(
+            if (!exampleReport)
+              UiText(
+                '示例',
+                style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
+              ),
+          ],
+        ),
+        UiText(
+          '按占比排序 · 宽度 = 各项占收入的比例',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 272),
+          child: Column(
             spacing: 5,
             children: [
-              UiText(
-                '漏财环节',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: _readableTone(colors, leak),
-                  fontWeight: FontWeight.w600,
+              for (final item in _shares)
+                FractionallySizedBox(
+                  widthFactor: item.percent / _shares.first.percent,
+                  child: CustomPaint(
+                    painter: _LeakFunnelInk(item.fill),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 6,
+                        horizontal: 8,
+                      ),
+                      child: DefaultTextStyle.merge(
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.25,
+                          fontWeight: FontWeight.w600,
+                          color: _readableTone(
+                            colors,
+                            item.fill.withValues(alpha: 1),
+                          ),
+                        ),
+                        child: Column(
+                          spacing: 1,
+                          children: [
+                            UiText(item.label),
+                            Text(
+                              '${item.percent}%',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              _InsightChip(text: _reportWords(context, risk), tone: tone),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 class _LeakFunnelInk extends CustomPainter {
-  const _LeakFunnelInk(this.stages);
+  const _LeakFunnelInk(this.fill);
 
-  final List<Color> stages;
+  final Color fill;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final width = size.width;
-    final mid = width / 2;
-    final band = size.height / stages.length;
-    const edges = [.96, .78, .59, .41];
-    for (final (index, tone) in stages.indexed) {
-      final top = band * index + 2;
-      final bottom = band * (index + 1) - 2;
-      final wide = width * edges[index] / 2;
-      final narrow = width * edges[index + 1] / 2;
-      final shape = Path()
-        ..moveTo(mid - wide + 5, top)
-        ..quadraticBezierTo(mid - wide, top, mid - wide + 1, top + 4)
-        ..lineTo(mid - narrow, bottom - 3)
-        ..quadraticBezierTo(mid - narrow + 1, bottom, mid - narrow + 6, bottom)
-        ..lineTo(mid + narrow - 6, bottom)
-        ..quadraticBezierTo(mid + narrow - 1, bottom, mid + narrow, bottom - 3)
-        ..lineTo(mid + wide - 1, top + 4)
-        ..quadraticBezierTo(mid + wide, top, mid + wide - 5, top)
-        ..close();
-      canvas.drawPath(
-        shape,
-        Paint()..color = tone.withValues(alpha: index == 1 ? .23 : .13),
-      );
-      _inkStroke(
-        canvas,
-        shape,
-        tone.withValues(alpha: .62),
-        width: 1,
-        echo: false,
-      );
-    }
+    final w = size.width;
+    final h = size.height;
+    final inset = w * .05;
+    const r = 4.0;
+    final shape = Path()
+      ..moveTo(r, 0)
+      ..lineTo(w - r, 0)
+      ..quadraticBezierTo(w, 0, w - 1, r)
+      ..lineTo(w - inset + 1, h - r)
+      ..quadraticBezierTo(w - inset, h, w - inset - r, h)
+      ..lineTo(inset + r, h)
+      ..quadraticBezierTo(inset, h, inset - 1, h - r)
+      ..lineTo(1, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..close();
+    canvas.drawPath(shape, Paint()..color = fill);
+    _inkStroke(
+      canvas,
+      shape,
+      fill.withValues(alpha: .62),
+      width: 1,
+      echo: false,
+    );
   }
 
   @override
-  bool shouldRepaint(_LeakFunnelInk oldDelegate) =>
-      oldDelegate.stages != stages;
+  bool shouldRepaint(_LeakFunnelInk oldDelegate) => oldDelegate.fill != fill;
 }
 
 class _TrendInk extends CustomPainter {

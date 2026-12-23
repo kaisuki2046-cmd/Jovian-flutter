@@ -95,7 +95,13 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
       widget.onPersonPressed?.call();
       return;
     }
-    final report = artwork == null ? null : localReport(object.name, artwork);
+    final report = artwork == null
+        ? null
+        : localReport(
+            object.name,
+            artwork,
+            recognized: (object as SynastryObject).recognizedName,
+          );
     final entry = PlayfulEntry.create(
       widget.person,
       report: report,
@@ -120,9 +126,9 @@ class _SynastryObjectPageState extends State<SynastryObjectPage> {
         origin:
             button.localToGlobal(Offset.zero, ancestor: overlay) & button.size,
         report: report,
-        onRoleSelected: archive == null
+        onIssue: archive == null
             ? null
-            : (role) => archive.assignRole(entry.id, role),
+            : (issue) => archive.issueBadge(entry.id, issue),
         historyTarget: widget.historyTarget,
       );
       final closed = Navigator.of(context).push<void>(route);

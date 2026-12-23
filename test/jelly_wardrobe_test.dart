@@ -118,6 +118,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(current(), mixed);
       await tap(open);
+      await tap(find.text('黄色雨衣'));
+      const raincoat = (
+        clothes: JellyClothes.raincoat,
+        hat: JellyHat.crown,
+        ears: JellyEars.ram,
+        tone: JellyTone.pine,
+      );
+      expect(preview(), raincoat);
+      expect(current(), mixed);
+      await tap(find.text('保存装扮'));
+      expect(current(), raincoat);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(current(), raincoat);
+      await tap(open);
       await tap(find.text('恢复默认'));
       await tap(find.text('保存装扮'));
       expect(current(), plainJelly);

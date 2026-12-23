@@ -5,8 +5,7 @@ const _orbitTurn = math.pi * 2;
 const _orbitPeriod = Duration(microseconds: 209439510);
 typedef _OrbitSector = ({double start, double sweep});
 
-_OrbitSector _placementSector(int? index) {
-  if (index == null) return (start: 0, sweep: 0);
+_OrbitSector _placementSector(int index) {
   final firstThree = index < 3;
   return (
     start: (firstThree ? index * 2 / 15 : .4 + (index - 3) * .1) * _orbitTurn,
@@ -34,11 +33,15 @@ class _OrbitTapBand extends CustomClipper<Path> {
 }
 
 class _ReportOrbit extends StatefulWidget {
-  const _ReportOrbit({required this.placements, this.selected, this.onPick});
+  const _ReportOrbit({
+    required this.placements,
+    required this.selected,
+    required this.onPick,
+  });
 
   final List<_Placement> placements;
-  final int? selected;
-  final ValueChanged<int>? onPick;
+  final int selected;
+  final ValueChanged<int> onPick;
 
   @override
   State<_ReportOrbit> createState() => _ReportOrbitState();
@@ -106,10 +109,8 @@ class _ReportOrbitState extends State<_ReportOrbit>
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final selected = widget.selected;
-    final placement = widget.placements[selected ?? 0];
+    final placement = widget.placements[widget.selected];
     final art = placement.art;
-    final overview = selected == null;
     final caption = placement.sign.isEmpty
         ? '${context.uiLabel(placement.prefix)} · ${context.uiLabel('未提供')}'
         : [
@@ -119,7 +120,7 @@ class _ReportOrbitState extends State<_ReportOrbit>
     return LayoutBuilder(
       builder: (context, bounds) {
         final diameter = bounds.biggest.shortestSide;
-        final imageSize = diameter * (overview ? .49 : .30);
+        final imageSize = diameter * .30;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -130,8 +131,7 @@ class _ReportOrbitState extends State<_ReportOrbit>
                   clock: _phase,
                   selection: _selection,
                   sector: _sector,
-                  overview: overview,
-                  accent: overview ? art?.dotColor : placement.color,
+                  accent: placement.color,
                   light: colors.brightness == Brightness.light,
                 ),
               ),
@@ -153,54 +153,51 @@ class _ReportOrbitState extends State<_ReportOrbit>
                   else
                     _ZodiacSymbol(
                       placement.glyph,
-                      size: diameter * (overview ? .35 : .23),
+                      size: diameter * .23,
                       color: colors.onSurface,
                     ),
-                  if (selected != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: SizedBox(
-                        width: diameter * .36,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            caption,
-                            style: TextStyle(
-                              fontSize: math.min(14, diameter * .075),
-                              color: colors.onSurfaceVariant,
-                            ),
+                  Semantics(
+                    liveRegion: true,
+                    child: SizedBox(
+                      width: diameter * .36,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          caption,
+                          style: TextStyle(
+                            fontSize: math.min(14, diameter * .075),
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ),
                     ),
+                  ),
                 ],
               ),
             ),
-            if (widget.onPick case final pick?)
-              ClipPath(
-                clipper: const _OrbitTapBand(),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    // The accessible per-card controls are below the deck.
-                    excludeFromSemantics: true,
-                    onTapUp: (details) {
-                      final delta =
-                          details.localPosition -
-                          bounds.biggest.center(Offset.zero);
-                      final angle =
-                          (delta.direction + math.pi / 2) % _orbitTurn;
-                      for (var i = widget.placements.length - 1; i >= 0; i--) {
-                        if (angle >= _placementSector(i).start) {
-                          pick(i);
-                          return;
-                        }
+            ClipPath(
+              clipper: const _OrbitTapBand(),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  // The accessible per-card controls are below the deck.
+                  excludeFromSemantics: true,
+                  onTapUp: (details) {
+                    final delta =
+                        details.localPosition -
+                        bounds.biggest.center(Offset.zero);
+                    final angle = (delta.direction + math.pi / 2) % _orbitTurn;
+                    for (var i = widget.placements.length - 1; i >= 0; i--) {
+                      if (angle >= _placementSector(i).start) {
+                        widget.onPick(i);
+                        return;
                       }
-                    },
-                  ),
+                    }
+                  },
                 ),
               ),
+            ),
           ],
         );
       },
@@ -240,15 +237,13 @@ class _OrbitPainter extends CustomPainter {
     required this.clock,
     required Animation<double> selection,
     required this.sector,
-    required this.overview,
     required this.accent,
     required this.light,
   }) : super(repaint: Listenable.merge([clock, selection]));
 
   final Animation<double> clock;
   final _OrbitSector Function() sector;
-  final bool overview;
-  final Color? accent;
+  final Color accent;
   final bool light;
 
   final _baseHalo = _OrbitHalos();
@@ -280,18 +275,6 @@ class _OrbitPainter extends CustomPainter {
         (.22 + particle.variation * .43) * twinkle * 3,
       );
       final dotRadius = .4 + particle.variation * .85;
-      // The cover only tints the original dots. The highlighted sector and
-      // its halo belong to the selected placement in the detail view.
-      if (overview) {
-        _baseDots.add(
-          math.cos(angle) * particle.radius,
-          math.sin(angle) * particle.radius,
-          dotRadius,
-          tone ?? neutral,
-          opacity,
-        );
-        continue;
-      }
       final position = (angle + math.pi / 2 - start) % _orbitTurn;
       final lightAt = feather == 0
           ? 0.0
@@ -311,7 +294,7 @@ class _OrbitPainter extends CustomPainter {
         _baseDots.add(x, y, dotRadius, neutral, opacity);
       }
       final raised = 1 + lightAt * .15;
-      if (tone != null && brightness >= .13) {
+      if (brightness >= .13) {
         _accentHalo.add(
           x,
           y,
@@ -334,7 +317,7 @@ class _OrbitPainter extends CustomPainter {
     final center = size.center(Offset.zero);
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    final scale = size.shortestSide / (overview ? 208 : 256);
+    final scale = size.shortestSide / 256;
     canvas.scale(scale);
     _baseHalo.draw(canvas);
     if (!light) _baseDots.draw(canvas);
@@ -346,9 +329,7 @@ class _OrbitPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OrbitPainter oldDelegate) =>
-      overview != oldDelegate.overview ||
-      accent != oldDelegate.accent ||
-      light != oldDelegate.light;
+      accent != oldDelegate.accent || light != oldDelegate.light;
 }
 
 int _orbitArgb(Color color, double opacity) =>

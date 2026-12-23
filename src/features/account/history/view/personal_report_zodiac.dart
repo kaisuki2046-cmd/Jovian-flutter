@@ -1,35 +1,5 @@
 part of 'personal_report_page.dart';
 
-// The cover follows the Sun sign. Detail sectors keep their placement colors.
-class _ZodiacArt {
-  const _ZodiacArt(this.glyph, this.file, this.dotColor);
-
-  final String glyph;
-  final String file;
-  final Color dotColor;
-
-  // Both ring sizes share the same decoded image, including on high-DPI phones.
-  ImageProvider get image => ResizeImage(
-    AssetImage('src/features/account/history/assets/zodiac/$file.png'),
-    width: 256,
-  );
-}
-
-const _zodiacArt = {
-  '白羊': _ZodiacArt('♈', '01_aries', Color(0xffef4651)),
-  '金牛': _ZodiacArt('♉', '02_taurus', Color(0xff3ab879)),
-  '双子': _ZodiacArt('♊', '03_gemini', Color(0xffefc32b)),
-  '巨蟹': _ZodiacArt('♋', '04_cancer', Color(0xff9baecb)),
-  '狮子': _ZodiacArt('♌', '05_leo', Color(0xffff972a)),
-  '处女': _ZodiacArt('♍', '06_virgo', Color(0xff91b354)),
-  '天秤': _ZodiacArt('♎', '07_libra', Color(0xffed85b3)),
-  '天蝎': _ZodiacArt('♏', '08_scorpio', Color(0xffb72c60)),
-  '射手': _ZodiacArt('♐', '09_sagittarius', Color(0xff9560e7)),
-  '摩羯': _ZodiacArt('♑', '10_capricorn', Color(0xffb07a52)),
-  '水瓶': _ZodiacArt('♒', '11_aquarius', Color(0xff3f93ff)),
-  '双鱼': _ZodiacArt('♓', '12_pisces', Color(0xff20b9b1)),
-};
-
 typedef _Placement = ({
   String label,
   String prefix,
@@ -39,7 +9,7 @@ typedef _Placement = ({
 });
 
 extension on _Placement {
-  _ZodiacArt? get art => _zodiacArt[sign];
+  ZodiacArt? get art => ZodiacArt.bySign[sign];
   String get glyph => art?.glyph ?? '–';
 }
 
@@ -139,73 +109,35 @@ class _ZodiacSummary extends StatelessWidget {
 
   final List<_Placement> placements;
 
+  static const _lineStyle = TextStyle(
+    fontSize: 17,
+    height: 1.2,
+    letterSpacing: 0,
+  );
+
+  static double lineWidth(BuildContext context) {
+    // Keep the same column width so three-character sign names still fit.
+    final em = MediaQuery.textScalerOf(context).scale(_lineStyle.fontSize!);
+    return (4 * em + 13) * 5 / 3 + 12;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _ReportLabel('星座', Icons.star_border_rounded),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            Expanded(
-              flex: 44,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 134),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: _ReportOrbit(placements: placements),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              flex: 56,
-              child: Column(
-                children: [
-                  for (final (index, item) in placements.take(3).indexed) ...[
-                    if (index > 0) const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      child: Row(
-                        spacing: 4,
-                        children: [
-                          Expanded(
-                            child: UiText(
-                              item.label,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          ),
-                          Text(
-                            context.uiLabel(
-                              item.sign.isEmpty ? '未提供' : '${item.sign}座',
-                            ),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          if (item.sign.isNotEmpty)
-                            _ZodiacSymbol(
-                              item.glyph,
-                              size: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+    return _SummaryLines([
+      for (final item in placements.take(3))
+        (
+          color: item.color,
+          label: UiText(
+            item.prefix,
+            style: _lineStyle.copyWith(color: colors.onSurfaceVariant),
+          ),
+          value: UiText(
+            item.sign.isEmpty ? '未提供' : '${item.sign}座',
+            style: _lineStyle.copyWith(color: colors.onSurface),
+          ),
         ),
-      ],
-    );
+    ], compactWidth: lineWidth(context));
   }
 }
 

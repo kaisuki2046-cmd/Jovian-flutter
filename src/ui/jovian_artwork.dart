@@ -11,6 +11,7 @@ enum JovianSymbol {
   match,
   profile,
   outfit,
+  hanger,
   home,
   sun,
   moon,
@@ -110,6 +111,7 @@ enum JovianSymbol {
   send,
   reply,
   menu,
+  segment,
   dots,
   x,
   plus,
@@ -142,12 +144,19 @@ enum JovianSymbol {
   minus,
 }
 
-/// Utility icons use the dock's 24-unit coordinate system and glass finish.
+/// Utility icons use the dock's 24-unit coordinate system.
 class JovianArtwork extends CustomPainter {
-  const JovianArtwork(this.symbol, this.selected, this.edge, this.brightness);
+  const JovianArtwork(
+    this.symbol,
+    this.selected,
+    this.edge,
+    this.brightness, {
+    this.flat = false,
+  });
 
   final JovianSymbol symbol;
   final bool selected;
+  final bool flat;
   final Color edge;
   final Brightness brightness;
 
@@ -155,13 +164,14 @@ class JovianArtwork extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 24, size.height / 24);
-    _Drawing(canvas, selected, edge, brightness, symbol).draw();
+    _Drawing(canvas, selected, edge, brightness, symbol, flat).draw();
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(JovianArtwork old) =>
       old.symbol != symbol ||
+      old.flat != flat ||
       old.selected != selected ||
       old.edge != edge ||
       old.brightness != brightness;
@@ -179,7 +189,8 @@ const _red = Color(0xffdf5236),
     _paper = Color(0xfffffdf2);
 
 class _Drawing {
-  _Drawing(this.c, this.on, this.edge, this.brightness, this.symbol);
+  _Drawing(this.c, this.on, this.edge, this.brightness, this.symbol, this.flat);
+  final bool flat;
   final Brightness brightness;
   final JovianSymbol symbol;
   final Canvas c;
@@ -190,6 +201,7 @@ class _Drawing {
     TabGlyph(
       shape,
       color: edge,
+      flat: flat,
     ).artwork(brightness, filled: on).paint(c, const Size.square(24));
   }
 
@@ -197,6 +209,7 @@ class _Drawing {
     if (!on)
       return jovianGlyphOutline(edge, width: stroke == 0 ? 1.55 : stroke);
     if (stroke == 0) return Paint()..color = color;
+    if (flat) return jovianGlyphOutline(color, width: stroke);
     return jovianGlyphOutline(color, width: stroke)
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
@@ -215,7 +228,8 @@ class _Drawing {
   int _pane = 0;
 
   void path(Path p, Color color, [double stroke = 0]) {
-    if (!on ||
+    if (flat ||
+        !on ||
         stroke != 0 ||
         color == _paper ||
         p.getBounds().shortestSide < 5) {
@@ -511,6 +525,26 @@ class _Drawing {
         disk(12, 12, 9.1, _sky);
         c.drawOval(const Rect.fromLTWH(8, 3.1, 8, 17.8), _paint(_blue, 1.4));
         stroke([3, 12, 21, 12], _blue, 1.4);
+      case JovianSymbol.hanger:
+        path(
+          Path()
+            ..moveTo(9.35, 6.15)
+            ..cubicTo(9.35, 2.65, 14.65, 2.6, 14.65, 6.05)
+            ..cubicTo(14.65, 8.2, 12, 8.25, 12, 9.75)
+            ..lineTo(12, 11.05),
+          _honey,
+          1.55,
+        );
+        path(
+          Path()
+            ..moveTo(12, 11.05)
+            ..lineTo(21.3, 17.65)
+            ..quadraticBezierTo(22.9, 19.15, 20.75, 19.15)
+            ..lineTo(3.25, 19.15)
+            ..quadraticBezierTo(1.1, 19.15, 2.7, 17.65)
+            ..close(),
+          _honey,
+        );
       case JovianSymbol.outfit:
         shape([
           8,
@@ -564,15 +598,15 @@ class _Drawing {
         tab(TabGlyphShape.study);
       case JovianSymbol.calendar:
       case JovianSymbol.week:
-        box(2.8, 4.7, 18.4, 16.3, 2.3, _cream);
-        if (on) box(2.8, 4.7, 18.4, 5.2, 1.1, _red);
-        stroke([3.3, 9.35, 20.7, 9.35], _red, 1.35);
+        box(2.8, 4.7, 18.4, 16.3, 2.3, flat ? _red : _cream);
+        if (on && !flat) box(2.8, 4.7, 18.4, 5.2, 1.1, _red);
+        stroke([3.3, 9.35, 20.7, 9.35], flat ? _paper : _red, 1.35);
         for (final x in [7.4, 16.6]) {
-          stroke([x, 2.5, x, 6.35], _cocoa, 1.9);
+          stroke([x, 2.5, x, 6.35], flat ? _red : _cocoa, 1.9);
         }
         for (final x in [7.6, 12.0, 16.4]) {
-          dot(x, 13, 1.05, _cocoa);
-          dot(x, 17, 1.05, x == 12 ? _red : _honey);
+          dot(x, 13, 1.05, flat ? _paper : _cocoa);
+          dot(x, 17, 1.05, flat ? _paper : (x == 12 ? _red : _honey));
         }
       case JovianSymbol.schedule:
       case JovianSymbol.history:
@@ -1105,9 +1139,11 @@ class _Drawing {
         );
         stroke([9, 5, 3, 11, 9, 17], _red, 1.85);
       case JovianSymbol.menu:
-        stroke([3.5, 5.8, 20.5, 5.8], _cocoa, 1.85);
-        stroke([3.5, 12, 16, 12], _red, 1.85);
-        stroke([3.5, 18.2, 20.5, 18.2], _cocoa, 1.85);
+      case JovianSymbol.segment:
+        final weight = s == JovianSymbol.menu ? 1.55 : 1.85;
+        stroke([3.5, 5.8, 20.5, 5.8], _cocoa, weight);
+        stroke([3.5, 12, 16, 12], _red, weight);
+        stroke([3.5, 18.2, 20.5, 18.2], _cocoa, weight);
       case JovianSymbol.dots:
         for (final x in [5.0, 12.0, 19.0]) {
           dot(x, 12, 1.75, x == 12 ? _red : _cocoa);

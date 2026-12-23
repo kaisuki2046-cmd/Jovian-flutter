@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
@@ -18,6 +20,7 @@ import '../../fortune/fortune.dart';
 import '../../fortune/model/fortune_daily_note_archive.dart';
 import '../../fortune/model/fortune_note_content.dart';
 import '../../fortune/view/fortune_note_sheet.dart';
+import 'destiny_widget_setup.dart';
 
 part 'destiny_note_deck.dart';
 
@@ -32,7 +35,6 @@ class DestinyDashboard extends StatefulWidget {
     super.key,
     required this.motion,
     this.coveredByPage = false,
-    this.initiallyShowReport = false,
     required this.report,
     required this.fortune,
     required this.onOpenPeriod,
@@ -40,7 +42,6 @@ class DestinyDashboard extends StatefulWidget {
 
   final bool motion;
   final bool coveredByPage;
-  final bool initiallyShowReport;
   final Widget report;
   final Widget fortune;
   final ValueChanged<FortunePeriod>? onOpenPeriod;
@@ -55,15 +56,23 @@ class _DestinyDashboardState extends State<DestinyDashboard>
   DateTime get _today => _dailyNote.date;
   DateTime? _lastRecordedDate;
   Timer? _midnight;
-  late _DestinySection _section = widget.initiallyShowReport
-      ? _DestinySection.chart
-      : _DestinySection.fortune;
+  _DestinySection _section = _DestinySection.chart;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshDate();
+    if (kIsWeb &&
+        widget.motion &&
+        const {'localhost', '127.0.0.1'}.contains(Uri.base.host) &&
+        Uri.base.queryParameters['noteWidget'] == '1') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.motion && !widget.coveredByPage) {
+          unawaited(showFortuneWidgetSetup(context, _dailyNote));
+        }
+      });
+    }
   }
 
   void _refreshDate() {
@@ -121,23 +130,13 @@ class _DestinyDashboardState extends State<DestinyDashboard>
     alignment: Alignment.topCenter,
     child: Container(
       constraints: const BoxConstraints(maxWidth: jovianPageWidth),
-      // A single backdrop avoids a hairline where the scrolling header ends.
-      color: _section == _DestinySection.fortune
-          ? reportBackground(Theme.of(context).colorScheme)
-          : Theme.of(context).colorScheme.surface,
+      color: Theme.of(context).colorScheme.surface,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => [
             SliverToBoxAdapter(
-              child: Container(
-                // Finish the fade above the pinned period switcher.
-                decoration: _section == _DestinySection.fortune
-                    ? reportIntroDecoration(
-                        Theme.of(context).colorScheme,
-                        stops: const [.84, 1],
-                      )
-                    : const BoxDecoration(),
+              child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -150,11 +149,13 @@ class _DestinyDashboardState extends State<DestinyDashboard>
                       motion: widget.motion,
                       coveredByPage: widget.coveredByPage,
                     ),
+                    DestinyWidgetButton(note: _dailyNote),
+                    const SizedBox(height: reportModuleGap),
                     _DestinySections(
                       selected: _section,
                       onSelect: (section) => setState(() => _section = section),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: reportModuleGap),
                   ],
                 ),
               ),
@@ -162,7 +163,12 @@ class _DestinyDashboardState extends State<DestinyDashboard>
           ],
           body: _section == _DestinySection.chart
               ? widget.report
-              : widget.fortune,
+              : DecoratedBox(
+                  decoration: reportIntroDecoration(
+                    Theme.of(context).colorScheme,
+                  ),
+                  child: widget.fortune,
+                ),
         ),
       ),
     ),
@@ -189,11 +195,7 @@ class _DestinySections extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final selectedFill = dark ? colors.primary : const Color(0xffd3e6f5);
-    final selectedInk = dark ? colors.onPrimary : const Color(0xff3b5d78);
-    final idleInk = dark
-        ? colors.onSecondaryContainer
-        : colors.onSurfaceVariant;
+    final style = ReportSwitchStyle(colors);
     return Semantics(
       key: const ValueKey('destiny-shortcut-switcher'),
       container: true,
@@ -206,7 +208,7 @@ class _DestinySections extends StatelessWidget {
           border: dark
               ? null
               : Border.all(color: ReportGlassSurface.lightBorder),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(28),
         ),
         child: Padding(
           padding: const EdgeInsets.all(4),
@@ -223,25 +225,25 @@ class _DestinySections extends StatelessWidget {
                         onPressed: () => onSelect(group),
                         style: FilledButton.styleFrom(
                           backgroundColor: selected == group
-                              ? selectedFill
+                              ? style.selectedFill
                               : Colors.transparent,
                           foregroundColor: selected == group
-                              ? selectedInk
-                              : idleInk,
-                          side: !dark && selected == group
-                              ? BorderSide(
-                                  color: selectedInk.withValues(alpha: .20),
-                                )
+                              ? style.selectedInk
+                              : style.idleInk,
+                          side: selected == group
+                              ? style.selectedSide
                               : BorderSide.none,
                           elevation: 0,
-                          minimumSize: const Size(0, 40),
+                          minimumSize: const Size(0, 48),
+                          visualDensity: VisualDensity.standard,
                           padding: const EdgeInsets.symmetric(
                             vertical: 6,
                             horizontal: 3,
                           ),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           shape: const StadiumBorder(),
-                          textStyle: theme.textTheme.labelMedium?.copyWith(
+                          textStyle: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 16,
                             fontWeight: selected == group
                                 ? FontWeight.w700
                                 : FontWeight.w500,

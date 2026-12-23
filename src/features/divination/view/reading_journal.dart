@@ -1,7 +1,8 @@
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import 'reading_typography.dart';
+import 'ritual/tarot_parchment.dart';
 
 const journalHand = TextStyle(
   fontFamily: 'JovianJournal',
@@ -12,8 +13,8 @@ const journalHand = TextStyle(
 
 // The journal's handwriting and sans fonts only provide regular weight. Reinforce the strokes
 // symmetrically without blurring the text or changing the line breaks.
-TextStyle journalEmphasis(Color ink) {
-  final edge = ink.withValues(alpha: .52);
+TextStyle journalEmphasis(Color ink, {double edgeAlpha = .52}) {
+  final edge = ink.withValues(alpha: edgeAlpha);
   return TextStyle(
     fontWeight: FontWeight.w500,
     shadows: [
@@ -51,76 +52,40 @@ enum JournalTypeface {
       ? gothic.copyWith(fontWeight: FontWeight.w500, letterSpacing: .65)
       : face.copyWith(fontWeight: FontWeight.w400, letterSpacing: .15);
 
+  double get basisSize => this == tarot ? 15 : 16;
+  double get tracking => this == tarot ? .6 : .15;
+
+  TextStyle basisLabel(BuildContext context, double originalSize) {
+    final basis = ReadingTextScope.of(context).basis;
+    final change = (basis.size ?? basisSize) - basisSize;
+    return caption.merge(basis.style(context, fontSize: originalSize + change));
+  }
+
   TextStyle heading(BuildContext context) => this == tarot
       ? caption.copyWith(fontWeight: FontWeight.w700, letterSpacing: 1)
       : caption.merge(journalEmphasis(Theme.of(context).colorScheme.onSurface));
 }
 
-Color journalRule(BuildContext context) =>
-    Theme.of(context).colorScheme.onSurface.withValues(
-      alpha: Theme.of(context).brightness == Brightness.dark ? .29 : .26,
-    );
+/// A single opaque surface for both reading methods, including mid-swipe.
+abstract final class JournalPaper {
+  // The printed texture is still used by the shuffle and cut sequence.
+  static const tarotPaper = TarotParchment.paper;
 
-/// The report scrolls over a fixed sheet. Only the second texture follows
-/// the pager, so swiping never rebuilds the text or the card animations.
-class JournalPaper extends StatelessWidget {
-  const JournalPaper({
-    super.key,
-    required this.liuyao,
-    this.page,
-    required this.child,
-  });
+  static Color background(Brightness mode) => mode == Brightness.dark
+      ? const Color(0xff222429)
+      : const Color(0xfff5f6f8);
 
-  static const tarotPaper = AssetImage(
-    'src/features/divination/assets/paper/tarot.png',
-  );
-  static const liuyaoPaper = AssetImage(
-    'src/features/divination/assets/paper/liuyao.png',
-  );
+  static Color ink(Brightness mode) => mode == Brightness.dark
+      ? const Color(0xffe2e4e9)
+      : const Color(0xff292c33);
 
-  final bool liuyao;
-  final ValueListenable<double?>? page;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final position = page;
-    Widget texture(AssetImage asset, {double opacity = 1}) => Image(
-      image: asset,
-      fit: BoxFit.cover,
-      filterQuality: FilterQuality.medium,
-      opacity: AlwaysStoppedAnimation(opacity),
-      excludeFromSemantics: true,
-    );
-
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        if (position == null)
-          Positioned.fill(child: texture(liuyao ? liuyaoPaper : tarotPaper))
-        else ...[
-          Positioned.fill(child: texture(tarotPaper)),
-          Positioned.fill(
-            child: ValueListenableBuilder<double?>(
-              valueListenable: position,
-              builder: (_, progress, _) => texture(
-                liuyaoPaper,
-                opacity: (progress ?? (liuyao ? 1.0 : 0.0)).clamp(0.0, 1.0),
-              ),
-            ),
-          ),
-        ],
-        Positioned.fill(
-          child: ColoredBox(
-            color: dark ? const Color(0xeb1c1c1d) : const Color(0x80fffefa),
-          ),
-        ),
-        child,
-      ],
-    );
-  }
+  static Color secondary(Brightness mode) => mode == Brightness.dark
+      ? const Color(0xffb4b8c3)
+      : const Color(0xff585e6a);
 }
+
+Color journalRule(BuildContext context) =>
+    JournalPaper.ink(Theme.of(context).brightness).withValues(alpha: .16);
 
 class JournalDate extends StatelessWidget {
   const JournalDate(
@@ -166,39 +131,28 @@ class JournalWriting extends StatelessWidget {
   const JournalWriting({
     super.key,
     required this.child,
-    this.tinted = true,
     required this.figureWidth,
   });
 
   final Widget child;
-  final bool tinted;
   final double figureWidth;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    // One piece of paper behind the whole column, including the space between rows.
-    return Stack(
-      children: [
-        Positioned.fill(
-          left: figureWidth,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tinted
-                  ? const Color(
-                      0xffffdf64,
-                    ).withValues(alpha: dark ? .0225 : .055)
-                  : null,
-              border: Border(
-                left: BorderSide(color: journalRule(context), width: .8),
-              ),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        left: figureWidth,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(color: journalRule(context), width: .8),
             ),
           ),
         ),
-        child,
-      ],
-    );
-  }
+      ),
+      child,
+    ],
+  );
 }
 
 class JournalEntry extends StatelessWidget {
@@ -226,7 +180,7 @@ class JournalEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleStyle = typeface.heading(context).copyWith(fontSize: 19);
+    final titleStyle = typeface.basisLabel(context, 19);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -348,12 +302,6 @@ class _MemoPaper extends CustomPainter {
       ..color = rule
       ..strokeWidth = .8;
     canvas.drawLine(Offset.zero, Offset(size.width, 0), pen);
-    pen
-      ..strokeWidth = .55
-      ..color = rule.withValues(alpha: rule.a * .56);
-    for (double x = 2; x < size.width; x += 8) {
-      canvas.drawLine(Offset(x, x < 60 ? 38 : 15), Offset(x, size.height), pen);
-    }
 
     // The two little pen sketches sign off the page, away from the diagrams.
     canvas.save();

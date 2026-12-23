@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph_style.dart';
 import 'interface_language.dart';
 import 'jovian_icon.dart';
 
@@ -14,7 +15,7 @@ double jovianPageScale(BuildContext context) =>
   BuildContext context,
 ) {
   final scale = jovianPageScale(context);
-  return (width: 72 * scale, iconSize: 34 * scale, edge: 9 * scale);
+  return (width: 72 * scale, iconSize: 34 * scale + 2, edge: 9 * scale);
 }
 
 double jovianTabToolbarHeight(BuildContext context) =>
@@ -48,7 +49,7 @@ AppBar jovianTabToolbar(
       label,
       style: TextStyle(
         color: theme.colorScheme.onSurface,
-        fontSize: 26 * scale,
+        fontSize: 26 * scale + 2,
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -66,9 +67,7 @@ ThemeData jovianTheme(Brightness brightness) {
   final accent = dark ? const Color(0xffc4c4c4) : const Color(0xff484640);
   final tint = dark ? const Color(0xff292929) : const Color(0xffeae8df);
   final onAccent = dark ? const Color(0xff111111) : Colors.white;
-  final navigationInk = dark
-      ? const Color(0xffeeeaf3)
-      : const Color(0xff4b4458);
+  final navigationInk = JovianPastels.dockLabel(brightness);
   final navigationMuted = dark
       ? const Color(0xffaeb0b7)
       : const Color(0xff61666c);

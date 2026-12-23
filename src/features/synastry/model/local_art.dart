@@ -8,15 +8,18 @@ class LocalDoodle {
     required this.seed,
     required this.segmented,
     required this.wide,
-    this.rarity,
-  });
+    this.analysis,
+    PlayfulRarity? rarity,
+  }) : _savedRarity = rarity;
 
   final Uint8List color;
   final String? suggestion;
   final int seed;
   final bool segmented;
   final bool wide;
-  final PlayfulRarity? rarity;
+  final DrawingAnalysis? analysis;
+  final PlayfulRarity? _savedRarity;
+  PlayfulRarity? get rarity => _savedRarity ?? analysis?.rarity;
 
   Uint8List get png => color;
 }

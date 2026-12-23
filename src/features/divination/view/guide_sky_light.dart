@@ -82,12 +82,12 @@ extension _SkyLight on GuideWeatherPainter {
               period == GuidePeriod.afterglow ? _nightColors[i] : day[i],
               _cover,
             )!;
-      return Color.lerp(base, const Color(0xff08132b), shade)!;
+      return Color.lerp(base, const Color(0xff13182b), shade)!;
     });
   }
 
   Color get _cloudTint => switch (period) {
-    GuidePeriod.day => dark ? const Color(0xffaabbde) : _white,
+    GuidePeriod.day => dark ? const Color(0xffb6bfd6) : _white,
     GuidePeriod.sunrise => const Color(0xfffff1df),
     GuidePeriod.dusk => const Color(0xffffd5ad),
     GuidePeriod.afterglow => const Color(0xffffa4b7),

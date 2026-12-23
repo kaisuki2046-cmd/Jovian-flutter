@@ -92,10 +92,7 @@ flutter:
     - src/ui/assets/NotoSansSC-OFL.txt
     - src/ui/assets/JovianSerif-OFL.txt
     - src/ui/assets/JovianSynastrySerif-OFL.txt
-    - src/features/account/history/assets/shensha/
     - src/features/account/history/assets/zodiac/
-    - src/features/account/history/assets/assistant-letter/index.html
-    - src/features/account/history/assets/assistant-letter/assets/
     - src/features/account/reading-profile/assets/
     - src/features/destiny/assets/birth_places.json
     - src/features/destiny/assets/celestial-orb.png
@@ -105,7 +102,8 @@ flutter:
     # The Chinese tarot and Liuyao fonts derive from Noto Serif SC.
     - src/features/divination/assets/type/JovianTarotSerif-OFL.txt
     - src/features/divination/assets/paper/
-    - src/features/divination/assets/tarot/
+    - src/features/divination/assets/tarot/nocturne-back.jpg
+    - src/features/divination/assets/tarot/blue/
     - src/features/divination/assets/coins/
     - src/features/divination/assets/coins/collision/
     - src/features/divination/assets/ritual/
@@ -121,7 +119,7 @@ flutter:
     - src/features/social/assets/message-emoji-OFL.txt
     - src/features/social/assets/avatars/
     - src/features/synastry/assets/
-    - {path: web/doodle/vision_wasm_internal.wasm, platforms: [android, ios]}
+    # Only MediaPipe's WASM is fetched once and verified by doodle_runtime.dart.
     - {path: web/doodle/native.html, platforms: [android, ios]}
     - {path: web/doodle/doodle.js, platforms: [android, ios]}
     - {path: web/doodle/compose.js, platforms: [android, ios]}

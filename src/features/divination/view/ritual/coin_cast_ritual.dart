@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -8,6 +9,7 @@ import '../../../../ui/interface_language.dart';
 import 'coin_cast_scene.dart';
 import 'coin_feedback.dart'
     if (dart.library.js_interop) 'coin_feedback_web.dart';
+import 'coin_shake.dart';
 import 'coin_toss_button.dart';
 import 'coin_toss_motion.dart';
 import 'coin_verse_flow.dart';
@@ -24,6 +26,7 @@ class CoinCastRitual extends StatefulWidget {
     this.reducedMotion,
     this.showFirstTossHint = true,
     this.motionSeed,
+    this.motionSource = coinMotionEvents,
     this.stageHeightLimit = double.infinity,
     this.stageHeadroom = 0,
   });
@@ -36,6 +39,7 @@ class CoinCastRitual extends StatefulWidget {
   final bool? reducedMotion;
   final bool showFirstTossHint;
   final int? motionSeed;
+  final CoinMotionSource motionSource;
   final double stageHeightLimit;
   final double stageHeadroom;
 
@@ -69,6 +73,12 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   late List<List<int>> _visibleTosses;
   var _foreground = true;
   var _tickerEnabled = true;
+  var _routeCurrent = true;
+  StreamSubscription<AccelerometerEvent>? _motion;
+  var _hasMotion = false;
+  var _motionFailed = false;
+  final _detector = CoinShakeDetector();
+  Timer? _shakeCooldown;
   var _systemReduced = false;
   var _moving = false;
   var _landingPulses = 0;
@@ -86,6 +96,14 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   }
 
   bool get _available => widget.active && _foreground && _tickerEnabled;
+  bool get _ready =>
+      _available &&
+      _routeCurrent &&
+      !_requestLatch &&
+      !_moving &&
+      !_shake.isAnimating &&
+      !widget.pending &&
+      _recorded.length < coinCastLineNames.length;
   bool get _reduced => widget.reducedMotion ?? _systemReduced;
   bool get _canAnimate => _available && !_reduced;
   bool get _showHint =>
@@ -109,12 +127,17 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     super.didChangeDependencies();
     _systemReduced = MediaQuery.disableAnimationsOf(context);
     _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _routeCurrent = ModalRoute.isCurrentOf(context) != false;
     _applyAvailability();
   }
 
   @override
   void didUpdateWidget(covariant CoinCastRitual oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.motionSource != oldWidget.motionSource) {
+      _stopMotion();
+      _motionFailed = false;
+    }
     _receiveTosses();
     _applyAvailability();
   }
@@ -143,6 +166,53 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _shellHint.value = 1;
     }
     if (!_available) _feedback.stop();
+    if (!_available ||
+        !_routeCurrent ||
+        _recorded.length >= coinCastLineNames.length) {
+      _stopMotion();
+    } else if (_motion == null && !_motionFailed) {
+      _listenForShake();
+    }
+  }
+
+  void _listenForShake() {
+    final events = widget.motionSource();
+    if (events == null) return;
+    _detector.reset();
+    _motion = events.listen(
+      (sample) {
+        if (!_hasMotion) setState(() => _hasMotion = true);
+        final ready = _ready && _shakeCooldown == null;
+        if (_detector.add(sample, ready: ready)) _startToss();
+      },
+      onError: (Object _) => _motionUnavailable(),
+      onDone: _motionUnavailable,
+      cancelOnError: true,
+    );
+  }
+
+  void _motionUnavailable() {
+    setState(() {
+      _motionFailed = true;
+      _motion = null;
+      _hasMotion = false;
+    });
+  }
+
+  void _stopMotion() {
+    _shakeCooldown?.cancel();
+    _shakeCooldown = null;
+    _motion?.cancel();
+    _motion = null;
+    _hasMotion = false;
+  }
+
+  void _pauseShake() {
+    if (_motion == null) return;
+    _shakeCooldown?.cancel();
+    _shakeCooldown = Timer(const Duration(milliseconds: 300), () {
+      _shakeCooldown = null;
+    });
   }
 
   void _receiveTosses() {
@@ -189,6 +259,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     _visibleTosses = _recorded;
     _feedback.stop();
     if (!notify) return;
+    _pauseShake();
     final settled = _recorded;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && identical(_visibleTosses, settled) && !_moving) {
@@ -198,13 +269,8 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   }
 
   void _startToss() {
-    if (!_available ||
-        _requestLatch ||
-        _moving ||
-        _shake.isAnimating ||
-        widget.pending ||
-        _recorded.length >= coinCastLineNames.length)
-      return;
+    if (!_ready) return;
+    _pauseShake();
     setState(() {
       _requestLatch = true;
       _tappedShell = true;
@@ -226,6 +292,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopMotion();
     _feedback.dispose();
     _flight.dispose();
     _shake.dispose();
@@ -238,12 +305,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     final theme = Theme.of(context);
     final complete = _visibleTosses.length == coinCastLineNames.length;
     final tossing = _moving || (widget.pending && !complete);
-    final ready =
-        _available &&
-        !_requestLatch &&
-        !tossing &&
-        !_shake.isAnimating &&
-        _recorded.length < coinCastLineNames.length;
     final last = _visibleTosses.lastOrNull;
     final values = _visibleTosses.map(_lineValue).toList(growable: false);
     final buttonText = tossing
@@ -251,7 +312,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
         : complete
         ? context.uiLabel('六爻已成')
         : _showHint
-        ? context.uiLabel('点击龟壳开始投掷')
+        ? context.uiLabel(_hasMotion ? '轻摇手机或点击龟壳' : '点击龟壳开始投掷')
         : '${context.uiLabel('投掷第 ')}${values.length + 1}${context.uiLabel(' 次')}';
     final resultText = tossing
         ? context.uiLabel('静候落定…')
@@ -335,7 +396,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                 Center(
                   child: CoinTossButton(
                     label: buttonText,
-                    onPressed: ready ? _startToss : null,
+                    onPressed: _ready ? _startToss : null,
                     shake: _shake,
                     shakeDirection: _shellStyle.shake,
                     hint: _shellHint,

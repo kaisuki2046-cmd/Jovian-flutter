@@ -26,7 +26,7 @@ const _lines = {
 
 typedef _Greeting = ({JellyExpression face, String line});
 
-_Greeting? _weatherGreeting(GuideWeather weather) {
+_Greeting? _weatherGreeting(GuideWeather weather, GuidePeriod period) {
   final live = weather.live;
   if (!weather.preview && live == null) return null;
   final cold = live != null && live.temperature <= 10;
@@ -51,6 +51,18 @@ _Greeting? _weatherGreeting(GuideWeather weather) {
       face: JellyExpression.puzzled,
       line: '雾蒙蒙的，路上慢点走呀。',
     ),
+    GuideSky.sun when period == GuidePeriod.sunrise => (
+      face: JellyExpression.laugh,
+      line: '早呀，第一缕阳光分你一半！',
+    ),
+    GuideSky.sun when period == GuidePeriod.dusk => (
+      face: JellyExpression.love,
+      line: '太阳快下山啦，陪我看一会儿吧。',
+    ),
+    GuideSky.sun when period == GuidePeriod.afterglow => (
+      face: JellyExpression.love,
+      line: '快看，云朵都变成粉色啦！',
+    ),
     GuideSky.sun => (face: JellyExpression.excited, line: '阳光正好，一起晒晒太阳吧！'),
     GuideSky.overcast => (face: JellyExpression.love, line: '天阴了，借你一点好心情！'),
     GuideSky.clouds => (face: JellyExpression.laugh, line: '那朵云好像一只小章鱼！'),
@@ -63,6 +75,7 @@ class GuideAssistantSpeech extends StatefulWidget {
     super.key,
     required this.ambientMotion,
     required this.weather,
+    this.period = GuidePeriod.day,
     required this.enabled,
     required this.insets,
     this.greetOnOpen = false,
@@ -71,6 +84,7 @@ class GuideAssistantSpeech extends StatefulWidget {
   final bool ambientMotion, enabled;
   final bool greetOnOpen;
   final GuideWeather weather;
+  final GuidePeriod period;
   final EdgeInsets insets;
 
   @override
@@ -146,7 +160,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
       ModalRoute.isCurrentOf(context) != false;
 
   bool _showPendingWeather() {
-    final greeting = _weatherGreeting(widget.weather);
+    final greeting = _weatherGreeting(widget.weather, widget.period);
     if (!_visible || greeting == null || greeting == _announced) return false;
     // Let the opening line or the last tap's bubble finish before live weather.
     // Changing the preview explicitly takes effect immediately.
@@ -169,7 +183,7 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
       });
       return;
     }
-    final greeting = _weatherGreeting(widget.weather);
+    final greeting = _weatherGreeting(widget.weather, widget.period);
     if (greeting == null) {
       _announced = null;
       if (_greetingFace != null) {
@@ -225,7 +239,9 @@ class _GuideAssistantSpeechState extends State<GuideAssistantSpeech>
         key: const ValueKey('guide-assistant-head'),
         outfit: JellyWardrobe.of(context),
         greeting: _greetingFace,
-        sunlit: widget.weather.sky == GuideSky.sun,
+        sunlit:
+            widget.weather.sky == GuideSky.sun &&
+            widget.period == GuidePeriod.day,
         precipitation: switch (widget.weather.sky) {
           GuideSky.rain => JellyPrecipitation.rain,
           GuideSky.storm => JellyPrecipitation.storm,

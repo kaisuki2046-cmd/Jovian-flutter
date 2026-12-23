@@ -12,7 +12,7 @@ extension _Cloudscape on GuideWeatherPainter {
     ..close();
 
   void _cloudscape(Canvas c, Size s, double t) {
-    if (sky == GuideSky.sun) {
+    if (sky == GuideSky.sun || sky == GuideSky.moon) {
       _sunnyClouds(c, s, t);
       return;
     }
@@ -21,8 +21,12 @@ extension _Cloudscape on GuideWeatherPainter {
     final gray = sky == GuideSky.overcast;
     final snow = sky == GuideSky.snow;
     final base = math.min(s.width, s.height * .73);
-    final tint = dark ? const Color(0xffaabbde) : _white;
-    final depth = dark ? .26 : 1.0;
+    final tint = _cloudTint;
+    final depth = _dim
+        ? .26
+        : period == GuidePeriod.day
+        ? 1.0
+        : .72;
     void cloud(
       double x,
       double y,
@@ -35,7 +39,7 @@ extension _Cloudscape on GuideWeatherPainter {
       c.translate(x, y);
       c.scale(radius, radius * scale * (ceiling ? -1 : 1));
       final color = ceiling
-          ? (dark
+          ? (_dim
                 ? const Color(0xff010e27)
                 : thunder
                 ? const Color(0xff22284c)

@@ -19,6 +19,7 @@ import 'daily_entry_icon.dart';
 import 'guide_composer.dart';
 import 'guide_conversation.dart';
 import 'guide_landing.dart';
+import 'guide_weather.dart';
 import 'guide_report_delivery.dart';
 import 'jelly_wardrobe.dart';
 import 'legacy_reading_archive_view.dart';
@@ -1067,9 +1068,24 @@ class _GuideFormState extends State<GuideForm>
             ],
           ),
         if (_canPreview)
-          UiText(
-            '离线预览 · 报告为示例，不保存记录',
-            style: Theme.of(context).textTheme.bodySmall,
+          Builder(
+            builder: (context) {
+              final sky = context
+                  .dependOnInheritedWidgetOfExactType<GuideSkySource>()
+                  ?.sky;
+              final style = Theme.of(context).textTheme.bodySmall;
+              return UiText(
+                '离线预览 · 报告为示例，不保存记录',
+                style: sky?.usesLightInk == true
+                    ? style?.copyWith(
+                        color: Colors.white,
+                        shadows: const [
+                          Shadow(color: Color(0x990e122c), blurRadius: 4),
+                        ],
+                      )
+                    : style,
+              );
+            },
           )
         else if (online == null)
           const UiText('算事服务当前未连接，暂时无法发送问题。'),

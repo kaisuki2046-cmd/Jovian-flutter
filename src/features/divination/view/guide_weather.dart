@@ -9,10 +9,23 @@ import '../../../ui/interface_language.dart';
 import '../../destiny/view/birth_place_picker.dart';
 import '../requests/guide_forecast.dart';
 import 'guide_weather_painter.dart';
+import 'guide_glass_lab.dart';
 import 'reading_reference.dart'
     if (dart.library.js_interop) 'reading_reference_web.dart';
 
 typedef GuideWeather = ({GuideSky sky, GuideForecast? live, bool preview});
+
+/// The field can sample the sky at its own position without capturing text,
+/// buttons or any other foreground content.
+class GuideSkySource extends InheritedWidget {
+  const GuideSkySource({required this.sky, required super.child, super.key});
+
+  final GuideWeatherPainter sky;
+
+  @override
+  bool updateShouldNotify(GuideSkySource oldWidget) =>
+      sky.shouldRepaint(oldWidget.sky);
+}
 
 class GuideWeatherStage extends StatefulWidget {
   const GuideWeatherStage({
@@ -20,10 +33,13 @@ class GuideWeatherStage extends StatefulWidget {
     required this.active,
     required this.ambientMotion,
     required this.builder,
+    this.glassLab,
+    this.compactButton = false,
     this.fetch = fetchGuideForecast,
   });
 
-  final bool active, ambientMotion;
+  final bool active, ambientMotion, compactButton;
+  final LiquidGlassLabState? glassLab;
   final Widget Function(BuildContext, GuideWeather, Widget) builder;
   final Future<GuideForecast> Function(BirthPlace) fetch;
 
@@ -44,7 +60,15 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
   DateTime? _due;
   BirthPlace _city = defaultWeatherCity;
   GuideForecast? _forecast;
-  GuideSky? _preview;
+  _Scene? _preview;
+  bool _followLive = false;
+  bool _choosing = false;
+  _Scene get _scene =>
+      _preview ??
+      (
+        sky: _forecast?.sky ?? GuideSky.sun,
+        period: _forecast?.period ?? GuidePeriod.day,
+      );
   int _request = 0;
   bool _fetching = false, _offline = false, _restored = false;
 
@@ -91,7 +115,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
     final visible =
         widget.active &&
         TickerMode.valuesOf(context).enabled &&
-        ModalRoute.isCurrentOf(context) != false &&
+        (ModalRoute.isCurrentOf(context) != false || _choosing) &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     final media = MediaQuery.of(context);
     final animate =
@@ -103,7 +127,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
     if (animate && !_clock.isAnimating) _clock.repeat();
     if (!animate) _clock.stop();
     _timer?.cancel();
-    if (!visible || !_restored || _fetching) return;
+    if (!_followLive || !visible || !_restored || _fetching) return;
     final wait = _due?.difference(DateTime.now()) ?? Duration.zero;
     if (wait <= Duration.zero) {
       _refresh();
@@ -141,6 +165,7 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
       _previewTimer?.cancel();
       setState(() {
         _city = city;
+        _followLive = true;
         _preview = null;
         _forecast = null;
         _offline = false;
@@ -166,43 +191,101 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
 
   Future<void> _choose() async {
     FocusScope.of(context).unfocus();
-    final choice = await showModalBottomSheet<({bool city, GuideSky? sky})>(
+    final lab = widget.glassLab;
+    _previewTimer?.cancel();
+    _choosing = true;
+    final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      barrierColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 480),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (context) => _WeatherSheet(
-        city: _city.city,
-        status: _status(context),
-        preview: _preview,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refreshSheet) {
+          void tune(bool value) {
+            lab!.setOpen(value);
+            refreshSheet(() {});
+          }
+
+          if (lab != null && lab.open) {
+            return SafeArea(
+              top: false,
+              child: SizedBox(
+                height: MediaQuery.sizeOf(context).height * .55,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => tune(false),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                          label: const UiText('天气与时段'),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          tooltip: context.uiLabel('完成'),
+                          icon: const Icon(Icons.check_rounded),
+                        ),
+                      ],
+                    ),
+                    Expanded(child: lab.panel()),
+                  ],
+                ),
+              ),
+            );
+          }
+          return _WeatherSheet(
+            onTune: lab == null ? null : () => tune(true),
+            status: _status(context),
+            scene: _scene,
+            followLive: _followLive,
+            preview: _preview != null,
+            onPreview: (scene) {
+              if (!mounted) return;
+              setState(() => _preview = scene);
+              if (widget.compactButton) {
+                refreshSheet(() {});
+              } else {
+                Navigator.pop(context);
+              }
+            },
+          );
+        },
       ),
     );
-    if (!mounted || choice == null) return;
-    if (choice.city) return _changeCity();
-    _previewTimer?.cancel();
-    if (choice.sky != null) {
+    if (!mounted) return;
+    if (lab != null && lab.mounted && lab.open) lab.setOpen(false);
+    _choosing = false;
+    if (action == 'live') {
+      setState(() {
+        _followLive = true;
+        _preview = null;
+        if (_offline) {
+          _offline = false;
+          _due = null;
+        }
+      });
+    }
+    if (_preview != null) {
       _previewTimer = Timer(const Duration(minutes: 5), () {
         setState(() => _preview = null);
       });
     }
-    setState(() {
-      _preview = choice.sky;
-      if (_preview == null && _offline) {
-        _offline = false;
-        _due = null;
-      }
-    });
     _sync();
+    if (action == 'city') await _changeCity();
   }
 
   String _status(BuildContext context) {
+    if (!_followLive) return context.uiLabel('默认晴天 · 白天');
     final live = _forecast;
-    return live == null
+    final status = live == null
         ? context.uiLabel(_offline ? '天气暂不可用' : '天气更新中')
         : '${context.uiLabel(live.label)}  ${live.temperature}°';
+    return '${_city.city}  $status';
   }
 
   @override
@@ -217,44 +300,82 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final sky = _preview ?? _forecast?.sky ?? GuideSky.clouds;
+    final (:sky, :period) = _scene;
     final label = _preview == null
-        ? '${_city.city}  ${_status(context)}'
+        ? _status(context)
         : '${context.uiLabel(sky.nameLabel)} · ${context.uiLabel("预览")}';
-    final button = TextButton(
-      key: const ValueKey('guide-weather-button'),
-      onPressed: _choose,
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        foregroundColor: dark
-            ? const Color(0xffe8f1ff)
-            : const Color(0xff30475d),
-        backgroundColor: dark
-            ? const Color(0x35263552)
-            : const Color(0xacffffff),
-        side: BorderSide(
-          color: Colors.white.withValues(alpha: dark ? .16 : .47),
-        ),
-        shape: const StadiumBorder(),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(sky.icon, size: 17),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+    final button = widget.compactButton
+        ? Tooltip(
+            message: context.uiLabel('天气与时段'),
+            child: TextButton.icon(
+              key: const ValueKey('guide-sky-switch'),
+              onPressed: _choose,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(42, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                foregroundColor: const Color(0xff30283e),
+                backgroundColor: const Color(0xbaffffff),
+                shape: const StadiumBorder(),
+              ),
+              icon: Icon(sky.icon, size: 17),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: UiText(
+                  _preview == null ? '天气' : period.label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 4),
-          const Icon(Icons.expand_more_rounded, size: 16),
-        ],
-      ),
+          )
+        : TextButton(
+            key: const ValueKey('guide-weather-button'),
+            onPressed: _choose,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              foregroundColor: dark
+                  ? const Color(0xffe8f1ff)
+                  : const Color(0xff30475d),
+              backgroundColor: dark
+                  ? const Color(0x35263552)
+                  : const Color(0xacffffff),
+              side: BorderSide(
+                color: Colors.white.withValues(alpha: dark ? .16 : .47),
+              ),
+              shape: const StadiumBorder(),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(sky.icon, size: 17),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.expand_more_rounded, size: 16),
+              ],
+            ),
+          );
+    final painter = GuideWeatherPainter(
+      sky,
+      dark: dark,
+      period: period,
+      showGrid: widget.glassLab?.showGrid ?? false,
+      clock: _clock,
+      lightningEnabled: _clock.isAnimating,
+      windy: _preview == null && (_forecast?.windy ?? false),
     );
     return Stack(
       fit: StackFit.expand,
@@ -271,25 +392,27 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
                 fit: StackFit.expand,
                 children: [...previous, ?current],
               ),
-              child: CustomPaint(
-                key: ValueKey(sky),
-                painter: GuideWeatherPainter(
-                  sky,
-                  dark: dark,
-                  clock: _clock,
-                  lightningEnabled: _clock.isAnimating,
-                  windy: _preview == null && (_forecast?.windy ?? false),
+              child: KeyedSubtree(
+                key: ValueKey((sky, period)),
+                child: CustomPaint(
+                  key: ValueKey(sky),
+                  painter: painter,
+                  willChange: _clock.isAnimating,
                 ),
-                willChange: _clock.isAnimating,
               ),
             ),
           ),
         ),
-        widget.builder(context, (
-          sky: sky,
-          live: _preview == null ? _forecast : null,
-          preview: _preview != null,
-        ), button),
+        GuideSkySource(
+          sky: painter,
+          child: Builder(
+            builder: (context) => widget.builder(context, (
+              sky: sky,
+              live: _preview == null ? _forecast : null,
+              preview: _preview != null,
+            ), button),
+          ),
+        ),
       ],
     );
   }
@@ -312,169 +435,298 @@ extension on GuideSky {
     GuideSky.storm => '雷暴',
     GuideSky.snow => '雪天',
     GuideSky.clouds => '多云',
-    GuideSky.moon => '晴',
+    GuideSky.moon => '晴天',
+  };
+}
+
+typedef _Scene = ({GuideSky sky, GuidePeriod period});
+
+extension on GuidePeriod {
+  String get label => switch (this) {
+    GuidePeriod.sunrise => '日出',
+    GuidePeriod.day => '白天',
+    GuidePeriod.dusk => '黄昏',
+    GuidePeriod.afterglow => '晚霞',
+    GuidePeriod.night => '夜晚',
   };
 }
 
 class _WeatherSheet extends StatelessWidget {
   const _WeatherSheet({
-    required this.city,
-    required this.status,
+    required this.onTune,
+    required this.scene,
+    required this.followLive,
     required this.preview,
+    required this.status,
+    required this.onPreview,
   });
-  final String city, status;
-  final GuideSky? preview;
+
+  final _Scene scene;
+  final bool followLive, preview;
+  final String status;
+  final ValueChanged<_Scene> onPreview;
+  final VoidCallback? onTune;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
-    void select({bool city = false, GuideSky? sky}) =>
-        Navigator.pop(context, (city: city, sky: sky));
+    final accent = theme.colorScheme.primary;
+    Widget choice({
+      required bool active,
+      required VoidCallback onTap,
+      required Widget child,
+      required String label,
+    }) {
+      const corners = BorderRadius.all(Radius.circular(14));
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Semantics(
+            selected: active,
+            button: true,
+            label: context.uiLabel(label),
+            child: Material(
+              color: active
+                  ? accent.withValues(alpha: .12)
+                  : ink.withValues(alpha: .045),
+              shape: RoundedRectangleBorder(
+                borderRadius: corners,
+                side: BorderSide(
+                  color: active ? accent : Colors.transparent,
+                  width: 1.6,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              borderOnForeground: true,
+              child: InkWell(
+                onTap: onTap,
+                child: ExcludeSemantics(child: child),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget weather(GuideSky sky) {
+      final current = sky.at(scene.period);
+      final painter = GuideWeatherPainter(
+        current,
+        period: scene.period,
+        dark: false,
+        lightningEnabled: false,
+      );
+      final label = sky == GuideSky.sun && scene.period != GuidePeriod.day
+          ? '晴天'
+          : sky.nameLabel;
+      return choice(
+        active: current == scene.sky,
+        label: label,
+        onTap: () => onPreview((sky: current, period: scene.period)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 40,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: painter,
+                child: Icon(
+                  current.icon,
+                  size: 21,
+                  color: painter.usesLightInk
+                      ? Colors.white
+                      : const Color(0xff30314c),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 28,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: UiText(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget time(GuidePeriod period) {
+      final active = period == scene.period;
+      return choice(
+        active: active,
+        label: period.label,
+        onTap: () => onPreview((sky: scene.sky.at(period), period: period)),
+        child: SizedBox(
+          height: 44,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: UiText(
+              period.label,
+              style: TextStyle(
+                fontSize: 14,
+                color: active ? accent : ink,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Center(
-              child: Container(
-                width: 34,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: ink.withValues(alpha: .16),
-                  borderRadius: BorderRadius.circular(8),
-                ),
+            Container(
+              width: 32,
+              height: 4,
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: .15),
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
-            const SizedBox(height: 14),
             Row(
               children: [
+                const SizedBox(width: 6),
                 Expanded(
-                  child: UiText('天气背景', style: theme.textTheme.titleLarge),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: UiText(
+                      '天气与时段',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
                 TextButton.icon(
-                  onPressed: () => select(city: true),
-                  icon: const Icon(Icons.place_outlined, size: 18),
+                  onPressed: () => Navigator.pop(context, 'city'),
+                  icon: const Icon(Icons.place_outlined, size: 16),
                   label: const UiText('切换城市'),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  tooltip: context.uiLabel('完成'),
+                  icon: const Icon(Icons.check_rounded, size: 22),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            ListTile(
-              tileColor: ink.withValues(alpha: .05),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              leading: const Icon(Icons.auto_awesome_outlined),
-              title: const UiText('跟随实时天气'),
-              subtitle: Text(
-                '$city · $status',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: preview == null
-                  ? const Icon(Icons.radio_button_checked_rounded)
-                  : const Icon(Icons.radio_button_unchecked_rounded),
-              onTap: select,
-            ),
-            const SizedBox(height: 22),
-            UiText('预览动效', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 10),
             Row(
               children: [
                 for (final sky in const [
                   GuideSky.sun,
+                  GuideSky.clouds,
                   GuideSky.overcast,
                   GuideSky.rain,
                   GuideSky.storm,
                   GuideSky.snow,
                 ])
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: Semantics(
-                        button: true,
-                        selected: sky == preview,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => select(sky: sky),
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(16),
-                              border: sky == preview
-                                  ? Border.all(
-                                      color: theme.colorScheme.primary,
-                                      width: 2,
-                                    )
-                                  : null,
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
-                              child: CustomPaint(
-                                painter: GuideWeatherPainter(sky, dark: false),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 18,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Icon(
-                                        sky.icon,
-                                        color: sky.deepSky
-                                            ? Colors.white
-                                            : const Color(0xff324c64),
-                                        size: 25,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: UiText(
-                                          sky.nameLabel,
-                                          style: const TextStyle(
-                                            fontSize: 14,
-                                            color: Color(0xff22354d),
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                  weather(sky),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [for (final period in GuidePeriod.values) time(period)],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, 'live'),
+                  icon: Icon(
+                    !followLive || preview
+                        ? Icons.radio_button_unchecked_rounded
+                        : Icons.radio_button_checked_rounded,
+                    size: 17,
+                  ),
+                  label: const UiText('跟随实时天气'),
+                ),
+                if (onTune != null) ...[
+                  const Spacer(),
+                  Flexible(
+                    flex: 3,
+                    child: TextButton(
+                      onPressed: onTune,
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.tune_rounded, size: 17),
+                            SizedBox(width: 6),
+                            UiText('调玻璃'),
+                          ],
                         ),
                       ),
                     ),
                   ),
+                ] else
+                  Expanded(
+                    child: Text(
+                      status,
+                      maxLines: 1,
+                      textAlign: TextAlign.end,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton(
-                onPressed: () async {
-                  final opened = await openReadingReference(
-                    Uri.https('open-meteo.com', '/'),
-                  );
-                  if (!opened && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: UiText('暂时无法打开参考链接。')),
-                    );
-                  }
-                },
-                style: TextButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                ),
-                child: UiText(
-                  '天气数据由 Open-Meteo 提供',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: ink.withValues(alpha: .62),
+            Row(
+              children: [
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    preview
+                        ? context.uiLabel(
+                            followLive ? '收起后 5 分钟恢复实时天气' : '收起后 5 分钟恢复晴天白天',
+                          )
+                        : onTune == null
+                        ? ''
+                        : status,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: ink.withValues(alpha: .65),
+                    ),
                   ),
                 ),
-              ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: Colors.transparent,
+                  ),
+                  onPressed: () async {
+                    final opened = await openReadingReference(
+                      Uri.https('open-meteo.com', '/'),
+                    );
+                    if (!opened && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: UiText('暂时无法打开参考链接。')),
+                      );
+                    }
+                  },
+                  child: Text(
+                    'Open-Meteo',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: ink.withValues(alpha: .65),
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

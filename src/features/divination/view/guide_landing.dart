@@ -14,6 +14,8 @@ import '../../../ui/tab_dock.dart'
     show tabDockBottomInsetOf, tabDockHeightWithSafeArea;
 import 'guide_assistant_sprite.dart' show guideMotionEnabled;
 import 'guide_assistant_speech.dart';
+import 'guide_composer_glass.dart';
+import 'guide_glass_lab.dart';
 import 'guide_glow.dart';
 import 'guide_weather.dart';
 import 'jelly_wardrobe.dart';
@@ -73,19 +75,33 @@ class GuideLanding extends StatelessWidget {
   Widget build(BuildContext context) {
     // Keep the assistant's speech above the page but below the history drawer
     // and its scrim, including while the drawer is sliding.
+    Widget stage([LiquidGlassLabState? lab]) => GuideWeatherStage(
+      active: active,
+      ambientMotion: ambientMotion,
+      glassLab: lab,
+      compactButton: true,
+      builder: (context, weather, button) =>
+          _landing(context, weather, button, lab),
+    );
     return Overlay.wrap(
-      child: GuideWeatherStage(
-        active: active,
-        ambientMotion: ambientMotion,
-        builder: _landing,
-      ),
+      child: glassLabEnabled && pausedQuestion == null
+          ? GuideGlassLab(builder: stage)
+          : stage(),
     );
   }
 
-  Widget _landing(BuildContext context, GuideWeather weather, Widget _) {
+  Widget _landing(
+    BuildContext context,
+    GuideWeather weather,
+    Widget weatherButton,
+    LiquidGlassLabState? lab,
+  ) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? const Color(0xffffedf6) : const Color(0xff302334);
-    final deepSky = weather.sky.deepSky;
+    final sky = context
+        .dependOnInheritedWidgetOfExactType<GuideSkySource>()!
+        .sky;
+    final deepSky = sky.usesLightInk || lab?.showGrid == true;
     final skyInk = deepSky ? Colors.white : ink;
     final buttonTheme = OutlinedButtonTheme.of(context);
     final detailsTheme = !dark && deepSky
@@ -148,7 +164,11 @@ class GuideLanding extends StatelessWidget {
                 ),
                 height: glowHeight,
                 child: Opacity(
-                  opacity: .42,
+                  opacity: lab?.showGrid == true
+                      ? 0
+                      : deepSky
+                      ? .14
+                      : .42,
                   child: _LandingGlow(
                     dark: dark,
                     ambientMotion: ambientMotion && active,
@@ -240,10 +260,12 @@ class GuideLanding extends StatelessWidget {
                                           stop: onStop,
                                           actionButton: actionButton,
                                           hint: hintText,
-                                          ink: ink,
-                                          muted: muted,
-                                          accent: accent,
-                                          dark: dark,
+                                          ink: skyInk,
+                                          muted: deepSky ? Colors.white : muted,
+                                          accent: deepSky
+                                              ? Colors.white
+                                              : accent,
+                                          dark: dark || deepSky,
                                         ),
                                       ),
                                     ),
@@ -281,6 +303,7 @@ class GuideLanding extends StatelessWidget {
                                 ignoring: keyboard > 0,
                                 child: GuideAssistantSpeech(
                                   weather: weather,
+                                  period: sky.period,
                                   ambientMotion: ambientMotion && active,
                                   enabled:
                                       active && keyboard == 0 && !isSending,
@@ -333,7 +356,12 @@ class GuideLanding extends StatelessWidget {
                                   ),
                               ],
                             ),
-                            const Spacer(),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: weatherButton,
+                              ),
+                            ),
                             SizedBox(
                               width: actions.width,
                               child: IconButton(
@@ -415,11 +443,11 @@ class _Composer extends StatelessWidget {
   static const _actionWidth = 48.0;
 
   @override
-  Widget build(BuildContext context) => FrostedGlass.control(
-    key: const ValueKey('guide-composer-glass'),
-    softBackdrop: true,
-    child: ColoredBox(
-      color: dark ? Colors.transparent : const Color(0x98ffffff),
+  Widget build(BuildContext context) => GuideComposerGlass(
+    focusNode: focusNode,
+    dark: dark,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(999),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
         child: Row(

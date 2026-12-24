@@ -225,7 +225,6 @@ class _MessageDiscoveryPageState extends State<MessageDiscoveryPage> {
       appBar: AppBar(
         title: UiText(pageTitle),
         toolbarHeight: layout.toolbarHeight,
-        backgroundColor: background,
       ),
       body: ListenableBuilder(
         listenable: widget.workspace,

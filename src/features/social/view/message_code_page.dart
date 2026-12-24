@@ -112,7 +112,7 @@ class _MessageCodePageState extends State<MessageCodePage> {
     final background = messagePageBackground(context);
     return Scaffold(
       backgroundColor: background,
-      appBar: AppBar(title: const UiText('扫一扫'), backgroundColor: background),
+      appBar: AppBar(title: const UiText('扫一扫')),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [

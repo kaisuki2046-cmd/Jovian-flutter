@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../reading_background.dart';
 import 'coin_cast_ritual.dart';
 import 'ritual_dialog.dart';
 
@@ -17,7 +18,7 @@ class CoinCastDialog extends StatelessWidget {
     this.notices = const [],
     this.pending = false,
     this.active = true,
-    this.showFirstTossHint = true,
+    this.claimCoinGuide,
     this.motionSeed,
   });
 
@@ -26,7 +27,8 @@ class CoinCastDialog extends StatelessWidget {
   final ValueChanged<int> onSettled;
   final String closeLabel;
   final List<Widget> notices;
-  final bool pending, active, showFirstTossHint;
+  final bool pending, active;
+  final Future<bool> Function()? claimCoinGuide;
   final int? motionSeed;
 
   @override
@@ -40,7 +42,7 @@ class CoinCastDialog extends StatelessWidget {
             pending: pending,
             active: active,
             reducedMotion: MediaQuery.disableAnimationsOf(context),
-            showFirstTossHint: showFirstTossHint,
+            claimCoinGuide: claimCoinGuide,
             motionSeed: motionSeed,
             stageHeightLimit: math.max(144, viewportHeight * .37),
             stageHeadroom: math.min(96.0, viewportHeight * .09),
@@ -51,9 +53,9 @@ class CoinCastDialog extends StatelessWidget {
       title: castPanel != null ? '投掷铜钱' : '选择三张塔罗牌',
       closeLabel: closeLabel,
       onClose: onClose,
-      background: ColoredBox(
-        key: const ValueKey('coin-ritual-background'),
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
+      background: const ReadingBackground(
+        key: ValueKey('coin-ritual-background'),
+        stage: ReadingStage.cast,
       ),
       child: castPanel == null
           ? SingleChildScrollView(

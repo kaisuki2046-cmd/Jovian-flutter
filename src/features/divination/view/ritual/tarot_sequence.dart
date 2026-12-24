@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart';
 import 'ritual_dialog.dart';
+import 'ritual_finger.dart';
 import 'tarot_cut_stage.dart';
 import 'tarot_daylight.dart';
 import 'tarot_deck.dart';
@@ -21,7 +22,7 @@ part 'tarot_sequence_art.dart';
 part 'tarot_sequence_panels.dart';
 part 'tarot_shuffle_guide.dart';
 
-enum _Step { shuffle, cut, help, draw }
+enum _Step { shuffle, cut, draw }
 
 /// Kept by the reading while the dialog is paused. Slots are the original
 /// indices expected by the reading service, even after rotating the wheel.
@@ -31,8 +32,7 @@ class TarotSequenceState {
   _DeckMotion? _deck;
   List<int> _cuts = const [];
   List<int>? _order;
-  int _hint = 0;
-  double _angle = 1.5 * math.pi + .09, _zoom = 1;
+  double _angle = _startAngle, _zoom = 1;
 }
 
 const _ink = Color(0xff30283e);
@@ -76,6 +76,8 @@ class _TarotSequenceState extends State<TarotSequence>
     math.max(1, widget.count),
     widget.seed,
   );
+  // A separate stream keeps the visual spacing independent of shuffle order.
+  late final _spacing = _wheelSpacing(widget.seed, math.max(1, widget.count));
   late final _motion = AnimationController(vsync: this)
     ..addListener(_advance)
     ..addStatusListener((status) {
@@ -93,6 +95,15 @@ class _TarotSequenceState extends State<TarotSequence>
   late final _wheelOpacity = ReverseAnimation(
     _lift.drive(CurveTween(curve: _liftToCenter)),
   );
+  // The hint has its own clock so the wheel accepts input for all two seconds.
+  late final AnimationController _wheelGuide =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(seconds: 2),
+        animationBehavior: AnimationBehavior.preserve,
+      )..addListener(() {
+        if (_wheelGuide.value == 1) setState(_wheelGuide.stop);
+      });
   late final AnimationController _glide =
       AnimationController(
         vsync: this,
@@ -173,6 +184,7 @@ class _TarotSequenceState extends State<TarotSequence>
 
   @override
   void dispose() {
+    _wheelGuide.dispose();
     _lift.dispose();
     _motion.dispose();
     _glide.dispose();
@@ -211,8 +223,10 @@ class _TarotSequenceState extends State<TarotSequence>
     if (finished == _Move.gather) {
       s._step = _Step.cut;
     } else if (finished == _Move.depart) {
-      s._step = _Step.help;
-      s._hint = 0;
+      s._step = _Step.draw;
+      _play(_Move.wheel, 820);
+    } else if (finished == _Move.wheel) {
+      _wheelGuide.forward(from: 0);
     }
     if (mounted && !_still) setState(() {});
   }
@@ -226,13 +240,6 @@ class _TarotSequenceState extends State<TarotSequence>
       } else if (s._step == _Step.cut && _phase == TarotCutPhase.done) {
         _play(_Move.depart, 340);
       }
-    });
-  }
-
-  void _closeHelp() {
-    setState(() {
-      s._step = _Step.draw;
-      _play(_Move.wheel, 820);
     });
   }
 
@@ -284,6 +291,7 @@ class _TarotSequenceState extends State<TarotSequence>
         widget.selected.length >= 3)
       return;
     _glide.stop();
+    _wheelGuide.stop();
     setState(() {
       _origin = pose;
       _flying = slot;
@@ -334,8 +342,15 @@ class _TarotSequenceState extends State<TarotSequence>
     setState(() => s._zoom = value.clamp(1.0, _maxZoom));
   }
 
-  void _rotate(int sign) =>
-      setState(() => s._angle += sign * 2 * math.pi / widget.count);
+  void _rotate(_Layout layout, int sign) {
+    _glide.stop();
+    final current = layout.hit(layout.wheelFocus, const {});
+    if (current == null) return;
+    final index = layout.number[current]! - 1;
+    final next = layout.slots[(index + sign) % layout.count];
+    final spoke = layout.exposed(next) - layout.hub;
+    setState(() => s._angle += _delta(math.pi - spoke.direction));
+  }
 
   Widget _wheel(_Layout l, Set<int> held, Widget art) {
     final free = widget.count - widget.selected.length;
@@ -351,6 +366,12 @@ class _TarotSequenceState extends State<TarotSequence>
       container: true,
       explicitChildNodes: true,
       label: context.uiLabel('{count} 张塔罗牌阵').replaceFirst('{count}', '$free'),
+      hint: [
+        context.uiLabel('双指开合，缩放牌轮'),
+        if (_desktop) context.uiLabel('也可滚动鼠标滚轮缩放'),
+        context.uiLabel('滑动浏览全部卡片'),
+        context.uiLabel('轻点一张牌即可抽取'),
+      ].join('\n'),
       child: Focus(
         autofocus: true,
         canRequestFocus: s._step == _Step.draw,
@@ -359,10 +380,10 @@ class _TarotSequenceState extends State<TarotSequence>
           final key = e.logicalKey;
           if (key == LogicalKeyboardKey.arrowLeft ||
               key == LogicalKeyboardKey.arrowRight) {
-            _rotate(key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
+            _rotate(l, key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
           } else if (key == LogicalKeyboardKey.enter ||
               key == LogicalKeyboardKey.space) {
-            tap(l.hub - Offset(l.orbit, 0));
+            tap(l.wheelFocus);
           } else if (key == LogicalKeyboardKey.equal ||
               key == LogicalKeyboardKey.numpadAdd ||
               key == LogicalKeyboardKey.add) {
@@ -665,14 +686,14 @@ class _TarotSequenceState extends State<TarotSequence>
     final title = switch (s._step) {
       _Step.shuffle => '洗牌',
       _Step.cut => '切牌',
-      _Step.help || _Step.draw => '请抽取三张塔罗牌',
+      _Step.draw => '请抽取三张塔罗牌',
     };
     return RitualDialog(
       title: title,
       titleOpacity: _headingOpacity,
       closeLabel: '暂停仪式',
       onClose: widget.pause,
-      background: TarotParchment(night: night),
+      background: TarotParchment(night: night, drawing: s._step == _Step.draw),
       child: LayoutBuilder(
         builder: (context, bounds) {
           final entry = s.entryCenter;
@@ -682,6 +703,7 @@ class _TarotSequenceState extends State<TarotSequence>
             s._angle,
             s._zoom,
             s._order,
+            _spacing,
             night,
             // Resolve at paint time, once the dialog has been positioned.
             entry == null
@@ -697,11 +719,13 @@ class _TarotSequenceState extends State<TarotSequence>
               clipBehavior: Clip.hardEdge,
               children: [
                 _table(l),
+                if (_wheelGuide.isAnimating)
+                  _wheelGestureGuide(l, _wheelGuide, still: _still),
                 if (widget.notices.isNotEmpty)
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: Material(
-                      color: TarotParchment.baseColor(night),
+                      color: TarotParchment.baseColor(context, night),
                       child: SingleChildScrollView(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -709,13 +733,6 @@ class _TarotSequenceState extends State<TarotSequence>
                         ),
                       ),
                     ),
-                  ),
-                if (s._step == _Step.help)
-                  _Help(
-                    layout: l,
-                    state: s,
-                    onClose: _closeHelp,
-                    onChange: () => setState(() {}),
                   ),
               ],
             ),

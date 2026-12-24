@@ -14,6 +14,7 @@ export function installReadingOwners(db) {
       owner_key TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS reading_session_owner_lookup ON reading_session_owners(owner_key);
+    CREATE TABLE IF NOT EXISTS reading_coin_guide_seen (owner_key TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS reading_deleted_owners (owner_key TEXT PRIMARY KEY, expires INTEGER NOT NULL);`);
 }
 
@@ -35,6 +36,7 @@ export function eraseDivinationAccount(ownerId, legacyHashes, paths) {
       db.exec('BEGIN IMMEDIATE');
       try {
         db.prepare('INSERT OR REPLACE INTO reading_deleted_owners VALUES (?, ?)').run(owner, Date.now() + 86_400_000);
+        db.prepare('DELETE FROM reading_coin_guide_seen WHERE owner_key = ?').run(owner);
         db.prepare(`DELETE FROM tarot_sessions WHERE token_hash IN (
           SELECT token_hash FROM reading_session_owners WHERE owner_key = ?
         )`).run(owner);

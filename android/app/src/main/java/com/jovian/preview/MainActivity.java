@@ -15,6 +15,7 @@ import io.flutter.plugin.common.StandardMethodCodec;
 
 public final class MainActivity extends FlutterActivity {
     private CoinAudio coinAudio;
+    private CoinMotion coinMotion;
     private MethodChannel coinAudioChannel;
     private MethodChannel readingReferenceChannel;
     private MethodChannel attachmentPreviewChannel;
@@ -56,6 +57,7 @@ public final class MainActivity extends FlutterActivity {
             }
         });
         var messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
+        coinMotion = new CoinMotion(this, messenger);
         noteWidgetChannel = new MethodChannel(messenger, "jovian/note_widget");
         noteWidgetChannel.setMethodCallHandler((call, result) -> {
             if ("requestPin".equals(call.method)) {
@@ -144,11 +146,19 @@ public final class MainActivity extends FlutterActivity {
     @Override
     protected void onPause() {
         if (coinAudio != null) coinAudio.stop();
+        if (coinMotion != null) coinMotion.pause();
         super.onPause();
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (coinMotion != null) coinMotion.resume();
+    }
+
+    @Override
     public void cleanUpFlutterEngine(FlutterEngine flutterEngine) {
+        if (coinMotion != null) coinMotion.release();
         if (coinAudioChannel != null) coinAudioChannel.setMethodCallHandler(null);
         if (readingReferenceChannel != null) readingReferenceChannel.setMethodCallHandler(null);
         if (attachmentPreviewChannel != null) attachmentPreviewChannel.setMethodCallHandler(null);

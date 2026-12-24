@@ -819,8 +819,6 @@ class _SynastryPageState extends State<SynastryPage>
     ]),
     builder: (context, _) {
       final base = Theme.of(context);
-      // Read the system inset before Scaffold adds the toolbar height.
-      final statusBarHeight = MediaQuery.paddingOf(context).top;
       return Scaffold(
         backgroundColor: base.scaffoldBackgroundColor,
         extendBodyBehindAppBar: true,
@@ -852,19 +850,6 @@ class _SynastryPageState extends State<SynastryPage>
                 ),
               ),
             ),
-            if (statusBarHeight > 0)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: statusBarHeight,
-                child: ColoredBox(
-                  key: const ValueKey('synastry-status-bar'),
-                  color: base.brightness == Brightness.dark
-                      ? Colors.black
-                      : Colors.white,
-                ),
-              ),
             IgnorePointer(
               child: AnimatedBuilder(
                 animation: _mode,
@@ -905,13 +890,9 @@ class _SynastryPageState extends State<SynastryPage>
     return AppBar(
       automaticallyImplyLeading: false,
       toolbarHeight: jovianTabToolbarHeight(context),
-      forceMaterialTransparency: night,
+      forceMaterialTransparency: true,
       backgroundColor: Colors.transparent,
-      systemOverlayStyle:
-          theme.appBarTheme.systemOverlayStyle ??
-          jovianStatusBarStyle(theme.brightness).copyWith(
-            statusBarColor: theme.useMaterial3 ? Colors.transparent : null,
-          ),
+      systemOverlayStyle: jovianStatusBarStyle(theme.brightness),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,

@@ -202,7 +202,6 @@ class _FortuneSessionState extends State<_FortuneSession> {
         appBar: jovianTabToolbar(
           context,
           label: '运势',
-          backgroundColor: background,
           automaticallyImplyLeading: true,
           actions: [
             SizedBox(
@@ -212,7 +211,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
             SizedBox(width: jovianTabToolbarActionMetrics(context).edge),
           ],
         ),
-        body: SafeArea(top: false, child: content),
+        body: SafeArea(top: false, bottom: false, child: content),
       );
     },
   );
@@ -236,13 +235,12 @@ class _FortuneSessionState extends State<_FortuneSession> {
     ),
   );
 
-  EdgeInsets _periodPadding(BuildContext context) => widget.embedded
-      ? jovianPagePadding.copyWith(
-          top: reportModuleGap,
-          bottom:
-              jovianPagePadding.bottom + MediaQuery.paddingOf(context).bottom,
-        )
-      : jovianPagePadding;
+  EdgeInsets _periodPadding(BuildContext context) => jovianScrollPadding(
+    context,
+    widget.embedded
+        ? jovianPagePadding.copyWith(top: reportModuleGap)
+        : jovianPagePadding,
+  );
 
   Widget _periodContent(BuildContext context) {
     final showSample =

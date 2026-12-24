@@ -351,7 +351,7 @@ class ReadingReportDialog extends StatefulWidget {
 }
 
 class _ReadingReportDialogState extends State<ReadingReportDialog> {
-  final _text = ReadingTextController()..restore();
+  final _text = ReadingTextController();
   final _pages = PageController(keepPage: false);
   final _position = ValueNotifier<double?>(null);
   late final _physics = DockPagePhysics(() => _previewing);
@@ -393,8 +393,7 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
       clipBehavior: Clip.antiAlias,
       backgroundColor: JournalPaper.background(theme.brightness),
       surfaceTintColor: Colors.transparent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: JournalPaper.page(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 7, 6, 1),
@@ -1003,14 +1002,16 @@ class _ReportPageState extends State<_ReportPage>
           ),
           if (card != null && revealed) ...[
             const SizedBox(height: 7),
-            Text(
-              card.face.card.name,
-              textAlign: TextAlign.center,
-              style: widget.typeface.basisLabel(context, 17),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                card.face.card.name,
+                style: widget.typeface.entryLabel(context, 17),
+              ),
             ),
             UiText(
               card.face.orientation == TarotOrientation.reversed ? '逆位' : '正位',
-              style: widget.typeface.basisLabel(context, 14),
+              style: widget.typeface.entryLabel(context, 14),
             ),
           ],
           if (figure != null) ...[
@@ -1019,7 +1020,7 @@ class _ReportPageState extends State<_ReportPage>
               fit: BoxFit.scaleDown,
               child: Text(
                 figure.hexagram.name,
-                style: widget.typeface.basisLabel(context, 17),
+                style: widget.typeface.entryLabel(context, 17),
               ),
             ),
           ],
@@ -1242,7 +1243,10 @@ class _ReportFigure extends StatelessWidget {
                 typeface: typeface,
               ),
               const SizedBox(height: 10),
-              JingfangChart(reading: chart.liuyao, showCoins: false),
+              DefaultTextStyle.merge(
+                style: typeface.entryLabel(context, typeface.basisSize),
+                child: JingfangChart(reading: chart.liuyao, showCoins: false),
+              ),
             ],
           )
         : Column(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/system_bars.dart';
 import '../../../ui/jovian_icon.dart';
 import '../control/message_workspace_controller.dart';
 import 'message_design.dart';
@@ -84,7 +85,7 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: messageInk,
     appBar: AppBar(
-      backgroundColor: messageInk,
+      systemOverlayStyle: jovianStatusBarStyle(Brightness.dark),
       foregroundColor: Colors.white,
       title: UiText(
         widget.video ? '视频通话演示' : '语音通话演示',

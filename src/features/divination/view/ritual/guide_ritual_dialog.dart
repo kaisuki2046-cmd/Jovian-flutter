@@ -26,6 +26,7 @@ class GuideRitualDialog extends StatefulWidget {
   const GuideRitualDialog({
     super.key,
     required this.presentation,
+    this.claimCoinGuide,
     required this.changes,
     required this.snapshot,
     required this.busy,
@@ -40,6 +41,7 @@ class GuideRitualDialog extends StatefulWidget {
   });
 
   final GuideRitualPresentation presentation;
+  final Future<bool> Function()? claimCoinGuide;
   final Listenable changes;
   final GuideRitualSnapshot? Function() snapshot;
   final List<int>? Function()? preparedTarot;
@@ -177,7 +179,7 @@ class _GuideRitualDialogState extends State<GuideRitualDialog>
       notices: notices,
       closeLabel: '暂停仪式',
       onClose: widget.pause,
-      showFirstTossHint: !presentation.tappedShell,
+      claimCoinGuide: presentation.tappedShell ? null : widget.claimCoinGuide,
       motionSeed: presentation.coinSeed ?? presentation.seed,
       onToss: () {
         presentation.tappedShell = true;

@@ -30,7 +30,7 @@ void main() {
     (ThemeMode.light, 0xfdfcf8ff),
     (ThemeMode.dark, 0x191919ff),
   ]) {
-    testWidgets('${mode.name} tabs share the theme behind the matching orbs', (
+    testWidgets('${mode.name} tabs align controls and use themed backgrounds', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -90,7 +90,7 @@ void main() {
       final inbox = await pixels(margins);
       expect(inbox, everyElement(themeColor));
       final rightButton = tester.getCenter(find.byTooltip('新建会话'));
-      final leftButton = tester.getCenter(find.byTooltip('消息菜单'));
+      final leftButton = tester.getCenter(find.byTooltip('通讯录'));
       await tester.tap(find.byKey(const ValueKey(JovianTab.divination)));
       await tester.pumpAndSettle();
       expect(
@@ -300,13 +300,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey(JovianTab.messages)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    final pageBackground = tester.widget<AppBar>(toolbar).backgroundColor;
+    final pageBackground = Theme.of(
+      tester.element(toolbar),
+    ).scaffoldBackgroundColor;
+    expect(tester.widget<AppBar>(toolbar).backgroundColor, Colors.transparent);
     expect(tester.getRect(toolbar), profileBar);
     expect(tester.getCenter(title('消息')), profileTitle);
-    expect(
-      tester.getCenter(find.byIcon(Icons.add_box_outlined)),
-      profileAction,
-    );
+    expect(tester.getCenter(find.byTooltip('新建会话')), profileAction);
     await tester.tap(find.byKey(const ValueKey(JovianTab.account)));
     await tester.pumpAndSettle();
 
@@ -323,6 +323,11 @@ void main() {
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, '设置'), findsOneWidget);
+    expect(tester.getCenter(title('设置')), profileTitle);
+    expect(
+      tester.getRect(find.widgetWithText(ListTile, '账户与安全')).left,
+      tester.getRect(find.widgetWithText(ListTile, '外观模式')).left,
+    );
     await tester.dragFrom(const Offset(315, 340), const Offset(-140, 0));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, '设置'), findsOneWidget);
@@ -627,36 +632,19 @@ void main() {
       await tester.binding.handlePushRoute('/account/appearance');
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, '外观模式'), findsOneWidget);
-      final panel = find.ancestor(
-        of: find.text('底部导航选中框'),
-        matching: find.byType(Card),
-      );
+      expect(find.text('底部导航选中框'), findsNothing);
+      expect(find.text('选中底色不透明度'), findsNothing);
+      expect(find.text('自定义颜色'), findsNothing);
+      expect(find.byType(RadioListTile<ThemeMode>), findsNWidgets(3));
       final lens = find.byKey(const ValueKey('tab-glass-lens'));
-      final preview = find.descendant(of: panel, matching: lens);
-      Color tint(Finder selection) => tester
-          .widget<ColoredBox>(
-            find.descendant(of: selection, matching: find.byType(ColoredBox)),
-          )
-          .color;
-      expect(tint(preview).a, closeTo(.07, .001));
-      final slider = find.descendant(of: panel, matching: find.byType(Slider));
-      tester.widget<Slider>(slider).onChanged!(55);
-      await tester.pumpAndSettle();
-      expect(find.text('55%'), findsOneWidget);
-      expect(tint(preview).a, closeTo(.55, .001));
-      await tester.tap(find.widgetWithText(ChoiceChip, '雾蓝'));
-      await tester.pumpAndSettle();
-      expect(tint(preview).toARGB32() & 0xffffff, 0x839cbb);
-      await tester.tap(find.widgetWithText(ActionChip, '自定义颜色'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), '758572');
-      await _press(tester, '应用');
-      expect(tint(preview).toARGB32() & 0xffffff, 0x758572);
+      expect(lens, findsOneWidget);
+      await _press(tester, '深色模式');
+      expect(Theme.of(tester.element(lens)).brightness, Brightness.dark);
       await tester.binding.handlePushRoute('/account');
       await tester.pumpAndSettle();
       expect(find.text('测试会员'), findsOneWidget);
-      expect(tint(lens).toARGB32() & 0xffffff, 0x758572);
-      expect(tint(lens).a, closeTo(.55, .001));
+      expect(lens, findsOneWidget);
+      expect(Theme.of(tester.element(lens)).brightness, Brightness.dark);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1235,7 +1223,13 @@ void main() {
       await tester.pumpWidget(JovianApp(account: account));
       await tester.pumpAndSettle();
       expect(find.text('基于最近一次保存的命盘'), findsOneWidget);
-      expect(find.text('太阳 天秤  ·  日主 甲木'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('personal-report-sheet')),
+          matching: find.text('太阳 天秤  ·  日主 甲木'),
+        ),
+        findsOneWidget,
+      );
       final libra = ResizeImage(
         const AssetImage(
           'src/features/account/history/assets/zodiac/07_libra.png',
@@ -1259,7 +1253,6 @@ void main() {
         '桃花',
         '华盖',
         '空亡',
-        '禄神',
       ]);
       expect(
         find.descendant(of: cover, matching: find.byType(Image)),
@@ -1268,6 +1261,10 @@ void main() {
       await _press(tester, '神煞');
       final list = find.byKey(const ValueKey('personal-report-shensha-list'));
       expect(list, findsOneWidget);
+      expect(
+        find.descendant(of: list, matching: find.text('禄神')),
+        findsOneWidget,
+      );
       expect(find.textContaining('在人群里比较容易被留意'), findsOneWidget);
       expect(find.text('年柱 · 日柱'), findsWidgets);
       expect(
@@ -1497,6 +1494,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('其他登录方式'), findsOneWidget);
 
+    await _press(tester, '其他登录方式');
     await _press(tester, '注册');
     final registration = find.widgetWithText(TextField, '手机号或邮箱');
     expect(tester.widget<TextField>(registration).controller?.text, isEmpty);

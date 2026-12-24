@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'fortune_status.dart';
+
 part 'messages.dart';
 
 final _userId = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');

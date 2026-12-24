@@ -54,7 +54,7 @@ class FortuneNoteSheet extends StatelessWidget {
   final FortunePaperTone tone;
   final FortunePeriodSample sample;
   final List<FortuneLuckyColor> luckyColors;
-  final VoidCallback onOpen;
+  final VoidCallback? onOpen;
   final double sideOverhang;
   final double assistantMaxHeight;
   final MouseCursor mouseCursor;

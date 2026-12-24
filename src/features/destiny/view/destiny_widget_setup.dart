@@ -6,42 +6,99 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_glass.dart';
+import '../../../ui/report_glass_surface.dart';
+import '../../account/account.dart' show AccountController;
 import '../../fortune/model/fortune_daily_note_archive.dart';
 import '../../fortune/model/fortune_note_content.dart';
 import '../../fortune/view/fortune_widget_deck.dart';
+import '../../social/social.dart' show showFortuneStatusEditor;
 
 part 'destiny_widget_preview.dart';
 
 class DestinyWidgetButton extends StatelessWidget {
-  const DestinyWidgetButton({super.key, required this.note});
+  const DestinyWidgetButton({super.key, required this.note, this.account});
+
+  final AccountController? account;
 
   final FortuneDailyNote note;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final blue = dark ? const Color(0xffafcef5) : const Color(0xff3b6087);
-    return Center(
-      child: TextButton.icon(
-        key: const ValueKey('destiny-widget-setup'),
-        onPressed: () => showFortuneWidgetSetup(context, note),
-        icon: const Icon(Icons.add_to_home_screen_rounded, size: 19),
-        label: const UiText('添加桌面小组件'),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(0, 40),
-          textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-          foregroundColor: blue,
-          backgroundColor: blue.withValues(alpha: dark ? .12 : .06),
-          side: BorderSide(color: blue.withValues(alpha: .18)),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          shape: const StadiumBorder(),
-        ).copyWith(backgroundBuilder: useParentGlass),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final colors = Theme.of(context).colorScheme;
+      final compact = bounds.maxWidth < 330;
+      final fontSize = compact ? 13.0 : (bounds.maxWidth < 354 ? 14.0 : 15.0);
+
+      Widget action(Key key, IconData icon, String label, VoidCallback onTap) =>
+          Expanded(
+            child: ReportGlassSurface(
+              key: key,
+              translucent: true,
+              child: Semantics(
+                button: true,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 54),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 6 : 8,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      spacing: 2,
+                      children: [
+                        Icon(
+                          icon,
+                          size: compact ? 16 : 20,
+                          color: colors.onSurface,
+                        ),
+                        Expanded(
+                          child: UiText(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: fontSize,
+                              letterSpacing: 0,
+                              fontWeight: FontWeight.w600,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: compact ? 16 : 20,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      return IntrinsicHeight(
+        child: Row(
+          spacing: 10,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            action(
+              const ValueKey('destiny-set-status'),
+              Icons.auto_awesome_outlined,
+              '设为状态',
+              () => showFortuneStatusEditor(context, note, account),
+            ),
+            action(
+              const ValueKey('destiny-widget-setup'),
+              Icons.add_to_home_screen_rounded,
+              '添加桌面小组件',
+              () => showFortuneWidgetSetup(context, note),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 Future<void> showFortuneWidgetSetup(

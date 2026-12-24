@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/guide_form.dart';
+import '../src/features/divination/view/reading_background.dart';
 import '../src/features/divination/view/ritual/guide_ritual_dialog.dart';
 import '../src/features/divination/view/ritual/tarot_deck.dart';
 import '../src/features/divination/view/ritual/tarot_cut_stage.dart';
@@ -166,6 +167,59 @@ void main() {
     expect(continued.piles[1], isNot(39));
     expect(continued.piles[1] + continued.piles[2], isNot(39));
     expect(tester.widget<InkWell>(next).onTap, isNotNull);
+
+    // The demonstration starts after the wheel opens and never blocks a pick.
+    final wheel = find.byKey(const ValueKey('tarot-wheel'));
+    final hint = find.byKey(const ValueKey('tarot-wheel-guide'));
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 341));
+    expect(wheel, findsOneWidget);
+    expect(next, findsNothing);
+    expect(hint, findsNothing);
+    await tester.pump(const Duration(milliseconds: 819));
+    expect(hint, findsNothing);
+    await tester.pump(const Duration(milliseconds: 2));
+    expect(hint, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 450));
+    final start = tester.getCenter(hint);
+    final area = tester.getRect(wheel);
+    final slots = find.descendant(
+      of: wheel,
+      matching: find.byWidgetPredicate((widget) {
+        final key = widget.key;
+        return key is ValueKey<String> && key.value.startsWith('tarot-slot-');
+      }),
+    );
+    final exposed = [
+      for (final slot in slots.evaluate())
+        tester.getCenter(find.byKey(slot.widget.key!)),
+    ];
+    expect(exposed.any((p) => (p - start).distance < 1), isTrue);
+    await tester.pump(const Duration(milliseconds: 670));
+    expect(tester.getCenter(hint), start);
+    await tester.pump(const Duration(milliseconds: 340));
+    final middle = tester.getCenter(hint);
+    await tester.pump(const Duration(milliseconds: 340));
+    final end = tester.getCenter(hint);
+    // The finger follows the left arc, not the chord between its endpoints.
+    expect(start.dy - end.dy, greaterThan(area.height * .25));
+    expect(end.dx - start.dx, greaterThan(area.width * .2));
+    expect(middle.dx, lessThan((start.dx + end.dx) / 2 - area.width * .04));
+    for (final tip in [middle, end]) {
+      expect(area.contains(tip), isTrue);
+      expect(exposed.any((p) => (p - tip).distance < 16), isTrue);
+    }
+    // Tapping directly on the hand must pick the card underneath.
+    await tester.tapAt(end);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('tarot-selected-back')), findsOneWidget);
+    expect(hint, findsNothing);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('换一张'));
+    await tester.pumpAndSettle();
+    expect(wheel, findsOneWidget);
+    expect(hint, findsNothing);
   });
 
   testWidgets('preparation announces each saved animation phase in English', (
@@ -430,6 +484,13 @@ void main() {
     final closeCenter = tester.getCenter(close);
     expect(closeCenter.dx, greaterThan(bounds.center.dx));
     expect(tester.getCenter(find.text('洗牌')).dx, bounds.center.dx);
+    ReadingStage backgroundStage() {
+      final background = find.byType(ReadingBackground);
+      expect(tester.getRect(background), bounds);
+      return tester.widget<ReadingBackground>(background).stage;
+    }
+
+    expect(backgroundStage(), ReadingStage.preparation);
     final paper = tester.getRect(find.byKey(const ValueKey('tarot-parchment')));
     expect(paper, bounds);
     expect(paper.contains(closeCenter), isTrue);
@@ -446,6 +507,7 @@ void main() {
     expect(toss, findsNothing);
 
     await prepareTarot(tester);
+    expect(backgroundStage(), ReadingStage.draw);
     expect(find.bySemanticsLabel(RegExp('选取第一张牌')), findsOneWidget);
     expect(find.bySemanticsLabel('78 张塔罗牌阵'), findsOneWidget);
     final card40 = find.byKey(const ValueKey('tarot-slot-39'));
@@ -480,6 +542,7 @@ void main() {
     expect(service.calls, isNot(contains('POST /reading/report')));
     expect(find.text('第 2 步 · 六爻起卦'), findsNothing);
     final castTitle = find.text('投掷铜钱');
+    expect(backgroundStage(), ReadingStage.cast);
     expect(find.byKey(const ValueKey('tarot-parchment')), findsNothing);
     expect(
       find.descendant(of: surface, matching: find.byType(Divider)),

@@ -14,11 +14,14 @@ import '../../../../ui/jovian_icon.dart' show JovianIcon;
 import '../../../../ui/liquid_glass.dart' show LiquidSegments;
 import '../../../../ui/reading_glass.dart' show FrostedGlass;
 import '../../../../ui/report_glass_surface.dart';
+import '../../../../ui/swipe_back.dart';
 import '../../../../ui/theme.dart';
 import '../../../destiny/view/destiny_report_text.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../control/personal_report_loader.dart';
+import '../control/shensha_pack_sound.dart'
+    if (dart.library.js_interop) '../control/shensha_pack_sound_web.dart';
 import '../model/personal_report_data.dart';
 import 'report_motion.dart';
 import 'zodiac_emblem.dart';
@@ -31,6 +34,9 @@ part 'personal_report_elements.dart';
 part 'personal_report_orbit.dart';
 part 'personal_report_relationship_radar.dart';
 part 'personal_report_shensha.dart';
+part 'personal_report_shensha_cards.dart';
+part 'personal_report_shensha_album.dart';
+part 'personal_report_shensha_pack.dart';
 part 'personal_report_shensha_orbit.dart';
 part 'personal_report_topics.dart';
 part 'personal_report_topic_graphics.dart';
@@ -72,6 +78,8 @@ PageRoute<void> personalReportRoute(
   );
 }
 
+const _sheetHeaderHeight = 54.0;
+
 enum _ReportView {
   elements,
   zodiac,
@@ -80,6 +88,16 @@ enum _ReportView {
   chapter;
 
   String get navigationTitle => this == shenSha ? '神煞' : '我的报告';
+}
+
+String personalReportHeadline(BuildContext context, PersonalReportData data) {
+  final sun = data.zodiacSigns['Sun'];
+  final dayMaster = data.dayMaster;
+  return [
+    if (sun != null) '${context.uiLabel('太阳')} ${context.uiLabel(sun)}',
+    if (dayMaster != null)
+      '${context.uiLabel('日主')} ${_dayMasterText(context, dayMaster)}',
+  ].join('  ·  ');
 }
 
 class PersonalReportPage extends StatelessWidget {
@@ -157,6 +175,7 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
   int _zodiacIndex = 0;
   double _drag = 0;
   bool _dragging = false;
+  bool _collected = false;
 
   @override
   void dispose() {
@@ -166,7 +185,10 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
 
   void _close() => Navigator.of(context).pop();
 
-  void _open(_ReportView view) => setState(() => _detail = view);
+  void _open(_ReportView view) => setState(() {
+    _detail = view;
+    _collected = false;
+  });
 
   void _openChapter(_ReportChapterTarget chapter) => setState(() {
     _chapter = chapter;
@@ -218,6 +240,10 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
     }
     final reduced = MediaQuery.disableAnimationsOf(context);
     final current = _detail;
+    final opening =
+        current == _ReportView.shenSha &&
+        data.shenSha.isNotEmpty &&
+        !_collected;
     return PopScope<void>(
       canPop: current == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -243,105 +269,119 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                     elevation: 12,
                     borderRadius: const BorderRadius.all(Radius.circular(25)),
                     clipBehavior: Clip.antiAlias,
-                    child: Column(
+                    child: Stack(
+                      fit: StackFit.expand,
                       children: [
-                        SizedBox(
-                          height: 54,
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onVerticalDragStart: (_) =>
-                                      setState(() => _dragging = true),
-                                  onVerticalDragUpdate: (details) =>
-                                      setState(() {
-                                        _drag = math.max(
-                                          0,
-                                          _drag + details.delta.dy,
-                                        );
-                                      }),
-                                  onVerticalDragEnd: (details) => _finishDrag(
-                                    velocity: details.primaryVelocity ?? 0,
-                                  ),
-                                  onVerticalDragCancel: _finishDrag,
-                                  child: Column(
-                                    children: [
-                                      const SizedBox(height: 6),
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: colors.outline,
-                                          borderRadius: BorderRadius.circular(
-                                            2,
-                                          ),
-                                        ),
-                                        child: const SizedBox(
-                                          width: 28,
-                                          height: 4,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Semantics(
-                                        header: true,
-                                        child: UiText(
-                                          current?.navigationTitle ?? '我的报告',
-                                          style: const TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: _sheetHeaderHeight,
+                          ),
+                          child: Offstage(
+                            offstage: current != null,
+                            child: TickerMode(
+                              enabled: current == null,
+                              child: ExcludeFocus(
+                                excluding: current != null,
+                                child: overview,
                               ),
-                              if (current != null)
-                                PositionedDirectional(
-                                  start: 8,
-                                  top: 3,
-                                  child: _ReportSheetAction(
-                                    label: '返回上一级报告',
-                                    icon: Icons.arrow_back_rounded,
-                                    onPressed: _back,
-                                  ),
-                                ),
-                              PositionedDirectional(
-                                end: 8,
-                                top: 3,
-                                child: _ReportSheetAction(
-                                  label: '关闭报告',
-                                  icon: Icons.close_rounded,
-                                  onPressed: _close,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                        Expanded(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Offstage(
-                                offstage: current != null,
-                                child: TickerMode(
-                                  enabled: current == null,
-                                  child: ExcludeFocus(
-                                    excluding: current != null,
-                                    child: overview,
+                        if (current != null)
+                          MediaQuery(
+                            data: MediaQuery.of(context).copyWith(
+                              padding: const EdgeInsets.only(
+                                top: _sheetHeaderHeight,
+                              ),
+                            ),
+                            child: _PersonalReportDetail(
+                              key: ValueKey(current),
+                              view: current,
+                              onCollect: opening
+                                  ? () => setState(() => _collected = true)
+                                  : null,
+                              data: data,
+                              chapter: _chapter,
+                              zodiacIndex: _zodiacIndex,
+                              onZodiacChanged: (index) => _zodiacIndex = index,
+                            ),
+                          ),
+                        Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            height: _sheetHeaderHeight,
+                            child: Stack(
+                              children: [
+                                if (!opening)
+                                  Positioned.fill(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onVerticalDragStart: (_) =>
+                                          setState(() => _dragging = true),
+                                      onVerticalDragUpdate: (details) =>
+                                          setState(() {
+                                            _drag = math.max(
+                                              0,
+                                              _drag + details.delta.dy,
+                                            );
+                                          }),
+                                      onVerticalDragEnd: (details) =>
+                                          _finishDrag(
+                                            velocity:
+                                                details.primaryVelocity ?? 0,
+                                          ),
+                                      onVerticalDragCancel: _finishDrag,
+                                      child: Column(
+                                        children: [
+                                          const SizedBox(height: 6),
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: colors.outline,
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                            ),
+                                            child: const SizedBox(
+                                              width: 28,
+                                              height: 4,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Semantics(
+                                            header: true,
+                                            child: UiText(
+                                              current?.navigationTitle ??
+                                                  '我的报告',
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                if (current != null)
+                                  PositionedDirectional(
+                                    start: 8,
+                                    top: 3,
+                                    child: _ReportSheetAction(
+                                      label: '返回上一级报告',
+                                      icon: Icons.arrow_back_rounded,
+                                      onPressed: _back,
+                                    ),
+                                  ),
+                                PositionedDirectional(
+                                  end: 8,
+                                  top: 3,
+                                  child: _ReportSheetAction(
+                                    label: '关闭报告',
+                                    icon: Icons.close_rounded,
+                                    onPressed: _close,
                                   ),
                                 ),
-                              ),
-                              if (current != null)
-                                _PersonalReportDetail(
-                                  key: ValueKey(current),
-                                  view: current,
-                                  data: data,
-                                  chapter: _chapter,
-                                  zodiacIndex: _zodiacIndex,
-                                  onZodiacChanged: (index) =>
-                                      _zodiacIndex = index,
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -361,40 +401,42 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
     _ReportView view, {
     _ReportChapterTarget? chapter,
   }) {
+    var opening = view == _ReportView.shenSha && data.shenSha.isNotEmpty;
     unawaited(
       Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (context) {
-            final overview = chapter?.topic == _ReportTopic.overview;
-            final colors = Theme.of(context).colorScheme;
-            final detail = SafeArea(
-              child: _PersonalReportDetail(
+          builder: (context) => StatefulBuilder(
+            builder: (context, update) {
+              final overview = chapter?.topic == _ReportTopic.overview;
+              final colors = Theme.of(context).colorScheme;
+              final detail = _PersonalReportDetail(
                 view: view,
+                onCollect: opening ? () => update(() => opening = false) : null,
                 data: data,
                 chapter: chapter,
                 zodiacIndex: _zodiacIndex,
                 onZodiacChanged: (index) => _zodiacIndex = index,
-              ),
-            );
-            return Scaffold(
-              backgroundColor: overview ? reportBackground(colors) : null,
-              appBar: jovianTabToolbar(
-                context,
-                label: view.navigationTitle,
-                automaticallyImplyLeading: true,
-                backgroundColor: overview ? colors.surface : null,
-              ),
-              body: overview
-                  ? DecoratedBox(
-                      decoration: reportIntroDecoration(
-                        colors,
-                        stops: const [0, .14],
-                      ),
-                      child: detail,
-                    )
-                  : detail,
-            );
-          },
+              );
+              return Scaffold(
+                extendBodyBehindAppBar: true,
+                backgroundColor: overview ? reportBackground(colors) : null,
+                appBar: jovianTabToolbar(
+                  context,
+                  label: opening ? '' : view.navigationTitle,
+                  automaticallyImplyLeading: true,
+                ),
+                body: overview
+                    ? DecoratedBox(
+                        decoration: reportIntroDecoration(
+                          colors,
+                          stops: const [0, .14],
+                        ),
+                        child: detail,
+                      )
+                    : detail,
+              );
+            },
+          ),
         ),
       ),
     );
@@ -543,13 +585,7 @@ class _ReportOverviewState extends State<_ReportOverview>
     );
     final data = widget.data;
     final name = widget.name;
-    final sun = data.zodiacSigns['Sun'];
-    final dayMaster = data.dayMaster;
-    final headline = [
-      if (sun != null) '${context.uiLabel('太阳')} ${context.uiLabel(sun)}',
-      if (dayMaster != null)
-        '${context.uiLabel('日主')} ${_dayMasterText(context, dayMaster)}',
-    ].join('  ·  ');
+    final headline = personalReportHeadline(context, data);
     final source = switch (data.origin) {
       PersonalReportOrigin.example => null,
       PersonalReportOrigin.archive => '基于最近一次保存的命盘',
@@ -608,6 +644,7 @@ class _ReportOverviewState extends State<_ReportOverview>
     final data = widget.data;
     final placements = _reportPlacements(data);
     final sun = placements.first.art;
+    final symbolTextWidth = _ZodiacSummary.lineWidth(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final inset = _reportInset(constraints.maxWidth);
@@ -648,7 +685,7 @@ class _ReportOverviewState extends State<_ReportOverview>
                       title: '星座',
                       icon: Icons.star_border_rounded,
                       onTap: () => widget.onOpen(_ReportView.zodiac),
-                      minTextWidth: _ZodiacSummary.lineWidth(context),
+                      minTextWidth: symbolTextWidth,
                       trailing: FittedBox(
                         key: const ValueKey('personal-report-sun-symbol'),
                         fit: sun == null ? BoxFit.scaleDown : BoxFit.contain,
@@ -680,10 +717,13 @@ class _ReportOverviewState extends State<_ReportOverview>
                       title: '神煞',
                       icon: Icons.auto_awesome_outlined,
                       onTap: () => widget.onOpen(_ReportView.shenSha),
-                      minTextWidth: _ShenShaSummary.lineWidth(context),
-                      maxArtSize: 192,
-                      trailing: const _ShenShaOrbit(),
-                      child: _ShenShaSummary(hits: data.shenSha),
+                      minTextWidth: symbolTextWidth,
+                      trailing: const FractionallySizedBox(
+                        widthFactor: .875,
+                        heightFactor: .875,
+                        child: _ShenShaOrbit(),
+                      ),
+                      child: _ShenShaSummary(names: data.featuredShenSha),
                     ),
                   ],
                 ),
@@ -806,8 +846,10 @@ class _PersonalReportDetail extends StatelessWidget {
     required this.chapter,
     required this.zodiacIndex,
     required this.onZodiacChanged,
+    required this.onCollect,
   });
 
+  final VoidCallback? onCollect;
   final _ReportView view;
   final PersonalReportData data;
   final _ReportChapterTarget? chapter;
@@ -816,8 +858,10 @@ class _PersonalReportDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const top = 8.0;
-    const bottom = 18.0;
+    final padding = MediaQuery.paddingOf(context);
+    final hasPack = view == _ReportView.shenSha && data.shenSha.isNotEmpty;
+    final top = padding.top + 8;
+    final bottom = 18.0 + (hasPack ? 0.0 : padding.bottom);
     return LayoutBuilder(
       builder: (context, bounds) {
         final body = switch (view) {
@@ -835,20 +879,26 @@ class _PersonalReportDetail extends StatelessWidget {
             target: chapter!,
           ),
         };
-        if (chapter?.topic == _ReportTopic.overview) {
-          final inset = _reportInset(bounds.maxWidth);
-          return ListView(
-            padding: EdgeInsets.fromLTRB(inset, top, inset, bottom),
-            children: [body],
-          );
-        }
-        final inset = view == _ReportView.zodiac ? 12.0 : 22.0;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(inset, top, inset, 0),
+        final inset = chapter?.topic == _ReportTopic.overview
+            ? _reportInset(bounds.maxWidth)
+            : view == _ReportView.zodiac
+            ? 12.0
+            : 22.0;
+        final reading = Padding(
+          padding: EdgeInsets.only(top: padding.top),
           child: ListView(
-            padding: const EdgeInsets.only(bottom: bottom),
+            padding: EdgeInsets.fromLTRB(inset, 8, inset, bottom),
             children: [body],
           ),
+        );
+        if (!hasPack) return reading;
+        final cards = _chartCards(data.rankedShenSha);
+        return _ShenCollection(
+          key: ValueKey(cards.map((c) => c.name).join('|')),
+          cards: cards,
+          onCollect: onCollect,
+          hits: data.shenSha,
+          reading: reading,
         );
       },
     );

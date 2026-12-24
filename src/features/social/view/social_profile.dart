@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/system_bars.dart' show jovianScrollPadding;
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/uid_copy_button.dart';
 
@@ -98,7 +99,7 @@ class _SocialSearchPageState extends State<SocialSearchPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const UiText('找用户')),
     body: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: jovianScrollPadding(context, const EdgeInsets.all(20)),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         Wrap(
@@ -366,7 +367,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       }
       if (snapshot.hasError) {
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: jovianScrollPadding(context, const EdgeInsets.all(20)),
           children: [
             UiText(
               describeSocialError(
@@ -381,7 +382,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       }
       final profile = snapshot.data!;
       return ListView(
-        padding: const EdgeInsets.all(20),
+        padding: jovianScrollPadding(context, const EdgeInsets.all(20)),
         children: [
           Card(
             child: Padding(

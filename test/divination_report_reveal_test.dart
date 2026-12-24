@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/view/daily_entry_icon.dart';
+import '../src/features/divination/view/reading_background.dart';
 import '../src/features/divination/view/reading_journal.dart';
 import '../src/features/divination/view/reading_report.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
@@ -66,6 +67,15 @@ void main() {
           JournalPaper.background(Brightness.dark),
         );
         expect(dialog.surfaceTintColor, Colors.transparent);
+        final background = find.byType(ReadingBackground);
+        expect(
+          tester.widget<ReadingBackground>(background).stage,
+          ReadingStage.report,
+        );
+        expect(
+          tester.getRect(background),
+          tester.getRect(find.byWidget(dialog.child!)),
+        );
         expect(find.byType(TarotParchment), findsNothing);
         expect(
           find.image(

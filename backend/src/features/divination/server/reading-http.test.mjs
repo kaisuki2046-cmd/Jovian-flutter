@@ -10,16 +10,17 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createReadingServer } from './http.mjs';
 import { createReadingTaskService } from './reading-tasks.mjs';
+import { eraseDivinationAccount } from './task-ownership.mjs';
 import { maxReportBodyBytes } from '../../../shared/content-limits.mjs';
 
 const question = '这台旧钢琴还适合继续修吗？';
 const focus = '梳理继续维修旧钢琴前要确认的条件。';
 const origin = 'http://localhost:8114';
 
-async function startServer(path, options) {
+async function startServer(path, options, readPermission) {
   const tasks = createReadingTaskService(path, options);
   const hosts = new Set();
-  const server = createReadingServer({ tasks, hosts, origins: new Set([origin]) });
+  const server = createReadingServer({ tasks, hosts, origins: new Set([origin]), readPermission });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const host = '127.0.0.1:' + server.address().port;
@@ -49,6 +50,39 @@ async function call(server, path, { data, token, status = 200, headers = {} } = 
 async function start(server, method) {
   return call(server, '', { status: 201, data: { method, question, focus } });
 }
+
+test('coin guide is claimed once per member across sessions, never by a guest or a stale screen', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'jovian-coin-guide-'));
+  const path = join(dir, 'readings.sqlite');
+  let identity = { kind: 'member', id: 'a' };
+  const open = () => startServer(path, {}, async () => ({ allowed: false, identity }));
+  let server = await open();
+  const claim = (scope, status) => call(server, '/coin-guide', { data: { scope }, status });
+  try {
+    await claim('member:b', 401);
+    const pair = await Promise.all([claim('member:a'), claim('member:a')]);
+    assert.deepEqual(pair.map(result => result.show).sort(), [false, true]);
+    await server.close();
+    server = await open();
+    assert.deepEqual(await claim('member:a'), { show: false });
+    identity = { kind: 'guest', id: 'b' };
+    await claim('guest:b', 401);
+    identity = { kind: 'member', id: 'b' };
+    assert.deepEqual(await claim('member:b'), { show: true });
+    identity = { kind: 'member', id: 'returning' };
+    const { token } = await start(server, 'liuyao');
+    await call(server, '/toss', { token, data: { step: 0 } });
+    assert.deepEqual(await claim('member:returning'), { show: false });
+    eraseDivinationAccount('a', [], [path]);
+    const db = new DatabaseSync(path);
+    try {
+      assert.equal(db.prepare('SELECT count(*) AS n FROM reading_coin_guide_seen').get().n, 2);
+    } finally { db.close(); }
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test('HTTP validation, request boundaries, local clarification and provider fallback', async () => {
   let calls = 0;

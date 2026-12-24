@@ -19,19 +19,7 @@ class SynastryReportGarden extends StatelessWidget {
         key: const ValueKey('playful-report-glass'),
         filter: frostedGlassBlur,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0x8027204a),
-                Color(0x38efedff),
-                Color(0x46fff8ff),
-                Color(0x38d0c8ff),
-              ],
-              stops: [0, .16, .65, 1],
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: reportPopupGradient),
           child: child,
         ),
       ),

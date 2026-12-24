@@ -347,12 +347,11 @@ class _JovianAppState extends State<JovianApp> with WidgetsBindingObserver {
         return app;
       }
       final statusStyle = jovianStatusBarStyle(theme.brightness);
-      final background = theme.scaffoldBackgroundColor;
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: theme.platform == TargetPlatform.android
             ? statusStyle.copyWith(
-                systemNavigationBarColor: background,
-                systemNavigationBarDividerColor: background,
+                systemNavigationBarColor: Colors.transparent,
+                systemNavigationBarDividerColor: Colors.transparent,
                 systemNavigationBarIconBrightness:
                     statusStyle.statusBarIconBrightness,
                 systemNavigationBarContrastEnforced: false,
@@ -762,7 +761,6 @@ class _AppHomeState extends State<_AppHome> {
           active: active,
           child: AccountPage(
             account: account,
-            openMessages: () => selectTab(JovianTab.messages),
             openSynastryHistory: () =>
                 widget.openProfileHistory(ProfileHistory.synastry),
             openDivinationHistory: () =>

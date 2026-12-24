@@ -18,28 +18,6 @@ class ChatAppearance {
   final Uint8List? wallpaper;
 }
 
-class MessageStory {
-  const MessageStory({
-    required this.id,
-    required this.author,
-    required this.text,
-    required this.createdAt,
-    required this.tone,
-    this.contact,
-    this.place,
-    this.image,
-  });
-
-  final String id;
-  final String author;
-  final String text;
-  final DateTime createdAt;
-  final int tone;
-  final String? contact;
-  final String? place;
-  final Uint8List? image;
-}
-
 class MessageExperienceGroup {
   const MessageExperienceGroup(
     this.id,

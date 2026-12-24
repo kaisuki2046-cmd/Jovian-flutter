@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../ui/reading_glass.dart';
-
-import '../../../ui/jovian_icon.dart';
+import '../../../ui/glyph_style.dart';
 import '../../../ui/interface_language.dart';
-import '../../../ui/swipe_back.dart';
+import '../../../ui/jovian_icon.dart';
+import '../../../ui/reading_glass.dart';
 import '../../../ui/reading_theme.dart';
+import '../../../ui/swipe_back.dart';
+import '../../../ui/tab_dock.dart' show tabDockSnapDuration;
+import '../../../ui/tab_glyph.dart';
 import '../../../ui/theme.dart'
     show jovianTabToolbarActionMetrics, jovianTabToolbarHeight;
 import '../../account/history/control/report_history_controller.dart';
@@ -16,8 +18,9 @@ import '../../account/history/model/report_history.dart';
 import '../control/synastry_page_controller.dart';
 import '../model/synastry_relationship.dart';
 import '../model/synastry_sample_archive.dart';
-import 'synastry_history_book.dart';
 import 'playful_history.dart';
+import 'synastry_connection_paint.dart' show synastryConnectionColors;
+import 'synastry_history_book.dart';
 import 'synastry_orb_field.dart' show synastryReduceMotion;
 import 'synastry_report_page.dart';
 import 'synastry_report_transition.dart';
@@ -41,21 +44,46 @@ class SynastryHistoryPage extends StatefulWidget {
 }
 
 enum _ShelfFilter {
-  all('全部', Icons.grid_view_rounded),
-  romance('爱情', Icons.favorite_border_rounded, SynastryRelationship.romance),
-  friendship('友情', Icons.auto_awesome_rounded, SynastryRelationship.friendship),
-  family('亲情', Icons.home_outlined, SynastryRelationship.family),
+  all(TabGlyphShape.collection),
+  romance(TabGlyphShape.romance, SynastryRelationship.romance),
+  friendship(TabGlyphShape.friendship, SynastryRelationship.friendship),
+  family(TabGlyphShape.family, SynastryRelationship.family),
   collaboration(
-    '合作',
-    Icons.work_outline_rounded,
+    TabGlyphShape.collaboration,
     SynastryRelationship.collaboration,
   );
 
-  const _ShelfFilter(this.label, this.icon, [this.relationship]);
+  const _ShelfFilter(this.shape, [this.relationship]);
 
-  final String label;
-  final IconData icon;
+  final TabGlyphShape shape;
   final SynastryRelationship? relationship;
+  String get label => relationship?.label ?? '全部';
+
+  Widget glyph(BuildContext context, bool selected) {
+    final theme = Theme.of(context);
+    final (ink, glow) = this == all
+        ? (
+            JovianPastels.outline(theme.brightness, JovianPastels.violet),
+            JovianPastels.lilac,
+          )
+        : synastryConnectionColors(theme, relationship);
+    return AnimatedScale(
+      scale: selected ? 1.09 : 1,
+      duration: synastryReduceMotion(context)
+          ? Duration.zero
+          : tabDockSnapDuration,
+      curve: Curves.easeOutBack,
+      child: TabGlyph(
+        shape,
+        flat: true,
+        selected: selected,
+        color: ink,
+        selectedColor: theme.brightness == Brightness.dark
+            ? glow
+            : Color.lerp(ink, glow, .62),
+      ),
+    );
+  }
 }
 
 class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
@@ -320,6 +348,7 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
       },
       child: Scaffold(
         body: SafeArea(
+          bottom: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: jovianPageWidth),
@@ -468,45 +497,51 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
         PointerDeviceKind.mouse,
       },
     ),
-    child: SingleChildScrollView(
-      key: const PageStorageKey('synastry-history-filters'),
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Row(
-        spacing: 8,
-        children: [
-          for (final (index, filter) in _ShelfFilter.values.indexed)
-            FrostedChip(
-              child: ChoiceChip(
-                key: _filterKeys[index],
-                selected: _filterIndex == index,
-                showCheckmark: false,
-                shape: const StadiumBorder(),
-                side: BorderSide.none,
-                iconTheme: IconThemeData(
-                  size: 16,
-                  color: _filterIndex == index
-                      ? theme.colorScheme.onSurface
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-                avatar: JovianIcon(
-                  filter.icon,
-                  selected: _filterIndex == index,
-                ),
-                label: UiText(filter.label),
-                labelStyle: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.onSurface,
-                  fontWeight: _filterIndex == index
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                ),
-                onSelected: (_) => _selectFilter(index),
-              ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        const padding = EdgeInsets.fromLTRB(16, 0, 16, 8);
+        return SingleChildScrollView(
+          key: const PageStorageKey('synastry-history-filters'),
+          scrollDirection: Axis.horizontal,
+          padding: padding,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: constraints.deflate(padding).maxWidth,
             ),
-        ],
-      ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              spacing: 4,
+              children: [
+                for (final (index, filter) in _ShelfFilter.values.indexed)
+                  _filterChip(theme, filter, index),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
+
+  Widget _filterChip(ThemeData theme, _ShelfFilter filter, int index) {
+    final selected = _filterIndex == index;
+    return FrostedChip(
+      child: ChoiceChip(
+        key: _filterKeys[index],
+        selected: selected,
+        showCheckmark: false,
+        shape: const StadiumBorder(),
+        side: BorderSide.none,
+        avatar: filter.glyph(context, selected),
+        label: UiText(filter.label),
+        labelPadding: const EdgeInsetsDirectional.only(start: 4),
+        labelStyle: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
+        onSelected: (_) => _selectFilter(index),
+      ),
+    );
+  }
 
   Widget _signInPrompt(BuildContext context) => Center(
     child: Padding(
@@ -740,7 +775,11 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
                   ),
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 12 + MediaQuery.paddingOf(context).bottom,
+              ),
+            ),
           ],
         );
       },

@@ -354,11 +354,11 @@ void main() {
                   body.fontFeatures,
                   contains(const FontFeature.liningFigures()),
                 );
-                expect(body.fontSize, 16);
+                expect(body.fontSize, 15);
                 expect(body.letterSpacing, .6);
               } else {
                 expect(body.fontFamily, family);
-                expect(body.fontSize, 17);
+                expect(body.fontSize, 15);
                 expect(body.fontFamilyFallback?.first, 'JovianSansSC');
               }
             }

@@ -85,6 +85,33 @@ class PersonalReportData {
 
   bool get example => origin == PersonalReportOrigin.example;
 
+  List<String> get featuredShenSha =>
+      rankedShenSha.take(3).toList(growable: false);
+
+  List<String> get rankedShenSha {
+    // There is no strength score. Count each pillar once per name and
+    // retain the cover's year-to-hour order when the counts are equal.
+    final counts = <String, int>{};
+    for (final pillar in Pillar.values) {
+      final names = {
+        for (final hit in shenSha)
+          if (hit.pillars.contains(pillar)) hit.name,
+      };
+      for (final name in names) {
+        counts[name] = (counts[name] ?? 0) + 1;
+      }
+    }
+    return [
+      for (var n = Pillar.values.length; n > 0; n--)
+        for (final entry in counts.entries)
+          if (entry.value == n) entry.key,
+      ...shenSha
+          .map((hit) => hit.name)
+          .where((name) => !counts.containsKey(name))
+          .toSet(),
+    ];
+  }
+
   String? get dayMaster {
     final pillar = dayPillar;
     if (pillar == null) return null;

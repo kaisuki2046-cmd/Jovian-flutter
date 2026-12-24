@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreMotion
 import Flutter
 import QuickLook
 import Security
@@ -22,6 +23,8 @@ import UIKit
       SynastryInviteShare.register(with: registrar)
     }
     let messenger = engineBridge.applicationRegistrar.messenger()
+    FlutterEventChannel(name: "jovian/coin_motion", binaryMessenger: messenger)
+      .setStreamHandler(CoinMotion())
     LegacyReading.register(with: messenger)
     let reference = FlutterMethodChannel(name: "jovian/reading_reference", binaryMessenger: messenger)
     reference.setMethodCallHandler { call, result in
@@ -57,6 +60,28 @@ import UIKit
       }
       result(nil)
     }
+  }
+}
+
+private final class CoinMotion: NSObject, FlutterStreamHandler {
+  private let manager = CMMotionManager()
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
+    -> FlutterError? {
+    guard manager.isAccelerometerAvailable else { return nil }
+    manager.accelerometerUpdateInterval = 1.0 / 40
+    manager.startAccelerometerUpdates(to: .main) { data, _ in
+      guard let data = data else { return }
+      let a = data.acceleration
+      let g = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
+      events([Int64(data.timestamp * 1000), g] as [Any])
+    }
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    manager.stopAccelerometerUpdates()
+    return nil
   }
 }
 

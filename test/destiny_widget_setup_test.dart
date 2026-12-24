@@ -37,12 +37,37 @@ Future<void> openPreview(
         child: child!,
       ),
       home: Scaffold(
-        body: DestinyWidgetButton(
-          note: FortuneDailyNote.forDate(DateTime(2026, 5, 2)),
+        body: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: DestinyWidgetButton(
+            note: FortuneDailyNote.forDate(DateTime(2026, 5, 2)),
+          ),
         ),
       ),
     ),
   );
+  final status = tester.getRect(
+    find.byKey(const ValueKey('destiny-set-status')),
+  );
+  final setup = tester.getRect(entry);
+  expect(status.size, setup.size);
+  expect(status.top, setup.top);
+  expect(status.right, lessThan(setup.left));
+  expect(setup.height, greaterThanOrEqualTo(48));
+  expect(
+    tester.getCenter(find.text('设为状态')).dx,
+    closeTo(status.center.dx, .01),
+  );
+  expect(
+    tester.getCenter(find.text('添加桌面小组件')).dx,
+    closeTo(setup.center.dx, .01),
+  );
+  if (scale == 1) {
+    expect(
+      tester.getSize(find.text('添加桌面小组件')).height,
+      tester.getSize(find.text('设为状态')).height,
+    );
+  }
   await tester.tap(entry);
   await tester.pumpAndSettle();
 }

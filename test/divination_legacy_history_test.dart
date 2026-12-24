@@ -175,7 +175,7 @@ void main() {
     ]);
     expect(legacy.attempts, [('original', 2), ('original', 2)]);
     expect(online.reading!.snapshot.tosses.length, 2);
-    expect(find.text('已完成 2 / 6 次'), findsOneWidget);
+    expect(find.text('投掷第 3 次'), findsOneWidget);
     expect(legacy.state!.threadId, 'import-rn-original-2');
     expect(legacy.state!.pending, isNull);
     expect((await legacy.readHistory()).single.id, 'import-rn-original-2');

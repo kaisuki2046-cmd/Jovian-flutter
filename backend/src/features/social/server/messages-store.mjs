@@ -10,6 +10,12 @@ function messageVisible(sender) {
 
 export function createMessageStore(db, transaction) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS social_fortune_status (
+      user_id TEXT PRIMARY KEY REFERENCES account_users(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      topics TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS social_conversations (
       id TEXT PRIMARY KEY,
       kind TEXT NOT NULL CHECK (kind IN ('direct','group')),
@@ -51,6 +57,14 @@ export function createMessageStore(db, transaction) {
       WHEN NOT EXISTS (SELECT 1 FROM social_conversation_members WHERE thread_id = OLD.thread_id)
       BEGIN DELETE FROM social_conversations WHERE id = OLD.thread_id AND kind = 'group'; END;
   `);
+  const status = db.prepare(`SELECT day, topics, expires_at AS expiresAt FROM social_fortune_status
+    WHERE user_id = @owner AND expires_at > @now AND
+    (@owner = @viewer OR (EXISTS (SELECT 1 FROM social_follows
+      WHERE follower_id = @owner AND followee_id = @viewer) AND ${messageVisible('@owner')}))`);
+  const setStatus = db.prepare(`INSERT INTO social_fortune_status (user_id, day, topics, expires_at)
+    VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET
+    day = excluded.day, topics = excluded.topics, expires_at = excluded.expires_at`);
+  const clearStatus = db.prepare('DELETE FROM social_fortune_status WHERE user_id = ?');
   const direct = db.prepare('SELECT id FROM social_conversations WHERE direct_first = ? AND direct_second = ?');
   const group = db.prepare('SELECT id FROM social_conversations WHERE creator_id = ? AND nonce = ?');
   const addThread = db.prepare(`INSERT INTO social_conversations
@@ -112,6 +126,14 @@ export function createMessageStore(db, transaction) {
     WHERE s.thread_id = @thread AND s.id = @id AND s.media_bytes IS NOT NULL AND ${messageVisibleToViewer}`);
 
   return {
+    fortuneStatus(viewer, owner, now) {
+      const row = status.get({ viewer, owner, now });
+      return row ? { ...row, topics: JSON.parse(row.topics) } : null;
+    },
+    setFortuneStatus(owner, value) {
+      if (!value) clearStatus.run(owner);
+      else setStatus.run(owner, value.day, JSON.stringify(value.topics), value.expiresAt);
+    },
     membership: (viewer, thread) => membership.get({ viewer, thread }),
     members: (viewer, thread) => memberRows.all({ viewer, thread }),
     summary: (viewer, thread) => oneSummary.get({ viewer, thread, query: '' }),

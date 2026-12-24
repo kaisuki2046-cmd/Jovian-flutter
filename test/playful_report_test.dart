@@ -63,6 +63,13 @@ void expectPaperSeal(WidgetTester tester, {double side = 80}) {
   expect(rect.height, closeTo(side, .01));
 }
 
+// An unissued badge animates throughout the report. Advance past the
+// finite layout and sheet transitions without waiting for idle frames.
+Future<void> pumpReport(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
@@ -837,7 +844,7 @@ void main() {
         meterSeed: 9,
       );
       await tester.pumpWidget(MaterialApp(home: PlayfulReport(report: sample)));
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       final art = find.byKey(const ValueKey('playful-report-art'));
       final stamp = find.byKey(const ValueKey('playful-rarity-stamp'));
       expect(
@@ -876,7 +883,7 @@ void main() {
         lessThan(tester.getRect(find.text(sample.outcomes.first.setup)).top),
       );
       await tester.tap(art);
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       expect(find.text(sample.lines[1]), findsOneWidget);
       expect(tester.getRect(stamp), seal);
     }
@@ -900,7 +907,7 @@ void main() {
       );
       final sample = localReport('一个很长很长的名', drawing, meterSeed: 42);
       await tester.pumpWidget(MaterialApp(home: PlayfulReport(report: sample)));
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       final art = find.byKey(const ValueKey('playful-report-art'));
       final image = find.descendant(of: art, matching: find.byType(Image));
       final photo = tester.widget<Image>(image);
@@ -918,7 +925,7 @@ void main() {
         expect(memo.center.dx, greaterThan(tester.getCenter(art).dx));
         expect((tester.getCenter(hint) - fixedHint).distance, lessThan(.01));
         await tester.tap(hint);
-        await tester.pumpAndSettle();
+        await pumpReport(tester);
       }
       expect(tester.takeException(), isNull);
     },
@@ -1068,7 +1075,7 @@ void main() {
         meterSeed: 2,
       );
       await tester.pumpWidget(MaterialApp(home: PlayfulReport(report: sample)));
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       final art = find.byKey(const ValueKey('playful-report-art'));
       final memo = find.byKey(const ValueKey('playful-speech'));
       final hint = find.text('戳我换一句');
@@ -1098,7 +1105,7 @@ void main() {
       expect(before.center.dy, closeTo(paper.center.dy, .01));
       expect(footprint.contains(paper.center), isFalse);
       await tester.tap(hint);
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       expect(tester.getRect(picture), before);
       expect(find.text(sample.lines[1]), findsOneWidget);
       expect(
@@ -1144,12 +1151,12 @@ void main() {
             home: PlayfulReport(report: sample, fromHistory: history),
           ),
         );
-        await tester.pumpAndSettle();
+        await pumpReport(tester);
       }
 
       Future<void> tap(String label) async {
         await tester.tap(find.text(label));
-        await tester.pumpAndSettle();
+        await pumpReport(tester);
       }
 
       final slider = find.byKey(const ValueKey('playful-seal-slider'));
@@ -1217,7 +1224,7 @@ void main() {
   );
 
   testWidgets(
-    'only the unissued badge prompt nudges until activation and respects reduced motion',
+    'the issue pill moves continuously until activation and respects reduced motion',
     (tester) async {
       final sample = playfulSamples.singleWhere((s) => s.souvenir == '工牌');
       final action = find.byKey(const ValueKey('playful-issue-action'));
@@ -1233,10 +1240,14 @@ void main() {
           ),
         );
         final row = tester.getRect(action);
-        await tester.pump(const Duration(milliseconds: 850));
-        await tester.pump(const Duration(milliseconds: 104));
-        expect(offset().abs(), reduced ? equals(0) : greaterThan(1));
-        expect(tester.getRect(action), row);
+        // Check both directions over several seconds, including the former
+        // quiet interval. The full touch target must never shift.
+        for (var i = 0; i < 24; i++) {
+          await tester.pump(Duration(milliseconds: i == 0 ? 80 : 160));
+          final peak = reduced ? 0.0 : (i.isEven ? 4.0 : -4.0);
+          expect(offset(), closeTo(peak, .01));
+          expect(tester.getRect(action), row);
+        }
         if (!reduced) {
           Focus.of(tester.element(find.text('签发'))).requestFocus();
           await tester.pump();
@@ -1273,7 +1284,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpReport(tester);
     Future<void> tap(String label) async {
       final item = find.text(label);
       await tester.ensureVisible(item);
@@ -1362,7 +1373,7 @@ void main() {
           home: PlayfulReport(report: sample),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       expect(tester.takeException(), isNull);
       final art = find.byKey(const ValueKey('playful-report-art'));
       final bubble = find.byKey(const ValueKey('playful-speech'));
@@ -1404,7 +1415,7 @@ void main() {
       );
       expect(find.text('戳我换一句'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       expect(find.text(sample.lines.first), findsOneWidget);
       for (var i = 0; i < sample.lines.length; i++) {
         final lineStyle = tester
@@ -1416,7 +1427,7 @@ void main() {
         await tester.tap(
           i.isEven ? find.text('戳我换一句') : find.text(sample.lines[i]),
         );
-        await tester.pumpAndSettle();
+        await pumpReport(tester);
         expect(
           find.text(sample.lines[(i + 1) % sample.lines.length]),
           findsOneWidget,
@@ -1426,7 +1437,7 @@ void main() {
       Focus.of(tester.element(find.text('戳我换一句'))).requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await pumpReport(tester);
       expect(find.text(sample.lines[1]), findsOneWidget);
       await tester.ensureVisible(find.text(sample.cta));
       await tester.tap(find.text(sample.cta));

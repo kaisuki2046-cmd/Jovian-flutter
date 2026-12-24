@@ -1,18 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Reuse the journal paper's grain, but compress its contrast into a cool
-/// range so neither the yellow cast nor the dark stains compete with the deck.
+import '../reading_background.dart';
+
+/// Only the light table uses the paper texture and wash.
 class TarotParchment extends StatelessWidget {
-  const TarotParchment({super.key, required this.night});
+  const TarotParchment({super.key, required this.night, required this.drawing});
 
   static const paper = AssetImage(
     'src/features/divination/assets/paper/tarot.png',
   );
 
-  final bool night;
+  final bool night, drawing;
 
-  static Color baseColor(bool night) =>
-      night ? const Color(0xff252b3a) : const Color(0xffe3e8f1);
+  static Color baseColor(BuildContext context, bool night) => night
+      ? Theme.of(context).scaffoldBackgroundColor
+      : ReadingBackground.baseColor(false);
 
   // Keep the paper grain faint behind the detailed card backs.
   // dart format off
@@ -22,27 +24,28 @@ class TarotParchment extends StatelessWidget {
     .06, .11, .02, 0, 202,
       0,   0,   0, 1,   0,
   ]);
-  static const _night = ColorFilter.matrix([
-    .04, .07, .01, 0, 13,
-    .04, .07, .01, 0, 19,
-    .04, .08, .02, 0, 30,
-      0,   0,   0, 1,  0,
-  ]);
   // dart format on
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: DecoratedBox(
-      key: const ValueKey('tarot-parchment'),
-      decoration: BoxDecoration(
-        color: baseColor(night),
-        image: DecorationImage(
-          image: paper,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
-          colorFilter: night ? _night : _day,
+  Widget build(BuildContext context) {
+    const key = ValueKey('tarot-parchment');
+    if (night) {
+      return ColoredBox(key: key, color: baseColor(context, night));
+    }
+    return ReadingBackground(
+      stage: drawing ? ReadingStage.draw : ReadingStage.preparation,
+      child: const DecoratedBox(
+        key: key,
+        decoration: BoxDecoration(
+          image: DecorationImage(
+            image: paper,
+            fit: BoxFit.cover,
+            opacity: .05,
+            filterQuality: FilterQuality.medium,
+            colorFilter: _day,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

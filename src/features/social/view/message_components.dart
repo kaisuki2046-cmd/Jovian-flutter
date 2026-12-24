@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
+import '../model/fortune_status.dart';
 import '../model/message_experience.dart';
 import '../model/social.dart';
 import 'message_design.dart';
+import 'message_stories.dart';
 
 String conversationName(BuildContext context, MessageConversation thread) =>
     thread.title ??
@@ -44,12 +46,14 @@ class MessageConversationRow extends StatelessWidget {
     required this.thread,
     required this.onTap,
     this.searchResult = false,
+    this.status,
     this.streak = 0,
   });
 
   final MessageConversation thread;
   final VoidCallback onTap;
   final bool searchResult;
+  final FortuneStatus? status;
   final int streak;
 
   @override
@@ -58,24 +62,53 @@ class MessageConversationRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final name = conversationName(context, thread);
     final layout = MessageLayout.of(context);
+    final avatar = MessageAvatar(
+      name: name,
+      asset: messageDemoAvatar(thread.id),
+      size: layout.listAvatar,
+      icon: thread.kind == ConversationKind.group
+          ? Icons.groups_outlined
+          : null,
+    );
+    // Reserve the ring's hit area out of the existing row gutters. The photo,
+    // text and adjacent rows keep their original size and alignment.
+    final inset = (layout.statusDiameter - layout.listAvatar) / 2;
+    final vertical = (layout.listRowHeight - layout.statusDiameter) / 2;
+    final current = status;
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: layout.px(24),
-          vertical: (layout.listRowHeight - layout.listAvatar) / 2,
+        padding: EdgeInsetsDirectional.fromSTEB(
+          layout.px(24) - inset,
+          vertical,
+          layout.px(24),
+          vertical,
         ),
         child: Row(
           children: [
-            MessageAvatar(
-              name: name,
-              asset: messageDemoAvatar(thread.id),
-              size: layout.listAvatar,
-              icon: thread.kind == ConversationKind.group
-                  ? Icons.groups_outlined
-                  : null,
+            SizedBox.square(
+              dimension: layout.statusDiameter,
+              child:
+                  current != null &&
+                      current.active &&
+                      thread.kind == ConversationKind.direct
+                  ? MessageStatusAvatar(
+                      key: ValueKey('status-avatar-${thread.id}'),
+                      status: current,
+                      onOpen: () {
+                        if (!current.active) return onTap();
+                        openFortuneStory(
+                          context,
+                          current,
+                          author: name,
+                          avatar: avatar.asset,
+                        );
+                      },
+                      child: avatar,
+                    )
+                  : Center(child: avatar),
             ),
-            SizedBox(width: layout.px(20)),
+            SizedBox(width: layout.px(20) - inset),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

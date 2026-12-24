@@ -87,43 +87,56 @@ String _pillarName(BuildContext context, Pillar pillar) =>
     });
 
 class _ShenShaSummary extends StatelessWidget {
-  const _ShenShaSummary({required this.hits});
+  const _ShenShaSummary({required this.names});
 
-  final List<ReportShenSha> hits;
+  final List<String> names;
 
-  static double lineWidth(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(_summaryLineStyle.fontSize!) *
-      (context.uiLanguage == InterfaceLanguage.english ? 8.6 : 6.4);
+  Color _dotColor(BuildContext context, String name) {
+    final color = switch (name) {
+      '桃花' => const Color(0xffdc768b),
+      '天乙贵人' => const Color(0xff439e85),
+      '驿马' => const Color(0xffda9438),
+      '华盖' => const Color(0xff9e83c9),
+      '文昌贵人' => const Color(0xff638fc2),
+      '学堂' => const Color(0xff4e9faa),
+      '词馆' => const Color(0xffb67ca9),
+      '将星' => const Color(0xffcf7660),
+      '禄神' => const Color(0xff8a9e58),
+      _ => const Color(0xff808ba0),
+    };
+    return Theme.of(context).brightness == Brightness.dark
+        ? Color.lerp(color, Colors.white, .3)!
+        : color;
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (hits.isEmpty) return const UiText('这份命盘暂无可展示的神煞。');
-    // Preserve the first occurrence across the pillars, including in the sample chart.
-    final names = {
-      for (final pillar in Pillar.values)
-        for (final hit in hits)
-          if (hit.pillars.contains(pillar)) hit.name,
-      for (final hit in hits)
-        if (hit.pillars.isEmpty) hit.name,
-    };
+    if (names.isEmpty) return const UiText('这份命盘暂无可展示的神煞。');
     return DefaultTextStyle.merge(
       style: _summaryLineStyle,
-      child: Column(
+      child: Center(
         key: const ValueKey('personal-report-shensha-cover'),
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          for (final (index, name) in names.indexed) ...[
-            if (index > 0)
-              SizedBox(
-                width: _ShenShaSummary.lineWidth(context),
-                child: const Divider(height: 1),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(_shenName(context, name), textAlign: TextAlign.center),
-            ),
-          ],
-        ],
+        child: IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, name) in names.indexed) ...[
+                if (index > 0) const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: _summaryLabel(
+                    _dotColor(context, name),
+                    Text(_shenName(context, name), textAlign: TextAlign.start),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

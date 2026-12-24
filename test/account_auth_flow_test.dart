@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -9,8 +10,111 @@ import '../src/features/account/account.dart';
 import '../src/features/account/settings/model/agreements.dart';
 import '../src/shared/http/json_client.dart';
 import '../src/ui/interface_language.dart';
+import '../src/ui/theme.dart';
 
 void main() {
+  testWidgets('welcome keeps both sign-in buttons and independent consents', (
+    tester,
+  ) async {
+    final service = _AuthService({
+      'phoneCodesAvailable': true,
+      'localSocialProviders': ['wechat'],
+    });
+    await _open(tester, service);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+
+    final name = find.text('木星环');
+    expect(tester.widget<Text>(name).style?.fontFamily, 'JovianHand');
+    final portrait = find.byType(Image);
+    final provider = tester.widget<Image>(portrait).image;
+    expect(
+      provider is ResizeImage ? provider.imageProvider : provider,
+      const AssetImage('src/ui/assets/login-assistant-four-feet.png'),
+    );
+    expect(
+      tester.getBottomLeft(portrait).dy,
+      lessThan(tester.getTopLeft(name).dy),
+    );
+    expect(find.text('注册'), findsNothing);
+    final guest = tester.getRect(find.text('游客体验'));
+    final wechat = find.widgetWithText(FilledButton, '微信登录');
+    final phone = find.widgetWithText(FilledButton, '手机号登录');
+    final first = tester.getRect(wechat);
+    final second = tester.getRect(phone);
+    expect(guest.center.dx, closeTo(first.center.dx, 1));
+    expect(first.top - guest.bottom, inInclusiveRange(0.0, 20.0));
+    expect(first.top, greaterThan(tester.view.physicalSize.height / 2));
+    expect(first.bottom, lessThan(second.top));
+    expect(first.left, second.left);
+    expect(first.width, second.width);
+    expect(
+      find.descendant(of: wechat, matching: find.byIcon(Icons.wechat)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: phone,
+        matching: find.byIcon(Icons.phone_iphone_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    final checks = find.byType(Checkbox);
+    expect(checks.hitTestable(), findsNWidgets(2));
+    await tester.tap(checks.last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(checks.first).value, isFalse);
+    expect(tester.widget<Checkbox>(checks.last).value, isTrue);
+    await _tap(tester, '《隐私政策》');
+    expect(find.text('用于认证流程测试。'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _tap(tester, '手机号登录');
+    expect(find.text('请确认登录协议'), findsOneWidget);
+    expect(service.submitted, isEmpty);
+  });
+
+  testWidgets('welcome keeps both consent lines aligned and links separate', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await (FontLoader('JovianSansSC')
+            ..addFont(rootBundle.load('src/ui/assets/NotoSansSC-Regular.otf')))
+          .load();
+    });
+    final service = _AuthService({'phoneCodesAvailable': true});
+    await _open(tester, service, theme: jovianTheme(Brightness.light));
+    final checks = find.byType(Checkbox);
+    const terms = '《软件许可及用户服务协议》';
+    const privacy = '《隐私政策》';
+    const ai = '《AI 服务与数据共享告知》';
+    for (final width in [390.0, 320.0]) {
+      tester.view.physicalSize = Size(width, 640);
+      await tester.pumpAndSettle();
+      for (final (check, labels) in [
+        (checks.first, ['我已阅读并同意', terms, privacy]),
+        (checks.last, ['同时开启全部 AI 在线解读（可选）', ai]),
+      ]) {
+        for (final label in labels) {
+          final rect = tester.getRect(find.text(label));
+          expect(rect.center.dy, closeTo(tester.getCenter(check).dy, .5));
+          expect(rect.right, lessThanOrEqualTo(width));
+        }
+      }
+    }
+    for (final label in [terms, privacy, ai]) {
+      await _tap(tester, label);
+      expect(find.text('用于认证流程测试。'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widgetList<Checkbox>(checks).map((c) => c.value), [
+        false,
+        false,
+      ]);
+    }
+  });
+
   testWidgets('a 320dp OTP form fits all six digits at large text size', (
     tester,
   ) async {
@@ -82,7 +186,7 @@ void main() {
     expect(find.text('在这里，慢慢认识自己'), findsOneWidget);
     expect(find.text('个人中心'), findsNothing);
 
-    await _tap(tester, '注册');
+    await _openRegistration(tester);
     await _enter(tester, '手机号或邮箱', '13800138000');
     expect(_field('昵称'), findsNothing);
     expect(_field('确认密码'), findsNothing);
@@ -124,7 +228,7 @@ void main() {
         'emailRegistrationAvailable': true,
       });
       await _open(tester, service);
-      await _tap(tester, '注册');
+      await _openRegistration(tester);
       await _enter(tester, '手机号或邮箱', 'tester@example.test');
       await _enter(tester, '昵称', '木星测试');
       await _enter(tester, '密码', 'fixture1');
@@ -160,7 +264,7 @@ void main() {
             ..emailCodeStatuses.addAll([200, 429, 200])
             ..registrationStatuses.addAll([422, 410, 201]);
       await _open(tester, service);
-      await _tap(tester, '注册');
+      await _openRegistration(tester);
       await _enter(tester, '手机号或邮箱', '13800138000');
       expect(find.text('当前暂不支持手机号注册，请使用邮箱。'), findsOneWidget);
       expect(_field('昵称'), findsNothing);
@@ -189,6 +293,17 @@ void main() {
       expect(find.text('验证码不正确，请检查后重试。'), findsOneWidget);
       expect(find.text('重新发送'), findsOneWidget);
 
+      // With the keyboard up, the code field may be above the cached rows.
+      await tester.scrollUntilVisible(
+        _field('验证码'),
+        -100,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await _enter(tester, '验证码', '123456');
       await _tap(tester, '创建账号');
       expect(find.text('这个验证码已失效，请重新获取。'), findsOneWidget);
@@ -231,6 +346,7 @@ void main() {
       await _open(tester, service);
       expect(find.text('第三方登录使用本机模拟身份。'), findsOneWidget);
       await _tap(tester, '其他登录方式');
+      expect(find.text('注册'), findsNothing);
       final qq = find.widgetWithText(ListTile, 'QQ 登录');
       expect(qq, findsOneWidget);
       expect(tester.widget<ListTile>(qq).enabled, isFalse);
@@ -288,6 +404,7 @@ Future<void> _open(
   WidgetTester tester,
   _AuthService service, {
   bool largeText = false,
+  ThemeData? theme,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(320, 640);
@@ -298,7 +415,7 @@ Future<void> _open(
   await service.account.initialize();
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData.dark(),
+      theme: theme ?? ThemeData.dark(),
       localizationsDelegates: largeText
           ? const [interfaceStringsDelegate]
           : const [],
@@ -324,6 +441,13 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
   await tester.enterText(field, value);
   tester.view.viewInsets = const FakeViewPadding(bottom: 240);
   await tester.pumpAndSettle();
+}
+
+Future<void> _openRegistration(WidgetTester tester) async {
+  expect(find.text('注册'), findsNothing);
+  await _tap(tester, '其他登录方式');
+  expect(find.widgetWithText(ListTile, '注册').hitTestable(), findsOneWidget);
+  await _tap(tester, '注册');
 }
 
 Future<void> _tap(WidgetTester tester, String label) async {
@@ -378,9 +502,9 @@ class _AuthService {
         catalogReads++;
         return _json({
           'documents': [
-            _document('terms', '用户服务协议'),
+            _document('terms', '软件许可及用户服务协议'),
             _document('privacy', '隐私政策'),
-            _document('ai', 'AI 数据共享告知'),
+            _document('ai', 'AI 服务与数据共享告知'),
           ],
         });
       case 'POST /account/auth/register/code':

@@ -201,7 +201,7 @@ class _CircleGesture extends CustomPainter {
     canvas.rotate(-angle - .23);
     canvas.scale(unit);
     final pulse = math.pow(math.sin(angle * 2), 2).toDouble();
-    _paintFinger(canvas, pulse);
+    paintRitualFinger(canvas, pulse);
     canvas.restore();
   }
 
@@ -254,7 +254,7 @@ class _CutGesture extends CustomPainter {
       canvas.translate(size.width / 2, size.height / 2);
       canvas.rotate(-.23);
       canvas.scale(unit * (1 - .08 * press));
-      _paintFinger(canvas, press);
+      paintRitualFinger(canvas, press);
       canvas.restore();
       return;
     }
@@ -292,52 +292,11 @@ class _CutGesture extends CustomPainter {
     canvas.translate(21 * unit, dy);
     canvas.rotate(-.23);
     canvas.scale(unit);
-    _paintFinger(canvas, dy.abs() / math.max(1.0, travel));
+    paintRitualFinger(canvas, dy.abs() / math.max(1.0, travel));
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_CutGesture old) =>
       progress != old.progress || second != old.second;
-}
-
-void _paintFinger(Canvas canvas, double pulse) {
-  final glow = 15 + 4 * pulse;
-  canvas.drawCircle(
-    Offset.zero,
-    glow,
-    Paint()
-      ..shader = ui.Gradient.radial(
-        Offset.zero,
-        glow,
-        const [Color(0xfffaffff), Color(0xc490dbff), Color(0x008389ff)],
-        const [0, .42, 1],
-      ),
-  );
-
-  final hand = Path()
-    ..moveTo(-4, 25)
-    ..lineTo(-4, 3)
-    ..cubicTo(-4, -2, 4, -2, 4, 3)
-    ..lineTo(4, 16)
-    ..cubicTo(6, 13, 11, 14, 12, 18)
-    ..cubicTo(15, 16, 19, 18, 20, 21)
-    ..cubicTo(24, 20, 27, 22, 27, 26)
-    ..lineTo(26, 36)
-    ..quadraticBezierTo(25, 46, 18, 46)
-    ..lineTo(6, 46)
-    ..quadraticBezierTo(2, 46, -1, 42)
-    ..lineTo(-15, 26)
-    ..cubicTo(-19, 20, -12, 17, -8, 21)
-    ..close();
-  canvas.drawShadow(hand, const Color(0xff271a16), 4, false);
-  canvas.drawPath(hand, Paint()..color = _guideCream);
-  canvas.drawPath(
-    hand,
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = 2
-      ..color = const Color(0xff49426c),
-  );
 }

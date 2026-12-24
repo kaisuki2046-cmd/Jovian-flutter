@@ -24,7 +24,6 @@ class AccountPage extends StatefulWidget {
     this.standalone = false,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
-    this.openMessages,
     this.openSynastryHistory,
     this.openDivinationHistory,
     this.openWelcome,
@@ -35,7 +34,6 @@ class AccountPage extends StatefulWidget {
   final bool standalone;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
-  final VoidCallback? openMessages;
   final VoidCallback? openSynastryHistory;
   final VoidCallback? openDivinationHistory;
   final VoidCallback? openWelcome;
@@ -101,13 +99,70 @@ class _AccountPageState extends State<AccountPage> {
           !renewAgreement &&
           (!widget.standalone || innerWelcome);
       final listPadding = showDashboard ? EdgeInsets.zero : jovianPagePadding;
+      final landing = widget.standalone && !innerWelcome && !renewAgreement;
+      final content = <Widget>[
+        if (renewAgreement) const _WelcomeBrand(),
+        if (_account.busy) const LinearProgressIndicator(),
+        if (_account.notice case final message? when !showForm)
+          Padding(
+            padding: statusPadding,
+            child: Semantics(liveRegion: true, child: UiText(message)),
+          ),
+        if (_account.deletion case final deletion?
+            when _account.restored && session == null)
+          DeletionReceiptNotice(service: deletion),
+        if ((_account.catalog == null ||
+                _account.capabilities == null ||
+                (session != null && _account.agreementState == null) ||
+                _account.notice != null) &&
+            !_account.busy)
+          Padding(
+            padding: statusPadding,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _account.initialize,
+                child: const UiText('刷新账号与协议'),
+              ),
+            ),
+          ),
+        if (renewAgreement)
+          ..._renewAgreementForm(session)
+        else if (showDashboard)
+          ProfileDashboard(
+            account: _account,
+            openSettings: _openSettings,
+            openSynastryHistory: widget.openSynastryHistory,
+            openDivinationHistory: widget.openDivinationHistory,
+            onUpgrade: widget.openWelcome ?? _beginUpgrade,
+          )
+        else if (landing)
+          ..._landingActions(session != null)
+        else
+          ..._form(session != null),
+        if (widget.standalone &&
+            session?.kind == AccountKind.guest &&
+            !renewAgreement)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: UiText(
+              '登录或注册成功后会结束当前游客会话并删除游客档案。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+      ];
       return PopScope<void>(
         canPop: !innerWelcome,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && innerWelcome) _returnToLanding();
         },
         child: Scaffold(
-          backgroundColor: widget.standalone ? null : Colors.transparent,
+          backgroundColor:
+              landing && Theme.of(context).brightness == Brightness.light
+              ? Colors.white
+              : widget.standalone
+              ? null
+              : Colors.transparent,
           appBar: widget.standalone
               ? null
               : showDashboard
@@ -128,75 +183,21 @@ class _AccountPageState extends State<AccountPage> {
                   maxWidth: widget.standalone ? 480 : double.infinity,
                 ),
                 child: AutofillGroup(
-                  child: ListView(
-                    key: ValueKey(widget.standalone ? _pane : null),
-                    padding: widget.standalone
-                        ? listPadding
-                        : listPadding.copyWith(
-                            bottom:
-                                listPadding.bottom +
-                                MediaQuery.paddingOf(context).bottom,
-                          ),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    children: [
-                      if (widget.standalone && !innerWelcome)
-                        const _WelcomeBrand(),
-                      if (_account.busy) const LinearProgressIndicator(),
-                      if (_account.notice case final message? when !showForm)
-                        Padding(
-                          padding: statusPadding,
-                          child: Semantics(
-                            liveRegion: true,
-                            child: UiText(message),
-                          ),
+                  child: landing
+                      ? _landing(content)
+                      : ListView(
+                          key: ValueKey(widget.standalone ? _pane : null),
+                          padding: widget.standalone
+                              ? listPadding
+                              : listPadding.copyWith(
+                                  bottom:
+                                      listPadding.bottom +
+                                      MediaQuery.paddingOf(context).bottom,
+                                ),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          children: content,
                         ),
-                      if (_account.deletion case final deletion?
-                          when _account.restored && session == null)
-                        DeletionReceiptNotice(service: deletion),
-                      if ((_account.catalog == null ||
-                              _account.capabilities == null ||
-                              (session != null &&
-                                  _account.agreementState == null) ||
-                              _account.notice != null) &&
-                          !_account.busy)
-                        Padding(
-                          padding: statusPadding,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed: _account.initialize,
-                              child: const UiText('刷新账号与协议'),
-                            ),
-                          ),
-                        ),
-                      if (renewAgreement)
-                        ..._renewAgreementForm(session)
-                      else if (showDashboard)
-                        ProfileDashboard(
-                          account: _account,
-                          openSettings: _openSettings,
-                          openMessages: widget.openMessages,
-                          openSynastryHistory: widget.openSynastryHistory,
-                          openDivinationHistory: widget.openDivinationHistory,
-                          onUpgrade: widget.openWelcome ?? _beginUpgrade,
-                        )
-                      else if (widget.standalone && !innerWelcome)
-                        ..._landing(session != null)
-                      else
-                        ..._form(session != null),
-                      if (widget.standalone &&
-                          session?.kind == AccountKind.guest &&
-                          !renewAgreement)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: UiText(
-                            '登录或注册成功后会结束当前游客会话并删除游客档案。',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -566,133 +567,272 @@ class _AccountPageState extends State<AccountPage> {
             ),
         ],
       ),
-      ..._consentControls(disabled: disabled),
+      _consentControls(disabled: disabled),
     ];
   }
 
-  List<Widget> _consentControls({required bool disabled}) {
+  Widget _consentControls({required bool disabled, Color? muted}) {
     final catalog = _account.catalog;
-    final small = Theme.of(context).textTheme.bodySmall;
-    return [
-      Row(
-        children: [
-          Semantics(
-            container: true,
-            child: Checkbox(
-              shape: const CircleBorder(),
-              semanticLabel: context.uiLabel('同意登录协议'),
-              value: catalog != null && identical(_accepted, catalog),
-              onChanged: disabled || catalog == null
-                  ? null
-                  : (checked) => setState(
-                      () => _accepted = checked == true ? catalog : null,
-                    ),
-            ),
-          ),
-          Expanded(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
+    const checkSize = 40.0;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 372),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final theme = Theme.of(context);
+            // The longer AI notice takes about 28 full-width characters.
+            // Leave room for link padding and respect system text scaling.
+            final available = constraints.maxWidth - checkSize - 8;
+            final small = theme.textTheme.bodySmall!.copyWith(
+              fontSize: (available / 28).clamp(9.5, 11.5),
+              letterSpacing: 0,
+              height: 1.35,
+            );
+            Widget option({
+              required String label,
+              required String prompt,
+              required bool checked,
+              required ValueChanged<bool?>? onChanged,
+              required List<AgreementDocument> documents,
+            }) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                UiText('我已阅读并同意', style: small),
-                if (catalog != null) ...[
-                  AgreementLink(document: catalog.terms, compact: true),
-                  AgreementLink(document: catalog.privacy, compact: true),
-                ] else
-                  UiText('《用户服务协议》和《隐私政策》', style: small),
-              ],
-            ),
-          ),
-        ],
-      ),
-      if (catalog != null)
-        Row(
-          children: [
-            Semantics(
-              container: true,
-              child: Checkbox(
-                shape: const CircleBorder(),
-                semanticLabel: context.uiLabel('同意全部 AI 授权'),
-                value: identical(_aiAccepted, catalog.ai),
-                onChanged: disabled
-                    ? null
-                    : (checked) => setState(
-                        () => _aiAccepted = checked == true ? catalog.ai : null,
+                SizedBox.square(
+                  dimension: checkSize,
+                  child: Semantics(
+                    container: true,
+                    child: Checkbox(
+                      shape: const CircleBorder(),
+                      semanticLabel: context.uiLabel(label),
+                      value: checked,
+                      onChanged: onChanged,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: checkSize),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: 1,
+                          child: UiText(
+                            prompt,
+                            style: small.copyWith(color: muted),
+                          ),
+                        ),
                       ),
+                      if (documents.isEmpty)
+                        UiText(
+                          '《用户服务协议》和《隐私政策》',
+                          style: small.copyWith(color: muted),
+                        ),
+                      for (final document in documents)
+                        AgreementLink(document: document, compact: true),
+                    ],
+                  ),
+                ),
+              ],
+            );
+            return Theme(
+              data: theme.copyWith(
+                textTheme: theme.textTheme.copyWith(bodySmall: small),
               ),
-            ),
-            Expanded(
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
+              child: Column(
                 children: [
-                  UiText('同时开启全部 AI 在线解读（可选）', style: small),
-                  AgreementLink(document: catalog.ai, compact: true),
+                  option(
+                    label: '同意登录协议',
+                    prompt: '我已阅读并同意',
+                    checked: catalog != null && identical(_accepted, catalog),
+                    onChanged: disabled || catalog == null
+                        ? null
+                        : (checked) => setState(
+                            () => _accepted = checked == true ? catalog : null,
+                          ),
+                    documents: [
+                      if (catalog != null) ...[catalog.terms, catalog.privacy],
+                    ],
+                  ),
+                  if (catalog != null)
+                    option(
+                      label: '同意全部 AI 授权',
+                      prompt: '同时开启全部 AI 在线解读（可选）',
+                      checked: identical(_aiAccepted, catalog.ai),
+                      onChanged: disabled
+                          ? null
+                          : (checked) => setState(
+                              () => _aiAccepted = checked == true
+                                  ? catalog.ai
+                                  : null,
+                            ),
+                      documents: [catalog.ai],
+                    ),
                 ],
               ),
-            ),
-          ],
+            );
+          },
         ),
-    ];
+      ),
+    );
   }
 
-  List<Widget> _landing(bool upgrading) {
+  Widget _landing(List<Widget> content) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        key: const ValueKey(_WelcomePane.landing),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _WelcomeBrand(landingHeight: constraints.maxHeight),
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: (constraints.maxHeight * .035).clamp(16.0, 36.0),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: content,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _landingActions(bool upgrading) {
     final capabilities = _account.capabilities;
     final disabled = _account.busy || !_account.restored;
     final unavailable = disabled || capabilities == null;
-    return [
-      if (_registrationAvailable)
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TextButton(
-            onPressed: disabled
-                ? null
-                : () => _openWelcomePane(_WelcomePane.registration),
-            child: const UiText('注册'),
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final link = dark ? const Color(0xffb5d4ef) : const Color(0xff20384f);
+    final muted = dark ? const Color(0xffb6b6b6) : const Color(0xff858585);
+    final small = theme.textTheme.bodySmall?.copyWith(color: muted);
+    ButtonStyle pill(Color background, Color foreground) =>
+        FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          shape: const StadiumBorder(),
+          textStyle: theme.textTheme.bodyLarge?.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w400,
           ),
+        );
+    return [
+      Center(
+        child: TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: muted,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            textStyle: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+          ),
+          onPressed: disabled
+              ? null
+              : upgrading
+              ? widget.onWelcomeExit ?? _clearForm
+              : () => _submit(AuthMethod.guest),
+          child: UiText(upgrading ? '返回游客资料' : '游客体验'),
         ),
-      const SizedBox(height: 12),
-      FilledButton(
-        onPressed:
-            unavailable || !capabilities.localSocialProviders.contains('wechat')
-            ? null
-            : () => _submit(AuthMethod.wechat),
-        child: const UiText('微信登录'),
       ),
-      const SizedBox(height: 8),
-      FilledButton.tonal(
-        onPressed: unavailable
-            ? null
-            : () => _openWelcomePane(_WelcomePane.phone),
-        child: const UiText('手机号登录'),
-      ),
-      TextButton(
-        onPressed: disabled ? null : _chooseSignInMethod,
-        child: const UiText('其他登录方式'),
-      ),
-      if (capabilities != null)
-        UiText(
-          capabilities.localSocialProviders.isEmpty
-              ? '微信和 QQ 登录暂不可用。'
-              : '第三方登录使用本机模拟身份。',
-          style: Theme.of(context).textTheme.bodySmall,
-          textAlign: TextAlign.center,
+      if (!upgrading) const SizedBox(height: 8),
+      FractionallySizedBox(
+        widthFactor: .8,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              style: pill(const Color(0xff07c160), Colors.white),
+              onPressed:
+                  unavailable ||
+                      !capabilities.localSocialProviders.contains('wechat')
+                  ? null
+                  : () => _submit(AuthMethod.wechat),
+              icon: const JovianIcon(Icons.wechat, size: 24),
+              label: const UiText('微信登录', textAlign: TextAlign.center),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              style: pill(
+                dark ? const Color(0xff303030) : const Color(0xfff4f4f4),
+                dark ? Colors.white : const Color(0xff333333),
+              ),
+              onPressed: unavailable
+                  ? null
+                  : () => _openWelcomePane(_WelcomePane.phone),
+              icon: const JovianIcon(Icons.phone_iphone_rounded, size: 21),
+              label: const UiText('手机号登录', textAlign: TextAlign.center),
+            ),
+          ],
         ),
+      ),
+      const SizedBox(height: 2),
+      Center(
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: link,
+            textStyle: theme.textTheme.bodyMedium,
+          ),
+          onPressed: disabled ? null : _chooseSignInMethod,
+          iconAlignment: IconAlignment.end,
+          icon: JovianIcon(
+            Icons.chevron_right_rounded,
+            size: 16,
+            outlineColor: link,
+          ),
+          label: const UiText('其他登录方式', textAlign: TextAlign.center),
+        ),
+      ),
       if (_validation case final message?)
         Semantics(
           liveRegion: true,
           child: UiText(
             message,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: TextStyle(color: theme.colorScheme.error),
           ),
         ),
-      TextButton(
-        onPressed: disabled
-            ? null
-            : upgrading
-            ? widget.onWelcomeExit ?? _clearForm
-            : () => _submit(AuthMethod.guest),
-        child: UiText(upgrading ? '返回游客资料' : '游客体验'),
+      Theme(
+        data: theme.copyWith(
+          checkboxTheme: CheckboxThemeData(
+            side: BorderSide(
+              color: dark ? const Color(0xff868686) : const Color(0xffcdcdcd),
+              width: 1.2,
+            ),
+            visualDensity: VisualDensity.compact,
+            fillColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected) ? link : null,
+            ),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              foregroundColor: link,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: _consentControls(disabled: disabled, muted: muted),
+        ),
       ),
-      ..._consentControls(disabled: disabled),
+      if (capabilities != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: UiText(
+            capabilities.localSocialProviders.isEmpty
+                ? '微信和 QQ 登录暂不可用。'
+                : '第三方登录使用本机模拟身份。',
+            style: small,
+            textAlign: TextAlign.center,
+          ),
+        ),
     ];
   }
 
@@ -701,6 +841,7 @@ class _AccountPageState extends State<AccountPage> {
     final method = await showModalBottomSheet<AuthMethod>(
       context: context,
       useSafeArea: true,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
@@ -739,6 +880,7 @@ class _AccountPageState extends State<AccountPage> {
                   capabilities?.localSocialProviders.contains('wechat') == true,
                 ),
                 (AuthMethod.password, '邮箱登录', capabilities != null),
+                if (_registrationAvailable) (AuthMethod.register, '注册', true),
               ])
                 ListTile(
                   enabled: available,
@@ -758,6 +900,10 @@ class _AccountPageState extends State<AccountPage> {
         await _openWelcomePane(_WelcomePane.phone);
       case AuthMethod.password:
         await _openWelcomePane(_WelcomePane.email);
+      case AuthMethod.register:
+        if (_registrationAvailable) {
+          await _openWelcomePane(_WelcomePane.registration);
+        }
       case AuthMethod.wechat || AuthMethod.qq:
         await _submit(method);
       default:
@@ -1033,49 +1179,96 @@ class _AccountPageState extends State<AccountPage> {
 }
 
 class _WelcomeBrand extends StatelessWidget {
-  const _WelcomeBrand();
+  const _WelcomeBrand({this.landingHeight});
+
+  final double? landingHeight;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final height = landingHeight;
+    final landing = height != null;
+    final size = landing ? (height * .13).clamp(76.0, 110.0) : 0.0;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 18),
+      padding: landing
+          ? EdgeInsets.fromLTRB(
+              12,
+              ((height - 520) * .22).clamp(12.0, 88.0),
+              12,
+              8,
+            )
+          : const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         spacing: 5,
         children: [
           ExcludeSemantics(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircleAvatar(
-                  radius: 25,
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  foregroundColor: theme.colorScheme.onPrimaryContainer,
-                  child: const JovianIcon(Icons.public, size: 30),
-                ),
-                Transform.rotate(
-                  angle: -.38,
-                  child: Container(
-                    width: 78,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(50),
-                      border: Border.all(
-                        color: theme.colorScheme.primary,
-                        width: 1.4,
+            child: landing
+                ? Image.asset(
+                    'src/ui/assets/login-assistant-four-feet.png',
+                    width: size,
+                    height: size,
+                    cacheWidth:
+                        (size *
+                                MediaQuery.devicePixelRatioOf(
+                                  context,
+                                ).clamp(2.0, 4.0))
+                            .ceil(),
+                  )
+                : Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 25,
+                        backgroundColor: theme.colorScheme.primaryContainer,
+                        foregroundColor: theme.colorScheme.onPrimaryContainer,
+                        child: const JovianIcon(Icons.public, size: 30),
                       ),
-                    ),
+                      Transform.rotate(
+                        angle: -.38,
+                        child: Container(
+                          width: 78,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(50),
+                            border: Border.all(
+                              color: theme.colorScheme.primary,
+                              width: 1.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
           Semantics(
             header: true,
-            child: UiText('木星环', style: theme.textTheme.headlineMedium),
+            child: UiText(
+              '木星环',
+              textAlign: TextAlign.center,
+              style: landing
+                  ? theme.textTheme.headlineMedium?.copyWith(
+                      fontFamily: 'JovianHand',
+                      fontFamilyFallback: const ['JovianSansSC'],
+                      fontSize: 42,
+                      height: 1.15,
+                      letterSpacing: 2,
+                      fontWeight: FontWeight.w400,
+                      color: dark ? Colors.white : Colors.black,
+                    )
+                  : theme.textTheme.headlineMedium,
+            ),
           ),
-          UiText('在这里，慢慢认识自己', style: theme.textTheme.bodyMedium),
+          UiText(
+            '在这里，慢慢认识自己',
+            textAlign: TextAlign.center,
+            style: landing
+                ? theme.textTheme.bodyLarge?.copyWith(
+                    color: dark ? Colors.white : const Color(0xff333333),
+                  )
+                : theme.textTheme.bodyMedium,
+          ),
         ],
       ),
     );

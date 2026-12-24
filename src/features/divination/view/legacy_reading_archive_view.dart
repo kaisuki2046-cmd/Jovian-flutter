@@ -66,7 +66,7 @@ class LegacyReadingArchiveView extends StatelessWidget {
                   context,
                 ).copyWith(scrollbars: false),
                 child: ListView(
-                  padding: jovianPagePadding,
+                  padding: jovianScrollPadding(context, jovianPagePadding),
                   children: [
                     if (conversation.title.isNotEmpty)
                       Semantics(

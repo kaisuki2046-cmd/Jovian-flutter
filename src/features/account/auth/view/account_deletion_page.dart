@@ -145,8 +145,9 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
         appBar: AppBar(title: const UiText('注销账号')),
         body: SafeArea(
           top: false,
+          bottom: false,
           child: ListView(
-            padding: jovianPagePadding,
+            padding: jovianScrollPadding(context, jovianPagePadding),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               const Text('注销会结束该账号在所有设备上的登录。注销完成后无法恢复。'),

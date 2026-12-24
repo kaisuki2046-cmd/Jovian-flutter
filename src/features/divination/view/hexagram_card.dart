@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import 'reading_journal.dart';
+import 'reading_typography.dart';
 
 part 'hexagram_ink.dart';
 
@@ -108,7 +109,16 @@ class HexagramGroup extends StatelessWidget {
       );
     }
     final text = Theme.of(context).textTheme;
-    final heading = typeface.heading(context);
+    final report = ReadingTextScope.maybeOf(context);
+    TextStyle heading(double size) => report == null
+        ? typeface.heading(context).copyWith(fontSize: size)
+        : typeface.entryLabel(context, size);
+    final caption = text.bodySmall
+        ?.merge(typeface == JournalTypeface.hand ? null : typeface.face)
+        .copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          height: 1.5,
+        );
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontal =
@@ -119,24 +129,19 @@ class HexagramGroup extends StatelessWidget {
             Column(
               spacing: 5,
               children: [
-                UiText(figure.label, style: heading.copyWith(fontSize: 17)),
+                UiText(figure.label, style: heading(17)),
                 BrushHexagram(figure: figure, style: style, index: index),
                 Text(
                   figure.hexagram.name,
-                  style: heading.copyWith(fontSize: 18),
+                  style: heading(18),
                   textAlign: TextAlign.center,
                 ),
                 Text(
                   '上${figure.hexagram.upper.name} · 下${figure.hexagram.lower.name}',
                   textAlign: TextAlign.center,
-                  style: text.bodySmall
-                      ?.merge(
-                        typeface == JournalTypeface.hand ? null : typeface.face,
-                      )
-                      .copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        height: 1.5,
-                      ),
+                  style: caption?.merge(
+                    report?.labelStyle(context, caption.fontSize ?? 14),
+                  ),
                 ),
               ],
             ),

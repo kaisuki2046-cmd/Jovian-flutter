@@ -59,13 +59,8 @@ Future<void> prepareTarot(WidgetTester tester) async {
   }
   await tester.tap(next);
   await tester.pumpAndSettle();
-  if (next.evaluate().isNotEmpty) {
-    await tester.tap(next);
-    await tester.pumpAndSettle();
-    await tester.tap(next);
-    await tester.pumpAndSettle();
-  }
   expect(find.byKey(const ValueKey('tarot-wheel')), findsOneWidget);
+  expect(next, findsNothing);
 }
 
 Future<Offset> wheelPoint(WidgetTester tester, int slot) async {

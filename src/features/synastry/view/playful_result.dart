@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
+import '../../../ui/reading_glass.dart'
+    show reportPopupBarrier, reportPopupShape;
 import '../model/playful_archive.dart';
 import '../model/playful_badge.dart';
 import '../model/playful_sample.dart';
@@ -56,7 +58,7 @@ Route<void> playfulResultRoute(
   if (report != null && !fromHistory) {
     return SynastryReportDialogRoute(
       barrierLabel: MaterialLocalizations.of(context).closeButtonTooltip,
-      barrierColor: const Color(0x59110e2b),
+      barrierColor: reportPopupBarrier,
       transitionDuration: opening,
       flyOnClose: animateSave,
       transitionBuilder: transition,
@@ -99,10 +101,7 @@ class _ReportPopup extends StatelessWidget {
           elevation: 0,
           backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: Color(0xbafff5e6), width: 1.2),
-          ),
+          shape: reportPopupShape,
           clipBehavior: Clip.antiAlias,
           child: FittedBox(
             child: SizedBox.fromSize(

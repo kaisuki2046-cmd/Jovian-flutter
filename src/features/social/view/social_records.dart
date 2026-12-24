@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import '../../../ui/system_bars.dart' show jovianScrollPadding;
 
 import '../../../ui/jovian_icon.dart';
 import '../../account/account.dart';
@@ -523,7 +524,7 @@ class _PagedList<T> extends StatelessWidget {
             disabled ? Future.value() : (onRefresh ?? paginator.load)(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: jovianScrollPadding(context, const EdgeInsets.all(20)),
           children: [
             if (page != null && before != null) ...before!(),
             if (paginator.loading) const LinearProgressIndicator(),

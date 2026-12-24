@@ -300,6 +300,19 @@ abstract interface class GuideRecoveryStore {
   Future<void> write(GuideRecovery? recovery);
 }
 
+/// Stored separately from individual questions, including daily casts.
+enum CoinGuideReceipt { local, synced }
+
+abstract interface class CoinGuideStore implements GuideRecoveryStore {
+  String? get ownerScope;
+  Future<CoinGuideReceipt?> readCoinGuide();
+  Future<void> saveCoinGuide(CoinGuideReceipt receipt);
+}
+
+abstract interface class CoinGuideGateway implements GuideGateway {
+  Future<bool> claimCoinGuide(String scope);
+}
+
 bool isGuideThreadId(String id) => RegExp(r'^[a-z0-9-]{1,100}$').hasMatch(id);
 
 class GuideHistoryEntry {
@@ -478,6 +491,57 @@ class OnlineGuideController {
       !_busy && _retry != null && _reading == null ? _confirmedFocus : null;
   bool get canStopUnderstanding => _understanding != null;
   bool get questionStopped => _questionStopped;
+
+  bool _checkedCoinGuide = false;
+
+  /// Called only when an empty, interactive coin stage is on screen. Never
+  /// takes the reading lock or creates a reading for a daily cast.
+  Future<bool> claimCoinGuide() async {
+    final store = _recovery;
+    if (_changes.isClosed || _checkedCoinGuide || store is! CoinGuideStore) {
+      return false;
+    }
+    final scope = store.ownerScope;
+    if (scope == null || !scope.startsWith('member:')) return false;
+    _checkedCoinGuide = true;
+    final receipt = await store.readCoinGuide();
+    if (_changes.isClosed || receipt == CoinGuideReceipt.synced) return false;
+    final gateway = _gateway;
+    var synced = false;
+    var first = receipt == null;
+    if (gateway is CoinGuideGateway) {
+      try {
+        final claimed = await gateway
+            .claimCoinGuide(scope)
+            .timeout(const Duration(milliseconds: 800));
+        first = first && claimed;
+        synced = true;
+      } on ReadingConnectionError catch (error) {
+        if (error.status == 401 || error.status == 403) return false;
+        // An offline daily cast can still use the account's device receipt.
+      } on TimeoutException {
+        // Try syncing on the next sign-in without replaying the guide.
+      }
+    }
+    if (_changes.isClosed) return false;
+    await store.saveCoinGuide(
+      synced ? CoinGuideReceipt.synced : CoinGuideReceipt.local,
+    );
+    // Existing manual readings predate the receipt. A tarot-only or
+    // automatically generated chart does not teach the shell interaction.
+    return first &&
+        !_changes.isClosed &&
+        !_history.values.any(
+          (entry) =>
+              !entry.tarotOnly &&
+              !entry.reading.snapshot.automatic &&
+              entry.reading.snapshot.tosses.isNotEmpty,
+        ) &&
+        !_legacyConversations.any(
+          (chat) =>
+              chat.messages.any((message) => message.archive?.liuyao != null),
+        );
+  }
 
   GuideHistoryStore? get _historyStore => switch (_recovery) {
     final GuideHistoryStore store => store,

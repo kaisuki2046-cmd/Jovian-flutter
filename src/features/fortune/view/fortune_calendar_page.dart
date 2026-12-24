@@ -135,8 +135,9 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
     ),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListView(
-        padding: jovianPagePadding,
+        padding: jovianScrollPadding(context, jovianPagePadding),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           const UiText('以北京时间查询周期窗口与干支。'),

@@ -19,7 +19,7 @@ Future<void> openMessageService(
       final background = messagePageBackground(context);
       return Scaffold(
         backgroundColor: background,
-        appBar: AppBar(title: UiText(title), backgroundColor: background),
+        appBar: AppBar(title: UiText(title)),
         body: child,
       );
     },

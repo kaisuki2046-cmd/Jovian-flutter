@@ -21,6 +21,7 @@ enum TabGlyphShape {
   overview,
   wealth,
   study,
+  collection,
 }
 
 class TabGlyph extends StatelessWidget {
@@ -339,6 +340,14 @@ _Layers _collaboration() {
   return _Layers(body, lid, _box(10.35, 12.6, 3.3, 2.7, .85));
 }
 
+_Layers _collection() => _Layers(
+  _box(2.25, 13.5, 8.25, 8.25, 2.55)
+    ..addPath(_box(13.5, 2.25, 8.25, 8.25, 2.55), Offset.zero),
+  _box(2.25, 2.25, 8.25, 8.25, 2.55)
+    ..addPath(_box(13.5, 13.5, 8.25, 8.25, 2.55), Offset.zero),
+  jovianGlyphSpark(17.625, 6.375, 3.35),
+);
+
 _Layers _overview() => _Layers(
   jovianGlyphSpark(16.8, 7.4, 6.25),
   jovianGlyphSpark(9.8, 13.1, 9.1)
@@ -413,6 +422,7 @@ final _forms = <TabGlyphShape, _Layers>{
   TabGlyphShape.friendship: _friendship(),
   TabGlyphShape.romance: _romance(),
   TabGlyphShape.collaboration: _collaboration(),
+  TabGlyphShape.collection: _collection(),
   TabGlyphShape.overview: _overview(),
   TabGlyphShape.wealth: _wealth(),
   TabGlyphShape.study: _study(),
@@ -448,6 +458,7 @@ final _dockLines = <TabGlyphShape, Path>{
     TabGlyphShape.friendship,
     TabGlyphShape.romance,
     TabGlyphShape.collaboration,
+    TabGlyphShape.collection,
     TabGlyphShape.overview,
     TabGlyphShape.wealth,
     TabGlyphShape.study,
@@ -495,6 +506,7 @@ void _paintOutline(Canvas canvas, TabGlyphShape shape, Path lines, Color ink) {
     case TabGlyphShape.wealth:
     case TabGlyphShape.study:
     case TabGlyphShape.collaboration:
+    case TabGlyphShape.collection:
       canvas.drawPath(_forms[shape]!.mark, Paint()..color = ink);
     case TabGlyphShape.liuyao:
     case TabGlyphShape.romance:
@@ -583,7 +595,9 @@ class _TabArtwork extends CustomPainter {
         const Color(0xffff135a),
         const Color(0xffff267d),
       ),
-      TabGlyphShape.oracle || TabGlyphShape.overview => (
+      TabGlyphShape.oracle ||
+      TabGlyphShape.overview ||
+      TabGlyphShape.collection => (
         JovianPastels.violet,
         const Color(0xffc36dff),
         const Color(0xff5311ff),

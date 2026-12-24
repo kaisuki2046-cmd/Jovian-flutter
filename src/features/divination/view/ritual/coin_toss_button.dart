@@ -48,10 +48,8 @@ class CoinTossButton extends StatelessWidget {
     required this.onPressed,
     required this.shake,
     required this.shakeDirection,
-    required this.hint,
     required this.tossing,
     required this.faceAspect,
-    this.emphasizeLabel = false,
     this.shellHeight = 106,
   });
 
@@ -59,9 +57,7 @@ class CoinTossButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Animation<double> shake;
   final double shakeDirection;
-  final Animation<double> hint;
   final bool tossing;
-  final bool emphasizeLabel;
   final double shellHeight;
   final double faceAspect;
 
@@ -108,7 +104,7 @@ class CoinTossButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 AnimatedBuilder(
-                  animation: Listenable.merge([shake, hint]),
+                  animation: shake,
                   child: Stack(
                     children: [
                       Positioned(
@@ -157,21 +153,15 @@ class CoinTossButton extends StatelessWidget {
                     ],
                   ),
                   builder: (context, shell) {
-                    final phase = hint.value * math.pi;
-                    final sway = hint.value < 1
-                        ? math.sin(phase * 5) * math.sin(phase)
-                        : 0.0;
                     return Transform.translate(
                       offset: Offset(
-                        _frame(_shakeX, shake.value) * shakeDirection +
-                            shellWidth * .065 * sway,
-                        _frame(_shakeY, shake.value) * shakeDirection.abs() -
-                            5 * sway * sway,
+                        _frame(_shakeX, shake.value) * shakeDirection,
+                        _frame(_shakeY, shake.value) * shakeDirection.abs(),
                       ),
                       child: Transform.rotate(
                         angle:
-                            (_frame(_shakeAngle, shake.value) * shakeDirection +
-                                13 * sway) *
+                            _frame(_shakeAngle, shake.value) *
+                            shakeDirection *
                             math.pi /
                             180,
                         child: enabled || tossing
@@ -182,13 +172,15 @@ class CoinTossButton extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 5),
-                Text(
-                  label,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: enabled ? colors.primary : colors.onSurfaceVariant,
-                    fontWeight: emphasizeLabel ? FontWeight.w700 : null,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: enabled ? colors.primary : colors.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  textAlign: TextAlign.center,
                 ),
               ],
             ),

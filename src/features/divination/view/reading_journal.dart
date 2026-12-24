@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
+import 'reading_background.dart';
 import 'reading_typography.dart';
 import 'ritual/tarot_parchment.dart';
 
@@ -55,11 +56,8 @@ enum JournalTypeface {
   double get basisSize => this == tarot ? 15 : 16;
   double get tracking => this == tarot ? .6 : .15;
 
-  TextStyle basisLabel(BuildContext context, double originalSize) {
-    final basis = ReadingTextScope.of(context).basis;
-    final change = (basis.size ?? basisSize) - basisSize;
-    return caption.merge(basis.style(context, fontSize: originalSize + change));
-  }
+  TextStyle entryLabel(BuildContext context, double size) =>
+      caption.merge(ReadingTextScope.of(context).labelStyle(context, size));
 
   TextStyle heading(BuildContext context) => this == tarot
       ? caption.copyWith(fontWeight: FontWeight.w700, letterSpacing: 1)
@@ -70,6 +68,25 @@ enum JournalTypeface {
 abstract final class JournalPaper {
   // The printed texture is still used by the shuffle and cut sequence.
   static const tarotPaper = TarotParchment.paper;
+
+  // Paint once behind the whole report, including its header, so scrolling
+  // and switching methods leave the wash stationary.
+  static Widget page({
+    MainAxisSize mainAxisSize = MainAxisSize.max,
+    required List<Widget> children,
+  }) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      const Positioned.fill(
+        child: ReadingBackground(stage: ReadingStage.report),
+      ),
+      Column(
+        mainAxisSize: mainAxisSize,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ],
+  );
 
   static Color background(Brightness mode) => mode == Brightness.dark
       ? const Color(0xff222429)
@@ -180,7 +197,7 @@ class JournalEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleStyle = typeface.basisLabel(context, 19);
+    final titleStyle = typeface.entryLabel(context, 19);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -215,11 +232,9 @@ class JournalEntry extends StatelessWidget {
                         const SizedBox(width: 4),
                         Text(
                           (index + 1).toString().padLeft(2, '0'),
-                          style: typeface.caption.copyWith(
-                            fontSize: typeface == JournalTypeface.tarot
-                                ? 17
-                                : 14,
-                            color: theme.colorScheme.onSurfaceVariant,
+                          style: typeface.entryLabel(
+                            context,
+                            typeface == JournalTypeface.tarot ? 17 : 14,
                           ),
                         ),
                       ],
@@ -280,9 +295,7 @@ class JournalMemo extends StatelessWidget {
         children: [
           Text(
             'tips',
-            style: typeface
-                .heading(context)
-                .copyWith(fontSize: 18, height: 1.35),
+            style: typeface.entryLabel(context, 18).copyWith(height: 1.35),
           ),
           const SizedBox(height: 7),
           child,

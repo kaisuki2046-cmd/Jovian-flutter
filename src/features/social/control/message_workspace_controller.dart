@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../fortune/model/fortune_note_content.dart';
+import '../model/fortune_status.dart';
 import '../model/message_experience.dart';
 import '../model/social.dart';
 import 'message_settings_storage.dart'
@@ -96,42 +98,6 @@ class MessageWorkspaceController extends ChangeNotifier
       now.subtract(const Duration(days: 2)),
     );
     _streaks.addAll({'demo-cen': 12, 'demo-an': 5});
-    _stories.addAll([
-      MessageStory(
-        id: 'dawn',
-        author: '岑宁',
-        contact: 'demo-cen',
-        tone: 0,
-        createdAt: now.subtract(const Duration(minutes: 32)),
-        text: '天快亮的时候，天台上的风反倒慢了下来。',
-        place: '北岸天台',
-      ),
-      MessageStory(
-        id: 'tea',
-        author: '安澄',
-        contact: 'demo-an',
-        tone: 1,
-        createdAt: now.subtract(const Duration(hours: 2)),
-        text: '今天的计划只有一件事：把茶喝慢一点。',
-      ),
-      MessageStory(
-        id: 'street',
-        author: '乔槐',
-        contact: 'demo-qiao',
-        tone: 2,
-        createdAt: now.subtract(const Duration(hours: 4)),
-        text: '街角那家旧书铺，点亮了冬天第一盏灯。',
-        place: '松径书屋',
-      ),
-      MessageStory(
-        id: 'guide',
-        author: '星窗工作室',
-        contact: 'demo-studio',
-        tone: 3,
-        createdAt: now.subtract(const Duration(hours: 6)),
-        text: '十一月的星图，已经放在观星小组里。',
-      ),
-    ]);
     unawaited(_restore());
   }
 
@@ -142,9 +108,6 @@ class MessageWorkspaceController extends ChangeNotifier
   final _attachments = <int, OutgoingMessageAttachment>{};
   final _sent = <(String, String), ConversationMessage>{};
   final _looks = <String, ChatAppearance>{};
-  final _stories = <MessageStory>[];
-  final _seenStories = <String>{};
-  final _reactions = <String, String>{};
   final _favorites = <String>{};
   final _groupMarks = <String, Map<GroupMessageMark, Set<int>>>{};
   final _friends = {'demo-cen', 'demo-an'};
@@ -176,13 +139,18 @@ class MessageWorkspaceController extends ChangeNotifier
   String get companion => _companion;
   List<String> get ledger => List.unmodifiable(_ledger);
   List<String> get coupons => _coupons.toList();
-  List<MessageStory> get stories => _stories
-      .where(
-        (story) =>
-            DateTime.now().difference(story.createdAt) <
-            const Duration(hours: 24),
-      )
-      .toList();
+  // Demo accounts illustrate the same status affordance as a real private chat.
+  FortuneStatus? demoStatus(String id) => switch (id) {
+    'demo-cen' => FortuneStatus.forDay(DateTime.now(), FortuneNoteTopic.values),
+    'demo-an' => FortuneStatus.forDay(DateTime.now(), const [
+      FortuneNoteTopic.outfit,
+      FortuneNoteTopic.romance,
+    ]),
+    'demo-qiao' => FortuneStatus.forDay(DateTime.now(), const [
+      FortuneNoteTopic.daily,
+    ]),
+    _ => null,
+  };
   List<MessageSticker> get stickers => [...messageStickers, ..._customStickers];
 
   @override
@@ -300,47 +268,6 @@ class MessageWorkspaceController extends ChangeNotifier
     return true;
   }
 
-  void openStory(String id) {
-    if (_seenStories.add(id)) _changed();
-  }
-
-  bool sawStory(String id) => _seenStories.contains(id);
-  String? reaction(String id) => _reactions[id];
-
-  void react(String id, String symbol) {
-    if (_reactions[id] == symbol) {
-      _reactions.remove(id);
-    } else {
-      _reactions[id] = symbol;
-    }
-    _changed();
-  }
-
-  MessageStory? get ownStory =>
-      stories.where((story) => story.contact == null).firstOrNull;
-
-  void publishStory(String text, {String? place, Uint8List? image}) {
-    _stories.removeWhere((story) => story.contact == null);
-    _stories.insert(
-      0,
-      MessageStory(
-        id: newMessageNonce(),
-        author: '我的动态',
-        text: text,
-        createdAt: DateTime.now(),
-        tone: 0,
-        place: place,
-        image: image,
-      ),
-    );
-    _changed(save: true);
-  }
-
-  void removeOwnStory() {
-    _stories.removeWhere((story) => story.contact == null);
-    _changed(save: true);
-  }
-
   List<MessageConversation> conversations({bool unreadOnly = false}) {
     return _conversations.values
         .where((thread) => !unreadOnly || thread.unread > 0)
@@ -401,7 +328,7 @@ class MessageWorkspaceController extends ChangeNotifier
     MessageNoticeChannel channel,
   ) => switch (channel) {
     MessageNoticeChannel.activity => const [
-      MessageNotice('岑宁给你的动态点了赞', '刚才发布的星空手记', '刚刚', conversation: 'demo-cen'),
+      MessageNotice('岑宁发来了星轨片段', '打开会话查看视频', '刚刚', conversation: 'demo-cen'),
       MessageNotice('安澄分享了一段星轨', '打开会话查看分享', '今天', conversation: 'demo-an'),
       MessageNotice('晚风观星组提到了你', '周五天台观星集合提醒', '今天', conversation: 'demo-sky'),
     ],
@@ -608,14 +535,6 @@ class MessageWorkspaceController extends ChangeNotifier
             if (!isDemo(key))
               key: value.map((mark, ids) => MapEntry(mark.name, ids.toList())),
         },
-        if (ownStory case final story?)
-          'story': {
-            'id': story.id,
-            'text': story.text,
-            'place': story.place,
-            'at': story.createdAt.millisecondsSinceEpoch,
-            if (story.image case final image?) 'image': base64Encode(image),
-          },
         'friends': _friends.toList(),
         'stickers': [
           for (final s in _customStickers)
@@ -660,30 +579,6 @@ class MessageWorkspaceController extends ChangeNotifier
           };
           marks.removeWhere((_, ids) => ids.isEmpty);
           if (marks.isNotEmpty) _groupMarks[key] = marks;
-        }
-      }
-      if (json['story'] case {
-        'id': final String id,
-        'text': final String text,
-        'at': final int time,
-      }) {
-        final date = DateTime.fromMillisecondsSinceEpoch(time);
-        if (DateTime.now().difference(date) < const Duration(hours: 24)) {
-          final row = json['story'] as Map;
-          _stories.insert(
-            0,
-            MessageStory(
-              id: id,
-              author: '我的动态',
-              text: text,
-              createdAt: date,
-              tone: 0,
-              place: row['place'] as String?,
-              image: row['image'] is String
-                  ? base64Decode(row['image'] as String)
-                  : null,
-            ),
-          );
         }
       }
       _friends.addAll((json['friends'] as List? ?? []).whereType<String>());

@@ -2,10 +2,16 @@ import 'package:jovian_divination/jovian_divination.dart';
 
 import '../../../shared/http/json_client.dart';
 
-class HttpGuideGateway implements GuideGateway {
+class HttpGuideGateway implements CoinGuideGateway {
   const HttpGuideGateway(this._http, {this.readNativeSession});
   final JsonHttpClient _http;
   final Future<String?> Function()? readNativeSession;
+
+  @override
+  Future<bool> claimCoinGuide(String scope) async {
+    final result = await _request('coin-guide', body: {'scope': scope});
+    return result['show'] == true;
+  }
 
   @override
   Future<ReadingConfirmation> understand(

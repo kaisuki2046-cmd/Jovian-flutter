@@ -4,10 +4,14 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 
+import '../src/features/divination/requests/reading_gateway.dart';
 import '../src/features/divination/requests/reading_history_codec.dart';
 import '../src/features/divination/requests/reading_recovery.dart';
+import '../src/shared/http/json_client.dart';
 import 'support/divination_service_fixture.dart';
 
 final _base = Uri.https('fixture.invalid');
@@ -42,6 +46,102 @@ void main() {
 
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   tearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test(
+    'coin onboarding belongs to the signed-in account, not a question or the device',
+    () async {
+      final calls = <String>[];
+      final seen = <String>{};
+      var offline = false;
+      OnlineGuideController signedIn(String scope) {
+        final client = MockClient((request) async {
+          expect(request.url.path, '/reading/coin-guide');
+          expect(request.headers['X-Account-Session'], 'test-session');
+          expect(jsonDecode(request.body), {'scope': scope});
+          calls.add(scope);
+          if (offline) throw http.ClientException('offline');
+          return http.Response(jsonEncode({'show': seen.add(scope)}), 200);
+        });
+        final guide = OnlineGuideController(
+          HttpGuideGateway(
+            JsonHttpClient(base: _base, client: client),
+            readNativeSession: () async => 'test-session',
+          ),
+          createReadingRecovery(
+            _base,
+            ownerScope: scope,
+            legacyDirectory: () async => null,
+          ),
+          onDispose: client.close,
+        );
+        addTearDown(guide.dispose);
+        return guide;
+      }
+
+      final first = signedIn('member:a');
+      expect(await signedIn('guest:g').claimCoinGuide(), isFalse);
+      expect(calls, isEmpty);
+      expect(
+        await Future.wait([first.claimCoinGuide(), first.claimCoinGuide()]),
+        [true, false],
+      );
+      expect(await signedIn('member:a').claimCoinGuide(), isFalse);
+      expect(calls, ['member:a']);
+      expect(await signedIn('member:b').claimCoinGuide(), isTrue);
+      FlutterSecureStorage.setMockInitialValues({}); // another device
+      expect(await signedIn('member:a').claimCoinGuide(), isFalse);
+      expect(calls, ['member:a', 'member:b', 'member:a']);
+
+      offline = true;
+      final daily = signedIn('member:c');
+      expect(await daily.claimCoinGuide(), isTrue);
+      expect(daily.busy, isFalse);
+      expect(daily.message, isNull);
+      expect(await signedIn('member:c').claimCoinGuide(), isFalse);
+      offline = false;
+      expect(await signedIn('member:c').claimCoinGuide(), isFalse);
+      expect(seen, contains('member:c'));
+      await clearMemberReadingData('a', legacyDirectory: () async => null);
+      expect(await (_store('a') as CoinGuideStore).readCoinGuide(), isNull);
+      expect(
+        await (_store('c') as CoinGuideStore).readCoinGuide(),
+        CoinGuideReceipt.synced,
+      );
+    },
+  );
+
+  test('only a previous manual cast counts as prior experience', () async {
+    for (final automatic in [true, false]) {
+      final scope = 'member:manual-test-$automatic';
+      final store = createReadingRecovery(
+        _base,
+        ownerScope: scope,
+        legacyDirectory: () async => null,
+      );
+      final ritual = GuideRitual(
+        question: divinationFixtureDetails,
+        focus: divinationFixtureFocus,
+        automatic: automatic,
+      );
+      if (!automatic)
+        ritual.toss(GuideCoinEvent(actionId: guideEventId(), step: 0));
+      await (store as GuideHistoryStore).writeHistory(
+        _entry('previous', OnlineReading(ritual.snapshot)),
+      );
+      final client = MockClient(
+        (_) async => http.Response('{"show":true}', 200),
+      );
+      final guide = OnlineGuideController(
+        HttpGuideGateway(JsonHttpClient(base: _base, client: client)),
+        store,
+        onDispose: client.close,
+      );
+      addTearDown(guide.dispose);
+      await guide.restore();
+      expect(guide.history, hasLength(1));
+      expect(await guide.claimCoinGuide(), automatic);
+    }
+  });
 
   test(
     'two native stores preserve independently written reports after restart',

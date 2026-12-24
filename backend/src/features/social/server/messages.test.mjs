@@ -14,7 +14,7 @@ const profiles = new Map([
 ]);
 const makeNonce = number => String(number).padStart(22, '0');
 
-function fixture(testContext) {
+function fixture(testContext, now = () => 1800000000000) {
   const db = new DatabaseSync(':memory:');
   testContext.after(() => db.close());
   db.exec('PRAGMA foreign_keys = ON; CREATE TABLE account_users (id TEXT PRIMARY KEY);');
@@ -36,7 +36,7 @@ function fixture(testContext) {
     publicFields: id => profiles.get(id),
     findUserByUid: uid => [...profiles].find(([, profile]) => profile.uid === uid)?.[0],
     findUsersByNickname: name => [...profiles].filter(([, profile]) => profile.displayName === name).map(([id]) => id),
-    now: () => 1800000000000,
+    now,
     limit() {},
     fail(status) { throw Object.assign(new Error(String(status)), { status }); },
   });
@@ -102,4 +102,29 @@ test('group members can retrieve attachments and replies with the same block rul
   assert.deepEqual(visible.map(item => [item.id, item.reply]), [[reply.id, null]]);
   await assert.rejects(call(bob, route + '/attachment/' + message.id), { status: 404 });
   assert.equal((await call(other, '/social/conversations?q=sample.dat')).items[0].matchText, 'sample.dat');
+});
+
+test('only selected daily notes reach followed private chats until cleared or expired', async t => {
+  let time = 1800000000000;
+  const { call } = fixture(t, () => time);
+  const route = '/social/conversations';
+  const statusRoute = route + '/status';
+  const value = { day: '2027-01-15', topics: ['outfit', 'wealth'], expiresAt: Date.parse('2027-01-16T00:00:00Z') };
+  for (const id of [bob, other]) await call(id, route, { id: alice });
+  await call(alice, '/social/follows', { id: bob, active: true });
+  await call(other, '/social/follows', { id: alice, active: true });
+  for (const topics of [[], ['other'], ['daily', 'daily']]) {
+    await assert.rejects(call(alice, statusRoute, { ...value, topics }), { status: 400 });
+  }
+  await call(alice, statusRoute, value);
+  assert.deepEqual((await call(alice, statusRoute)).status, value);
+  assert.deepEqual((await call(bob, route)).items[0].fortuneStatus, value);
+  assert.equal((await call(other, route)).items[0].fortuneStatus, undefined);
+  await call(alice, statusRoute, { clear: true });
+  assert.equal((await call(bob, route)).items[0].fortuneStatus, undefined);
+  await call(alice, statusRoute, value);
+  time = value.expiresAt;
+  assert.equal((await call(alice, statusRoute)).status, null);
+  assert.equal((await call(bob, route)).items[0].fortuneStatus, undefined);
+  await assert.rejects(call(alice, statusRoute, value), { status: 400 });
 });

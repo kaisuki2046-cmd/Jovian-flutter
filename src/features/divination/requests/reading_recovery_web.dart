@@ -45,7 +45,8 @@ Future<void> clearMemberReadingData(String owner) async {
   final recoveries = web.window.sessionStorage;
   for (final key in _storageKeys(history)) {
     final suffix = memberReadingKeySuffix(key, _historyPrefix, owner);
-    if ((suffix != null && isGuideThreadId(suffix)) ||
+    if (suffix == 'coin.guide' ||
+        (suffix != null && isGuideThreadId(suffix)) ||
         isGuideTranscriptKey(suffix) ||
         (legacyOwner != null &&
             key == '$legacyGuideHistoryPrefix$legacyOwner')) {
@@ -70,6 +71,7 @@ GuideRecoveryStore createReadingRecovery(Uri base, {String? ownerScope}) =>
 class _BrowserReadingRecovery
     implements
         GuideHistoryStore,
+        CoinGuideStore,
         LegacyGuideArchiveStore,
         LegacyGuideRecoveryStore,
         GuideTranscriptStore {
@@ -88,6 +90,28 @@ class _BrowserReadingRecovery
   GuideRecovery? _memory;
   GuideTranscriptPosition? _memoryPosition;
   final _threads = <String, GuideRecovery?>{};
+
+  @override
+  String? get ownerScope => _ownerScope;
+
+  @override
+  Future<CoinGuideReceipt?> readCoinGuide() async {
+    try {
+      final value = web.window.localStorage.getItem('${_historyKey}coin.guide');
+      return CoinGuideReceipt.values.asNameMap()[value];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> saveCoinGuide(CoinGuideReceipt receipt) async {
+    try {
+      web.window.localStorage.setItem('${_historyKey}coin.guide', receipt.name);
+    } catch (_) {
+      // The controller also remembers this session if storage is disabled.
+    }
+  }
 
   @override
   Future<GuideRecovery?> read() async {

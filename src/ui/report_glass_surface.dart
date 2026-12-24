@@ -39,7 +39,7 @@ class _ReportIntroFade extends GradientTransform {
   }
 }
 
-/// The dashboard switch and the pinned report tabs share the same selection.
+/// Selection colours for the destiny dashboard switch.
 class ReportSwitchStyle {
   const ReportSwitchStyle(this.colors);
 

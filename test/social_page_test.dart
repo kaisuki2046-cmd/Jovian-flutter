@@ -12,6 +12,10 @@ import '../src/app/main.dart' show JovianApp;
 import '../src/features/account/account.dart';
 import '../src/features/account/auth/model/session.dart';
 import '../src/features/account/settings/model/agreements.dart';
+import '../src/features/destiny/view/destiny_widget_setup.dart';
+import '../src/features/fortune/model/fortune_daily_note_archive.dart';
+import '../src/features/fortune/model/fortune_note_content.dart';
+import '../src/features/fortune/view/fortune_note_sheet.dart';
 import '../src/features/social/control/message_workspace_controller.dart';
 import '../src/features/social/model/social.dart';
 import '../src/features/social/social.dart';
@@ -136,8 +140,8 @@ AccountController _account(
       base: Uri.parse('https://account.example.test'),
       client: MockClient((request) async {
         if (request.url.path.startsWith('/social/')) {
-          expect(request.headers['x-app-client'], 'native');
-          expect(request.headers['authorization'], 'Bearer fixture-token');
+          expectSync(request.headers['x-app-client'], 'native');
+          expectSync(request.headers['authorization'], 'Bearer fixture-token');
           return social(request);
         }
         if (request.url.path == '/account/profile/visible/$_actorId') {
@@ -197,32 +201,19 @@ AccountController _account(
 }
 
 Future<void> _openMessageTool(WidgetTester tester, String label) async {
-  final chinese = find.byTooltip('消息菜单');
-  await tester.tap(
-    chinese.evaluate().isEmpty ? find.byTooltip('Messages menu') : chinese,
-  );
-  await tester.pumpAndSettle();
-  final drawer = find.byType(Drawer);
-  final theme = Theme.of(tester.element(drawer));
-  expect(
-    tester.widget<Drawer>(drawer).backgroundColor,
-    theme.scaffoldBackgroundColor,
-  );
-  expect(
-    find.descendant(of: drawer, matching: find.byType(FrostedGlass)),
-    findsNothing,
-  );
-  expect(
-    find.descendant(of: drawer, matching: find.byType(Slider)),
-    findsNothing,
-  );
-  final item = find
-      .descendant(of: drawer, matching: find.text(label))
-      .hitTestable();
-  final list = find.descendant(of: drawer, matching: find.byType(Scrollable));
-  await tester.scrollUntilVisible(item, 170, scrollable: list.first);
-  await tester.pumpAndSettle();
-  await tester.tap(item);
+  if (label == '找用户') {
+    await tester.tap(find.byTooltip('通讯录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(label));
+  } else {
+    await tester.tap(find.text('互动消息'));
+    await tester.pumpAndSettle();
+    if (label != '新增粉丝') {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text(label));
+  }
   await tester.pumpAndSettle();
 }
 
@@ -236,37 +227,291 @@ void main() {
     addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
   });
 
-  testWidgets('new story rings animate until the story opens', (tester) async {
+  testWidgets('通讯录只显示已添加的演示好友，按名字筛选并直接打开私聊', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 650));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: jovianTheme(Brightness.light),
+        home: const SocialPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('通讯录'));
+    await tester.pumpAndSettle();
+    final drawer = find.byType(Drawer);
+    Finder inDrawer(Finder f) => find.descendant(of: drawer, matching: f);
+    expect(
+      tester.widget<Drawer>(drawer).backgroundColor,
+      Theme.of(tester.element(drawer)).scaffoldBackgroundColor,
+    );
+    expect(inDrawer(find.byType(FrostedGlass)), findsNothing);
+    expect(inDrawer(find.byType(Slider)), findsNothing);
+    expect(inDrawer(find.text('演示好友')), findsOneWidget);
+    expect(inDrawer(find.text('岑宁')), findsOneWidget);
+    expect(inDrawer(find.text('安澄')), findsOneWidget);
+    for (final item in [
+      '消息菜单',
+      '晚风观星组',
+      '乔槐',
+      '星点钱包',
+      '扫一扫',
+      '常用小应用',
+      '我的举报',
+    ]) {
+      expect(inDrawer(find.text(item)), findsNothing);
+    }
+    final search = inDrawer(find.byType(TextField));
+    await tester.enterText(search, '无人匹配');
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的联系人。'), findsOneWidget);
+    await tester.tap(find.byTooltip('清空搜索'));
+    await tester.pumpAndSettle();
+    await tester.enterText(search, ' 宁 ');
+    await tester.pumpAndSettle();
+    expect(inDrawer(find.text('安澄')), findsNothing);
+    await tester.tap(inDrawer(find.text('岑宁')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MessageThreadPage), findsOneWidget);
+    expect(
+      tester
+          .widget<MessageThreadPage>(find.byType(MessageThreadPage))
+          .thread
+          .id,
+      'demo-cen',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('通讯录按需读取关注列表、翻页和 UID 搜索，打开所选账号的私聊', (tester) async {
+    var pages = 0;
+    var conversations = 0;
+    final account = _account(_Storage(), (request) async {
+      switch ('${request.method} ${request.url.path}') {
+        case 'GET /social/notifications/summary':
+          return _json({'unread': 0, 'conversations': true});
+        case 'GET /social/following':
+          pages++;
+          if (request.url.queryParameters['before'] == 'older') {
+            return _json({
+              'items': [
+                {..._profile, 'follows': true},
+              ],
+            });
+          }
+          return _json({
+            'items': [
+              {
+                ..._profile,
+                'follows': true,
+                'id': _alertId,
+                'displayName': '小舟',
+                'uid': '22345678',
+              },
+            ],
+            'next': 'older',
+          });
+        case 'GET /social/conversations':
+        case 'GET /social/conversations/$_alertId/messages':
+          return _json({'items': []});
+        case 'POST /social/conversations':
+          conversations++;
+          expect(jsonDecode(request.body), {'id': _actorId});
+          return _json({
+            'thread': {
+              'id': _alertId,
+              'title': '明月',
+              'kind': 'direct',
+              'updatedAt': 1700000000000,
+              'unread': 0,
+              'pinned': false,
+            },
+          });
+        default:
+          fail('Unexpected contact request ${request.url}');
+      }
+    });
+    addTearDown(account.dispose);
+    await account.initialize();
+    await tester.pumpWidget(MaterialApp(home: SocialPage(account: account)));
+    await tester.pumpAndSettle();
+    expect(pages, 0);
+    await tester.tap(find.byTooltip('通讯录'));
+    await tester.pumpAndSettle();
+    expect(pages, 1);
+    expect(find.text('小舟'), findsOneWidget);
+    expect(find.text('加载更多'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '12345678');
+    await tester.pumpAndSettle();
+    expect(pages, 2);
+    expect(find.text('小舟'), findsNothing);
+    expect(find.text('明月'), findsOneWidget);
+    await tester.tap(find.text('明月'));
+    await tester.pumpAndSettle();
+    expect(conversations, 1);
+    expect(
+      tester
+          .widget<MessageThreadPage>(find.byType(MessageThreadPage))
+          .thread
+          .id,
+      _alertId,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'members publish only note choices, reopen their status and end it',
+    (tester) async {
+      Map<String, dynamic>? saved;
+      final account = _account(_Storage(), (request) async {
+        if (request.url.path == '/social/notifications/summary') {
+          return _json({
+            'unread': 0,
+            'canModerate': false,
+            'conversations': true,
+          });
+        }
+        if (request.url.path == '/social/conversations')
+          return _json({'items': []});
+        expect(request.url.path, '/social/conversations/status');
+        if (request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          if (body['clear'] == true) {
+            saved = null;
+          } else {
+            expect(body.keys, unorderedEquals(['day', 'topics', 'expiresAt']));
+            saved = body;
+          }
+        }
+        return _json({'status': saved});
+      });
+      addTearDown(account.dispose);
+      await account.initialize();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DestinyWidgetButton(
+              note: FortuneDailyNote.forDate(DateTime.now()),
+              account: account,
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('设为状态');
+      expect(saved, isNull);
+      await tap('幸运色');
+      await tap('确定');
+      expect(saved?['topics'], ['daily', 'wealth', 'romance']);
+      expect(find.byType(MessageStoryPage), findsNothing);
+      expect(find.byKey(const ValueKey('save-fortune-status')), findsNothing);
+      await tester.pumpWidget(MaterialApp(home: SocialPage(account: account)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('新建会话'));
+      await tester.pumpAndSettle();
+      expect(find.text('发起群聊'), findsOneWidget);
+      expect(find.text('添加好友'), findsOneWidget);
+      await tap('发动态');
+      expect(find.text('确定'), findsOneWidget);
+      expect(find.text('预览'), findsNothing);
+      expect(find.text('保存到本机'), findsNothing);
+      expect(saved?['topics'], ['daily', 'wealth', 'romance']);
+      await tap('结束状态');
+      expect(saved, isNull);
+    },
+  );
+
+  testWidgets('animated status avatars show notes without marking chats read', (
+    tester,
+  ) async {
     tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures();
     await tester.pumpWidget(const MaterialApp(home: SocialPage()));
     await tester.pump();
-    final strip = find.byType(MessageStoryStrip);
-    final rings = find.descendant(
-      of: strip,
+    final avatar = find.byKey(const ValueKey('status-avatar-demo-cen'));
+    final ring = find.descendant(
+      of: avatar,
       matching: find.byType(RotationTransition),
     );
-    final unread = rings.evaluate().length;
-    final initial = tester.widget<RotationTransition>(rings.first).turns.value;
+    final initial = tester.widget<RotationTransition>(ring).turns.value;
     await tester.pump(const Duration(milliseconds: 450));
-    expect(
-      tester.widget<RotationTransition>(rings.first).turns.value,
-      isNot(initial),
-    );
+    expect(tester.widget<RotationTransition>(ring).turns.value, isNot(initial));
+    // The ring deliberately never settles. Advance the route animation in frames.
+    Future<void> finishTransition() async {
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+    }
 
-    await tester.tap(find.descendant(of: strip, matching: find.text('岑宁')));
-    await tester.pump();
-    final sweep = tester.widget<RotationTransition>(rings.first).turns;
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(sweep.value, closeTo(1 / 3, .02));
-    expect(find.byTooltip('关闭'), findsNothing);
-    await tester.pump(const Duration(milliseconds: 260));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    // The visible outside edge also belongs to the status, not to the chat.
+    await tester.tapAt(
+      tester.getCenter(avatar) -
+          Offset(tester.getSize(avatar).width / 2 - 2, 0),
+    );
+    await finishTransition();
+    expect(find.byType(MessageStoryPage), findsOneWidget);
+    expect(find.byType(MessageThreadPage), findsNothing);
+    final story = find.byType(MessageStoryPage);
+    expect(
+      find.descendant(of: story, matching: find.byType(TextButton)),
+      findsNothing,
+    );
+    final pages = find.byKey(const ValueKey('status-pages'));
+    final controller = tester.widget<PageView>(pages).controller!;
+    Future<void> swipe(double direction) async {
+      await tester.drag(
+        pages,
+        Offset(direction * tester.getSize(pages).width * .8, 0),
+      );
+      for (
+        int i = 0;
+        i < 40 && controller.position.isScrollingNotifier.value;
+        i++
+      ) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump();
+      expect(controller.position.isScrollingNotifier.value, isFalse);
+    }
+
+    void expectNote(FortuneNoteTopic topic) {
+      final sheet = find.byWidgetPredicate(
+        (widget) => widget is FortuneNoteSheet && widget.topic == topic,
+      );
+      expect(controller.page, closeTo(topic.index, .01));
+      expect(
+        tester.getCenter(sheet).dx,
+        closeTo(tester.getCenter(pages).dx, .1),
+      );
+    }
+
+    for (final topic in FortuneNoteTopic.values) {
+      if (topic != FortuneNoteTopic.daily) {
+        await swipe(-1);
+      }
+      expectNote(topic);
+    }
+    await tester.tap(pages);
+    await finishTransition();
+    expect(story, findsOneWidget);
+    expectNote(FortuneNoteTopic.romance);
+    await swipe(1);
+    expectNote(FortuneNoteTopic.wealth);
     await tester.tap(find.byTooltip('关闭'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(rings, findsNWidgets(unread - 1));
+    await finishTransition();
+    expect(find.byType(MessageStoryPage), findsNothing);
+    expect(ring, findsOneWidget);
+    final row = find.widgetWithText(MessageConversationRow, '岑宁');
+    expect(tester.widget<MessageConversationRow>(row).thread.unread, 2);
+    await tester.tap(find.text('岑宁'));
+    await finishTransition();
+    expect(find.byType(MessageThreadPage), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -303,20 +548,32 @@ void main() {
     const referenceScale = 390 / 576;
     expect(header.centerTitle, isTrue);
     expect(header.toolbarHeight, closeTo(64 * referenceScale, .1));
-    expect(header.backgroundColor, light.scaffoldBackgroundColor);
-    final stories = find.byType(MessageStoryStrip);
-    expect(tester.getSize(stories).height, closeTo(144 * referenceScale, .5));
-    final firstAvatar = find
-        .descendant(of: stories, matching: find.byType(MessageAvatar))
-        .first;
-    expect(tester.getSize(firstAvatar).width, closeTo(82 * referenceScale, .1));
-    expect(tester.widget<MessageAvatar>(firstAvatar).asset, messageSelfAvatar);
+    expect(header.backgroundColor, Colors.transparent);
+    expect(header.forceMaterialTransparency, isTrue);
+    expect(find.text('我的动态'), findsNothing);
+    expect(find.text('岑宁'), findsOneWidget);
+    expect(find.byKey(const ValueKey('status-avatar-demo-sky')), findsNothing);
     expect(find.text('会话'), findsNothing);
     expect(find.text('体验会话'), findsNothing);
     expect(find.text('互动消息'), findsOneWidget);
     expect(find.byType(MessageConversationRow), findsAtLeastNWidgets(4));
     final row = find.widgetWithText(MessageConversationRow, '岑宁');
     expect(tester.getSize(row).height, closeTo(105 * referenceScale, .1));
+    final plainRow = find.widgetWithText(MessageConversationRow, '晚风观星组');
+    Finder photo(Finder parent) =>
+        find.descendant(of: parent, matching: find.byType(MessageAvatar));
+    final image = tester.getRect(photo(row));
+    final plain = tester.getRect(photo(plainRow));
+    final ring = tester.getRect(
+      find.byKey(const ValueKey('status-avatar-demo-cen')),
+    );
+    expect(tester.getSize(photo(row)), tester.getSize(photo(plainRow)));
+    expect(image.width, closeTo(82 * referenceScale, .01));
+    expect(image.left, closeTo(plain.left, .01));
+    expect(ring.center.dx, closeTo(image.center.dx, .01));
+    expect(ring.center.dy, closeTo(image.center.dy, .01));
+    expect(ring.width, closeTo(96 * referenceScale, .01));
+    expect(ring.height, closeTo(ring.width, .01));
     final rowPhoto = find
         .descendant(of: row, matching: find.byType(Image))
         .first;
@@ -327,6 +584,12 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.text('星轨片段.mp4'), findsOneWidget);
+    final thread = tester.widget<Scaffold>(
+      find
+          .ancestor(of: find.byType(AppBar), matching: find.byType(Scaffold))
+          .first,
+    );
+    expect(thread.extendBodyBehindAppBar, isTrue);
     final firstMessage = find.text('今天傍晚的云像一层薄薄的纸。');
     final toolbarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
     expect(
@@ -405,7 +668,7 @@ void main() {
     expect(chatWithBackground(dark.scaffoldBackgroundColor), findsOneWidget);
     await tester.dragFrom(const Offset(65, 320), const Offset(150, 0));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('消息菜单'));
+    await tester.tap(find.byTooltip('通讯录'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<Drawer>(find.byType(Drawer)).backgroundColor,
@@ -596,6 +859,13 @@ void main() {
                   'id': threadId,
                   'kind': 'direct',
                   'title': '联调用户',
+                  'fortuneStatus': {
+                    'day': DateTime.now().toIso8601String().substring(0, 10),
+                    'topics': ['outfit'],
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(hours: 1))
+                        .millisecondsSinceEpoch,
+                  },
                   'updatedAt': 1700000000000,
                   'preview': received['body'],
                   'pinned': false,
@@ -638,6 +908,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('未读'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('status-avatar-$threadId')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<MessageStoryPage>(find.byType(MessageStoryPage))
+          .status
+          .topics,
+      [FortuneNoteTopic.outfit],
+    );
+    expect(
+      tester.widget<FortuneNoteSheet>(find.byType(FortuneNoteSheet)).topic,
+      FortuneNoteTopic.outfit,
+    );
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(unread, 1);
     await tester.tap(find.text('联调用户'));
     await tester.pumpAndSettle();
     expect(unread, 0);
@@ -792,10 +1078,11 @@ void main() {
     final account = _account(_Storage(), (request) async {
       expect(request.url.path, '/social/notifications/summary');
       return switch (++reads) {
-        1 => _json({'unread': 1, 'canModerate': true}),
-        2 => delayed.future,
-        3 => _json({'error': 'forbidden'}, 403),
-        4 => _json({'unread': 2, 'canModerate': false}),
+        // The activity page also refreshes the inbox when returning.
+        1 || 2 => _json({'unread': 1, 'canModerate': true}),
+        3 => delayed.future,
+        4 => _json({'error': 'forbidden'}, 403),
+        5 => _json({'unread': 2, 'canModerate': false}),
         _ => throw StateError('Unexpected summary refresh'),
       };
     });
@@ -825,31 +1112,23 @@ void main() {
     await openTab(JovianTab.messages);
     expect(reads, 1);
     expect(find.text('1 unread'), findsOneWidget);
-    await tester.tap(find.byTooltip('Messages menu'));
+    await tester.tap(find.text('Activity'));
     await tester.pumpAndSettle();
-    final drawerList = find
-        .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
-        .first;
-    await tester.scrollUntilVisible(
-      find.text('Moderation queue'),
-      170,
-      scrollable: drawerList,
-    );
     expect(find.text('Moderation queue'), findsOneWidget);
-    Scaffold.of(tester.element(find.byType(Drawer))).closeDrawer();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
     await openTab(JovianTab.destiny);
-    expect(reads, 1);
-    await openTab(JovianTab.messages);
     expect(reads, 2);
+    await openTab(JovianTab.messages);
+    expect(reads, 3);
     expect(find.text('1 unread'), findsNothing);
     expect(find.text('Moderation queue'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
     await openTab(JovianTab.destiny);
     await openTab(JovianTab.messages);
-    expect(reads, 3);
+    expect(reads, 4);
     expect(
       find.text('This account cannot access this feature.'),
       findsOneWidget,
@@ -862,7 +1141,7 @@ void main() {
 
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(reads, 4);
+    expect(reads, 5);
     expect(find.text('2 unread'), findsOneWidget);
     expect(find.text('Moderation queue'), findsNothing);
   });
@@ -925,6 +1204,8 @@ void main() {
         await tester.pumpAndSettle();
       } else {
         await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(BackButton));
         await tester.pump();
       }
       unread = 0;
@@ -974,6 +1255,9 @@ void main() {
       expect(find.text('登录后查看当前账户的消息'), findsOneWidget);
       await tester.tap(find.text('前往登录'));
       expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('互动消息'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text('消息'), findsOneWidget);
@@ -1040,6 +1324,8 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.textContaining(' · 已读'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('1 条未读'), findsNothing);
@@ -1139,6 +1425,8 @@ void main() {
         if (request.url.path == '/social/notifications/summary') {
           return _json({'unread': 0, 'canModerate': false});
         }
+        if (request.url.path == '/social/following')
+          return _json({'items': []});
         expect(request.url.path, '/social/search');
         final query = request.url.queryParameters;
         requests.add(query);
@@ -1157,13 +1445,7 @@ void main() {
         find.descendant(of: more, matching: find.byType(FrostedGlass)),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: find.byTooltip('发布限时动态'),
-          matching: find.byType(FrostedGlass),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byTooltip('发布限时动态'), findsNothing);
       await tester.tap(more);
       await tester.pumpAndSettle();
       expect(findUser, findsOneWidget);
@@ -1171,7 +1453,10 @@ void main() {
         of: findUser,
         matching: find.byType(FrostedGlass),
       );
-      expect(tester.widget<FrostedGlass>(popupGlass).tintOpacity, .55);
+      final panel = tester.widget<FrostedGlass>(popupGlass);
+      expect(panel.tintOpacity, .55);
+      expect(panel.borderRadius, BorderRadius.circular(24));
+      expect(find.text('发动态'), findsOneWidget);
       expect(
         find.descendant(of: popupGlass, matching: find.byType(Slider)),
         findsNothing,
@@ -1411,6 +1696,8 @@ void main() {
               return _json({'unread': 0, 'canModerate': false});
             case '/social/profiles/$_actorId':
               return _json(_profile);
+            case '/social/following':
+              return _json({'items': []});
             case '/social/search':
               final query = request.url.queryParameters;
               queries.add(query);

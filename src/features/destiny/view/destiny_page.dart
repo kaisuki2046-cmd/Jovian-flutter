@@ -273,6 +273,7 @@ class _DestinyPageState extends State<DestinyPage> {
         _controller.archiveError ||
         _birth.localProfile != null;
     return DestinyDashboard(
+      account: widget.account,
       motion: widget.active,
       coveredByPage: widget.coveredByPage,
       report: PersonalReportPage(

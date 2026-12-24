@@ -395,7 +395,9 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
 
   Widget _build(BuildContext context) {
     final theme = Theme.of(context);
-    final background = theme.scaffoldBackgroundColor;
+    final background = _isGroup
+        ? groupChatBackground(theme)
+        : theme.scaffoldBackgroundColor;
     final colors = theme.colorScheme;
     final layout = MessageLayout.of(context);
     final look = widget.workspace.appearance(_id);
@@ -406,11 +408,11 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
     final chatSelected = _groupSection == _GroupSection.chat;
     final conversation = _conversation(context, look);
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: background,
       appBar: AppBar(
         toolbarHeight: _isGroup ? 58 : layout.toolbarHeight,
         leadingWidth: _isGroup ? 48 : layout.px(80),
-        backgroundColor: background,
         foregroundColor: colors.onSurface,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
@@ -562,177 +564,172 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
           SizedBox(width: layout.px(9)),
         ],
       ),
-      body: !_isGroup
-          ? conversation
-          : Column(
-              children: [
-                if (_showGroupNavigation)
-                  _GroupSectionBar(
-                    selected: _groupSection,
-                    onSelected: _accessLost ? null : _selectGroupSection,
-                    accent: chat.accent,
-                  ),
-                const Divider(height: 1),
-                Expanded(
-                  child: IndexedStack(
-                    index: chatSelected ? 0 : 1,
-                    sizing: StackFit.expand,
-                    children: [
-                      ExcludeFocus(
-                        excluding: !chatSelected,
-                        child: TickerMode(
-                          enabled: chatSelected,
-                          child: conversation,
-                        ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          image: chatSelected
+              ? chatWallpaper(background, look.wallpaper)
+              : null,
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: !_isGroup
+              ? conversation
+              : Column(
+                  children: [
+                    if (_showGroupNavigation)
+                      _GroupSectionBar(
+                        selected: _groupSection,
+                        onSelected: _accessLost ? null : _selectGroupSection,
+                        accent: chat.accent,
                       ),
-                      if (!chatSelected) _groupPanel(context),
-                    ],
-                  ),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: IndexedStack(
+                        index: chatSelected ? 0 : 1,
+                        sizing: StackFit.expand,
+                        children: [
+                          ExcludeFocus(
+                            excluding: !chatSelected,
+                            child: TickerMode(
+                              enabled: chatSelected,
+                              child: conversation,
+                            ),
+                          ),
+                          if (!chatSelected) _groupPanel(context),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+        ),
+      ),
     );
   }
 
   Widget _conversation(BuildContext context, ChatAppearance look) {
-    final theme = Theme.of(context);
-    final background = _isGroup
-        ? groupChatBackground(theme)
-        : theme.scaffoldBackgroundColor;
     final layout = MessageLayout.of(context);
     final isDemo = widget.workspace.isDemo(_id);
     final labels = chatTimeLabels(
       _messages.reversed.map((message) => message.sentAt),
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        image: chatWallpaper(background, look.wallpaper),
-      ),
-      child: LayoutBuilder(
-        builder: (context, viewport) => Column(
-          children: [
-            if (!_isGroup) const Divider(height: 1),
-            if (_anchor != null || _viewingOlder)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: TextButton.icon(
-                    onPressed: _toLatest,
-                    icon: const JovianIcon(
-                      Icons.arrow_downward_rounded,
-                      size: 17,
-                    ),
-                    label: const UiText('回到最新'),
+    return LayoutBuilder(
+      builder: (context, viewport) => Column(
+        children: [
+          if (_anchor != null || _viewingOlder)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: TextButton.icon(
+                  onPressed: _toLatest,
+                  icon: const JovianIcon(
+                    Icons.arrow_downward_rounded,
+                    size: 17,
                   ),
+                  label: const UiText('回到最新'),
                 ),
               ),
-            Expanded(
-              child: _messages.isEmpty
-                  ? Center(
-                      child: _failure != null
-                          ? _retry()
-                          : _loaded
-                          ? const MessageStatus(
-                              '还没有聊天消息。',
-                              icon: Icons.chat_bubble_outline,
-                            )
-                          : const CircularProgressIndicator(),
-                    )
-                  : Align(
-                      alignment: Alignment.topCenter,
-                      child: ListView.builder(
-                        controller: _scroll,
-                        reverse: true,
-                        shrinkWrap: true,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: _isGroup
-                            ? const EdgeInsets.fromLTRB(12, 10, 12, 16)
-                            : EdgeInsets.fromLTRB(
-                                layout.px(20),
-                                layout.px(20),
-                                layout.px(20),
-                                layout.px(16),
-                              ),
-                        itemCount: _messages.length + 1,
-                        itemBuilder: (context, index) {
-                          if (index == _messages.length) {
-                            if (_failure != null) return _retry();
-                            if (_next == null) return const SizedBox.shrink();
-                            return Center(
-                              child: TextButton(
-                                onPressed: _loading
-                                    ? null
-                                    : () => _load(older: true),
-                                child: UiText(_loading ? '正在加载…' : '加载更早的消息'),
-                              ),
-                            );
-                          }
-                          final message = _messages[index];
-                          final time = labels[_messages.length - 1 - index];
-                          final own = message.senderId == _controller.memberId;
-                          final continuation =
-                              _isGroup &&
-                              time == null &&
-                              index + 1 < _messages.length &&
-                              _messages[index + 1].senderId == message.senderId;
-                          return Column(
-                            key: ValueKey(message.id),
-                            children: [
-                              if (time != null) ChatTimeLabel(sentAt: time),
-                              _MessageBubble(
-                                message: message,
-                                own: own,
-                                group: _isGroup,
-                                continuation: continuation,
-                                highlighted: message.id == _anchor,
-                                appearance: look,
-                                avatarImage: own
-                                    ? widget.workspace.avatar
-                                    : null,
-                                avatarAsset: messageDemoAvatar(
-                                  isDemo ? message.senderId : null,
-                                ),
-                                invitation: _isGroup || isDemo
-                                    ? null
-                                    : widget.invitationAction?.call(
-                                        message.body,
-                                      ),
-                                onActions: () => _messageActions(message),
-                                onReply: () => setState(() => _reply = message),
-                                onLocation: (place) =>
-                                    showLocationMessage(context, place),
-                                onInvite: (activity) => openMessageActivity(
-                                  context,
-                                  widget.workspace,
-                                  activity,
-                                  canInvite: false,
-                                ),
-                                openAttachment: (attachment) =>
-                                    _openAttachment(message, attachment),
-                                loadImage: () => _controller
-                                    .loadMessageAttachment(_id, message),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
             ),
-            if (!_accessLost)
-              MessageComposer(
-                workspace: widget.workspace,
-                conversation: widget.thread,
-                availableHeight: viewport.maxHeight,
-                uid: widget.uid,
-                reply: _reply,
-                onCancelReply: () => setState(() => _reply = null),
-                onSend: _send,
-              ),
-          ],
-        ),
+          Expanded(
+            child: _messages.isEmpty
+                ? Center(
+                    child: _failure != null
+                        ? _retry()
+                        : _loaded
+                        ? const MessageStatus(
+                            '还没有聊天消息。',
+                            icon: Icons.chat_bubble_outline,
+                          )
+                        : const CircularProgressIndicator(),
+                  )
+                : Align(
+                    alignment: Alignment.topCenter,
+                    child: ListView.builder(
+                      controller: _scroll,
+                      reverse: true,
+                      shrinkWrap: true,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: _isGroup
+                          ? const EdgeInsets.fromLTRB(12, 10, 12, 16)
+                          : EdgeInsets.fromLTRB(
+                              layout.px(20),
+                              layout.px(20),
+                              layout.px(20),
+                              layout.px(16),
+                            ),
+                      itemCount: _messages.length + 1,
+                      itemBuilder: (context, index) {
+                        if (index == _messages.length) {
+                          if (_failure != null) return _retry();
+                          if (_next == null) return const SizedBox.shrink();
+                          return Center(
+                            child: TextButton(
+                              onPressed: _loading
+                                  ? null
+                                  : () => _load(older: true),
+                              child: UiText(_loading ? '正在加载…' : '加载更早的消息'),
+                            ),
+                          );
+                        }
+                        final message = _messages[index];
+                        final time = labels[_messages.length - 1 - index];
+                        final own = message.senderId == _controller.memberId;
+                        final continuation =
+                            _isGroup &&
+                            time == null &&
+                            index + 1 < _messages.length &&
+                            _messages[index + 1].senderId == message.senderId;
+                        return Column(
+                          key: ValueKey(message.id),
+                          children: [
+                            if (time != null) ChatTimeLabel(sentAt: time),
+                            _MessageBubble(
+                              message: message,
+                              own: own,
+                              group: _isGroup,
+                              continuation: continuation,
+                              highlighted: message.id == _anchor,
+                              appearance: look,
+                              avatarImage: own ? widget.workspace.avatar : null,
+                              avatarAsset: messageDemoAvatar(
+                                isDemo ? message.senderId : null,
+                              ),
+                              invitation: _isGroup || isDemo
+                                  ? null
+                                  : widget.invitationAction?.call(message.body),
+                              onActions: () => _messageActions(message),
+                              onReply: () => setState(() => _reply = message),
+                              onLocation: (place) =>
+                                  showLocationMessage(context, place),
+                              onInvite: (activity) => openMessageActivity(
+                                context,
+                                widget.workspace,
+                                activity,
+                                canInvite: false,
+                              ),
+                              openAttachment: (attachment) =>
+                                  _openAttachment(message, attachment),
+                              loadImage: () => _controller
+                                  .loadMessageAttachment(_id, message),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          if (!_accessLost)
+            MessageComposer(
+              workspace: widget.workspace,
+              conversation: widget.thread,
+              availableHeight: viewport.maxHeight,
+              uid: widget.uid,
+              reply: _reply,
+              onCancelReply: () => setState(() => _reply = null),
+              onSend: _send,
+            ),
+        ],
       ),
     );
   }

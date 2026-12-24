@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/features/account/account.dart';
+import '../src/features/account/view/account_entry_card.dart';
 import '../src/features/account/auth/model/session.dart';
 import '../src/features/account/profile/view/profile_dashboard.dart';
 import '../src/features/account/profile/model/profile_details_store.dart';
@@ -39,6 +40,7 @@ AccountController _fixture(
   List<String> paths, {
   bool guest = false,
   bool accepted = true,
+  Map<String, Object?>? chart,
 }) {
   final api = AccountApi(
     JsonHttpClient(
@@ -96,7 +98,21 @@ AccountController _fixture(
               request.url.queryParameters['expectedOwnerId'],
               guest ? _guestId : _memberId,
             );
-            return _json(null);
+            return _json(
+              chart == null
+                  ? null
+                  : {
+                      'id': 'a' * 64,
+                      'title': '命盘记录',
+                      'calculatedAt': '2026-01-01T00:00:00Z',
+                      'savedAt': 1767225600000,
+                      'report': {
+                        'version': 1,
+                        'overview': '测试报告',
+                        'chartSnapshot': chart,
+                      },
+                    },
+            );
           case 'POST /account/auth/logout':
             return http.Response('', 204);
           default:
@@ -117,7 +133,6 @@ Map<String, Object?> _permissions(bool accepted) => {
 Widget _app(
   AccountController account, {
   VoidCallback? onUpgrade,
-  VoidCallback? onMessages,
   ValueChanged<ThemeMode>? onThemeModeChanged,
   bool english = false,
 }) => MaterialApp(
@@ -142,7 +157,6 @@ Widget _app(
             ProfileDashboard(
               account: account,
               onUpgrade: onUpgrade,
-              openMessages: onMessages,
               openSettings: openSettings,
             ),
           ],
@@ -163,12 +177,11 @@ void main() {
   });
 
   testWidgets(
-    'English narrow dashboard preserves accessible UID and shortcuts',
+    'English narrow dashboard preserves accessible UID and opens the report card',
     (tester) async {
       final paths = <String>[];
       final account = _fixture(paths);
       final clipboard = <Object?>[];
-      var openedMessages = false;
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 720);
       addTearDown(tester.view.resetPhysicalSize);
@@ -187,9 +200,7 @@ void main() {
         );
       });
       await account.initialize();
-      await tester.pumpWidget(
-        _app(account, onMessages: () => openedMessages = true, english: true),
-      );
+      await tester.pumpWidget(_app(account, english: true));
       await tester.pumpAndSettle();
       final avatar = tester.getRect(
         find.byKey(const ValueKey('profile-avatar')),
@@ -202,19 +213,19 @@ void main() {
         tester.widget<IconButton>(settings).iconSize,
         jovianTabToolbarActionMetrics(tester.element(settings)).iconSize,
       );
-      expect(avatar.width, closeTo(104, .01));
-      expect(avatar.height, closeTo(104, .01));
+      expect(avatar.width, closeTo(69, .01));
+      expect(avatar.height, closeTo(avatar.width, .01));
       expect(gear.bottom, lessThan(avatar.top));
       expect(gear.right, greaterThan(avatar.right));
-      Rect shortcut(String label) => tester.getRect(
-        find
-            .ancestor(of: find.text(label), matching: find.byType(InkWell))
-            .first,
+      expect(find.text('Messages'), findsNothing);
+      final assistant = find.image(
+        const AssetImage('src/ui/assets/login-assistant-four-feet.png'),
       );
-      expect(shortcut('My reports').top, shortcut('Messages').top);
-      expect(shortcut('My reports').height, shortcut('Messages').height);
-      await tester.tap(find.text('Messages'));
-      expect(openedMessages, isTrue);
+      expect(
+        tester.getRect(assistant).left,
+        greaterThan(tester.getRect(find.text('My reports')).right),
+      );
+      expect(find.text('Tap to view details'), findsOneWidget);
       expect(find.text('若水'), findsOneWidget);
       expect(find.textContaining('Followers'), findsNothing);
       expect(find.textContaining('Following'), findsNothing);
@@ -229,11 +240,15 @@ void main() {
       dispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
-      await tester.tap(find.text('My reports'));
+      await tester.tap(assistant);
       await tester.pumpAndSettle();
       expect(
-        find.text('Sample report · Example chart and readings'),
+        find.byKey(const ValueKey('personal-report-overview')),
         findsOneWidget,
+      );
+      expect(
+        find.text('Sample report · Example chart and readings'),
+        findsNothing,
       );
       await tester.tap(find.text('Five elements'));
       await tester.pumpAndSettle();
@@ -263,6 +278,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Shen Sha'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('shen-pack')));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.byKey(const ValueKey('shen-flip')));
+        await tester.pumpAndSettle();
+        if (i == 4) break;
+        await tester.drag(
+          find.byKey(const ValueKey('shen-slide')),
+          const Offset(132, 0),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Collect all'));
+      await tester.pumpAndSettle();
+      expect(find.text('View my cards'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('personal-report-shensha-list')),
         findsOneWidget,
@@ -304,6 +334,44 @@ void main() {
       account.dispose();
     },
   );
+
+  testWidgets('the notebook shows only the current profile’s report headline', (
+    tester,
+  ) async {
+    final member = _fixture(
+      [],
+      chart: {
+        'version': 1,
+        'bazi': {
+          'rawResult': [
+            {'day': '甲子'},
+          ],
+        },
+        'western': {
+          'rawResult': [
+            {
+              'positions': [
+                {'planet': 'Sun', 'longitude': 40},
+              ],
+            },
+          ],
+        },
+      },
+    );
+    final guest = _fixture([], guest: true);
+    addTearDown(member.dispose);
+    addTearDown(guest.dispose);
+    await member.initialize();
+    await guest.initialize();
+    await tester.pumpWidget(_app(member));
+    await tester.pumpAndSettle();
+    expect(find.text('太阳 金牛  ·  日主 甲木'), findsOneWidget);
+    expect(find.text('消息'), findsNothing);
+    await tester.pumpWidget(_app(guest));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('金牛'), findsNothing);
+    expect(find.text('点击查看详细'), findsOneWidget);
+  });
 
   testWidgets(
     'local signature and tags stay with their identity on a narrow dashboard',
@@ -452,6 +520,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('设置'));
       await tester.pumpAndSettle();
+      final groups = find.byType(AccountEntryGroup);
+      expect(groups, findsNWidgets(2));
+      expect(
+        find.descendant(of: groups.first, matching: find.text('隐私设置')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: groups.last, matching: find.text('外观模式')),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
       await tester.tap(find.text('隐私设置'));
       await tester.pumpAndSettle();
       expect(find.text('命理在线解读'), findsOneWidget);

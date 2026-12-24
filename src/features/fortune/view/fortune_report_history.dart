@@ -102,11 +102,11 @@ class _FortuneReportHistoryState extends State<FortuneReportHistory> {
     appBar: jovianTabToolbar(
       context,
       label: '运势解读',
-      backgroundColor: reportBackground(Theme.of(context).colorScheme),
       automaticallyImplyLeading: true,
     ),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.account, history]),
         builder: (context, _) {
@@ -330,7 +330,7 @@ class _SavedFortuneReportState extends State<_SavedFortuneReport> {
     final theme = Theme.of(context).textTheme;
     final report = widget.report;
     return ListView(
-      padding: jovianPagePadding,
+      padding: jovianScrollPadding(context, jovianPagePadding),
       children: [
         Semantics(
           header: true,

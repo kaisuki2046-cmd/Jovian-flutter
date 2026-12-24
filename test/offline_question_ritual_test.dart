@@ -179,7 +179,7 @@ void main() {
             await press(find.byTooltip('暂停仪式'));
             await press(find.text('继续本次仪式'));
           }
-          if (i < 6) expect(find.text('已完成 $i / 6 次'), findsOneWidget);
+          if (i < 6) expect(find.text('投掷第 ${i + 1} 次'), findsOneWidget);
         }
         expect(find.byType(CoinCastRitual), findsNothing);
         expect(find.byType(GuideReportDelivery), findsNothing);

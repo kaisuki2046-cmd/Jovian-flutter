@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart';
+import '../../../../ui/tab_glyph.dart';
 import '../../../../ui/theme.dart';
 import '../../../../ui/uid_copy_button.dart';
 
@@ -16,13 +17,13 @@ import '../model/profile_details.dart';
 import 'profile_avatar.dart';
 import 'profile_editor_page.dart';
 import 'profile_local_details.dart';
+import 'profile_report_card.dart';
 
 class ProfileDashboard extends StatelessWidget {
   const ProfileDashboard({
     super.key,
     required this.account,
     required this.openSettings,
-    this.openMessages,
     this.openSynastryHistory,
     this.openDivinationHistory,
     this.onUpgrade,
@@ -30,7 +31,6 @@ class ProfileDashboard extends StatelessWidget {
 
   final AccountController account;
   final VoidCallback openSettings;
-  final VoidCallback? openMessages;
   final VoidCallback? openSynastryHistory;
   final VoidCallback? openDivinationHistory;
   final VoidCallback? onUpgrade;
@@ -80,153 +80,152 @@ class ProfileDashboard extends StatelessWidget {
               AccountSection.profile,
               () => ProfileEditorPage(account: account, member: member),
             );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 13,
-              children: [
-                ProfileLocalDetails(
-                  key: ValueKey((account, scope)),
-                  account: account,
-                  scope: scope,
-                  builder: (context, details, edit) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 13,
-                    children: [
-                      _Identity(
-                        avatar: ProfileAvatar(account: account, scope: scope),
-                        name: guest
-                            ? context.uiLabel('访客')
-                            : owner?.displayName ??
-                                  context.uiLabel(
-                                    waiting || auth != null ? '账号与隐私' : '个人中心',
-                                  ),
-                        uid: owner?.uid,
-                        status: waiting
-                            ? '正在确认当前账号…'
-                            : needsAgreement
-                            ? '请先确认最新协议。'
-                            : owner == null && auth != null
-                            ? '暂时无法确认账号与协议。'
-                            : owner == null
-                            ? '登录后可查看个人资料。'
-                            : guest
-                            ? 'UID · 登录后显示'
-                            : owner.uid == null
-                            ? 'UID 暂不可用'
-                            : null,
-                        signature: details?.signature,
-                        editSignature: edit == null
-                            ? null
-                            : () => edit(ProfileDetailsTab.signature),
-                        openAccount: guest ? onUpgrade : null,
-                      ),
-                      if (details != null && edit != null)
-                        _ProfileTags(
-                          details: details,
-                          onEdit: () => edit(ProfileDetailsTab.tags),
-                        ),
-                    ],
-                  ),
-                ),
-                if (owner != null)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 7,
-                      children: [
-                        Expanded(
-                          child: _Shortcut(
-                            icon: Icons.description_outlined,
-                            label: '我的报告',
-                            onTap: () => open(
-                              AccountSection.reports,
-                              () => PersonalReportPage(account: account),
-                            ),
-                          ),
-                        ),
-                        if (openMessages != null)
-                          Expanded(
-                            child: _Shortcut(
-                              icon: Icons.people_outline,
-                              label: '消息',
-                              onTap: openMessages!,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                if (needsAgreement)
-                  FilledButton.tonal(
-                    onPressed: openSettings,
-                    child: const UiText('前往设置确认协议'),
-                  ),
-              ],
-            ),
+      final entries = [
+        if (editProfile != null)
+          AccountEntryCard(
+            icon: Icons.person_outline,
+            color: const Color(0xff7094d1),
+            title: '基础个人资料',
+            onTap: editProfile,
           ),
-          if (owner != null)
+        AccountEntryCard.glyph(
+          icon: TabGlyphShape.chart,
+          color: const Color(0xff558bec),
+          title: '命理档案',
+          subtitle: '查看已保存的命盘数据',
+          onTap: () => open(
+            AccountSection.charts,
+            () => ArchivedChartsPage(account: account),
+          ),
+        ),
+        if (openSynastryHistory case final openHistory?)
+          AccountEntryCard.glyph(
+            icon: TabGlyphShape.match,
+            color: const Color(0xffe881a3),
+            title: '合盘记录',
+            subtitle: '查看已保存的合盘报告',
+            onTap: openHistory,
+          ),
+        if (openDivinationHistory case final openHistory?)
+          AccountEntryCard.glyph(
+            icon: TabGlyphShape.oracle,
+            color: const Color(0xff9271e1),
+            title: '算事记录',
+            subtitle: '查看过往对话与解读',
+            onTap: openHistory,
+          ),
+      ];
+      final size = MediaQuery.sizeOf(context);
+      final small = size.width < 360;
+      final short = size.height < 780;
+      final compact = size.height < 680;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          accountPageInset(context),
+          compact ? 8 : (short ? 15 : 23),
+          accountPageInset(context),
+          24,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: UiText(
-                      '账户与资料',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: ProfileLocalDetails(
+                key: ValueKey((account, scope)),
+                account: account,
+                scope: scope,
+                builder: (context, details, edit) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: compact ? 3 : 11,
+                  children: [
+                    _Identity(
+                      avatar: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: SweepGradient(
+                            colors: [
+                              Color(0xff36b79a),
+                              Color(0xff538de1),
+                              Color(0xff9269d9),
+                              Color(0xffdb80a2),
+                              Color(0xffdeaf62),
+                              Color(0xff36b79a),
+                            ],
+                          ),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: colors.brightness == Brightness.dark
+                                ? colors.surfaceContainerHigh
+                                : Colors.white,
+                          ),
+                          child: ProfileAvatar(
+                            account: account,
+                            scope: scope,
+                            diameter: small ? 69 : 77,
+                          ),
+                        ),
                       ),
+                      name: guest
+                          ? context.uiLabel('访客')
+                          : owner?.displayName ??
+                                context.uiLabel(
+                                  waiting || auth != null ? '账号与隐私' : '个人中心',
+                                ),
+                      uid: owner?.uid,
+                      status: waiting
+                          ? '正在确认当前账号…'
+                          : needsAgreement
+                          ? '请先确认最新协议。'
+                          : owner == null && auth != null
+                          ? '暂时无法确认账号与协议。'
+                          : owner == null
+                          ? '登录后可查看个人资料。'
+                          : guest
+                          ? 'UID · 登录后显示'
+                          : owner.uid == null
+                          ? 'UID 暂不可用'
+                          : null,
+                      signature: details?.signature,
+                      editSignature: edit == null
+                          ? null
+                          : () => edit(ProfileDetailsTab.signature),
+                      openAccount: guest ? onUpgrade : null,
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  if (editProfile != null) ...[
-                    AccountEntryCard(
-                      compact: true,
-                      icon: Icons.person_outline,
-                      title: '基础个人资料',
-                      onTap: editProfile,
-                    ),
-                    const SizedBox(height: 9),
+                    if (details != null && edit != null)
+                      _ProfileTags(
+                        details: details,
+                        onEdit: () => edit(ProfileDetailsTab.tags),
+                      ),
                   ],
-                  AccountEntryCard(
-                    compact: true,
-                    icon: Icons.auto_awesome_outlined,
-                    title: '命理档案',
-                    subtitle: '查看已保存的命盘数据',
-                    onTap: () => open(
-                      AccountSection.charts,
-                      () => ArchivedChartsPage(account: account),
-                    ),
-                  ),
-                  if (openSynastryHistory case final openHistory?) ...[
-                    const SizedBox(height: 9),
-                    AccountEntryCard(
-                      compact: true,
-                      icon: Icons.history_rounded,
-                      title: '合盘记录',
-                      subtitle: '查看已保存的合盘报告',
-                      onTap: openHistory,
-                    ),
-                  ],
-                  if (openDivinationHistory case final openHistory?) ...[
-                    const SizedBox(height: 9),
-                    AccountEntryCard(
-                      compact: true,
-                      icon: Icons.chat_bubble_outline,
-                      title: '算事记录',
-                      subtitle: '查看过往对话与解读',
-                      onTap: openHistory,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
-        ],
+            if (needsAgreement)
+              FilledButton.tonal(
+                onPressed: openSettings,
+                child: const UiText('前往设置确认协议'),
+              ),
+            if (owner != null) ...[
+              SizedBox(height: compact ? 10 : (short ? 14 : 19)),
+              ProfileReportCard(
+                key: ValueKey((account, owner.scope, account.birthRevision)),
+                account: account,
+                owner: owner,
+                onTap: () => open(
+                  AccountSection.reports,
+                  () => PersonalReportPage(account: account),
+                ),
+              ),
+              SizedBox(height: compact ? 14 : (short ? 19 : 25)),
+              AccountEntryGroup(title: '账户与资料', children: entries),
+            ],
+          ],
+        ),
       );
     },
   );
@@ -258,23 +257,23 @@ class _Identity extends StatelessWidget {
     final publicUid = uid;
     final localSignature = signature;
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 112),
+      constraints: const BoxConstraints(minHeight: 79),
       child: Row(
-        spacing: 12,
+        spacing: MediaQuery.sizeOf(context).width < 360 ? 12 : 17,
         children: [
           avatar,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 5,
+              spacing: 1,
               children: [
                 Semantics(
                   header: true,
                   child: Text(
                     name.isEmpty ? context.uiLabel('木星环用户') : name,
                     style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 22,
-                      height: 28 / 22,
+                      fontSize: 24,
+                      height: 1.3,
                       fontWeight: FontWeight.w600,
                     ),
                     maxLines: 2,
@@ -286,7 +285,7 @@ class _Identity extends StatelessWidget {
                   UiText(
                     text,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                      color: accountSecondaryColor(context),
                     ),
                   ),
                 if (localSignature != null && editSignature != null)
@@ -297,17 +296,33 @@ class _Identity extends StatelessWidget {
                       borderRadius: BorderRadius.circular(6),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Text(
-                          localSignature.isEmpty
-                              ? context.uiLabel('添加个性签名')
-                              : localSignature,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: localSignature.isEmpty
-                                ? colors.onSurfaceVariant
-                                : colors.onSurface,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 4,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                localSignature.isEmpty
+                                    ? context.uiLabel('添加个性签名')
+                                    : localSignature,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontSize:
+                                      MediaQuery.sizeOf(context).width < 360
+                                      ? 12.5
+                                      : 14,
+                                  height: 1.35,
+                                  color: accountSecondaryColor(context),
+                                ),
+                              ),
+                            ),
+                            JovianIcon(
+                              Icons.edit_outlined,
+                              size: 14,
+                              color: accountSecondaryColor(context),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -323,7 +338,15 @@ class _Identity extends StatelessWidget {
                 style: TextButton.styleFrom(
                   minimumSize: const Size(44, 38),
                   padding: const EdgeInsets.symmetric(horizontal: 11),
-                  backgroundColor: colors.primaryContainer,
+                  backgroundColor: colors.brightness == Brightness.dark
+                      ? colors.surfaceContainerHigh
+                      : Colors.white,
+                  side: BorderSide(
+                    color: colors.brightness == Brightness.dark
+                        ? const Color(0x22ffffff)
+                        : const Color(0x1c504940),
+                  ),
+                  shape: const StadiumBorder(),
                   foregroundColor: colors.onSurface,
                 ),
                 child: const UiText('登录'),
@@ -344,113 +367,75 @@ class _ProfileTags extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ink = theme.brightness == Brightness.dark
-        ? const Color(0xffa6d9bd)
-        : const Color(0xff285d45);
+    final dark = theme.brightness == Brightness.dark;
     final tags = ProfileTag.values.where(
       (tag) => details.tags[tag]?.isNotEmpty == true,
     );
     final style = TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-      minimumSize: const Size(44, 32),
-      backgroundColor: theme.colorScheme.primaryContainer,
-      foregroundColor: ink,
-      textStyle: theme.textTheme.bodySmall,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      minimumSize: const Size(30, 29),
+      backgroundColor: dark ? const Color(0xff2b2b2b) : Colors.white,
+      foregroundColor: theme.colorScheme.onSurface,
+      side: BorderSide(
+        color: dark ? const Color(0x22ffffff) : const Color(0x1c504940),
+      ),
+      textStyle: theme.textTheme.bodySmall?.copyWith(
+        fontSize: 13,
+        height: 1.32,
+        fontWeight: FontWeight.w500,
+      ),
       shape: const StadiumBorder(),
     );
     return Wrap(
-      spacing: 7,
-      runSpacing: 5,
+      spacing: 8,
+      runSpacing: 3,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (tags.isEmpty)
-          TextButton.icon(
-            onPressed: onEdit,
-            style: style,
-            icon: const JovianIcon(Icons.add, size: 14),
-            label: const UiText('添加标签'),
-          ),
         for (final tag in tags)
           Tooltip(
             message: context
                 .uiLabel('编辑{tag}标签')
                 .replaceFirst('{tag}', context.uiLabel(tag.label)),
-            child: TextButton(
+            child: TextButton.icon(
               onPressed: onEdit,
               style: style,
-              child: Text(
+              icon: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: switch (tag) {
+                    ProfileTag.zodiac => const Color(0xffe881a3),
+                    ProfileTag.personality => const Color(0xff9271e1),
+                    ProfileTag.interests => const Color(0xff40b7a1),
+                  },
+                ),
+                child: const SizedBox.square(dimension: 6),
+              ),
+              label: Text(
                 details.tags[tag]!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
+        if (tags.isEmpty)
+          TextButton.icon(
+            onPressed: onEdit,
+            style: style,
+            icon: const JovianIcon(Icons.add, size: 15),
+            label: const UiText('添加标签'),
+          )
+        else
+          Tooltip(
+            message: context.uiLabel('添加标签'),
+            child: TextButton(
+              onPressed: onEdit,
+              style: style.copyWith(
+                padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+              ),
+              child: const JovianIcon(Icons.add_rounded, size: 17),
+            ),
+          ),
       ],
     );
   }
-}
-
-class _ProfileSurface extends StatelessWidget {
-  const _ProfileSurface({required this.radius, required this.child});
-
-  final double radius;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: colors.outlineVariant),
-    );
-    return Material(
-      color: Color.alphaBlend(
-        colors.surface.withValues(alpha: .60),
-        colors.surfaceContainerLow,
-      ),
-      shape: shape,
-      elevation: 1,
-      surfaceTintColor: Colors.transparent,
-      shadowColor: colors.shadow.withValues(alpha: .20),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    );
-  }
-}
-
-class _Shortcut extends StatelessWidget {
-  const _Shortcut({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => _ProfileSurface(
-    radius: 14,
-    child: InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 3,
-            children: [
-              JovianIcon(icon, size: 19),
-              UiText(
-                label,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }

@@ -4,6 +4,22 @@ double _delta(double angle) => (angle + math.pi) % (2 * math.pi) - math.pi;
 
 typedef _Pose = ({Offset center, double angle, double width});
 const _ratio = 1.78;
+const _startAngle = 1.5 * math.pi + .09;
+
+// Offsets are fractions of a regular slot. Neighbours share some drift,
+// and the cyclic differences sum to zero, including the last-to-first gap.
+List<double> _wheelSpacing(int seed, int count) {
+  final random = math.Random(seed);
+  final noise = List.generate(count, (_) => random.nextDouble() * 2 - 1);
+  return List.generate(
+    count,
+    (i) =>
+        .5 *
+        (noise[i] +
+            .36 * noise[(i - 1) % count] +
+            .18 * noise[(i - 2) % count]),
+  );
+}
 
 /// One set of coordinates for drawing, touch tests and accessibility targets.
 class _Layout {
@@ -13,6 +29,7 @@ class _Layout {
     this.angle,
     this.zoom,
     this.order,
+    this.spacing,
     this.night,
     this.entryCenter,
   );
@@ -24,6 +41,7 @@ class _Layout {
   double get hintTop => (h * .025).clamp(8, 18);
   double get headingBottom => hintTop + hintHeight;
   final List<int>? order;
+  final List<double> spacing;
   final Size size;
   final int count;
   final double angle, zoom;
@@ -44,21 +62,52 @@ class _Layout {
   // Fit the outer arc between the heading and just beyond the bottom edge.
   // Zoom into the deck from the top, reserving room for the card numbers.
   double get wheelTop => headingBottom + math.min(h * .03, 24.0);
-  double get radius => (math.max(0, h - wheelTop) / 2 + side * .06) * zoom;
+  double get _baseRadius => math.max(0, h - wheelTop) / 2 + side * .06;
+  double get radius => _baseRadius * zoom;
   double get length => side * .41 * zoom;
   double get orbit => radius - length / 2;
+  double _hubX(double r) => math.max(w / 2 + side * .46, r + side * .07);
   Offset get hub => Offset(
-    math.max(w / 2 + side * .46, radius + side * .07) + side * .5 * (zoom - 1),
+    _hubX(radius) + side * .5 * (zoom - 1),
     wheelTop + radius + side * .35 * (zoom - 1),
   );
+  Offset get wheelFocus => hub - Offset(orbit, 0);
   late final slots = order != null && order!.length == count
       ? order!
       : List.generate(count, (i) => i);
   late final number = {
     for (final (index, slot) in slots.indexed) slot: index + 1,
   };
-  double direction(int i) =>
-      (angle - (number[i]! - 1) * math.pi * 2 / count) % (2 * math.pi);
+  late final _step = math.pi * 2 / count;
+  // Taper only at the original screen edge. Never change the pattern
+  // while dragging or zooming, even as cards cross the wraparound seam.
+  late final _offsets = _buildOffsets();
+  List<double> _buildOffsets() {
+    final r = _baseRadius;
+    final x = _hubX(r);
+    final track = r - side * .205;
+    final strength = r <= 0
+        ? 0.0
+        : (.987 * side * .41 / (_ratio * _step * r) - 1).clamp(0.0, .34);
+    return List.generate(count, (i) {
+      final start = x + track * math.cos(_startAngle - i * _step);
+      final fade = track <= 0
+          ? 0.0
+          : ((start - w).abs() / (_step * track)).clamp(0.0, 1.0);
+      return spacing[i] * strength * fade;
+    });
+  }
+
+  double direction(int i) {
+    final k = number[i]! - 1;
+    return (angle - (k + _offsets[k]) * _step) % (2 * math.pi);
+  }
+
+  double _halfGap(int i) {
+    final k = number[i]! - 1;
+    return .5 * _step * (1 + _offsets[k] - _offsets[(k - 1) % count]);
+  }
+
   _Pose card(int i) {
     final a = direction(i);
     return (
@@ -77,24 +126,29 @@ class _Layout {
   Offset exposed(int i) {
     final c = card(i);
     return c.center -
-        Offset.fromDirection(c.angle, c.width * .5 - orbit * math.pi / count);
+        Offset.fromDirection(c.angle, c.width * .5 - orbit * _halfGap(i));
   }
 
   // Labels follow the exposed edge, not the center under the next card.
-  double get labelShift =>
-      math.pi / count - math.atan(length / (_ratio * 2 * radius));
+  double labelAngle(int i) =>
+      direction(i) + _halfGap(i) - math.atan(length / (_ratio * 2 * radius));
   Offset labelPoint(int i) =>
-      hub +
-      Offset.fromDirection(direction(i) + labelShift, radius + side * .059);
+      hub + Offset.fromDirection(labelAngle(i), radius + side * .059);
   int? hit(Offset p, Set<int> held) {
     if (zoom > 1.04 &&
         (p - hub).distance > radius &&
         (p - hub).distance < radius + side * .1) {
-      final slot =
-          ((angle + labelShift - (p - hub).direction) * count / (2 * math.pi))
-              .round() %
-          count;
-      return held.contains(slots[slot]) ? null : slots[slot];
+      final a = (p - hub).direction;
+      int? closest;
+      var nearest = double.infinity;
+      for (final i in slots) {
+        final distance = _delta(a - labelAngle(i)).abs();
+        if (distance < nearest) {
+          nearest = distance;
+          closest = i;
+        }
+      }
+      return held.contains(closest) ? null : closest;
     }
     for (final i in visible.reversed) {
       if (held.contains(i)) continue;
@@ -272,7 +326,7 @@ class _TableArt extends CustomPainter {
         final p = l.labelPoint(i);
         c.save();
         c.translate(p.dx, p.dy);
-        c.rotate(theta + l.labelShift + math.pi / 2);
+        c.rotate(l.labelAngle(i) + math.pi / 2);
         label.paint(c, Offset(-label.width / 2, -label.height / 2));
         c.restore();
         label.dispose();
@@ -289,7 +343,6 @@ class _TableArt extends CustomPainter {
         _shuffle(canvas);
       case _Step.cut:
         break;
-      case _Step.help:
       case _Step.draw:
         _wheel(canvas);
     }

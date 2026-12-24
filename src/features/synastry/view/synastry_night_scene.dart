@@ -5,7 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../ui/reading_glass.dart' show frostedGlassBlur;
+import '../../../ui/reading_glass.dart'
+    show frostedGlassBlur, reportPopupGradient;
 import '../../../ui/reading_theme.dart';
 
 part 'synastry_fish.dart';

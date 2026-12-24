@@ -1,7 +1,5 @@
-import 'dart:convert';
 import 'dart:ui' as ui;
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 // Prose sits inside the journal's themed paragraphs. Clear the decorative
@@ -9,6 +7,13 @@ import 'package:material_ui/material_ui.dart';
 const readingProseFace = TextStyle(
   fontFamily: 'JovianSansSC',
   fontFamilyFallback: [],
+  fontFeatures: [],
+);
+
+// Separate family so the medium face cannot change weights elsewhere.
+const _mediumProseFace = TextStyle(
+  fontFamily: 'JovianReadingSC',
+  fontFamilyFallback: ['JovianSansSC'],
   fontFeatures: [],
 );
 
@@ -34,7 +39,7 @@ enum ReadingInk {
 @immutable
 class ReadingLettering {
   const ReadingLettering({
-    this.size,
+    required this.size,
     required this.weight,
     required this.ink,
     this.hue,
@@ -43,8 +48,7 @@ class ReadingLettering {
     this.transparency = 0,
   });
 
-  // A null size retains each method's original typesetting until adjusted.
-  final int? size;
+  final int size;
   final int weight;
   final ReadingInk ink;
   final int? hue;
@@ -53,7 +57,7 @@ class ReadingLettering {
   final int transparency;
   static const minSize = 12;
   static const maxSize = 24;
-  static const weights = ['纤细', '偏细', '常规', '稍粗', '加粗'];
+  static const weights = ['纤细', '偏细', '常规', '稍粗', '中粗', '加粗'];
 
   ReadingLettering copyWith({
     int? size,
@@ -98,8 +102,11 @@ class ReadingLettering {
     final mode = Theme.of(context).brightness;
     final solid = hasCustomTone ? tone(mode).toColor() : ink.color(mode);
     final color = solid.withValues(alpha: (100 - transparency) / 100);
-    // Both Chinese faces ship in one cut. Trim the inside of the stroke for
-    // light weights, and reinforce its edges only for the heavier settings.
+    final fontWeight = switch (weight) {
+      4 => const FontWeight(550),
+      5 => FontWeight.w600,
+      _ => FontWeight.values[weight + 1],
+    };
     final thin = weight < 3;
     final sigma = switch (weight) {
       0 => .55,
@@ -108,14 +115,14 @@ class ReadingLettering {
     };
     return TextStyle(
       fontSize: fontSize,
-      fontWeight: FontWeight.values[weight + 1],
+      fontWeight: fontWeight,
       color: thin ? null : color,
       foreground: thin
           ? (Paint()
               ..color = color
               ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.inner, sigma))
           : null,
-      shadows: weight == 4
+      shadows: weight == 5
           ? [
               for (final dx in [-.14, .14])
                 Shadow(
@@ -126,112 +133,74 @@ class ReadingLettering {
           : null,
     );
   }
-
-  Map<String, Object?> toJson() => {
-    'size': size,
-    'weight': weight,
-    'ink': ink.name,
-    'hue': hue,
-    'saturation': saturation,
-    'lightness': lightness,
-    'transparency': transparency,
-  };
-
-  static ReadingLettering? parse(Object? data) {
-    if (data
-        case {
-          'size': final size,
-          'weight': final int weight,
-          'ink': final String name,
-        }
-        when weight >= 0 &&
-            weight < weights.length &&
-            (size == null ||
-                size is int && size >= minSize && size <= maxSize)) {
-      final ink = ReadingInk.values.where((v) => v.name == name).firstOrNull;
-      if (ink != null) {
-        // Older v1 records contain only size, weight and ink.
-        int? channel(String key, [int max = 100]) {
-          final value = data[key];
-          return value is int && value >= 0 && value <= max ? value : null;
-        }
-
-        return ReadingLettering(
-          size: size as int?,
-          weight: weight,
-          ink: ink,
-          hue: channel('hue', 359),
-          saturation: channel('saturation'),
-          lightness: channel('lightness'),
-          transparency: channel('transparency') ?? 0,
-        );
-      }
-    }
-    return null;
-  }
 }
+
+enum ReadingTextPart { basis, prose, labels }
+
+const readingLabelSize = 17;
 
 typedef ReadingTextSettings = ({
   ReadingLettering basis,
   ReadingLettering prose,
+  ReadingLettering labels,
 });
 
-extension ReadingProseStyle on ReadingTextSettings {
-  TextStyle proseStyle(BuildContext context, {double? fontSize}) =>
-      readingProseFace.merge(prose.style(context, fontSize: fontSize));
+extension ReadingTextStyles on ReadingTextSettings {
+  ReadingLettering forPart(ReadingTextPart part) => switch (part) {
+    ReadingTextPart.basis => basis,
+    ReadingTextPart.prose => prose,
+    ReadingTextPart.labels => labels,
+  };
+
+  TextStyle proseStyle(BuildContext context, {double? fontSize}) {
+    final face = prose.weight == 4 ? _mediumProseFace : readingProseFace;
+    return face.merge(prose.style(context, fontSize: fontSize));
+  }
+
+  // The slider shows the card name size. Preserve the hierarchy of headings,
+  // names and orientations even when the two paragraph styles change.
+  TextStyle labelStyle(BuildContext context, double originalSize) {
+    final delta = labels.size - readingLabelSize;
+    return labels.style(
+      context,
+      fontSize: (originalSize + delta).clamp(12.0, 26.0),
+    );
+  }
 }
 
 const defaultReadingText = (
-  basis: ReadingLettering(weight: 1, ink: ReadingInk.grey),
-  prose: ReadingLettering(weight: 2, ink: ReadingInk.graphite),
+  basis: ReadingLettering(
+    size: 13,
+    weight: 1,
+    ink: ReadingInk.black,
+    transparency: 33,
+  ),
+  // Lightness is stored for light paper and mirrored to 100% in dark mode.
+  prose: ReadingLettering(
+    size: 15,
+    weight: 4,
+    ink: ReadingInk.graphite,
+    hue: 223,
+    saturation: 0,
+    lightness: 0,
+  ),
+  labels: ReadingLettering(
+    size: readingLabelSize,
+    weight: 2,
+    ink: ReadingInk.black,
+  ),
 );
 
+/// One controller per open report. Edits stay in this reading session.
 class ReadingTextController extends ValueNotifier<ReadingTextSettings> {
   ReadingTextController() : super(defaultReadingText);
 
-  static const _key = 'jovian.ui.reading-text.v1';
-  static const _storage = FlutterSecureStorage();
-  bool _changed = false;
-
-  Future<void> restore() async {
-    try {
-      final saved = await _storage.read(key: _key);
-      if (saved == null || _changed) return;
-      if (jsonDecode(saved) case {'basis': final basis, 'prose': final prose}) {
-        value = (
-          basis: ReadingLettering.parse(basis) ?? defaultReadingText.basis,
-          prose: ReadingLettering.parse(prose) ?? defaultReadingText.prose,
-        );
-      }
-    } catch (_) {
-      // Reports also work without device storage.
-    }
-  }
-
-  void preview(ReadingTextSettings settings) {
-    _changed = true;
-    value = settings;
-  }
-
-  Future<void> save() async {
-    if (!_changed) return;
-    try {
-      await _storage.write(
-        key: _key,
-        value: jsonEncode({
-          'basis': value.basis.toJson(),
-          'prose': value.prose.toJson(),
-        }),
-      );
-    } catch (_) {
-      // Keep the adjustment in the current report.
-    }
-  }
-
-  @override
-  void dispose() {
-    _changed = true;
-    super.dispose();
+  void preview(ReadingTextPart part, ReadingLettering choice) {
+    value = (
+      basis: part == ReadingTextPart.basis ? choice : value.basis,
+      prose: part == ReadingTextPart.prose ? choice : value.prose,
+      labels: part == ReadingTextPart.labels ? choice : value.labels,
+    );
   }
 }
 
@@ -242,10 +211,11 @@ class ReadingTextScope extends InheritedNotifier<ReadingTextController> {
     required super.child,
   });
 
+  static ReadingTextSettings? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ReadingTextScope>()
+      ?.notifier
+      ?.value;
+
   static ReadingTextSettings of(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<ReadingTextScope>()
-          ?.notifier
-          ?.value ??
-      defaultReadingText;
+      maybeOf(context) ?? defaultReadingText;
 }

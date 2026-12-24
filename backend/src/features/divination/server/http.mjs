@@ -63,7 +63,7 @@ export function createReadingServer({ tasks, hosts, origins, readPermission }) {
     }
 
     const { url, method } = request;
-    if (url !== '/reading' && url !== '/reading/understand' && !Object.hasOwn(routes, url)) {
+    if (url !== '/reading' && url !== '/reading/understand' && url !== '/reading/coin-guide' && !Object.hasOwn(routes, url)) {
       return send(response, 404, { error: 'not_found' });
     }
     if (method === 'OPTIONS') {
@@ -88,6 +88,11 @@ export function createReadingServer({ tasks, hosts, origins, readPermission }) {
       if (method === 'GET' && url === '/reading') return send(response, 200, tasks.get(token));
       if (method !== 'POST') throw new ReadingTaskError(405, 'method_not_allowed');
       const input = await readJson(request);
+      if (url === '/reading/coin-guide') {
+        if (!access) throw new ModelPermissionError(401);
+        const { identity } = await access();
+        return send(response, 200, tasks.claimCoinGuide(identity, input?.scope));
+      }
       if (url === '/reading') {
         countRequest(request);
         return send(response, 201, tasks.start(input, access ? (await access()).identity : undefined));

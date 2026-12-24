@@ -4,8 +4,10 @@ import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/swipe_back.dart';
 import '../../account/account.dart';
+import '../../fortune/model/fortune_daily_note_archive.dart';
 import '../control/social_controller.dart';
 import '../model/social.dart';
+import 'fortune_status_editor.dart';
 import 'message_activities.dart';
 import 'message_inbox_page.dart';
 import 'social_profile.dart';
@@ -65,6 +67,7 @@ class SocialPage extends StatelessWidget {
         onDetailVisibilityChanged: onDetailVisibilityChanged,
         page: _MessagesHome(
           scope: scope,
+          account: account,
           controller: controller,
           uid: uid,
           followerAlertReads: followerAlertReads,
@@ -210,6 +213,7 @@ class _MessagePageObserver extends NavigatorObserver {
 class _MessagesHome extends StatefulWidget {
   const _MessagesHome({
     required this.scope,
+    required this.account,
     required this.controller,
     required this.uid,
     required this.followerAlertReads,
@@ -219,6 +223,7 @@ class _MessagesHome extends StatefulWidget {
   });
 
   final String scope;
+  final AccountController? account;
   final SocialController? controller;
   final String? uid;
   final Listenable? followerAlertReads;
@@ -335,9 +340,8 @@ class _MessagesHomeState extends State<_MessagesHome> {
       // Keep the same inbox while checking whether an older server supports chat.
       return MessageInboxPage(
         scope: widget.scope,
-        controller: lastSummary?.conversationsEnabled == true
-            ? widget.controller
-            : null,
+        controller: widget.controller,
+        chatEnabled: lastSummary?.conversationsEnabled == true,
         uid: widget.uid,
         followerUnread: notifications?.unread ?? 0,
         loadingNotifications: waiting,
@@ -345,6 +349,11 @@ class _MessagesHomeState extends State<_MessagesHome> {
         openFollowers: _followers,
         openReports: _reports,
         openFindUser: _findUser,
+        openStatus: () => showFortuneStatusEditor(
+          context,
+          FortuneDailyNote.forDate(DateTime.now()),
+          widget.account,
+        ),
         openModeration: notifications?.canModerate == true ? _moderation : null,
         refreshNotifications: _refresh,
         openAccount: widget.openAccount,

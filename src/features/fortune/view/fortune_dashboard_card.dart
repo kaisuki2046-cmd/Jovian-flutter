@@ -46,16 +46,16 @@ class FortuneDashboardCard extends StatelessWidget {
             backgroundColor: background,
             appBar: AppBar(
               title: detailTitle ?? title,
-              backgroundColor: background,
               surfaceTintColor: Colors.transparent,
             ),
             body: SafeArea(
               top: false,
+              bottom: false,
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: jovianPageWidth),
                   child: ListView(
-                    padding: jovianPagePadding,
+                    padding: jovianScrollPadding(context, jovianPagePadding),
                     children: [
                       ReportGlassSurface(
                         translucent: true,

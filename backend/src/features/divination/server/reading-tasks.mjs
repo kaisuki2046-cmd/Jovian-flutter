@@ -118,6 +118,12 @@ export function createReadingTaskService(path, {
   const ownerOf = db.prepare('SELECT owner_key FROM reading_session_owners WHERE token_hash = ?');
   const bindOwner = db.prepare('INSERT INTO reading_session_owners VALUES (?, ?)');
   const deletedOwner = db.prepare('SELECT 1 FROM reading_deleted_owners WHERE owner_key = ?');
+  const claimCoinGuide = db.prepare(`INSERT OR IGNORE INTO reading_coin_guide_seen (owner_key)
+    SELECT ? WHERE NOT EXISTS (SELECT 1 FROM reading_deleted_owners WHERE owner_key = ?)`);
+  const priorManualCast = db.prepare(`SELECT 1 FROM reading_session_owners o
+    JOIN tarot_sessions s ON s.token_hash = o.token_hash WHERE o.owner_key = ?
+    AND json_array_length(s.payload, '$.tosses') > 0
+    AND coalesce(json_extract(s.payload, '$.automatic'), 0) = 0 LIMIT 1`);
   const clearDeletedOwners = db.prepare('DELETE FROM reading_deleted_owners WHERE expires <= ?');
 
   function load(key) {
@@ -512,6 +518,15 @@ export function createReadingTaskService(path, {
 
   return {
     understandQuestion, start, shuffle, cut, pick, toss, numbers, report, followUp,
+    claimCoinGuide(identity, expectedScope) {
+      // A stale dialog must not consume the next signed-in member's tutorial.
+      if (identity?.kind !== 'member' || expectedScope !== 'member:' + identity.id) {
+        throw new ReadingTaskError(401, 'account_session_required');
+      }
+      const owner = readingOwnerKey(identity);
+      const first = claimCoinGuide.run(owner, owner).changes === 1;
+      return { show: first && !priorManualCast.get(owner) };
+    },
     get: (token) => snapshot(load(tokenDigest(token))),
     checkOwner(token, identity) {
       const key = tokenDigest(token);

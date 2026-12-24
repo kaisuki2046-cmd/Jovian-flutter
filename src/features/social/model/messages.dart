@@ -43,6 +43,7 @@ class MessageConversation {
     required this.pinned,
     required this.matchText,
     required this.matchId,
+    this.fortuneStatus,
   });
 
   factory MessageConversation.fromJson(Object? value) {
@@ -58,6 +59,7 @@ class MessageConversation {
       previewKind: _mediaKind(json['previewKind']),
       unread: _count(json['unread']),
       pinned: pinned,
+      fortuneStatus: FortuneStatus.parse(json['fortuneStatus']),
       matchText: _nullableText(json['matchText']),
       matchId: json['matchId'] == null ? null : _count(json['matchId']),
     );
@@ -73,6 +75,7 @@ class MessageConversation {
   final bool pinned;
   final String? matchText;
   final int? matchId;
+  final FortuneStatus? fortuneStatus;
 }
 
 class ConversationMessage {

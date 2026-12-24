@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
-
+import '../../../../ui/system_bars.dart' show jovianScrollPadding;
 import '../../../../ui/jovian_icon.dart';
 import '../../../social/social.dart';
 import '../../auth/control/account_controller.dart';
@@ -106,109 +106,127 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     final version =
         AppUpdateScope.of(context)?.installed?.versionName ?? widget.appVersion;
     return Scaffold(
-      appBar: AppBar(title: const UiText('设置')),
+      appBar: accountToolbar(context, '设置'),
       body: SafeArea(
         top: false,
+        bottom: false,
         child: ListenableBuilder(
           listenable: account,
           builder: (context, _) {
             final session = account.session;
             final guest = session?.kind == AccountKind.guest;
+            final inset = accountPageInset(context);
+            final compact = MediaQuery.sizeOf(context).height < 720;
             return ListView(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 28),
+              padding: jovianScrollPadding(
+                context,
+                EdgeInsets.fromLTRB(inset, compact ? 8 : 18, inset, 26),
+              ),
               children: [
-                if (account.authorizedSession case final member?
-                    when member.kind == AccountKind.member) ...[
-                  AccountEntryCard(
-                    title: '基础个人资料',
-                    icon: Icons.person_outline,
-                    onTap: () => _open(
-                      AccountSection.profile,
-                      () => ProfileEditorPage(account: account, member: member),
-                    ),
-                  ),
-                  const SizedBox(height: 9),
-                ],
-                AccountEntryCard(
-                  title: '账户与安全',
-                  subtitle: '查看登录方式',
-                  icon: Icons.shield_outlined,
-                  onTap: () => _open(
-                    AccountSection.security,
-                    () => AccountSecurityPage(account: account),
-                  ),
-                ),
-                const SizedBox(height: 9),
-                AccountEntryCard(
-                  title: '隐私设置',
-                  subtitle: '管理 AI 数据共享授权',
-                  icon: Icons.privacy_tip_outlined,
-                  onTap: () => _open(
-                    AccountSection.privacy,
-                    () => AccountPrivacyPage(account: account),
-                  ),
-                ),
-                const SizedBox(height: 9),
-                AccountEntryCard(
-                  title: '协议与政策',
-                  subtitle: '查看现行版本和确认记录',
-                  icon: Icons.description_outlined,
-                  onTap: () => _open(
-                    AccountSection.agreements,
-                    () => AccountAgreementsPage(account: account),
-                  ),
-                ),
-                if (widget.onThemeModeChanged != null) ...[
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-                    child: Semantics(
-                      header: true,
-                      child: UiText(
-                        '偏好设置',
-                        style: Theme.of(context).textTheme.titleSmall,
+                AccountEntryGroup(
+                  title: '账户与资料',
+                  children: [
+                    if (account.authorizedSession case final member?
+                        when member.kind == AccountKind.member)
+                      AccountEntryCard(
+                        title: '基础个人资料',
+                        icon: Icons.person_outline,
+                        color: const Color(0xff7094d1),
+                        onTap: () => _open(
+                          AccountSection.profile,
+                          () => ProfileEditorPage(
+                            account: account,
+                            member: member,
+                          ),
+                        ),
+                      ),
+                    AccountEntryCard(
+                      title: '账户与安全',
+                      subtitle: '查看登录方式',
+                      icon: Icons.shield_outlined,
+                      color: const Color(0xff558bec),
+                      onTap: () => _open(
+                        AccountSection.security,
+                        () => AccountSecurityPage(account: account),
                       ),
                     ),
-                  ),
-                  AccountEntryCard(
-                    title: '外观模式',
-                    subtitle: _modeLabel(_themeMode),
-                    icon: Icons.tonality_outlined,
-                    onTap: _openAppearance,
-                  ),
-                  const SizedBox(height: 9),
-                  AccountEntryCard(
-                    title: '语言',
-                    subtitle: context.uiLanguage.displayName,
-                    icon: Icons.language_outlined,
-                    onTap: () =>
-                        _open(AccountSection.language, LanguagePage.new),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                AccountEntryCard(
-                  title: '关于木星环',
-                  subtitle: version.trim().isEmpty
-                      ? '查看版本信息'
-                      : '${context.uiLabel('版本')} $version',
-                  icon: Icons.info_outline,
-                  onTap: () => _open(
-                    AccountSection.about,
-                    () => AccountAboutPage(
-                      account: account,
-                      fallbackVersion: widget.appVersion,
+                    AccountEntryCard(
+                      title: '隐私设置',
+                      subtitle: '管理 AI 数据共享授权',
+                      icon: Icons.lock_outline,
+                      color: const Color(0xff32ac97),
+                      onTap: () => _open(
+                        AccountSection.privacy,
+                        () => AccountPrivacyPage(account: account),
+                      ),
                     ),
-                  ),
+                    AccountEntryCard(
+                      title: '协议与政策',
+                      subtitle: '查看现行版本和确认记录',
+                      icon: Icons.description_outlined,
+                      color: const Color(0xff9271e1),
+                      onTap: () => _open(
+                        AccountSection.agreements,
+                        () => AccountAgreementsPage(account: account),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: compact ? 14 : 22),
+                AccountEntryGroup(
+                  title: widget.onThemeModeChanged != null ? '偏好设置' : null,
+                  children: [
+                    if (widget.onThemeModeChanged != null) ...[
+                      AccountEntryCard(
+                        title: '外观模式',
+                        subtitle: _modeLabel(_themeMode),
+                        icon: Icons.tonality_outlined,
+                        color: const Color(0xffe881a3),
+                        onTap: _openAppearance,
+                      ),
+                      AccountEntryCard(
+                        title: '语言',
+                        subtitle: context.uiLanguage.displayName,
+                        icon: Icons.language_outlined,
+                        color: const Color(0xff5d94db),
+                        onTap: () =>
+                            _open(AccountSection.language, LanguagePage.new),
+                      ),
+                    ],
+                    AccountEntryCard(
+                      title: '关于木星环',
+                      subtitle: version.trim().isEmpty
+                          ? '查看版本信息'
+                          : '${context.uiLabel('版本')} $version',
+                      icon: Icons.info_outline,
+                      color: const Color(0xffd79d49),
+                      onTap: () => _open(
+                        AccountSection.about,
+                        () => AccountAboutPage(
+                          account: account,
+                          fallbackVersion: widget.appVersion,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 if (account.notice case final message?) ...[
                   const SizedBox(height: 12),
                   Semantics(liveRegion: true, child: UiText(message)),
                 ],
                 if (session != null) ...[
-                  const SizedBox(height: 20),
-                  OutlinedButton(
-                    onPressed: account.busy ? null : _exit,
-                    child: UiText(guest ? '结束游客体验' : '退出登录'),
+                  SizedBox(height: compact ? 14 : 20),
+                  AccountPanel(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: accountSecondaryColor(context),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: account.busy ? null : _exit,
+                      icon: const JovianIcon(Icons.logout_rounded, size: 19),
+                      label: UiText(guest ? '结束游客体验' : '退出登录'),
+                    ),
                   ),
                 ],
               ],
@@ -256,43 +274,48 @@ class AccountPrivacyPage extends StatelessWidget {
       ];
       final entries = [
         if (member != null) ...[
-          AccountEntryCard(
-            title: '个人信息权利',
-            icon: Icons.assignment_ind_outlined,
-            onTap: () => AccountSectionLinks.openPage(
-              context,
-              AccountSection.privacyRights,
-              () => PrivacyRightsPage(account: account, owner: member.id),
-            ),
-          ),
-          const SizedBox(height: 9),
-          AccountEntryCard(
-            title: '预览他人可见内容',
-            icon: Icons.visibility_outlined,
-            onTap: () => AccountSectionLinks.openPage(
-              context,
-              AccountSection.profilePreview,
-              () => ProfilePreviewPage(account: account, owner: member.id),
-            ),
-          ),
-          AccountEntryCard(
-            title: '社交隐私',
-            icon: Icons.manage_accounts_outlined,
-            onTap: () => AccountSectionLinks.openPage(
-              context,
-              AccountSection.socialPrivacy,
-              () => SocialPrivacyPage(
-                controller: SocialController.forMember(account, member.id),
+          AccountEntryGroup(
+            children: [
+              AccountEntryCard(
+                title: '个人信息权利',
+                icon: Icons.assignment_ind_outlined,
+                color: const Color(0xff558bec),
+                onTap: () => AccountSectionLinks.openPage(
+                  context,
+                  AccountSection.privacyRights,
+                  () => PrivacyRightsPage(account: account, owner: member.id),
+                ),
               ),
-            ),
+              AccountEntryCard(
+                title: '预览他人可见内容',
+                icon: Icons.visibility_outlined,
+                color: const Color(0xff32ac97),
+                onTap: () => AccountSectionLinks.openPage(
+                  context,
+                  AccountSection.profilePreview,
+                  () => ProfilePreviewPage(account: account, owner: member.id),
+                ),
+              ),
+              AccountEntryCard(
+                title: '社交隐私',
+                icon: Icons.manage_accounts_outlined,
+                color: const Color(0xff9271e1),
+                onTap: () => AccountSectionLinks.openPage(
+                  context,
+                  AccountSection.socialPrivacy,
+                  () => SocialPrivacyPage(
+                    controller: SocialController.forMember(account, member.id),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
         ],
         if (account.session == null || account.sessionChanging)
           const UiText('登录或进入游客体验后可查看和管理授权。')
         else if (account.catalog != null && account.agreementState != null)
-          Card(
-            margin: EdgeInsets.zero,
+          AccountPanel(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: AccountPermissions(account: account),
@@ -315,15 +338,22 @@ class AccountPrivacyPage extends StatelessWidget {
         );
       }
       return Scaffold(
-        appBar: AppBar(title: UiText(onlyAiPermissions ? 'AI 数据共享授权' : '隐私设置')),
+        appBar: accountToolbar(
+          context,
+          onlyAiPermissions ? 'AI 数据共享授权' : '隐私设置',
+        ),
         body: SafeArea(
           top: false,
+          bottom: false,
           child: Column(
             children: [
               ...status,
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: jovianScrollPadding(
+                    context,
+                    const EdgeInsets.all(16),
+                  ),
                   children: entries,
                 ),
               ),
@@ -357,14 +387,14 @@ class AccountAboutPage extends StatelessWidget {
       _ => null,
     };
     return Scaffold(
-      appBar: AppBar(title: const UiText('关于木星环')),
+      appBar: accountToolbar(context, '关于木星环'),
       body: SafeArea(
         top: false,
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: jovianScrollPadding(context, const EdgeInsets.all(16)),
           children: [
-            Card(
-              margin: EdgeInsets.zero,
+            AccountPanel(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -418,13 +448,16 @@ class AccountAboutPage extends StatelessWidget {
                   AgreementDirectory(catalog: account.catalog),
             ),
             const SizedBox(height: 12),
-            AccountEntryCard(
-              title: '协议与政策',
-              icon: Icons.description_outlined,
-              onTap: () => AccountSectionLinks.openPage(
-                context,
-                AccountSection.agreements,
-                () => AccountAgreementsPage(account: account),
+            AccountPanel(
+              child: AccountEntryCard(
+                title: '协议与政策',
+                icon: Icons.description_outlined,
+                color: const Color(0xff9271e1),
+                onTap: () => AccountSectionLinks.openPage(
+                  context,
+                  AccountSection.agreements,
+                  () => AccountAgreementsPage(account: account),
+                ),
               ),
             ),
           ],

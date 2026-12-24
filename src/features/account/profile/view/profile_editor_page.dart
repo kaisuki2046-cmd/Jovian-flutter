@@ -9,6 +9,7 @@ import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../../reading-profile/control/reading_profile_controller.dart';
 import '../../reading-profile/view/reading_profile_panel.dart';
+import '../../view/account_entry_card.dart';
 import '../../view/account_section_links.dart';
 
 class ProfileEditorPage extends StatefulWidget {
@@ -198,9 +199,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         if (!didPop) unawaited(_confirmLeave());
       },
       child: Scaffold(
-        appBar: AppBar(title: UiText(widget.privacy ? '隐私设置' : '基础个人资料')),
+        appBar: accountToolbar(context, widget.privacy ? '隐私设置' : '基础个人资料'),
         body: SafeArea(
           top: false,
+          bottom: false,
           child: !_current
               ? const Padding(
                   padding: jovianPagePadding,
@@ -211,9 +213,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                     ...widget.status,
                     Expanded(
                       child: ListView(
-                        padding: widget.privacy
-                            ? const EdgeInsets.all(16)
-                            : jovianPagePadding,
+                        padding: jovianScrollPadding(
+                          context,
+                          widget.privacy
+                              ? const EdgeInsets.all(16)
+                              : jovianPagePadding,
+                        ),
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
@@ -243,7 +248,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                               ),
                             ),
                           ],
-                          Card(
+                          AccountPanel(
                             child: Column(
                               children: [
                                 SwitchListTile(

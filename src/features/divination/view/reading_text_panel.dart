@@ -25,22 +25,19 @@ class ReadingTextButton extends StatelessWidget {
         'Aa',
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w500),
       ),
-      onPressed: () async {
-        await showModalBottomSheet<void>(
-          context: context,
-          useSafeArea: true,
-          isScrollControlled: true,
-          backgroundColor: paper,
-          barrierColor: Colors.black.withValues(alpha: .25),
-          constraints: const BoxConstraints(maxWidth: 500),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          builder: (_) =>
-              _ReadingTextPanel(controller: controller, typeface: typeface),
-        );
-        await controller.save();
-      },
+      onPressed: () => showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: paper,
+        barrierColor: Colors.black.withValues(alpha: .25),
+        constraints: const BoxConstraints(maxWidth: 500),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (_) =>
+            _ReadingTextPanel(controller: controller, typeface: typeface),
+      ),
     );
   }
 }
@@ -56,7 +53,7 @@ class _ReadingTextPanel extends StatefulWidget {
 }
 
 class _ReadingTextPanelState extends State<_ReadingTextPanel> {
-  bool _basis = true;
+  ReadingTextPart _part = ReadingTextPart.basis;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +90,10 @@ class _ReadingTextPanelState extends State<_ReadingTextPanel> {
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
                     child: TextButton(
-                      onPressed: () => controller.preview(defaultReadingText),
+                      onPressed: () => controller.preview(
+                        _part,
+                        defaultReadingText.forPart(_part),
+                      ),
                       style: TextButton.styleFrom(
                         foregroundColor: JournalPaper.secondary(
                           theme.brightness,
@@ -120,36 +120,41 @@ class _ReadingTextPanelState extends State<_ReadingTextPanel> {
                 padding: const EdgeInsets.all(3),
                 child: Row(
                   children: [
-                    for (final (basis, label) in [
-                      (true, tarot ? '牌面依据' : '卦象依据'),
-                      (false, '白话解读'),
+                    for (final (part, label) in [
+                      (ReadingTextPart.basis, tarot ? '牌面依据' : '卦象依据'),
+                      (ReadingTextPart.prose, '白话解读'),
+                      (ReadingTextPart.labels, '标题与标注'),
                     ])
                       Expanded(
                         child: Semantics(
-                          selected: basis == _basis,
+                          selected: part == _part,
                           child: TextButton(
-                            key: ValueKey(
-                              basis ? 'reading-basis' : 'reading-prose',
-                            ),
-                            onPressed: () => setState(() => _basis = basis),
+                            key: ValueKey('reading-${part.name}'),
+                            onPressed: () => setState(() => _part = part),
                             style:
                                 TextButton.styleFrom(
                                   minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(13),
                                   ),
-                                  backgroundColor: basis == _basis
+                                  backgroundColor: part == _part
                                       ? (theme.brightness == Brightness.dark
                                             ? const Color(0xff424650)
                                             : Colors.white)
                                       : Colors.transparent,
-                                  foregroundColor: basis == _basis ? tint : ink,
+                                  foregroundColor: part == _part ? tint : ink,
                                 ).copyWith(
                                   backgroundBuilder: (_, _, child) => child!,
                                 ),
-                            child: UiText(label, textAlign: TextAlign.center),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: UiText(label, textAlign: TextAlign.center),
+                            ),
                           ),
                         ),
                       ),
@@ -162,16 +167,14 @@ class _ReadingTextPanelState extends State<_ReadingTextPanel> {
               builder: (context, settings, _) {
                 final basis = settings.basis;
                 final prose = settings.prose;
-                final selected = _basis ? basis : prose;
+                final selected = settings.forPart(_part);
                 final tone = selected.tone(theme.brightness);
                 final solid = tone.toColor();
                 String percent(int n) => '$n%';
-                final basisSize = basis.size?.toDouble() ?? face.basisSize;
-                final proseSize = prose.size?.toDouble() ?? face.basisSize + 1;
-                void update(ReadingLettering choice) => controller.preview((
-                  basis: _basis ? choice : basis,
-                  prose: _basis ? prose : choice,
-                ));
+                final basisSize = basis.size.toDouble();
+                final proseSize = prose.size.toDouble();
+                void update(ReadingLettering choice) =>
+                    controller.preview(_part, choice);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -181,7 +184,9 @@ class _ReadingTextPanelState extends State<_ReadingTextPanel> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           UiText(
-                            '示例',
+                            _part == ReadingTextPart.labels
+                                ? (tarot ? '字号以牌名为准' : '字号以卦名为准')
+                                : '正文示例',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: JournalPaper.secondary(theme.brightness),
                             ),
@@ -190,29 +195,48 @@ class _ReadingTextPanelState extends State<_ReadingTextPanel> {
                           Text.rich(
                             key: const ValueKey('reading-type-preview'),
                             TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: tarot ? '现状 · 星币二逆位。' : '本卦雷天大壮。',
-                                  style: basis.style(
-                                    context,
-                                    fontSize: basisSize,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: tarot
-                                      ? '事情有点多，可以先挑一件最要紧的来做。'
-                                      : '眼下有推进的机会，先确认彼此的节奏。',
-                                  style: settings.proseStyle(
-                                    context,
-                                    fontSize: proseSize,
-                                  ),
-                                ),
-                              ],
+                              children: _part == ReadingTextPart.labels
+                                  ? [
+                                      TextSpan(
+                                        text: tarot ? '现状   ' : '本卦   ',
+                                        style: settings.labelStyle(context, 19),
+                                      ),
+                                      TextSpan(
+                                        text: tarot ? '宝剑王牌  ' : '雷天大壮  ',
+                                        style: settings.labelStyle(context, 17),
+                                      ),
+                                      TextSpan(
+                                        text: tarot ? '正位' : '上震 · 下乾',
+                                        style: settings.labelStyle(context, 14),
+                                      ),
+                                    ]
+                                  : [
+                                      TextSpan(
+                                        text: tarot ? '现状 · 星币二逆位。' : '本卦雷天大壮。',
+                                        style: basis.style(
+                                          context,
+                                          fontSize: basisSize,
+                                        ),
+                                      ),
+                                      TextSpan(
+                                        text: tarot
+                                            ? '事情有点多，可以先挑一件最要紧的来做。'
+                                            : '眼下有推进的机会，先确认彼此的节奏。',
+                                        style: settings.proseStyle(
+                                          context,
+                                          fontSize: proseSize,
+                                        ),
+                                      ),
+                                    ],
                             ),
-                            style: face.face.copyWith(
-                              height: 1.72,
-                              letterSpacing: face.tracking,
-                            ),
+                            style:
+                                (_part == ReadingTextPart.labels
+                                        ? face.caption
+                                        : face.face)
+                                    .copyWith(
+                                      height: 1.72,
+                                      letterSpacing: face.tracking,
+                                    ),
                           ),
                         ],
                       ),
@@ -221,7 +245,7 @@ class _ReadingTextPanelState extends State<_ReadingTextPanel> {
                     const SizedBox(height: 6),
                     _Adjustment(
                       label: '字号',
-                      value: (_basis ? basisSize : proseSize).round(),
+                      value: selected.size,
                       min: ReadingLettering.minSize,
                       max: ReadingLettering.maxSize,
                       caption: (n) => '$n',

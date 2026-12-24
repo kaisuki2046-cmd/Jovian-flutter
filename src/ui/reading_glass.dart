@@ -5,6 +5,23 @@ import 'package:material_ui/material_ui.dart';
 // Let real colours and soft silhouettes from the content remain visible.
 final frostedGlassBlur = ImageFilter.blur(sigmaX: 7, sigmaY: 7);
 
+const reportPopupBarrier = Color(0x59110e2b);
+const reportPopupShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(24)),
+  side: BorderSide(color: Color(0xbafff5e6), width: 1.2),
+);
+const reportPopupGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [
+    Color(0x8027204a),
+    Color(0x38efedff),
+    Color(0x46fff8ff),
+    Color(0x38d0c8ff),
+  ],
+  stops: [0, .16, .65, 1],
+);
+
 // A tone adjustment on the real, blurred backdrop gives white pages a
 // visible glass silhouette without painting an opaque grey panel.
 // Brighter pixels lose more light; coloured or dark imagery stays visible.

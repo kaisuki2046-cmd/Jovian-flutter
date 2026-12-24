@@ -1,13 +1,50 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../src/features/account/history/model/personal_report_data.dart';
 import '../src/features/account/history/view/personal_report_page.dart';
 import '../src/ui/report_glass_surface.dart';
 import '../src/ui/theme.dart';
 
 void main() {
+  test('神煞封面按命中柱数取前三，单柱去重，同数沿用首次出现顺序', () {
+    List<String> featured(Map<String, List<String>> pillars) {
+      final row = {
+        'shenSha': {
+          for (final entry in pillars.entries)
+            entry.key: [
+              for (final name in entry.value) {'name': name},
+            ],
+        },
+      };
+      return PersonalReportData.fromSnapshot({
+        'version': 1,
+        'bazi': {
+          'rawResult': [row],
+        },
+      }, origin: PersonalReportOrigin.archive)!.featuredShenSha;
+    }
+
+    expect(featured({}), isEmpty);
+    expect(
+      featured({
+        'day': ['华盖', '华盖', '驿马'],
+      }),
+      ['华盖', '驿马'],
+    );
+    expect(
+      featured({
+        'year': ['桃花', '桃花', '文昌贵人', '驿马', '华盖'],
+        'month': ['华盖', '驿马'],
+        'hour': ['华盖'],
+      }),
+      ['华盖', '驿马', '桃花'],
+    );
+  });
+
   testWidgets('神煞中心留空，外圈缓慢绕行并保持正向，点按中央可进详情', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: PersonalReportPage(account: null)),
@@ -27,7 +64,7 @@ void main() {
       findsNothing,
     );
     final center = tester.getCenter(orbit);
-    expect(tester.getSize(orbit).width, 192);
+    expect(tester.getSize(orbit).width, 140);
     expect(charms, findsNWidgets(5));
     final canopy = find.descendant(
       of: charms.first,
@@ -57,6 +94,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('桃花'), findsOneWidget);
+    expect(find.text('文昌贵人'), findsOneWidget);
+    expect(find.text('华盖'), findsOneWidget);
     expect(find.text('年柱 · 时柱'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -123,32 +162,55 @@ void main() {
       );
       final names = find.byKey(const ValueKey('personal-report-shensha-cover'));
       final list = tester.getRect(names);
-      expect(orbit.left - list.right, closeTo(10, .01));
+      final artwork = tester.getRect(
+        find.byKey(const ValueKey('personal-report-sun-symbol')),
+      );
+      expect(orbit.width, closeTo(artwork.width * .875, .01));
+      expect(orbit.center.dx, closeTo(artwork.center.dx, .01));
+      expect(orbit.left, greaterThan(list.right));
       expect(orbit.center.dy, closeTo(list.center.dy, .01));
       expect(orbit.right, lessThan(shenSha.right));
-      expect(orbit.width, greaterThan(155));
       final labels = find.descendant(of: names, matching: find.byType(Text));
       expect(tester.widgetList<Text>(labels).map((label) => label.data), [
         '桃花',
-        '驿马',
-        '文昌贵人',
         '天乙贵人',
-        '华盖',
+        '驿马',
       ]);
       final godLabel = find.text('比肩').first;
       final godFont = DefaultTextStyle.of(
         tester.element(godLabel),
       ).style.fontSize;
-      for (final label in labels.evaluate()) {
+      final roundDot = find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+      );
+      final markers = find.descendant(of: names, matching: roundDot);
+      expect(markers, findsNWidgets(3));
+      final dotX = tester.getRect(markers.first).left;
+      final labelX = tester.getRect(labels.first).left;
+      final markerColors = <Color?>{};
+      for (final (i, label) in labels.evaluate().indexed) {
         expect(DefaultTextStyle.of(label).style.fontSize, godFont);
-        expect(
-          tester.getCenter(find.byWidget(label.widget)).dx,
-          closeTo(list.center.dx, .01),
-        );
+        final text = tester.getRect(find.byWidget(label.widget));
+        final dot = tester.getRect(markers.at(i));
+        expect(dot.size, const Size.square(7));
+        expect(dot.left, closeTo(dotX, .01));
+        expect(text.left, closeTo(labelX, .01));
+        expect(text.left - dot.right, closeTo(6, .01));
+        expect(dot.center.dy, closeTo(text.center.dy, .01));
+        final box = tester.widget<DecoratedBox>(markers.at(i));
+        markerColors.add((box.decoration as BoxDecoration).color);
       }
+      expect(markerColors, hasLength(3));
+      expect(
+        (dotX + tester.getRect(labels.at(1)).right) / 2,
+        closeTo(list.center.dx, .01),
+      );
       final lines = find.descendant(of: names, matching: find.byType(Divider));
-      expect(lines, findsNWidgets(4));
-      for (var i = 0; i < 4; i++) {
+      expect(lines, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
         expect(tester.getCenter(lines.at(i)).dx, closeTo(list.center.dx, .01));
       }
       expect(tester.getSize(lines.first).width, lessThanOrEqualTo(96));
@@ -221,9 +283,6 @@ void main() {
         expect(tester.getSize(text).height, lessThan(23));
       }
       expect(tester.getRect(sign).left - tester.getRect(sun).right, 12);
-      final artwork = tester.getRect(
-        find.byKey(const ValueKey('personal-report-sun-symbol')),
-      );
       expect(artwork.left, greaterThan(tester.getRect(sign).right));
       expect(artwork.width, greaterThan(110));
       final zodiacCard = find.byKey(
@@ -257,15 +316,7 @@ void main() {
         closeTo(godY('食神') - godY('比肩'), 1),
       );
       expect(bottomY - middleY, closeTo(godY('劫财') - godY('食神'), 1));
-      final dots = find.descendant(
-        of: find.byKey(const ValueKey(('personal-report-summary', '星座'))),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is DecoratedBox &&
-              widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-        ),
-      );
+      final dots = find.descendant(of: zodiacCard, matching: roundDot);
       expect(dots, findsNWidgets(3));
       final dotColors = <Color?>{};
       for (final (i, label) in ['太阳', '上升', '月亮'].indexed) {
@@ -290,18 +341,38 @@ void main() {
       final thumb = find.byKey(const ValueKey('personal-report-topic-thumb'));
       final face =
           tester.widget<DecoratedBox>(thumb).decoration as ShapeDecoration;
-      final selection = ReportSwitchStyle(theme.colorScheme);
-      expect(face.color, selection.selectedFill);
-      expect(face.shape, isA<StadiumBorder>());
+      final dark = mode == Brightness.dark;
+      expect(
+        face.color,
+        dark ? theme.colorScheme.primary : const Color(0xffe8e8e8),
+      );
+      final outline = (face.shape as StadiumBorder).side;
+      expect(outline.width, lessThanOrEqualTo(1));
+      if (!dark) expect(outline.color.a, lessThan(.08));
       expect(
         tester.widget<Text>(find.text('综述').first).style!.color,
-        selection.selectedInk,
+        dark ? theme.colorScheme.onPrimary : const Color(0xff3d3d3d),
       );
       final overview = surface(find.text('我的命盘综述'));
       final character = surface(find.text('我的性格内核'));
       expect(strip.top - summary('神煞').bottom, closeTo(26, .01));
       expect(overview.top - strip.bottom, closeTo(16, .01));
       expect(character.top - overview.bottom, closeTo(10, .01));
+      await tester.ensureVisible(thumb);
+      await tester.pumpAndSettle();
+      final focus = FocusManager.instance;
+      final previousStrategy = focus.highlightStrategy;
+      addTearDown(() => focus.highlightStrategy = previousStrategy);
+      focus.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      await tester.tap(find.text('综述').first, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      final focused =
+          tester.widget<DecoratedBox>(thumb).decoration as ShapeDecoration;
+      expect(focused.color, face.color);
+      final focusSide = (focused.shape as StadiumBorder).side;
+      expect(focusSide.style, BorderStyle.solid);
+      expect(focusSide.width, lessThanOrEqualTo(1));
+      expect(focusSide.color.a, lessThanOrEqualTo(.15));
       final reader = find.byKey(
         const ValueKey('personal-report-chapter-reader'),
       );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/frosted_glass.dart';
+import '../../../ui/glyph_style.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/theme.dart';
@@ -13,12 +14,12 @@ import '../model/social.dart';
 import 'message_activities.dart';
 import 'message_code_page.dart';
 import 'message_components.dart';
+import 'message_contacts_drawer.dart';
 import 'message_customization_page.dart';
 import 'message_design.dart';
 import 'message_discovery_page.dart';
 import 'message_notices.dart';
 import 'message_service_views.dart';
-import 'message_stories.dart';
 import 'message_thread_page.dart';
 
 class MessageInboxPage extends StatefulWidget {
@@ -26,6 +27,7 @@ class MessageInboxPage extends StatefulWidget {
     super.key,
     required this.scope,
     this.controller,
+    this.chatEnabled = true,
     this.uid,
     this.followerUnread = 0,
     this.loadingNotifications = false,
@@ -33,6 +35,7 @@ class MessageInboxPage extends StatefulWidget {
     required this.openFollowers,
     required this.openReports,
     required this.openFindUser,
+    required this.openStatus,
     required this.refreshNotifications,
     this.openAccount,
     this.openModeration,
@@ -41,6 +44,8 @@ class MessageInboxPage extends StatefulWidget {
 
   final String scope;
   final SocialController? controller;
+  final bool chatEnabled;
+  SocialController? get chat => chatEnabled ? controller : null;
   final String? uid;
   final int followerUnread;
   final bool loadingNotifications;
@@ -48,6 +53,7 @@ class MessageInboxPage extends StatefulWidget {
   final VoidCallback openFollowers;
   final VoidCallback openReports;
   final VoidCallback openFindUser;
+  final VoidCallback openStatus;
   final VoidCallback refreshNotifications;
   final VoidCallback? openAccount;
   final VoidCallback? openModeration;
@@ -76,7 +82,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   @override
   void didUpdateWidget(covariant MessageInboxPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller?.memberId != widget.controller?.memberId) {
+    if (oldWidget.chat?.memberId != widget.chat?.memberId) {
       _bindInbox();
       if (_visible) unawaited(_inbox?.load());
     }
@@ -84,7 +90,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
 
   void _bindInbox() {
     _inbox?.dispose();
-    _inbox = widget.controller?.conversations(unreadOnly: _unreadOnly);
+    _inbox = widget.chat?.conversations(unreadOnly: _unreadOnly);
   }
 
   @override
@@ -99,7 +105,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
       _poll = Timer.periodic(const Duration(seconds: 12), (_) {
         if (!_opening &&
             !_viewingMore &&
-            widget.controller?.isCurrentMember == true) {
+            widget.chat?.isCurrentMember == true) {
           unawaited(_inbox?.load());
         }
       });
@@ -133,7 +139,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   Future<void> _showChat(MessageConversation thread) async {
     final MessageHistory? history = _workspace.isDemo(thread.id)
         ? _workspace
-        : widget.controller;
+        : widget.chat;
     if (history == null || !history.isCurrentMember) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -168,7 +174,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
       MaterialPageRoute(
         builder: (_) => MessageDiscoveryPage(
           workspace: _workspace,
-          controller: widget.controller,
+          controller: widget.chat,
           mode: mode,
           openAccount: widget.openAccount,
         ),
@@ -181,7 +187,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
       MaterialPageRoute(
         builder: (_) => MessageCodePage(
           workspace: _workspace,
-          controller: widget.controller,
+          controller: widget.chat,
           uid: widget.uid,
         ),
       ),
@@ -196,39 +202,13 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
           workspace: _workspace,
           channel: channel,
           followers: widget.openFollowers,
+          reports: widget.openReports,
+          moderation: widget.openModeration,
           onOrder: () => openMessageCoupons(context, _workspace),
         ),
       ),
     );
   });
-
-  Future<void> _activity({MessageActivity? activity}) async {
-    final invite = await (activity == null
-        ? showMessageActivities(context, _workspace)
-        : openMessageActivity(context, _workspace, activity));
-    if (!mounted || invite == null) return;
-    final thread = await showDialog<MessageConversation>(
-      context: context,
-      useRootNavigator: false,
-      builder: (context) => SimpleDialog(
-        title: const UiText('选择演示聊天'),
-        children: [
-          for (final thread in _workspace.conversations())
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, thread),
-              child: Text(thread.title ?? ''),
-            ),
-        ],
-      ),
-    );
-    if (!mounted || thread == null) return;
-    await _workspace.sendMessage(
-      thread.id,
-      body: invite,
-      nonce: newMessageNonce(),
-    );
-    if (mounted) await _openChat(thread);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +217,13 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
         jovianTabToolbarActionMetrics(context);
     return Scaffold(
       key: _scaffold,
-      drawer: _drawer(),
+      drawer: MessageContactsDrawer(
+        workspace: _workspace,
+        controller: widget.controller,
+        chatEnabled: widget.chatEnabled,
+        onFind: widget.openFindUser,
+        onChat: _openChat,
+      ),
       appBar: jovianTabToolbar(
         context,
         label: '消息',
@@ -249,9 +235,9 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               SizedBox(
                 width: actionWidth,
                 child: IconButton(
-                  tooltip: context.uiLabel('消息菜单'),
+                  tooltip: context.uiLabel('通讯录'),
                   onPressed: () => _scaffold.currentState?.openDrawer(),
-                  icon: JovianIcon(Icons.segment_rounded, size: iconSize),
+                  icon: JovianIcon(Icons.people_outline, size: iconSize),
                 ),
               ),
               SizedBox(
@@ -283,7 +269,24 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                 borderRadius: const BorderRadius.all(Radius.circular(999)),
                 child: SizedBox.square(
                   dimension: iconSize + 9,
-                  child: JovianIcon(Icons.add_box_outlined, size: iconSize),
+                  child: Center(
+                    child: Container(
+                      width: iconSize * .84,
+                      height: iconSize * .84,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: jovianGlyphColor(Theme.of(context).brightness),
+                          width: iconSize * .075,
+                        ),
+                        borderRadius: BorderRadius.circular(iconSize * .29),
+                      ),
+                      child: JovianIcon(
+                        Icons.add_rounded,
+                        size: iconSize * .68,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               padding: EdgeInsets.zero,
@@ -291,6 +294,15 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               offset: const Offset(0, 4),
               color: Colors.transparent,
               surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: _menuRadius,
+                side: BorderSide(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: .12),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
               shadowColor: Colors.transparent,
               elevation: 0,
               menuPadding: EdgeInsets.zero,
@@ -307,6 +319,11 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                       '添加好友',
                       Icons.person_add_alt_outlined,
                       () => _discover(MessageDiscoveryMode.friend),
+                    ),
+                    _menuItem(
+                      '发动态',
+                      Icons.add_comment_outlined,
+                      widget.openStatus,
                     ),
                     _menuItem('扫一扫', Icons.qr_code_scanner_rounded, _scan),
                     _menuItem(
@@ -355,7 +372,6 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
                       child: const UiText('重试'),
                     ),
                   ),
-                if (!_unreadOnly) MessageStoryStrip(workspace: _workspace),
                 if (!_unreadOnly ||
                     _workspace.hasNotice(MessageNoticeChannel.activity) ||
                     widget.followerUnread > 0)
@@ -409,6 +425,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     thread: thread,
     onTap: () => _openChat(thread),
     streak: _workspace.streak(thread.id),
+    status: thread.fortuneStatus ?? _workspace.demoStatus(thread.id),
   );
 
   Widget _noticeRow(MessageNoticeChannel channel, {int count = 0}) {
@@ -493,208 +510,6 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     );
   }
 
-  Widget _drawer() => Drawer(
-    width: MessageLayout.of(context).px(459),
-    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-    surfaceTintColor: Colors.transparent,
-    child: Builder(
-      builder: (drawer) {
-        final layout = MessageLayout.of(drawer);
-        final theme = Theme.of(drawer);
-        final ink = theme.brightness == Brightness.dark
-            ? theme.colorScheme.onSurface
-            : messageInk;
-        void open(VoidCallback action) {
-          Navigator.pop(drawer);
-          action();
-        }
-
-        Widget link(
-          String label,
-          IconData icon,
-          VoidCallback action,
-          int tone, {
-          double avatar = 40,
-        }) => MessageActionTile(
-          label,
-          icon,
-          () => open(action),
-          tone: tone,
-          foregroundColor: ink,
-          avatarSize: layout.px(avatar),
-          labelSize: layout.px(18),
-        );
-        return SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 20),
-            children: [
-              MessageSectionHeading(
-                '消息菜单',
-                color: ink,
-                action: IconButton(
-                  tooltip: context.uiLabel('消息设置'),
-                  onPressed: () =>
-                      open(() => openMessageCustomization(context, _workspace)),
-                  icon: const JovianIcon(Icons.settings_outlined),
-                ),
-              ),
-              if (widget.openAccount != null)
-                ListTile(
-                  leading: const JovianIcon(Icons.person_outline),
-                  title: const UiText('前往登录'),
-                  onTap: () => open(widget.openAccount!),
-                ),
-              MessageActionGrid(
-                rowHeight: layout.px(119),
-                children: [
-                  link('扫一扫', Icons.qr_code_scanner, _scan, 1),
-                  link(
-                    '体验出行码',
-                    Icons.qr_code_2_rounded,
-                    () => openMessageTransitCode(context),
-                    2,
-                  ),
-                  link(
-                    '星点钱包',
-                    Icons.account_balance_wallet_outlined,
-                    () => openMessageWallet(context, _workspace),
-                    0,
-                  ),
-                  link(
-                    '券包',
-                    Icons.confirmation_number_outlined,
-                    () => openMessageCoupons(context, _workspace),
-                    3,
-                  ),
-                ],
-              ),
-              MessageSectionHeading(
-                '通知消息',
-                color: ink,
-                action: TextButton(
-                  onPressed: () =>
-                      open(() => _notice(MessageNoticeChannel.activity)),
-                  child: const UiText('查看互动'),
-                ),
-              ),
-              for (final c in [
-                MessageNoticeChannel.orders,
-                MessageNoticeChannel.events,
-              ])
-                ListTile(
-                  dense: true,
-                  leading: JovianIcon(messageNoticeIcon(c)),
-                  title: UiText(messageNoticeTitle(c)),
-                  subtitle: UiText(
-                    _workspace.notices(c).first.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const JovianIcon(Icons.chevron_right_rounded),
-                  onTap: () => open(() => _notice(c)),
-                ),
-              MessageSectionHeading(
-                '常用小应用',
-                color: ink,
-                action: TextButton(
-                  onPressed: () => open(_activity),
-                  child: const UiText('全部'),
-                ),
-              ),
-              MessageActionGrid(
-                columns: 3,
-                rowHeight: layout.px(138),
-                children: [
-                  link(
-                    '一起看',
-                    Icons.ondemand_video_outlined,
-                    () => _activity(activity: MessageActivity.watch),
-                    1,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起玩',
-                    Icons.extension_outlined,
-                    () => _activity(activity: MessageActivity.play),
-                    2,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起唱',
-                    Icons.mic_none_rounded,
-                    () => _activity(activity: MessageActivity.sing),
-                    0,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起合拍',
-                    Icons.photo_camera_front_outlined,
-                    () => _activity(activity: MessageActivity.duet),
-                    0,
-                    avatar: 76,
-                  ),
-                  link(
-                    '一起攒',
-                    Icons.stars_outlined,
-                    () => _activity(activity: MessageActivity.exchange),
-                    3,
-                    avatar: 76,
-                  ),
-                  link(
-                    '日常动态',
-                    Icons.auto_awesome_outlined,
-                    () => publishMessageStory(context, _workspace),
-                    1,
-                    avatar: 76,
-                  ),
-                ],
-              ),
-              MessageSectionHeading('常用功能', color: ink),
-              MessageActionGrid(
-                columns: 3,
-                rowHeight: layout.px(119),
-                children: [
-                  for (final (kind, icon) in [
-                    (MessageCollection.history, Icons.history_rounded),
-                    (MessageCollection.saved, Icons.bookmark_border_rounded),
-                    (MessageCollection.later, Icons.watch_later_outlined),
-                  ])
-                    link(
-                      collectionLabel(kind),
-                      icon,
-                      () => openMessageCollection(context, _workspace, kind),
-                      kind.index,
-                    ),
-                ],
-              ),
-              ListTile(
-                leading: const JovianIcon(Icons.person_add_alt_1_outlined),
-                title: const UiText('新增粉丝'),
-                onTap: () => open(widget.openFollowers),
-              ),
-              ListTile(
-                leading: const JovianIcon(Icons.person_search_outlined),
-                title: const UiText('找用户'),
-                onTap: () => open(widget.openFindUser),
-              ),
-              ListTile(
-                leading: const JovianIcon(Icons.flag_outlined),
-                title: const UiText('我的举报'),
-                onTap: () => open(widget.openReports),
-              ),
-              if (widget.openModeration case final moderate?)
-                ListTile(
-                  leading: const JovianIcon(Icons.fact_check_outlined),
-                  title: const UiText('举报处理'),
-                  onTap: () => open(moderate),
-                ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-
   PopupMenuItem<VoidCallback> _menuItem(
     String label,
     IconData icon,
@@ -710,6 +525,8 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     ),
   );
 }
+
+const _menuRadius = BorderRadius.all(Radius.circular(24));
 
 class _InboxMenuPanel extends PopupMenuEntry<VoidCallback> {
   const _InboxMenuPanel({required this.items});
@@ -730,7 +547,7 @@ class _InboxMenuPanel extends PopupMenuEntry<VoidCallback> {
 class _InboxMenuPanelState extends State<_InboxMenuPanel> {
   @override
   Widget build(BuildContext context) => FrostedGlass(
-    borderRadius: const BorderRadius.all(Radius.circular(18)),
+    borderRadius: _menuRadius,
     tintOpacity: .55,
     child: Material(
       type: MaterialType.transparency,

@@ -14,11 +14,15 @@ import 'ritual/coin_cast_ritual.dart';
 const _lineNames = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
 
 class LiuYaoForm extends StatefulWidget {
-  const LiuYaoForm({super.key, this.active = true}) : _daily = false;
+  const LiuYaoForm({super.key, this.active = true, this.claimCoinGuide})
+    : _daily = false;
 
-  const LiuYaoForm.daily({super.key}) : active = true, _daily = true;
+  const LiuYaoForm.daily({super.key, this.claimCoinGuide})
+    : active = true,
+      _daily = true;
 
   final bool active;
+  final Future<bool> Function()? claimCoinGuide;
   final bool _daily;
 
   @override
@@ -69,6 +73,7 @@ class _LiuYaoFormState extends State<LiuYaoForm>
         child: reading == null
             ? CoinCastDialog(
                 tosses: _tosses,
+                claimCoinGuide: widget.claimCoinGuide,
                 onToss: _toss,
                 onSettled: _settle,
                 onClose: () => Navigator.of(context).pop(),
@@ -94,6 +99,7 @@ class _LiuYaoFormState extends State<LiuYaoForm>
             margin: EdgeInsets.zero,
             child: CoinCastRitual(
               tosses: _tosses,
+              claimCoinGuide: widget.claimCoinGuide,
               onToss: _toss,
               onSettled: _settle,
               active: widget.active,
@@ -129,9 +135,8 @@ class _DailyLiuYaoReport extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         clipBehavior: Clip.antiAlias,
-        child: Column(
+        child: JournalPaper.page(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
@@ -237,10 +242,15 @@ class JingfangResult extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = reading.base;
     final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall;
     final caption = compact
-        ? theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          )
+        ? small
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+              .merge(
+                ReadingTextScope.maybeOf(
+                  context,
+                )?.labelStyle(context, small.fontSize ?? 14),
+              )
         : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

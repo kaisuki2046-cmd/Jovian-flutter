@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSMotionUsageDescription</key>
+	<string>六爻起卦时，用于感应你摇晃手机的动作，投掷铜钱。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>在聊天中拍摄你选择发送的照片。</string>
 	<key>NSPhotoLibraryUsageDescription</key>

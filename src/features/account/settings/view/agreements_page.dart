@@ -6,6 +6,7 @@ import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/theme.dart';
+import '../../view/account_entry_card.dart';
 import '../../../compliance/agreements.dart';
 import '../../auth/control/account_controller.dart';
 import '../model/agreements.dart';
@@ -18,9 +19,10 @@ class AccountAgreementsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const UiText('协议与政策')),
+    appBar: accountToolbar(context, '协议与政策'),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: account,
         builder: (context, _) {
@@ -28,7 +30,7 @@ class AccountAgreementsPage extends StatelessWidget {
           final scope = account.sessionChanging ? null : account.session?.scope;
           final state = scope == null ? null : account.agreementState;
           return ListView(
-            padding: jovianPagePadding,
+            padding: jovianScrollPadding(context, jovianPagePadding),
             children: [
               if (account.busy) const LinearProgressIndicator(),
               if (account.notice case final message?)
@@ -39,7 +41,7 @@ class AccountAgreementsPage extends StatelessWidget {
                   child: const Text('重新加载协议'),
                 ),
               if (catalog != null && scope != null && state != null)
-                Card(
+                AccountPanel(
                   child: ListTile(
                     title: Text(
                       state.requiredAccepted ? '已确认当前登录协议' : '尚未确认当前登录协议',
@@ -59,8 +61,9 @@ class AccountAgreementsPage extends StatelessWidget {
                 ),
               if (scope != null &&
                   state != null &&
-                  state.confirmations.isNotEmpty)
-                Card(
+                  state.confirmations.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                AccountPanel(
                   child: ExpansionTile(
                     trailing: const JovianExpansionIcon(),
                     title: const Text('协议确认记录'),
@@ -87,6 +90,8 @@ class AccountAgreementsPage extends StatelessWidget {
                     ],
                   ),
                 ),
+              ],
+              const SizedBox(height: 14),
               AgreementDirectory(catalog: catalog),
             ],
           );
@@ -135,23 +140,21 @@ class AgreementDirectory extends StatelessWidget {
         'ai': current.ai,
       },
     };
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (final id in agreementDirectoryOrder)
-            if (documents[id] case final document?)
-              _DirectoryLink(reader: AgreementDocumentPage.versioned(document))
-            else if (bundledAgreementDrafts[id] case final draft?)
-              _DirectoryLink(
-                reader: AgreementDocumentPage(
-                  title: draft.title,
-                  sections: draft.sections,
-                  preview: true,
-                ),
+    return AccountEntryGroup(
+      dividerIndent: 17,
+      children: [
+        for (final id in agreementDirectoryOrder)
+          if (documents[id] case final document?)
+            _DirectoryLink(reader: AgreementDocumentPage.versioned(document))
+          else if (bundledAgreementDrafts[id] case final draft?)
+            _DirectoryLink(
+              reader: AgreementDocumentPage(
+                title: draft.title,
+                sections: draft.sections,
+                preview: true,
               ),
-        ],
-      ),
+            ),
+      ],
     );
   }
 }

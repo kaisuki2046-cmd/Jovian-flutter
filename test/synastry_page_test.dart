@@ -1594,16 +1594,11 @@ void main() {
       final frame = tester.getRect(
         find.byKey(const ValueKey('synastry-ornament-frame')),
       );
-      final statusBar = find.byKey(const ValueKey('synastry-status-bar'));
-      if (top > 0) {
-        expect(tester.getRect(statusBar), Rect.fromLTWH(0, 0, size.width, top));
-        expect(
-          tester.widget<ColoredBox>(statusBar).color,
-          scale > 1 ? Colors.black : Colors.white,
-        );
-      } else {
-        expect(statusBar, findsNothing);
-      }
+      expect(find.byKey(const ValueKey('synastry-status-bar')), findsNothing);
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).forceMaterialTransparency,
+        isTrue,
+      );
       expect(frame.left, closeTo(6, .01));
       expect(size.width - frame.right, closeTo(6, .01));
       final controlsHeight = size.height - dock - frame.top;
@@ -1716,7 +1711,6 @@ void main() {
       );
       await tester.tap(find.text('爱情'));
       await tester.pumpAndSettle();
-      if (top > 0) expect(tester.getRect(statusBar).bottom, top);
       expect(tester.getRect(find.byType(SynastryPairHeader)), pair);
       expect(tester.getRect(find.byType(SynastryInviteButton)), invite);
       expect(
@@ -3088,6 +3082,24 @@ void main() {
       final strip = find.byKey(
         const PageStorageKey('synastry-history-filters'),
       );
+      List<TabGlyph> filterIcons() => tester
+          .widgetList<TabGlyph>(
+            find.descendant(of: strip, matching: find.byType(TabGlyph)),
+          )
+          .toList();
+      final icons = filterIcons();
+      expect(icons.map((icon) => icon.shape), [
+        TabGlyphShape.collection,
+        TabGlyphShape.romance,
+        TabGlyphShape.friendship,
+        TabGlyphShape.family,
+        TabGlyphShape.collaboration,
+      ]);
+      expect(icons.every((icon) => icon.flat), isTrue);
+      expect(icons.map((icon) => icon.selectedColor).toSet(), hasLength(5));
+      TabGlyphShape highlighted() =>
+          filterIcons().singleWhere((icon) => icon.selected).shape;
+      expect(highlighted(), TabGlyphShape.collection);
       final all = find.widgetWithText(ChoiceChip, '全部');
       final work = find.widgetWithText(ChoiceChip, '合作');
       expect(tester.widget<ChoiceChip>(all).selected, isTrue);
@@ -3104,6 +3116,7 @@ void main() {
       await tester.tap(work);
       await tester.pumpAndSettle();
       expect(tester.widget<ChoiceChip>(work).selected, isTrue);
+      expect(highlighted(), TabGlyphShape.collaboration);
       expect(find.text('小满 & 林舟').hitTestable(), findsNothing);
       await tester.drag(strip, const Offset(260, 0));
       await tester.pumpAndSettle();
@@ -3115,6 +3128,7 @@ void main() {
       await tester.pumpAndSettle();
       final romanceFilter = find.widgetWithText(ChoiceChip, '爱情');
       expect(tester.widget<ChoiceChip>(romanceFilter).selected, isTrue);
+      expect(highlighted(), TabGlyphShape.romance);
       expect(find.text('小满 & 林舟').hitTestable(), findsNothing);
       expect(find.text('青禾 & 小远').hitTestable(), findsOneWidget);
 

@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../src/app/app_shell.dart' show JovianShell, JovianViewport;
+import '../src/app/app_shell.dart' show JovianShell;
 import '../src/app/main.dart';
 import '../src/features/synastry/view/synastry_orb_field.dart';
 import '../src/ui/interface_language.dart';
@@ -243,12 +243,6 @@ void main() {
     await tester.pump();
 
     final navigation = find.byType(NavigationBar);
-    final viewportBackground = find
-        .descendant(
-          of: find.byType(JovianViewport),
-          matching: find.byType(ColoredBox),
-        )
-        .first;
     expect(
       tester.getSize(navigation).width,
       jovianPageWidth - 2 * tabDockMargin - 10,
@@ -306,10 +300,9 @@ void main() {
           of: find.text(tab.label),
           matching: find.byType(AppBar),
         );
-        expect(
-          tester.widget<ColoredBox>(viewportBackground).color,
-          tester.widget<AppBar>(inboxToolbar).backgroundColor,
-        );
+        final bar = tester.widget<AppBar>(inboxToolbar);
+        expect(bar.backgroundColor, Colors.transparent);
+        expect(bar.forceMaterialTransparency, isTrue);
       }
     }
     await tester.tap(_tab(JovianTab.destiny));
@@ -794,19 +787,18 @@ void main() {
       final dispatcher = tester.binding.platformDispatcher;
       addTearDown(dispatcher.clearPlatformBrightnessTestValue);
 
-      void expectStatusBar(Brightness background, {Color? color}) {
+      void expectStatusBar(Brightness background) {
         final style = SystemChrome.latestStyle!;
         expect(style.statusBarBrightness, background);
         expect(
           style.statusBarIconBrightness,
           background == Brightness.light ? Brightness.dark : Brightness.light,
         );
-        expect(style.statusBarColor, color);
+        expect(style.statusBarColor, Colors.transparent);
+        expect(style.systemStatusBarContrastEnforced, isFalse);
         if (nativePlatform == TargetPlatform.android) {
-          expect(
-            style.systemNavigationBarColor,
-            jovianTheme(background).scaffoldBackgroundColor,
-          );
+          expect(style.systemNavigationBarColor, Colors.transparent);
+          expect(style.systemNavigationBarDividerColor, Colors.transparent);
           expect(
             style.systemNavigationBarIconBrightness,
             style.statusBarIconBrightness,
@@ -830,7 +822,7 @@ void main() {
       expectStatusBar(Brightness.light);
       await tester.tap(_tab(JovianTab.synastry));
       await tester.pumpAndSettle();
-      expectStatusBar(Brightness.light, color: Colors.transparent);
+      expectStatusBar(Brightness.light);
 
       await tester.pumpWidget(
         const JovianApp(
@@ -840,7 +832,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expectStatusBar(Brightness.dark, color: Colors.transparent);
+      expectStatusBar(Brightness.dark);
     });
   }
 

@@ -42,6 +42,7 @@ class _ProfilePreviewPageState extends State<ProfilePreviewPage> {
     appBar: AppBar(title: const UiText('他人视角预览')),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: widget.account,
         builder: (context, _) {
@@ -59,7 +60,7 @@ class _ProfilePreviewPageState extends State<ProfilePreviewPage> {
               final preview = snapshot.data;
               if (preview == null)
                 return ListView(
-                  padding: jovianPagePadding,
+                  padding: jovianScrollPadding(context, jovianPagePadding),
                   children: [
                     const Text('暂时无法加载资料预览。'),
                     TextButton(
@@ -69,7 +70,7 @@ class _ProfilePreviewPageState extends State<ProfilePreviewPage> {
                   ],
                 );
               return ListView(
-                padding: jovianPagePadding,
+                padding: jovianScrollPadding(context, jovianPagePadding),
                 children: [
                   const Text('按已保存的设置显示其他已登录用户能看到的资料。'),
                   const SizedBox(height: 8),

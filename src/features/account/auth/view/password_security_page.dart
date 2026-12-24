@@ -27,8 +27,9 @@ class PasswordSecurityPage extends StatelessWidget {
         appBar: AppBar(title: Text(hasPassword ? '修改密码' : '设置密码')),
         body: SafeArea(
           top: false,
+          bottom: false,
           child: ListView(
-            padding: jovianPagePadding,
+            padding: jovianScrollPadding(context, jovianPagePadding),
             children: [
               if (available)
                 _PasswordForm(

@@ -59,12 +59,22 @@ void main() {
         ],
       ].reduce((a, b) => a > b ? a : b);
       expect(lowestCorner, greaterThan(paper.bottom));
-      expect(tester.getRect(setup).top - lowestCorner, closeTo(below, .01));
+      final status = tester.getRect(
+        find.byKey(const ValueKey('destiny-set-status')),
+      );
+      final widgetSetup = tester.getRect(setup);
+      expect(status.top - lowestCorner, closeTo(below, .01));
+      expect(status.size, widgetSetup.size);
+      expect(status.top, widgetSetup.top);
+      expect(status.right, lessThan(widgetSetup.left));
       expect(
-        tester.getRect(strip).top - tester.getRect(setup).bottom,
+        (status.left + widgetSetup.right) / 2,
+        closeTo(paper.center.dx, .01),
+      );
+      expect(
+        tester.getRect(strip).top - widgetSetup.bottom,
         closeTo(below, .01),
       );
-      expect(tester.getCenter(setup).dx, closeTo(paper.center.dx, .01));
       final buttons = find.descendant(
         of: strip,
         matching: find.byType(FilledButton),

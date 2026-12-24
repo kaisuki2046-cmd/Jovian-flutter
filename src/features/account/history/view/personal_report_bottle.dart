@@ -23,7 +23,6 @@ class _SymbolCover extends StatelessWidget {
     this.leading,
     this.trailing,
     this.minTextWidth = 144,
-    this.maxArtSize = 160,
   });
 
   final String title;
@@ -32,7 +31,6 @@ class _SymbolCover extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final double minTextWidth;
-  final double maxArtSize;
   final VoidCallback onTap;
 
   @override
@@ -70,7 +68,7 @@ class _SymbolCover extends StatelessWidget {
                   SizedBox.square(
                     dimension: (bounds.maxWidth - minTextWidth - 10).clamp(
                       72.0,
-                      maxArtSize,
+                      160.0,
                     ),
                     child: end,
                   ),
@@ -85,6 +83,23 @@ class _SymbolCover extends StatelessWidget {
 }
 
 const _summaryLineStyle = TextStyle(fontSize: 15, height: 1.35);
+
+Widget _summaryLabel(
+  Color color,
+  Widget label, {
+  MainAxisAlignment alignment = MainAxisAlignment.start,
+}) => Row(
+  mainAxisSize: MainAxisSize.min,
+  mainAxisAlignment: alignment,
+  spacing: 6,
+  children: [
+    DecoratedBox(
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      child: const SizedBox.square(dimension: 7),
+    ),
+    Flexible(child: label),
+  ],
+);
 
 class _SummaryLines extends StatelessWidget {
   const _SummaryLines(this.rows, {this.compactWidth});
@@ -104,10 +119,7 @@ class _SummaryLines extends StatelessWidget {
         children: [
           for (final (index, row) in rows.indexed) ...[
             if (index > 0)
-              SizedBox(
-                width: compactWidth,
-                child: const Divider(height: 1),
-              ),
+              SizedBox(width: compactWidth, child: const Divider(height: 1)),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
@@ -116,20 +128,10 @@ class _SummaryLines extends StatelessWidget {
                   Flexible(
                     flex: compact ? 3 : 2,
                     fit: compact ? FlexFit.loose : FlexFit.tight,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      spacing: 6,
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: row.color,
-                          ),
-                          child: const SizedBox.square(dimension: 7),
-                        ),
-                        Flexible(child: row.label),
-                      ],
+                    child: _summaryLabel(
+                      row.color,
+                      row.label,
+                      alignment: MainAxisAlignment.end,
                     ),
                   ),
                   Expanded(

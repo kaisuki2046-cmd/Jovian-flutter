@@ -1,17 +1,5 @@
 part of 'tarot_sequence.dart';
 
-Widget _title(String text, double size, Color ink) => UiText(
-  text,
-  style: TextStyle(
-    fontFamily: 'JovianSerif',
-    fontFamilyFallback: const ['JovianSansSC'],
-    color: ink,
-    fontSize: size,
-    letterSpacing: 1,
-    fontWeight: FontWeight.w500,
-  ),
-);
-
 Widget _centered(
   _Layout l,
   double y,
@@ -137,251 +125,124 @@ Widget _primary(_Layout l, double y, String label, VoidCallback? action) {
   );
 }
 
-Widget _dots(int length, int current) => Row(
-  mainAxisAlignment: MainAxisAlignment.center,
-  children: [
-    for (int i = 0; i < length; i++)
-      Container(
-        width: 6,
-        height: 6,
-        margin: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: current == i ? _indigo : const Color(0xffc9cce4),
-          shape: BoxShape.circle,
-        ),
-      ),
-  ],
-);
+const _pinchEnd = .56;
 
-class _Help extends StatelessWidget {
-  const _Help({
-    required this.layout,
-    required this.state,
-    required this.onClose,
-    required this.onChange,
-  });
-  final _Layout layout;
-  final TarotSequenceState state;
-  final VoidCallback onClose, onChange;
-  @override
-  Widget build(BuildContext context) {
-    final l = layout;
-    final second = state._hint == 1;
-    void show(int index) {
-      state._hint = index;
-      onChange();
-    }
+Widget _wheelGestureGuide(
+  _Layout l,
+  Animation<double> clock, {
+  required bool still,
+}) {
+  final width = math.min(l.side * .24, 90.0);
+  final progress = still ? const AlwaysStoppedAnimation(_pinchEnd / 2) : clock;
+  // Start on the exposed middle of a card, just like the selectable targets.
+  final slot = l.hit(l.wheelFocus, const <int>{});
+  final start = slot == null ? l.wheelFocus : l.exposed(slot);
+  final spoke = start - l.hub;
+  // Follow the arc for a sixth of a turn, stopping short of the right edge
+  // on narrow screens or when the user zooms during the demonstration.
+  final right = l.w - width * .6;
+  final limit = math.acos(
+    ((l.hub.dx - right) / spoke.distance).clamp(-1.0, 1.0),
+  );
+  final sweep = (limit - _delta(spoke.direction - math.pi)).clamp(
+    0.0,
+    math.pi / 3,
+  );
 
-    return BlockSemantics(
-      child: ColoredBox(
-        color: const Color(0x53333855),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: ModalBarrier(dismissible: false)),
-            Positioned(
-              left: l.w * .034,
-              right: l.w * .034,
-              top: l.h * .27,
-              bottom: l.h * .065,
-              child: Material(
-                borderRadius: BorderRadius.circular(l.side * .09),
-                color: l.night
-                    ? const Color(0xff28273f)
-                    : const Color(0xfff6f9ff),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: l.side * .087),
-                      child: Column(
-                        children: [
-                          const Spacer(flex: 4),
-                          Expanded(
-                            flex: 8,
-                            child: Center(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: _title(
-                                  second ? '滑动浏览全部卡片' : '双指开合，缩放牌轮',
-                                  l.w * .063,
-                                  l.ink,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 4,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: UiText(
-                                second
-                                    ? '轻点一张牌即可抽取'
-                                    : _TarotSequenceState._desktop
-                                    ? '也可滚动鼠标滚轮缩放'
-                                    : '双指张开放大，捏合缩小',
-                                style: TextStyle(color: l.accent, fontSize: 15),
-                              ),
-                            ),
-                          ),
-                          const Spacer(flex: 2),
-                          Expanded(
-                            flex: 23,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onHorizontalDragEnd: (d) =>
-                                  show((d.primaryVelocity ?? 0) < 0 ? 1 : 0),
-                              child: Center(
-                                child: AspectRatio(
-                                  aspectRatio: .82,
-                                  child: TweenAnimationBuilder<double>(
-                                    key: ValueKey(second),
-                                    tween: Tween(begin: 0, end: 1),
-                                    duration:
-                                        MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 2700),
-                                    builder: (_, t, _) => CustomPaint(
-                                      painter: _GestureHint(second, t),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const Spacer(flex: 3),
-                          Expanded(
-                            flex: 5,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: _dots(2, state._hint),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 8,
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: _button(
-                                l.w,
-                                second ? '完成' : '下一步',
-                                second ? onClose : () => show(1),
-                                night: l.night,
-                              ),
-                            ),
-                          ),
-                          const Spacer(flex: 5),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      top: 4,
-                      right: 4,
-                      child: IconButton(
-                        tooltip: context.uiLabel('关闭'),
-                        onPressed: onClose,
-                        icon: const JovianIcon(
-                          Icons.cancel_rounded,
-                          size: 24,
-                          color: Color(0xffc7c5c1),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+  return Positioned.fromRect(
+    rect: Rect.fromCenter(
+      center: start,
+      width: width * 1.2,
+      height: width * 1.6,
+    ),
+    child: AnimatedBuilder(
+      animation: progress,
+      builder: (_, _) {
+        final t = progress.value;
+        final travel = Curves.easeInOut.transform(_window(t, _pinchEnd, .9));
+        final fade = _window(t, 0, .07) * (1 - _window(t, .90, 1));
+        return Transform.translate(
+          offset:
+              Offset.fromDirection(
+                spoke.direction + sweep * travel,
+                spoke.distance,
+              ) -
+              spoke,
+          child: IgnorePointer(
+            key: const ValueKey('tarot-wheel-guide'),
+            child: RepaintBoundary(
+              child: Opacity(
+                opacity: Curves.easeInOut.transform(fade),
+                child: CustomPaint(painter: _GestureHint(t)),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _GestureHint extends CustomPainter {
-  _GestureHint(this.slide, this.progress);
-  final bool slide;
+  const _GestureHint(this.progress);
   final double progress;
+
   @override
   void paint(Canvas c, Size size) {
-    c.scale(size.width / 150, size.height / 183);
-    final box = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(15, 9, 98, 164),
-      const Radius.circular(15),
-    );
-    final motion = .5 - .5 * math.cos(4 * math.pi * progress);
-    c.drawRRect(box, Paint()..color = const Color(0xffe3e9f7));
+    // Spread and close the fingertips, then swipe once with the index finger.
+    final pinch = _window(progress, 0, _pinchEnd);
+    final slide = _window(progress, _pinchEnd, 1);
+    final spread = .5 - .5 * math.cos(2 * math.pi * pinch);
+    final release = Curves.easeInOut.transform(_window(pinch, .77, 1));
+    final index = Offset(76 + 17 * spread, 75 - 19 * spread);
+    final thumb = Offset(71 - 20 * spread, 105 + 8 * spread);
+    // Keep the pinch centred, then let the index contact take over smoothly.
+    final anchor = Offset.lerp((index + thumb) / 2, index, release)!;
     c.save();
-    c.clipRRect(box);
-    for (int i = -7; i <= 7; i++) {
-      c.save();
-      c.translate(156, 88);
-      if (slide) {
-        c.rotate(motion * .53);
-      } else {
-        c.scale(1 + .18 * motion);
-      }
-      c.rotate(i * .154);
-      final card = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-130, -20, 98, 40),
-        const Radius.circular(4),
-      );
-      c.drawRRect(card, Paint()..color = const Color(0xfffafaff));
-      c.drawRRect(
-        card,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = const Color(0xff8387ba),
-      );
-      c.restore();
-    }
-    c.restore();
-    if (slide) c.translate(0, -motion * 32);
-    final tips = slide
-        ? [const Offset(76, 75)]
-        : [const Offset(93, 63), const Offset(58, 113)];
-    for (final p in tips) {
+    c.translate(size.width / 2, size.height / 2);
+    c.scale(size.width / 144);
+    c.translate(-anchor.dx, -anchor.dy);
+
+    void touch(Offset point, double strength, double pulse) {
+      if (strength == 0) return;
+      const violet = Color(0xff887ad7);
       c.drawCircle(
-        p,
-        11 + (slide ? 0 : 4 * motion),
-        Paint()..color = const Color(0xbb8e93cf),
+        point,
+        14 + 7 * pulse,
+        Paint()..color = violet.withValues(alpha: .22 * strength),
+      );
+      c.drawCircle(
+        point,
+        9 + 4 * pulse,
+        Paint()..color = violet.withValues(alpha: .68 * strength),
       );
     }
-    final hand = Path();
-    if (slide) {
-      hand.moveTo(87, 113);
-      hand.lineTo(71, 78);
-      hand.cubicTo(68, 70, 78, 66, 82, 74);
-      hand.lineTo(92, 94);
-    } else {
-      hand.moveTo(87, 115);
-      hand.lineTo(87, 64);
-      hand.cubicTo(87, 54, 99, 54, 99, 64);
-      hand.lineTo(99, 91);
-    }
-    final shift = slide ? -7.0 : 0.0;
-    hand.relativeCubicTo(2, -9, 12, -8, 12, 1);
-    hand.relativeCubicTo(3, -7, 12, -5, 12, 3);
-    hand.relativeCubicTo(4, -4, 11, -2, 11, 6);
-    hand.cubicTo(135 + shift, 114, 137 + shift, 121, 134 + shift, 135);
-    hand.lineTo(137 + shift, 144);
-    hand.lineTo(103 + shift, 154);
-    hand.cubicTo(99, 141, 97, 136, 83, 131);
-    if (slide) {
-      hand.lineTo(67, 111);
-      hand.cubicTo(60, 102, 69, 97, 76, 103);
-      hand.lineTo(87, 113);
-    } else {
-      hand.lineTo(55, 119);
-      hand.cubicTo(45, 115, 51, 104, 60, 107);
-      hand.lineTo(87, 115);
-    }
-    hand.close();
+
+    touch(index, 1, spread + math.sin(math.pi * slide));
+    touch(thumb, 1 - release, spread);
+    final shift = -7 * (1 - spread);
+    final hand = Path()
+      ..moveTo(87, 115)
+      ..lineTo(index.dx - 6, index.dy)
+      ..relativeCubicTo(0, -9, 12, -9, 12, 0)
+      ..lineTo(99 + shift, 91)
+      ..relativeCubicTo(2, -9, 12, -8, 12, 1)
+      ..relativeCubicTo(3, -7, 12, -5, 12, 3)
+      ..relativeCubicTo(4, -4, 11, -2, 11, 6)
+      ..cubicTo(135 + shift, 114, 137 + shift, 121, 134 + shift, 135)
+      ..lineTo(137 + shift, 144)
+      ..lineTo(103 + shift, 154)
+      ..cubicTo(99, 141, 97, 136, 83, 131)
+      ..lineTo(thumb.dx - 4, thumb.dy + 6)
+      ..relativeCubicTo(-8, -7, 0, -17, 8, -11)
+      ..close();
     final line = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
+      ..strokeWidth = 2.5
       ..strokeJoin = StrokeJoin.round
-      ..color = const Color(0xff565252);
-    final fill = Paint()..color = const Color(0xfffffdfb);
+      ..color = const Color(0xff49426c);
+    final fill = Paint()..color = _guideCream;
+    c.drawShadow(hand, const Color(0x85271a16), 3, false);
     c.drawPath(hand, fill);
     c.drawPath(hand, line);
     c.translate(119 + shift, 149);
@@ -392,9 +253,9 @@ class _GestureHint extends CustomPainter {
     );
     c.drawRRect(cuff, fill);
     c.drawRRect(cuff, line);
+    c.restore();
   }
 
   @override
-  bool shouldRepaint(_GestureHint old) =>
-      slide != old.slide || progress != old.progress;
+  bool shouldRepaint(_GestureHint old) => progress != old.progress;
 }

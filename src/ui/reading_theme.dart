@@ -1,10 +1,12 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoColors;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import 'reading_glass.dart';
 import 'interface_language.dart';
+import 'system_bars.dart';
+
+export 'system_bars.dart' show jovianScrollPadding, jovianStatusBarStyle;
 
 /// Keep the glass controls local to the two reading flows.
 class ReadingTheme extends StatelessWidget {
@@ -49,14 +51,6 @@ const jovianTagTextStyle = TextStyle(
 );
 const _fontFamily = 'JovianSansSC';
 
-SystemUiOverlayStyle jovianStatusBarStyle(Brightness background) =>
-    SystemUiOverlayStyle(
-      statusBarBrightness: background,
-      statusBarIconBrightness: background == Brightness.light
-          ? Brightness.dark
-          : Brightness.light,
-    );
-
 double jovianPageScale(BuildContext context) =>
     MediaQuery.sizeOf(context).width.clamp(0, jovianPageWidth) / 576;
 
@@ -92,7 +86,8 @@ AppBar jovianTabToolbar(
     centerTitle: true,
     titleSpacing: 4,
     toolbarHeight: jovianToolbarHeight,
-    backgroundColor: backgroundColor,
+    backgroundColor: backgroundColor ?? Colors.transparent,
+    forceMaterialTransparency: true,
     foregroundColor: theme.colorScheme.onSurface,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
@@ -214,7 +209,9 @@ ThemeData jovianTheme(Brightness brightness) {
       ),
     ),
     appBarTheme: AppBarThemeData(
-      backgroundColor: background,
+      backgroundColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      systemOverlayStyle: jovianStatusBarStyle(brightness),
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,

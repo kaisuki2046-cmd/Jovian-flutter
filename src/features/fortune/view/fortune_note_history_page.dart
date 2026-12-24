@@ -35,6 +35,7 @@ class _FortuneNoteHistoryPageState extends State<FortuneNoteHistoryPage> {
     ),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: jovianPageWidth),
@@ -87,6 +88,11 @@ class _FortuneNoteHistoryPageState extends State<FortuneNoteHistoryPage> {
                     ]),
                     const SliverToBoxAdapter(child: _SectionTitle('示例')),
                     ..._byMonth(context, examples),
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).bottom,
+                      ),
+                    ),
                   ],
                 );
               },
@@ -237,12 +243,12 @@ class _NoteDetail extends StatelessWidget {
       backgroundColor: background,
       appBar: jovianTabToolbar(
         context,
-        backgroundColor: background,
         label: MaterialLocalizations.of(context).formatMediumDate(note.date),
         automaticallyImplyLeading: true,
       ),
       body: SafeArea(
         top: false,
+        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: jovianPageWidth),
@@ -251,7 +257,7 @@ class _NoteDetail extends StatelessWidget {
                 context,
               ).copyWith(scrollbars: false),
               child: SingleChildScrollView(
-                padding: jovianPagePadding,
+                padding: jovianScrollPadding(context, jovianPagePadding),
                 child: FortunePeriodOverview(
                   period: FortunePeriod.day,
                   date: note.date,

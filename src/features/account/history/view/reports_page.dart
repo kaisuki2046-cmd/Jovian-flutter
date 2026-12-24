@@ -34,6 +34,7 @@ class _ReportsPageState extends State<ReportsPage> {
     appBar: AppBar(title: const UiText('我的报告')),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: widget.account,
         builder: (context, _) {
@@ -232,7 +233,7 @@ class _Category extends StatelessWidget {
         onRefresh: history.refresh,
         child: ListView(
           primary: false,
-          padding: jovianPagePadding,
+          padding: jovianScrollPadding(context, jovianPagePadding),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             if (page == null)
@@ -309,6 +310,7 @@ class _ReportReader extends StatelessWidget {
     appBar: AppBar(title: const UiText('报告详情')),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: account,
         builder: (context, _) {
@@ -330,7 +332,7 @@ class _ReportReader extends StatelessWidget {
                   : null;
               final header = report?.entry ?? entry;
               return ListView(
-                padding: jovianPagePadding,
+                padding: jovianScrollPadding(context, jovianPagePadding),
                 children: [
                   Semantics(
                     header: true,

@@ -109,7 +109,10 @@ class _PlayfulHistoryState extends State<PlayfulHistory> {
           child: UiText(widget.terms.isEmpty ? '暂无趣味合盘记录。' : '没有找到匹配的合盘记录。'),
         );
       return ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: jovianScrollPadding(
+          context,
+          const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        ),
         itemCount: entries.length,
         separatorBuilder: (_, _) => const SizedBox(height: 18),
         itemBuilder: (context, i) {

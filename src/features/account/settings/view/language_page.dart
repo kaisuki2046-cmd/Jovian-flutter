@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/theme.dart';
+import '../../view/account_entry_card.dart';
 
 class LanguagePage extends StatelessWidget {
   const LanguagePage({super.key});
@@ -20,14 +21,15 @@ class LanguagePage extends StatelessWidget {
         autofocus: true,
         skipTraversal: true,
         child: Scaffold(
-          appBar: AppBar(title: const UiText('语言')),
+          appBar: accountToolbar(context, '语言'),
           body: SafeArea(
             top: false,
+            bottom: false,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: jovianPageWidth),
                 child: ListView(
-                  padding: jovianPagePadding,
+                  padding: jovianScrollPadding(context, jovianPagePadding),
                   children: [
                     const UiText('选择界面语言'),
                     const SizedBox(height: 4),
@@ -38,27 +40,22 @@ class LanguagePage extends StatelessWidget {
                       onChanged: (language) {
                         if (language != null) change?.call(language);
                       },
-                      child: Column(
-                        spacing: 12,
+                      child: AccountEntryGroup(
+                        dividerIndent: 72,
                         children: [
                           for (final language in InterfaceLanguage.values)
-                            Card(
-                              margin: EdgeInsets.zero,
-                              clipBehavior: Clip.antiAlias,
-                              child: RadioListTile<InterfaceLanguage>(
-                                enabled: change != null,
-                                value: language,
-                                selected: context.uiLanguage == language,
-                                minTileHeight: 76,
-                                controlAffinity:
-                                    ListTileControlAffinity.trailing,
-                                title: Text(language.displayName),
-                                secondary: ExcludeSemantics(
-                                  child: CircleAvatar(
-                                    backgroundColor: colors.primaryContainer,
-                                    foregroundColor: colors.onPrimaryContainer,
-                                    child: Text(language.mark),
-                                  ),
+                            RadioListTile<InterfaceLanguage>(
+                              enabled: change != null,
+                              value: language,
+                              selected: context.uiLanguage == language,
+                              minTileHeight: 76,
+                              controlAffinity: ListTileControlAffinity.trailing,
+                              title: Text(language.displayName),
+                              secondary: ExcludeSemantics(
+                                child: CircleAvatar(
+                                  backgroundColor: colors.primaryContainer,
+                                  foregroundColor: colors.onPrimaryContainer,
+                                  child: Text(language.mark),
                                 ),
                               ),
                             ),

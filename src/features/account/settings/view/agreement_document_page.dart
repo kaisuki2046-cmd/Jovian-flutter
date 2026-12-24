@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/system_bars.dart' show jovianScrollPadding;
 
 import '../model/agreements.dart';
 
@@ -61,13 +62,14 @@ class AgreementDocumentPage extends StatelessWidget {
       appBar: AppBar(title: Text(title)),
       body: SafeArea(
         top: false,
+        bottom: false,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: SelectionArea(
               child: ListView(
-                padding: const EdgeInsets.all(20),
+                padding: jovianScrollPadding(context, const EdgeInsets.all(20)),
                 children: [
                   if (version case final current?)
                     Text('版本 $current', style: theme.textTheme.bodySmall),

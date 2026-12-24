@@ -23,7 +23,7 @@ void main() {
     await tester.ensureVisible(toss);
     await tester.tap(toss);
     await tester.pumpAndSettle();
-    expect(find.text('已完成 1 / 6 次'), findsOneWidget);
+    expect(find.text('投掷第 2 次'), findsOneWidget);
     expect(find.text('六爻结果'), findsNothing);
 
     for (var count = 2; count <= 6; count++) {
@@ -31,7 +31,7 @@ void main() {
       await tester.tap(toss);
       await tester.pumpAndSettle();
       expect(
-        find.text(count == 6 ? '已投 6 / 6 次' : '已完成 $count / 6 次'),
+        find.text(count == 6 ? '已投 6 / 6 次' : '投掷第 ${count + 1} 次'),
         findsOneWidget,
       );
     }
@@ -49,7 +49,8 @@ void main() {
     await tester.ensureVisible(restart);
     await tester.tap(restart);
     await tester.pumpAndSettle();
-    expect(find.text('已完成 0 / 6 次'), findsOneWidget);
+    expect(find.text('投掷第 1 次'), findsOneWidget);
+    expect(find.byKey(const ValueKey('coin-ritual-gesture')), findsNothing);
     expect(find.text('六爻结果'), findsNothing);
     expect(toss, findsOneWidget);
     expect(tester.takeException(), isNull);

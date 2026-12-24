@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../account/account.dart';
+import '../model/fortune_status.dart';
 import '../model/social.dart';
 
 class SocialApi {
@@ -18,6 +19,13 @@ class SocialApi {
     Map<String, Object?>? body,
     Map<String, String>? query,
   }) => _account.requestSocial(memberId, path, body: body, query: query);
+
+  Future<FortuneStatus?> fortuneStatus({Map<String, Object?>? update}) async {
+    final result = await _request(['conversations', 'status'], body: update);
+    if (!isCurrentMember || !result.containsKey('status'))
+      throw const FormatException();
+    return FortuneStatus.parse(result['status']);
+  }
 
   Future<SocialInboxSummary> inbox() async =>
       SocialInboxSummary.fromJson(await _request(['notifications', 'summary']));

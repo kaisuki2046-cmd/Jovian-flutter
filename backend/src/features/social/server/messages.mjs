@@ -3,6 +3,7 @@ const noncePattern = /^[A-Za-z0-9_-]{22}$/;
 const inboxCursor = /^([01])\.(\d{1,16})\.([a-f0-9-]{36})$/;
 const positiveInteger = /^\d{1,16}$/;
 const uid = /^[1-9]\d{7}$/;
+const fortuneTopics = new Set(['daily', 'outfit', 'wealth', 'romance']);
 const maxMedia = 5 * 1024 * 1024;
 const maxPayload = Math.ceil(maxMedia / 3) * 4 + 8192;
 const mediaTypes = {
@@ -22,8 +23,10 @@ export function createMessageControl({ relationships, publicFields, findUserByUi
     return profile?.displayName ?? (profile?.uid ? `UID ${profile.uid}` : null);
   };
 
-  function presentThread({ id, kind, title, peerId, pinned, updatedAt, preview, previewKind, unread, matchText, matchId }) {
+  function presentThread(viewer, { id, kind, title, peerId, pinned, updatedAt, preview, previewKind, unread, matchText, matchId }) {
+    const fortuneStatus = kind === 'direct' && store.fortuneStatus(viewer, peerId, now());
     return {
+      ...(fortuneStatus ? { fortuneStatus } : {}),
       id, kind, title: kind === 'direct' ? nameFor(peerId) : title,
       pinned: pinned === 1, updatedAt, preview, previewKind, unread, matchText, matchId,
     };
@@ -51,6 +54,34 @@ export function createMessageControl({ relationships, publicFields, findUserByUi
   }
 
   return async function conversationRequest(route, url, viewer, readInput, requireCurrentAccount) {
+    if (route === 'GET /social/conversations/status') {
+      limit('social-status-read:' + viewer, 90);
+      return { status: store.fortuneStatus(viewer, viewer, now()) };
+    }
+    if (route === 'POST /social/conversations/status') {
+      limit('social-status-write:' + viewer, 30);
+      const input = await readInput();
+      requireCurrentAccount();
+      if (input?.clear === true) {
+        store.setFortuneStatus(viewer, null);
+        return { status: null };
+      }
+      // Today's cards are deterministic. Never accept free text, photos or a target account.
+      const { day, topics, expiresAt } = input ?? {};
+      if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+          !Array.isArray(topics) || !topics.length || topics.length > fortuneTopics.size ||
+          new Set(topics).size !== topics.length || topics.some(topic => !fortuneTopics.has(topic))) fail(400);
+      const start = Date.parse(day + 'T00:00:00Z');
+      const time = now();
+      // The sender's next local midnight can fall between UTC+14 and UTC-12.
+      const hour = 3600000;
+      if (!Number.isFinite(start) || new Date(start).toISOString().slice(0, 10) !== day ||
+          !Number.isSafeInteger(expiresAt) || expiresAt % 60000 || expiresAt <= time ||
+          expiresAt > time + 25 * hour || expiresAt < start + 10 * hour || expiresAt > start + 36 * hour) fail(400);
+      const status = { day, topics, expiresAt };
+      store.setFortuneStatus(viewer, status);
+      return { status };
+    }
     if (route === 'GET /social/conversations') {
       limit('social-inbox:' + viewer, 180);
       const query = (url.searchParams.get('q') ?? '').trim();
@@ -68,7 +99,7 @@ export function createMessageControl({ relationships, publicFields, findUserByUi
         unreadOnly: Number(url.searchParams.get('unread') === '1'),
         query, contacts,
       });
-      return { items: items.map(presentThread), next };
+      return { items: items.map(item => presentThread(viewer, item)), next };
     }
     if (route === 'POST /social/conversations') {
       limit('social-open-thread:' + viewer, 30);
@@ -82,7 +113,7 @@ export function createMessageControl({ relationships, publicFields, findUserByUi
           new Set(targets).size !== targets.length || targets.some(id => !isId(id) || id === viewer)) fail(400);
       if (targets.some(id => !relationships.available(viewer, id) || !publicFields(id))) fail(404);
       const id = store.start(viewer, targets, title, group ? input.nonce : null, now());
-      return { thread: presentThread(store.summary(viewer, id)) };
+      return { thread: presentThread(viewer, store.summary(viewer, id)) };
     }
 
     const match = /^(GET|POST) \/social\/conversations\/([a-f0-9-]{36})\/(messages|read|pin|members|attachment)(?:\/(\d{1,16}))?$/.exec(route);

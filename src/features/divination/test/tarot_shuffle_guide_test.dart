@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -146,14 +147,15 @@ void main() {
     expect(tutorialCalls, isEmpty);
   });
 
-  testWidgets('each new deal shows the cut and zoom demonstrations', (
+  testWidgets('each new deal shows a two-second hint on the live wheel', (
     tester,
   ) async {
+    const capture = ValueKey('tarot-guide-capture');
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
-          child: child!,
+          child: RepaintBoundary(key: capture, child: child!),
         ),
         home: const Scaffold(body: LocalTarotEntry()),
       ),
@@ -163,7 +165,35 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Compare a blank strip across the title and the first-card prompt.
+    // Showing the gesture on the cards must leave the paper here unchanged.
+    Future<List<int>?> paperStrip() {
+      final layer = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(capture),
+      );
+      final paper = tester.getRect(
+        find.byKey(const ValueKey('tarot-parchment')),
+      );
+      final x = paper.left.round() + 18;
+      final top = tester.getCenter(find.text('请抽取三张塔罗牌')).dy.round();
+      final bottom = tester.getCenter(find.text('抽取第一张牌')).dy.round();
+      return tester.runAsync(() async {
+        final image = await layer.toImage();
+        try {
+          final data = (await image.toByteData())!;
+          return [
+            for (var y = top; y <= bottom; y++)
+              data.getUint32(4 * (y * image.width + x)),
+          ];
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+
     final next = find.byKey(const ValueKey('tarot-next'));
+    final guide = find.byKey(const ValueKey('tarot-wheel-guide'));
+    final wheel = find.byKey(const ValueKey('tarot-wheel'));
     for (var round = 0; round < 2; round++) {
       await press(find.text(round == 0 ? '每日塔罗' : '重新洗牌'));
       expect(find.byKey(const ValueKey('tarot-shuffle-guide')), findsOneWidget);
@@ -171,13 +201,25 @@ void main() {
       await press(next);
       expect(find.byKey(const ValueKey('tarot-cut-guide')), findsOneWidget);
       await press(find.byKey(const ValueKey('tarot-auto-cut')));
-      await press(next);
-      expect(find.text('双指开合，缩放牌轮'), findsOneWidget);
-      expect(find.text('知道了，不需要再提示'), findsNothing);
-      await press(next);
-      expect(find.text('滑动浏览全部卡片'), findsOneWidget);
-      await press(next);
-      expect(find.byKey(const ValueKey('tarot-wheel')), findsOneWidget);
+      await tester.tap(next);
+      await tester.pump();
+      expect(wheel, findsOneWidget);
+      expect(guide, findsOneWidget);
+      expect(next, findsNothing);
+      expect(find.text('双指开合，缩放牌轮'), findsNothing);
+      expect(find.text('滑动浏览全部卡片'), findsNothing);
+      expect(tester.widget<IgnorePointer>(guide).ignoring, isTrue);
+      final hand = tester.getCenter(guide);
+      final area = tester.getRect(wheel);
+      expect(hand.dx, lessThan(area.center.dx));
+      expect(hand.dy, closeTo(area.center.dy, area.height * .15));
+      final paper = await paperStrip();
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(guide, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(guide, findsNothing);
+      expect(wheel, findsOneWidget);
+      expect(await paperStrip(), paper);
       await press(find.byTooltip('暂停仪式'));
     }
   });

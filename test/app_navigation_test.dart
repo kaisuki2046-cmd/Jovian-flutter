@@ -186,8 +186,18 @@ void main() {
       expect(find.byTooltip('关闭动效'), findsNothing);
       expect(find.text('开始解读'), findsNothing);
       final todayNote = find.byKey(const ValueKey('destiny-note-front'));
+      // The zodiac in the next section keeps animating after scrolling stops.
+      Future<void> finishPageScroll() async {
+        final scroll = Scrollable.of(tester.element(scrollingTitle)).position;
+        await tester.pump();
+        for (var i = 0; i < 120 && scroll.isScrollingNotifier.value; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(scroll.isScrollingNotifier.value, isFalse);
+      }
+
       await tester.drag(todayNote, const Offset(0, -255));
-      await tester.pumpAndSettle();
+      await finishPageScroll();
       expect(scrollingTitle.hitTestable(), findsNothing);
       await tester.dragFrom(const Offset(160, 125), const Offset(0, 370));
       await tester.pumpAndSettle();
@@ -646,7 +656,7 @@ void main() {
         matching: find.text('命理'),
       );
       await tester.ensureVisible(chart);
-      await tester.pumpAndSettle();
+      await finishPageScroll();
       await tester.tap(chart);
       await tester.pump();
       expect(

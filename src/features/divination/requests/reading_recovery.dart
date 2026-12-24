@@ -72,6 +72,7 @@ Future<void> _clearFlutterMemberData(String owner) async {
   final owned = items.keys.where((key) {
     final suffix = memberReadingKeySuffix(key, _historyPrefix, owner);
     return suffix == 'active' ||
+        suffix == 'coin-guide' ||
         suffix == 'index' ||
         suffix == guideTranscriptPositionSuffix ||
         isGuideTranscriptKey(suffix) ||
@@ -161,11 +162,7 @@ GuideRecoveryStore createReadingRecovery(
   Future<Directory?> Function() legacyDirectory = _nativeLegacyDirectory,
 }) => ownerScope == null
     ? MemoryGuideRecovery()
-    : _NativeReadingHistory(
-        '$base.$ownerScope',
-        legacyGuideOwner(ownerScope),
-        legacyDirectory,
-      );
+    : _NativeReadingHistory(base, ownerScope, legacyDirectory);
 
 class MemoryGuideRecovery implements GuideRecoveryStore {
   GuideRecovery? _value;
@@ -180,14 +177,26 @@ class MemoryGuideRecovery implements GuideRecoveryStore {
 class _NativeReadingHistory
     implements
         GuideHistoryStore,
+        CoinGuideStore,
         LegacyGuideArchiveStore,
         LegacyGuideRecoveryStore,
         GuideTranscriptStore {
-  _NativeReadingHistory(
-    String namespace,
-    this._legacyOwner,
-    this._legacyDirectory,
-  ) : _prefix = '$_historyPrefix$namespace.';
+  _NativeReadingHistory(Uri base, this.ownerScope, this._legacyDirectory)
+    : _prefix = '$_historyPrefix$base.$ownerScope.',
+      _legacyOwner = legacyGuideOwner(ownerScope);
+
+  @override
+  final String ownerScope;
+
+  @override
+  Future<CoinGuideReceipt?> readCoinGuide() async {
+    final value = await _read('coin-guide');
+    return CoinGuideReceipt.values.asNameMap()[value];
+  }
+
+  @override
+  Future<void> saveCoinGuide(CoinGuideReceipt receipt) =>
+      _write('coin-guide', receipt.name);
 
   final String _prefix;
   final String? _legacyOwner;

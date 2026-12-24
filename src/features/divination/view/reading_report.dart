@@ -39,7 +39,7 @@ TextStyle readingBodyStyle(BuildContext context) {
   final body = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
   final prose = ReadingTextScope.of(context).prose;
   return body.copyWith(
-    fontSize: prose.size?.toDouble() ?? (body.fontSize ?? 14) + 1,
+    fontSize: prose.size.toDouble(),
     height: 1.72,
   );
 }
@@ -66,10 +66,7 @@ class ReadingReportSection extends StatelessWidget {
     final typography = (
       basis: settings.basis.style(
         context,
-        fontSize:
-            settings.basis.size?.toDouble() ??
-            Theme.of(context).textTheme.bodyMedium?.fontSize ??
-            14,
+        fontSize: settings.basis.size.toDouble(),
       ),
       overview: emphasis.copyWith(fontSize: bodyStyle.fontSize! + 2),
       emphasis: emphasis,
@@ -126,10 +123,12 @@ class ReadingReportDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final basis = ReadingTextScope.of(context).basis;
-    final style = Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(height: 1.55)
-        .merge(basis.style(context, fontSize: basis.size?.toDouble()));
+    final body = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
+    final style = body
+        .copyWith(height: 1.55)
+        .merge(
+          ReadingTextScope.of(context).labelStyle(context, body.fontSize ?? 14),
+        );
     return Table(
       columnWidths: const {0: IntrinsicColumnWidth()},
       children: [

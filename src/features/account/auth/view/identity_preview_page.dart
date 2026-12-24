@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 
-import '../../../../ui/jovian_icon.dart';
 import '../../model/account_section.dart';
+import '../../view/account_entry_card.dart';
 import '../../view/account_section_links.dart';
 
 import '../../../../shared/http/json_client.dart';
@@ -122,7 +122,7 @@ class _IdentityPreviewPageState extends State<IdentityPreviewPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const UiText('实名认证')),
+    appBar: accountToolbar(context, '实名认证'),
     body: SafeArea(
       top: false,
       child: ListenableBuilder(
@@ -236,16 +236,17 @@ class AccountSecurityPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const UiText('账户与安全')),
+    appBar: accountToolbar(context, '账户与安全'),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: account,
         builder: (context, _) {
           final memberId = account.memberId;
           final member = account.session;
           return ListView(
-            padding: jovianPagePadding,
+            padding: jovianScrollPadding(context, jovianPagePadding),
             children: [
               if (memberId == null || member == null)
                 const Text('登录并确认协议后可管理账户安全。')
@@ -256,71 +257,67 @@ class AccountSecurityPage extends StatelessWidget {
                     child: Text(
                       provider == 'wechat' ? '当前使用微信登录。' : '当前使用 QQ 登录。',
                     ),
-                  )
-                else ...[
-                  Card(
-                    child: ListTile(
-                      leading: const JovianIcon(Icons.phone_android_outlined),
-                      title: const UiText('手机号'),
-                      trailing: const JovianIcon(Icons.chevron_right),
+                  ),
+                AccountEntryGroup(
+                  children: [
+                    if (member.socialProvider == null) ...[
+                      AccountEntryCard(
+                        icon: Icons.phone_android_outlined,
+                        color: const Color(0xff558bec),
+                        title: '手机号',
+                        onTap: () => AccountSectionLinks.openPage(
+                          context,
+                          AccountSection.phone,
+                          () => PhoneSecurityPage(
+                            account: account,
+                            owner: memberId,
+                          ),
+                        ),
+                      ),
+                      AccountEntryCard(
+                        icon: Icons.lock_outline,
+                        color: const Color(0xff32ac97),
+                        title: member.hasPassword ? '修改密码' : '设置密码',
+                        onTap: () => AccountSectionLinks.openPage(
+                          context,
+                          AccountSection.password,
+                          () => PasswordSecurityPage(
+                            account: account,
+                            owner: memberId,
+                          ),
+                        ),
+                      ),
+                    ],
+                    AccountEntryCard(
+                      icon: Icons.badge_outlined,
+                      color: const Color(0xff9271e1),
+                      title: '实名认证',
                       onTap: () => AccountSectionLinks.openPage(
                         context,
-                        AccountSection.phone,
-                        () => PhoneSecurityPage(
+                        AccountSection.identity,
+                        () => IdentityPreviewPage(
                           account: account,
-                          owner: memberId,
+                          memberId: memberId,
                         ),
                       ),
                     ),
-                  ),
-                  Card(
-                    child: ListTile(
-                      leading: const JovianIcon(Icons.lock_outline),
-                      title: Text(member.hasPassword ? '修改密码' : '设置密码'),
-                      trailing: const JovianIcon(Icons.chevron_right),
-                      onTap: () => AccountSectionLinks.openPage(
-                        context,
-                        AccountSection.password,
-                        () => PasswordSecurityPage(
-                          account: account,
-                          owner: memberId,
+                    if (account.deletion != null)
+                      AccountEntryCard(
+                        icon: Icons.person_remove_outlined,
+                        color: const Color(0xffd67e88),
+                        title: '注销账号',
+                        subtitle: '查看数据处理范围并申请注销',
+                        onTap: () => AccountSectionLinks.openPage(
+                          context,
+                          AccountSection.deletion,
+                          () => AccountDeletionPage(
+                            account: account,
+                            owner: memberId,
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ],
-                Card(
-                  child: ListTile(
-                    leading: const JovianIcon(Icons.badge_outlined),
-                    title: const UiText('实名认证'),
-                    trailing: const JovianIcon(Icons.chevron_right),
-                    onTap: () => AccountSectionLinks.openPage(
-                      context,
-                      AccountSection.identity,
-                      () => IdentityPreviewPage(
-                        account: account,
-                        memberId: memberId,
-                      ),
-                    ),
-                  ),
+                  ],
                 ),
-                if (account.deletion != null)
-                  Card(
-                    child: ListTile(
-                      leading: const JovianIcon(Icons.person_remove_outlined),
-                      title: const UiText('注销账号'),
-                      subtitle: const Text('查看数据处理范围并申请注销'),
-                      trailing: const JovianIcon(Icons.chevron_right),
-                      onTap: () => AccountSectionLinks.openPage(
-                        context,
-                        AccountSection.deletion,
-                        () => AccountDeletionPage(
-                          account: account,
-                          owner: memberId,
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ],
           );

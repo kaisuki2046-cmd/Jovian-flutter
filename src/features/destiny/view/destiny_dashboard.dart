@@ -34,6 +34,7 @@ class DestinyDashboard extends StatefulWidget {
   const DestinyDashboard({
     super.key,
     required this.motion,
+    this.account,
     this.coveredByPage = false,
     required this.report,
     required this.fortune,
@@ -41,6 +42,7 @@ class DestinyDashboard extends StatefulWidget {
   });
 
   final bool motion;
+  final AccountController? account;
   final bool coveredByPage;
   final Widget report;
   final Widget fortune;
@@ -149,7 +151,10 @@ class _DestinyDashboardState extends State<DestinyDashboard>
                       motion: widget.motion,
                       coveredByPage: widget.coveredByPage,
                     ),
-                    DestinyWidgetButton(note: _dailyNote),
+                    DestinyWidgetButton(
+                      note: _dailyNote,
+                      account: widget.account,
+                    ),
                     const SizedBox(height: reportModuleGap),
                     _DestinySections(
                       selected: _section,

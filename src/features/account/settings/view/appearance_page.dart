@@ -3,9 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart';
-import '../../../../ui/tab_dock_appearance.dart';
 import '../../../../ui/theme.dart';
-import 'tab_dock_appearance_panel.dart';
+import '../../view/account_entry_card.dart';
 
 class AppearancePage extends StatefulWidget {
   const AppearancePage({
@@ -33,7 +32,6 @@ class _AppearancePageState extends State<AppearancePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dockAppearance = TabDockAppearanceScope.maybeOf(context);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -43,55 +41,47 @@ class _AppearancePageState extends State<AppearancePage> {
         autofocus: true,
         skipTraversal: true,
         child: Scaffold(
-          appBar: AppBar(title: const UiText('外观模式')),
+          appBar: accountToolbar(context, '外观模式'),
           body: SafeArea(
             top: false,
+            bottom: false,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: jovianPageWidth),
                 child: ListView(
-                  padding: jovianPagePadding,
+                  padding: jovianScrollPadding(context, jovianPagePadding),
                   children: [
-                    if (dockAppearance != null) ...[
-                      TabDockAppearancePanel(controller: dockAppearance),
-                      const SizedBox(height: 24),
-                    ],
                     UiText('选择喜欢的阅读方式', style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 18),
                     RadioGroup<ThemeMode>(
                       groupValue: _mode,
                       onChanged: _choose,
-                      child: Column(
-                        spacing: 12,
+                      child: AccountEntryGroup(
+                        dividerIndent: 72,
                         children: [
                           for (final (mode, label) in const [
                             (ThemeMode.light, '浅色模式'),
                             (ThemeMode.dark, '深色模式'),
                             (ThemeMode.system, '跟随系统'),
                           ])
-                            Card(
-                              margin: EdgeInsets.zero,
-                              clipBehavior: Clip.antiAlias,
-                              child: RadioListTile<ThemeMode>(
-                                value: mode,
+                            RadioListTile<ThemeMode>(
+                              value: mode,
+                              selected: _mode == mode,
+                              selectedTileColor: theme.colorScheme.onSurface
+                                  .withValues(alpha: .045),
+                              controlAffinity: ListTileControlAffinity.trailing,
+                              minTileHeight: 80,
+                              horizontalTitleGap: 14,
+                              title: UiText(
+                                label,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              subtitle: mode == ThemeMode.system
+                                  ? const UiText('自动同步设备的浅色或深色模式')
+                                  : null,
+                              secondary: _ModeSwatch(
+                                mode,
                                 selected: _mode == mode,
-                                selectedTileColor:
-                                    theme.colorScheme.primaryContainer,
-                                controlAffinity:
-                                    ListTileControlAffinity.trailing,
-                                minTileHeight: 80,
-                                horizontalTitleGap: 14,
-                                title: UiText(
-                                  label,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                subtitle: mode == ThemeMode.system
-                                    ? const UiText('自动同步设备的浅色或深色模式')
-                                    : null,
-                                secondary: _ModeSwatch(
-                                  mode,
-                                  selected: _mode == mode,
-                                ),
                               ),
                             ),
                         ],

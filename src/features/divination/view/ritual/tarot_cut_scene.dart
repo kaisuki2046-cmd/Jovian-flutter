@@ -47,7 +47,9 @@ class _Camera {
     final far = single ? -edge : -_slot - edge;
     final near = single ? edge : frontSlot + edge;
     final width = _width / 2 + _depth / 2 * math.sin(_yaw) + .08;
-    final horizontal = width * focal / (viewport.width * (single ? .44 : .475));
+    // Reserve room for the shifted corners of the other packet when
+    // framing the upper stack, especially on narrow portrait screens.
+    final horizontal = width * focal / (viewport.width * (single ? .44 : .445));
     final room = viewport.height * .488;
     var distance = 0.0;
     // Solve the perspective divide at the extreme corners, including a near
@@ -65,11 +67,33 @@ class _Camera {
     return _Camera(viewport, target, height, tilt, distance, perspective);
   }
 
+  // Frame the visible corners of the packet, which can now extend farther
+  // to one side than the other. Move the camera, not the individual stacks.
+  _Camera focus(int first, int count) {
+    final packet = _ProjectedPile(
+      this,
+      count,
+      target,
+      _releaseHeight,
+      0,
+      first: first,
+    );
+    final shift = viewport.center - packet.bounds.center;
+    return _Camera(
+      viewport.shift(shift),
+      target,
+      height,
+      elevation,
+      distance,
+      perspective,
+    );
+  }
+
   _Camera dolly(double newDistance) =>
       _Camera(viewport, target, height, elevation, newDistance, perspective);
 
   _Camera toward(_Camera next, double t) => _Camera(
-    viewport,
+    Rect.lerp(viewport, next.viewport, t)!,
     _mix(target, next.target, t),
     _mix(height, next.height, t),
     _mix(elevation, next.elevation, t),
@@ -96,6 +120,36 @@ final _edgePoints = [
           Offset.fromDirection((corner + i / 6) * math.pi / 2, _cornerRadius),
 ];
 
+// A few sheets slip together. Cache the table-space offsets so touching the
+// deck or moving the camera never re-rolls the corners.
+final _paperFace = RRect.fromRectAndRadius(
+  _faceRect,
+  const Radius.circular(_cornerRadius),
+);
+final _profile = Path()..addRRect(_paperFace);
+typedef _Slip = ({double x, double y, double turn, int group});
+final _slips = <_Slip>[];
+
+_Slip _slip(int i) {
+  double noise(int index, int salt) {
+    final x = math.sin(index * 42.149 + salt * 131.74 + 3.31) * 7324.115;
+    return (x - x.floor()) * 2 - 1;
+  }
+
+  while (_slips.length <= i) {
+    final j = _slips.length;
+    final group = ((j + 2) / 8 + .31 * math.sin(j * 8 * math.pi / 78 + .87))
+        .floor();
+    _slips.add((
+      x: .47 * noise(group, 7) + .044 * noise(j, 1),
+      y: .245 * noise(group, 12) + .04 * noise(j, 2),
+      turn: (3.95 * noise(group, 17) + .34 * noise(j, 3)) * math.pi / 180,
+      group: group,
+    ));
+  }
+  return _slips[i];
+}
+
 class _ProjectedPile {
   _ProjectedPile(
     _Camera camera,
@@ -105,9 +159,50 @@ class _ProjectedPile {
     this.defocus, {
     double squeeze = 1,
     double shake = 0,
-  }) : floor = camera.plane(depth, 0, shake),
-       base = camera.plane(depth, lift, shake),
-       face = camera.plane(depth, lift + count * _paper * squeeze, shake) {
+    int first = 0,
+    int? restack,
+    double settle = 0,
+  }) : thickness = _paper * squeeze {
+    final origin = camera.plane(depth, lift, shake);
+    final start = _slip(first);
+    final landing = restack == null ? start : _slip(restack);
+    floor = camera.plane(depth, 0, shake)
+      ..translateByDouble(
+        _mix(start.x, landing.x, settle),
+        _mix(start.y, landing.y, settle),
+        0,
+        1,
+      )
+      ..rotateZ(_mix(start.turn, landing.turn, settle));
+    // Track the same layers through both cuts. The returned stack settles
+    // into its new bottom-up order only after both packets have landed.
+    for (var i = 0; i < count; i++) {
+      final a = _slip(first + i);
+      final b = restack == null ? a : _slip((restack + i) % count);
+      final plane = origin.clone()
+        ..translateByDouble(
+          _mix(a.x, b.x, settle),
+          _mix(a.y, b.y, settle),
+          i * thickness,
+          1,
+        )
+        ..rotateZ(_mix(a.turn, b.turn, settle));
+      final end =
+          i == count - 1 ||
+          a.group != _slip(first + i + 1).group ||
+          (restack != null &&
+              b.group != _slip((restack + i + 1) % count).group);
+      if (i == 0 || layers.last.exposed) {
+        outline.addPath(_profile.transform(plane.storage), Offset.zero);
+      }
+      layers.add((plane: plane, exposed: end));
+      if (end) {
+        final surface = plane.clone()..translateByDouble(0, 0, thickness, 1);
+        outline.addPath(_profile.transform(surface.storage), Offset.zero);
+      }
+    }
+    base = layers.first.plane;
+    face = layers.last.plane.clone()..translateByDouble(0, 0, thickness, 1);
     final lower = [
       for (final p in _edgePoints) MatrixUtils.transformPoint(base, p),
     ];
@@ -124,17 +219,15 @@ class _ProjectedPile {
     final arc = (left - right) % n;
     bottomEdge = [for (var i = 0; i <= arc; i++) lower[(right + i) % n]];
     topEdge = [for (var i = 0; i <= arc; i++) upper[(right + i) % n]];
-    outline = Path()
-      ..addPolygon([
-        ...bottomEdge,
-        for (var i = arc; i <= n; i++) upper[(right + i) % n],
-      ], true);
+
     bounds = outline.getBounds();
   }
   final int count;
   final double defocus;
-  final Matrix4 floor, base, face;
-  late final Path outline;
+  final double thickness;
+  late final Matrix4 floor, base, face;
+  final layers = <({Matrix4 plane, bool exposed})>[];
+  final outline = Path();
   late final Rect bounds;
   late final List<Offset> topEdge, bottomEdge;
 
@@ -148,7 +241,7 @@ class _ProjectedPile {
       plane,
       const Offset(0, _depth / 2),
     );
-    final m = face.storage;
+    final m = plane.storage;
     final slope = (m[1] - point.dy * m[3]) / (m[0] - point.dx * m[3]);
     return point.dy + (x - point.dx) * slope;
   }
@@ -210,7 +303,7 @@ class _Scene {
 
     // A longer lens keeps the foreground packet from limiting the close-up.
     // Include the lifted cards until the second cut actually moves them.
-    final aimed = _Camera.fit(
+    late final aimed = _Camera.fit(
       viewport,
       -_slot,
       _releaseHeight + (top + bottom) * _paper / 2,
@@ -218,16 +311,16 @@ class _Scene {
       totalHeight + .9,
       frontSlot: 0,
       perspective: _focusPerspective,
-    );
+    ).focus(middle, top + bottom);
     // Return to the middle packet once, then hold this view for both moves.
-    final overview = _Camera.fit(
+    late final overview = _Camera.fit(
       viewport,
       0,
       _releaseHeight + middle * _paper / 2,
       _focusTilt,
       totalHeight,
       perspective: _focusPerspective,
-    );
+    ).focus(0, middle);
     final motion = _ease.transform(t);
     switch (phase) {
       case TarotCutPhase.cutting1:
@@ -243,7 +336,7 @@ class _Scene {
         if (ms < _flashMs && !reduced) {
           camera = first ? initial : aimed;
           if (!first) _add(middle, 0, blur: 1);
-          _add(below + lifted, source);
+          _add(below + lifted, source, first: first ? 0 : middle);
           bladeTarget = packets.last;
           flash = math.sin(math.pi * ms / _flashMs);
           break;
@@ -258,7 +351,13 @@ class _Scene {
             ? initial.toward(aimed, follow)
             : aimed.toward(overview, follow);
         _add(middle, 0, blur: first ? follow : 1 - follow);
-        if (!first) _add(top, -_slot, blur: follow * (1 - _travel(impact)));
+        if (!first)
+          _add(
+            top,
+            -_slot,
+            first: middle,
+            blur: follow * (1 - _travel(impact)),
+          );
         final bounce = reduced
             ? 0.0
             : math.sin(impact * math.pi * 2) * math.pow(1 - impact, 2);
@@ -270,6 +369,7 @@ class _Scene {
           source,
           destination,
           move,
+          first: first ? middle : middle + top,
           fromHeight: below * _paper + (reduced ? 0 : .105 * split),
           clearance: math.max(middle, below) * _paper,
           bounce: bounce,
@@ -279,7 +379,7 @@ class _Scene {
       case TarotCutPhase.ready2:
         camera = aimed;
         _add(middle, 0, blur: 1);
-        _add(top, -_slot);
+        _add(top, -_slot, first: middle);
         if (blade != null) bladeTarget = packets.last;
       case TarotCutPhase.gathering:
         _gather(t, top, middle, bottom, overview, initial, reduced);
@@ -296,6 +396,7 @@ class _Scene {
           -_slot,
           0,
           t,
+          first: middle,
           toHeight: middle * _paper,
           reduced: reduced,
         );
@@ -314,6 +415,9 @@ class _Scene {
   void _add(
     int count,
     double depth, {
+    int first = 0,
+    int? restack,
+    double settle = 0,
     double lift = 0,
     double blur = 0,
     double squeeze = 1,
@@ -326,6 +430,9 @@ class _Scene {
         depth,
         _releaseHeight + lift,
         blur,
+        first: first,
+        restack: restack,
+        settle: settle,
         squeeze: squeeze,
         shake: shake,
       ),
@@ -339,6 +446,7 @@ class _Scene {
     double from,
     double to,
     double t, {
+    int first = 0,
     double fromHeight = 0,
     double toHeight = 0,
     double clearance = 0,
@@ -359,6 +467,7 @@ class _Scene {
     _add(
       count,
       _mix(from, to, _travel(t)) + .11 * bounce,
+      first: first,
       lift: altitude,
       shake: shake,
       squeeze: 1 - .064 * bounce,
@@ -382,18 +491,19 @@ class _Scene {
     final home = _span(ms, homeStart, homeStart + _centerMs);
     camera = wide.toward(initial, _ease.transform(_span(home, .16, 1)));
     if (first < 1) {
-      _add(bottom, _slot);
+      _add(bottom, _slot, first: middle + top);
       _add(middle, 0);
       _transfer(
         top,
         -_slot,
         0,
         first,
+        first: middle,
         toHeight: middle * _paper,
         reduced: reduced,
       );
     } else if (second < 1) {
-      _add(bottom, _slot);
+      _add(bottom, _slot, first: middle + top);
       _transfer(
         top + middle,
         0,
@@ -403,7 +513,10 @@ class _Scene {
         reduced: reduced,
       );
     } else {
-      _add(top + middle + bottom, _slot * (1 - _ease.transform(home)));
+      final z = _ease.transform(home);
+      final depth = _slot * (1 - z);
+      // Re-index the joined deck without a one-frame jump in its silhouette.
+      _add(top + middle + bottom, depth, restack: middle + top, settle: 1 - z);
     }
   }
 }
@@ -414,11 +527,7 @@ class _CutPainter extends CustomPainter {
   final ui.Image? back;
 
   void _shadow(Canvas c, _ProjectedPile pile) {
-    final shadow = RRect.fromRectAndRadius(
-      _faceRect,
-      const Radius.circular(_cornerRadius),
-    );
-    final ground = Path()..addRRect(shadow);
+    final ground = _profile;
     final scale = pile.bounds.width / 300;
     c.drawPath(
       ground.transform(pile.floor.storage).shift(Offset(1.8, 6) * scale),
@@ -434,53 +543,53 @@ class _CutPainter extends CustomPainter {
     );
   }
 
-  void _paperEdges(Canvas canvas, _ProjectedPile pile) {
-    final rect = pile.bounds;
+  void _layers(Canvas canvas, _ProjectedPile pile) {
     final stock = Paint()
       ..shader = const LinearGradient(
         colors: [
-          Color(0xff777892),
-          Color(0xffbdc3dd),
-          Color(0xffedf2ff),
-          Color(0xfffbfbff),
-          Color(0xffd5dbee),
-          Color(0xffa8acce),
-          Color(0xff797a99),
+          Color(0xff8d91af),
+          Color(0xffd1d5e6),
+          Color(0xfff5f5ff),
+          Color(0xffe8e9f7),
+          Color(0xffc5c9e3),
+          Color(0xff8a8ca9),
         ],
-        stops: [0, .022, .10, .34, .9, .982, 1],
-      ).createShader(rect);
+        stops: [0, .037, .24, .6, .96, 1],
+      ).createShader(pile.bounds);
     canvas.drawPath(pile.outline, stock);
-    final fine = Path(), dark = Path(), glints = Path();
-    final high = pile.topEdge, low = pile.bottomEdge;
-    for (var i = 0; i < pile.count; i++) {
-      final line = i % 7 == 0
-          ? dark
-          : i % 3 == 0
-          ? glints
-          : fine;
-      final amount = i / pile.count;
-      for (var j = 0; j < low.length; j++) {
-        final x = _mix(low[j].dx, high[j].dx, amount);
-        final y = _mix(low[j].dy, high[j].dy, amount);
-        if (j == 0) {
-          line.moveTo(x, y);
-        } else {
-          line.lineTo(x, y);
-        }
-      }
-    }
-    final stroke = Paint()
+    final paper = Paint()..color = const Color(0xffebecf9);
+    final edge = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (rect.width / 730).clamp(.26, .65);
-    canvas.drawPath(fine, stroke..color = const Color(0x5856597d));
-    canvas.drawPath(dark, stroke..color = const Color(0x9951537b));
-    canvas.drawPath(glints, stroke..color = const Color(0xd0fffffa));
-    canvas.drawPath(
-      Path()..addPolygon(low, false),
-      stroke
-        ..color = const Color(0x964f5077)
-        ..strokeWidth = .8,
-    );
+      ..color = const Color(0xff9194b1);
+    final shade = Paint()..color = const Color(0x35645e83);
+    final image = back;
+    final print = Paint()..filterQuality = FilterQuality.medium;
+    final tint = Paint()..color = const Color(0x168187b3);
+    final rise = Matrix4.translationValues(0, 0, pile.thickness).storage;
+    final crop = image == null ? null : tarotBackCrop(image);
+    const dst = Rect.fromLTWH(-_depth / 2, -_width / 2, _depth, _width);
+    for (final (i, layer) in pile.layers.indexed) {
+      final last = i == pile.count - 1;
+      canvas.save();
+      canvas.transform(layer.plane.storage);
+      canvas.drawRRect(_paperFace.shift(const Offset(.01, .06)), shade);
+      canvas.drawRRect(_paperFace, paper);
+      canvas.drawRRect(_paperFace, edge..strokeWidth = .026);
+      // Only the top sheet of each shifted group reveals its engraving.
+      if (layer.exposed) {
+        canvas.transform(rise);
+        canvas.clipRRect(_paperFace);
+        if (image != null) {
+          canvas.save();
+          canvas.rotate(math.pi / 2);
+          canvas.drawImageRect(image, crop!, dst, print);
+          canvas.restore();
+        }
+        if (!last) canvas.drawRRect(_paperFace, tint);
+        canvas.drawRRect(_paperFace, edge..strokeWidth = last ? .115 : .044);
+      }
+      canvas.restore();
+    }
   }
 
   void _packet(Canvas canvas, _ProjectedPile pile) {
@@ -521,56 +630,20 @@ class _CutPainter extends CustomPainter {
           ]),
       );
     }
-    _paperEdges(canvas, pile);
+    _layers(canvas, pile);
     if (pile == scene.bladeTarget && scene.blade != null) {
       _blade(canvas, pile, scene.blade!);
     }
-    canvas.save();
-    canvas.transform(pile.face.storage);
-    final top = RRect.fromRectAndRadius(
-      _faceRect,
-      const Radius.circular(_cornerRadius),
-    );
-    canvas.clipRRect(top);
-    // The print is portrait. Turn it on the projected face of the horizontal
-    // stack so that its border and engraving keep the same proportions.
-    final image = back;
-    if (image == null) {
-      canvas.drawRRect(top, Paint()..color = const Color(0xffeadabc));
-    } else {
-      canvas.save();
-      canvas.rotate(math.pi / 2);
-      canvas.drawImageRect(
-        image,
-        tarotBackCrop(image),
-        Rect.fromCenter(center: Offset.zero, width: _depth, height: _width),
-        Paint()..filterQuality = FilterQuality.medium,
-      );
-      canvas.restore();
-    }
-    canvas.drawRRect(
-      top,
-      Paint()
-        ..color = const Color(0xff9091b1)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = .13,
-    );
-    canvas.drawRRect(
-      top,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0x21fff4d5), Color(0x00fff4d5), Color(0x140a000d)],
-        ).createShader(_faceRect),
-    );
-    canvas.restore();
     if (blur > .001) canvas.restore();
   }
 
   void _blade(Canvas c, _ProjectedPile pile, int below) {
-    final start = pile.bladePoint(pile.bounds.left, below);
-    final end = pile.bladePoint(pile.bounds.right, below);
+    // The back corners may overhang the front edge. Keep the blade
+    // between the front corners shared by the top and bottom sheets.
+    final left = math.max(pile.topEdge.last.dx, pile.bottomEdge.last.dx);
+    final right = math.min(pile.topEdge.first.dx, pile.bottomEdge.first.dx);
+    final start = pile.bladePoint(left, below);
+    final end = pile.bladePoint(right, below);
     c.save();
     c.clipPath(pile.paperSide);
     final pen = Paint()..strokeCap = StrokeCap.round;

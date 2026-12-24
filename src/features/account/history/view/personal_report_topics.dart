@@ -222,10 +222,19 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final style = ReportSwitchStyle(colors);
+    final dark = colors.brightness == Brightness.dark;
+    final selectedInk = dark ? colors.onPrimary : const Color(0xff3d3d3d);
+    final idleInk = dark
+        ? colors.onSecondaryContainer
+        : colors.onSurfaceVariant;
     final focusOutline =
         _focus.hasFocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final outline = focusOutline
+        ? const BorderSide(color: Color(0x24000000))
+        : dark
+        ? BorderSide.none
+        : const BorderSide(color: Color(0x10000000), width: .75);
     return Focus(
       focusNode: _focus,
       onFocusChange: (_) => setState(() {}),
@@ -239,9 +248,7 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
           height: widget.height,
           child: FrostedGlass(
             borderRadius: BorderRadius.circular(widget.height / 2),
-            tintOpacity: colors.brightness == Brightness.dark
-                ? .75
-                : ReportGlassSurface.translucentFill.a,
+            tintOpacity: dark ? .75 : .86,
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: LayoutBuilder(
@@ -273,20 +280,21 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
                             position: position,
                             count: _topics.length,
                             thumbDecoration: ShapeDecoration(
-                              color: style.selectedFill,
-                              shape: StadiumBorder(
-                                side: focusOutline
-                                    ? BorderSide(
-                                        color: style.selectedInk,
-                                        width: 1.5,
-                                      )
-                                    : style.selectedSide,
-                              ),
+                              color: dark
+                                  ? colors.primary
+                                  : const Color(0xffe8e8e8),
+                              shape: StadiumBorder(side: outline),
                             ),
                             child: Row(
                               children: [
                                 for (final topic in _topics)
-                                  _item(topic, topic == highlighted, style),
+                                  _item(
+                                    topic,
+                                    topic == highlighted,
+                                    topic == highlighted
+                                        ? selectedInk
+                                        : idleInk,
+                                  ),
                               ],
                             ),
                           );
@@ -303,8 +311,7 @@ class _ReportTopicStripState extends State<_ReportTopicStrip> {
     );
   }
 
-  Widget _item(_ReportTopic topic, bool highlighted, ReportSwitchStyle style) {
-    final ink = highlighted ? style.selectedInk : style.idleInk;
+  Widget _item(_ReportTopic topic, bool highlighted, Color ink) {
     return Expanded(
       child: Semantics(
         selected: widget.selected == topic,

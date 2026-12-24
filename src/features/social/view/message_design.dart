@@ -37,6 +37,7 @@ class MessageLayout {
 
   double get toolbarHeight => px(64);
   double get listAvatar => px(82);
+  double get statusDiameter => px(96);
   double get listRowHeight => px(105);
   double get chatAvatar => px(52);
 }

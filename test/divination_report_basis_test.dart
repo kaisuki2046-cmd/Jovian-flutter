@@ -76,16 +76,16 @@ void main() {
       for (final (title, prose) in [('综述', expected), ('行动建议', '今晚先核对安排。')]) {
         final widget = tester.widget<Text>(find.text('$title · $prose'));
         if (method != ReadingReportMethod.meihua) {
-          expect(widget.style?.fontFamily, 'JovianSansSC');
+          expect(widget.style?.fontFamily, 'JovianReadingSC');
         }
-        expect(widget.style?.fontWeight, FontWeight.w400);
+        expect(widget.style?.fontWeight, const FontWeight(550));
         expect(widget.style?.shadows, isNull);
       }
       expect(report.sections[method.name]!.last.text, raw);
     }
   });
 
-  testWidgets('六爻的连续盘面依据沿用首句样式，其余正文统一常规字重', (tester) async {
+  testWidgets('六爻的连续盘面依据沿用首句样式，其余正文统一中粗字重', (tester) async {
     const first = '本卦兑为泽，世爻六位未土父母持世，应爻三位丑土父母。';
     const more = '世爻临青龙，本有吉象，但月建子水耗土，日辰卯木克土，兑为泽世应俱为父母土，且相冲，';
     final spans = await _render(
@@ -98,7 +98,7 @@ void main() {
     expect(spans[1].text, more);
     expect(spans[1].style, spans.first.style);
     expect(spans[2].text, '说明双方仍需协调时间。');
-    expect(spans[2].style?.fontWeight, FontWeight.w400);
+    expect(spans[2].style?.fontWeight, const FontWeight(550));
   });
 
   testWidgets('六爻按整句显示动生、动化和六亲，不在一句中截断字号', (tester) async {
@@ -128,7 +128,7 @@ void main() {
       expect(spans[i].style!.fontWeight, FontWeight.w300);
     }
     for (final i in [2, 4]) {
-      expect(spans[i].style?.fontWeight, FontWeight.w400);
+      expect(spans[i].style?.fontWeight, const FontWeight(550));
       expect(spans[i].style?.fontSize, isNull);
     }
   });
@@ -152,7 +152,7 @@ void main() {
       '下一步还要看对方能否如约到场。',
     ]);
     for (final span in prose) {
-      expect(span.style?.fontWeight, FontWeight.w400);
+      expect(span.style?.fontWeight, const FontWeight(550));
       expect(span.style?.shadows, isNull);
     }
   });
@@ -170,14 +170,14 @@ void main() {
       expect(spans.map((s) => s.text), [opening, prose]);
       expect(spans.first.style!.fontSize, isNotNull);
       expect(spans.last.style!.fontSize, isNull);
-      expect(spans.last.style!.fontWeight, FontWeight.w400);
+      expect(spans.last.style!.fontWeight, const FontWeight(550));
     }
     final spans = await _render(
       tester,
       ReadingReportMethod.meihua,
       '体克用也意味着消耗。你可以先听听对方的想法。',
     );
-    expect(spans.single.style!.fontWeight, FontWeight.w400);
+    expect(spans.single.style!.fontWeight, const FontWeight(550));
     final titled = await _render(
       tester,
       ReadingReportMethod.meihua,
@@ -214,7 +214,7 @@ void main() {
       savedText: true,
     );
     expect(spans[1].text, advice);
-    expect(spans[1].style?.fontWeight, FontWeight.w400);
+    expect(spans[1].style?.fontWeight, const FontWeight(550));
     expect(spans[2].style, spans.first.style);
     final changes = await _render(
       tester,
@@ -229,7 +229,7 @@ void main() {
       '现状 · 星币三正位。青龙是对方的代号。',
     );
     expect(tarot.last.text, '青龙是对方的代号。');
-    expect(tarot.last.style?.fontWeight, FontWeight.w400);
+    expect(tarot.last.style?.fontWeight, const FontWeight(550));
     expect(tarot.last.style?.fontSize, isNull);
   });
 }

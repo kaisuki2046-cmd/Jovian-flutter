@@ -45,6 +45,7 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
     appBar: AppBar(title: const UiText('社交隐私')),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: widget.controller.sessionChanges,
         builder: (context, _) {
@@ -61,7 +62,7 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
               final state = snapshot.data;
               if (state == null)
                 return ListView(
-                  padding: jovianPagePadding,
+                  padding: jovianScrollPadding(context, jovianPagePadding),
                   children: [
                     const UiText('暂时无法加载社交隐私设置。'),
                     TextButton(
@@ -73,7 +74,7 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
                   ],
                 );
               return ListView(
-                padding: jovianPagePadding,
+                padding: jovianScrollPadding(context, jovianPagePadding),
                 children: [
                   Card(
                     child: SwitchListTile(

@@ -374,6 +374,7 @@ class _GuideFormState extends State<GuideForm>
     _presentRitual(
       (route, navigator) => GuideRitualDialog(
         presentation: presentation,
+        claimCoinGuide: online.claimCoinGuide,
         changes: _ritualChanges,
         snapshot: () => mounted ? _snapshot : null,
         preparedTarot: () => mounted ? online.preparedTarotSlots : null,
@@ -896,7 +897,7 @@ class _GuideFormState extends State<GuideForm>
             ? const GuideReportDelivery()
             : _openLegacyConversation == null
             ? _pageBody()
-            : SafeArea(top: false, bottom: true, child: _pageBody()),
+            : SafeArea(top: false, bottom: false, child: _pageBody()),
       ),
     );
     return SwipeBack(
@@ -1055,7 +1056,9 @@ class _GuideFormState extends State<GuideForm>
                     context: context,
                     barrierDismissible: false,
                     useSafeArea: false,
-                    builder: (_) => const LiuYaoForm.daily(),
+                    builder: (_) => LiuYaoForm.daily(
+                      claimCoinGuide: online?.claimCoinGuide,
+                    ),
                   );
                 },
               ),

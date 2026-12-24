@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'glyph_style.dart';
 import 'interface_language.dart';
 import 'jovian_icon.dart';
+import 'system_bars.dart';
+
+export 'system_bars.dart' show jovianScrollPadding;
 
 const jovianPageWidth = 460.0;
 const jovianPagePadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
@@ -37,7 +40,8 @@ AppBar jovianTabToolbar(
     centerTitle: true,
     titleSpacing: 4,
     toolbarHeight: jovianTabToolbarHeight(context),
-    backgroundColor: backgroundColor ?? theme.scaffoldBackgroundColor,
+    backgroundColor: backgroundColor ?? Colors.transparent,
+    forceMaterialTransparency: true,
     foregroundColor: theme.colorScheme.onSurface,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
@@ -147,7 +151,9 @@ ThemeData jovianTheme(Brightness brightness) {
       bodyMedium: text.bodyMedium?.copyWith(fontSize: 14, height: 22 / 14),
     ),
     appBarTheme: AppBarThemeData(
-      backgroundColor: background,
+      backgroundColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      systemOverlayStyle: jovianStatusBarStyle(brightness),
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,

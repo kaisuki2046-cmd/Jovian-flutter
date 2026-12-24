@@ -30,6 +30,7 @@ class PrivacyRightsPage extends StatelessWidget {
     appBar: AppBar(title: const UiText('个人信息权利')),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: account,
         builder: (context, _) {
@@ -204,7 +205,7 @@ class _PrivacyRightsPanelState extends State<_PrivacyRightsPanel> {
     builder: (context, _) {
       final theme = Theme.of(context);
       return ListView(
-        padding: jovianPagePadding,
+        padding: jovianScrollPadding(context, jovianPagePadding),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           if (_controller.queue)

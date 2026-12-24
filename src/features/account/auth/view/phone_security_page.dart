@@ -24,6 +24,7 @@ class PhoneSecurityPage extends StatelessWidget {
     appBar: AppBar(title: const UiText('手机号')),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: account,
         builder: (context, _) {
@@ -233,7 +234,7 @@ class _PhoneBindingPanelState extends State<_PhoneBindingPanel> {
           widget.account.capabilities?.phoneCodesAvailable != false;
       final busy = _controller.busy;
       return ListView(
-        padding: jovianPagePadding,
+        padding: jovianScrollPadding(context, jovianPagePadding),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           if (_controller.loaded)

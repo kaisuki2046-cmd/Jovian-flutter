@@ -26,6 +26,7 @@ class ArchivedChartsPage extends StatelessWidget {
     appBar: AppBar(title: const UiText('命理档案')),
     body: SafeArea(
       top: false,
+      bottom: false,
       child: ListenableBuilder(
         listenable: account,
         builder: (context, _) {
@@ -171,7 +172,7 @@ class _ChartContentState extends State<_ChartContent> {
       }
       final archive = state.data;
       return ListView(
-        padding: jovianPagePadding,
+        padding: jovianScrollPadding(context, jovianPagePadding),
         children: [
           Card(
             child: Padding(

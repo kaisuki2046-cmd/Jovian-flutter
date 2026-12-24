@@ -21,6 +21,19 @@ const _audioChannel = MethodChannel('jovian/coin_audio');
 
 Future<bool> _firstVisit() async => true;
 
+AccelerometerEvent _sample(int ms, double x) => AccelerometerEvent(
+  x,
+  0,
+  9.81,
+  DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+);
+
+void _shake(StreamController<AccelerometerEvent> phone, int start) {
+  for (var i = 0; i < 6; i++) {
+    phone.add(_sample(start + i * 100, [0.0, 0.0, 0.0, 12.0, -12.0, 12.0][i]));
+  }
+}
+
 Widget _rig({
   required List<List<int>> tosses,
   required VoidCallback toss,
@@ -30,7 +43,7 @@ Widget _rig({
   bool pending = false,
   bool english = false,
   Future<bool> Function()? claimCoinGuide,
-  Stream<CoinMotionSample>? motionSamples,
+  Stream<AccelerometerEvent>? motionSamples,
   double width = 310,
 }) => MaterialApp(
   localizationsDelegates: english ? const [interfaceStringsDelegate] : null,
@@ -289,7 +302,7 @@ void main() {
   testWidgets('a shake dismisses the still guide and counts exactly once', (
     tester,
   ) async {
-    final motion = StreamController<CoinMotionSample>.broadcast(sync: true);
+    final motion = StreamController<AccelerometerEvent>.broadcast(sync: true);
     addTearDown(motion.close);
     var presses = 0;
     await tester.pumpWidget(
@@ -308,10 +321,8 @@ void main() {
     final before = tester.getCenter(phone);
     await tester.pump(const Duration(milliseconds: 320));
     expect(tester.getCenter(phone), before);
-    for (final ms in [0, 180, 360]) {
-      motion.add((ms: ms, g: 1.9));
-      motion.add((ms: ms + 75, g: .3));
-    }
+    _shake(motion, 0);
+    _shake(motion, 600);
     await tester.pump();
     expect(presses, 1);
     expect(find.byKey(_guide), findsNothing);
@@ -430,7 +441,9 @@ void main() {
   testWidgets(
     'shakes share the toss lock, stop in the background and finish at six',
     (tester) async {
-      final samples = StreamController<CoinMotionSample>.broadcast(sync: true);
+      final samples = StreamController<AccelerometerEvent>.broadcast(
+        sync: true,
+      );
       addTearDown(samples.close);
       final tosses = <List<int>>[];
       final settled = <int>[];
@@ -442,33 +455,26 @@ void main() {
         pending: pending,
         motionSamples: samples.stream,
       );
-      void peak(int ms) {
-        samples.add((ms: ms, g: 1.95));
-        samples.add((ms: ms + 35, g: 1.02));
-      }
-
       await tester.pumpWidget(page(active: false));
       expect(samples.hasListener, isFalse);
       await tester.pumpWidget(page(pending: true));
-      peak(0);
-      peak(150);
+      _shake(samples, 0);
       expect(tosses, isEmpty);
       await tester.pumpWidget(page());
-      peak(800);
+      samples.add(_sample(600, 0));
+      samples.add(_sample(700, -12));
+      samples.add(_sample(800, 12));
       expect(tosses, isEmpty);
-      peak(950);
+      samples.add(_sample(900, -12));
       expect(tosses, hasLength(1));
       await tester.pumpWidget(page());
       await tester.pump();
       await tester.tap(find.byKey(_tossButton));
-      peak(1500);
-      peak(1650);
+      _shake(samples, 1100);
       expect(tosses, hasLength(1));
       await tester.pump(coinTossDuration + const Duration(milliseconds: 16));
       expect(settled, [1]);
-      for (var ms = 1800; ms < 3300; ms += 150) {
-        peak(ms);
-      }
+      _shake(samples, 1800);
       expect(tosses, hasLength(1));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
@@ -476,8 +482,8 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       for (var n = 2; n <= 6; n++) {
-        peak(2000 * n);
-        peak(2000 * n + 170);
+        await tester.pump(const Duration(milliseconds: 300));
+        _shake(samples, 2000 * n);
         expect(tosses, hasLength(n));
         await tester.pumpWidget(page());
         await tester.pump();
@@ -486,8 +492,7 @@ void main() {
       }
       expect(settled, [1, 2, 3, 4, 5, 6]);
       expect(samples.hasListener, isFalse);
-      peak(14000);
-      peak(14170);
+      _shake(samples, 14000);
       expect(tosses, hasLength(6));
     },
   );
@@ -1024,6 +1029,10 @@ void main() {
     final audio = _recordAudio(tester);
     final haptics = <Object?>[];
     final messenger = tester.binding.defaultBinaryMessenger;
+    // A device without native vibration control uses Flutter impacts.
+    const motor = MethodChannel('jovian/ritual_haptics');
+    messenger.setMockMethodCallHandler(motor, (call) async => false);
+    addTearDown(() => messenger.setMockMethodCallHandler(motor, null));
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments);
       return null;
@@ -1041,7 +1050,7 @@ void main() {
     expect(audio.single.arguments, hasLength(3));
     await tester.tap(find.byKey(_tossButton));
     await tester.pump();
-    expect(haptics, ['HapticFeedbackType.selectionClick']);
+    expect(haptics, ['HapticFeedbackType.mediumImpact']);
     await tester.pumpWidget(page(result));
     expect(_variants(audio), [0]);
     const afterShakeCues = Duration(milliseconds: 400);
@@ -1052,9 +1061,8 @@ void main() {
       firstLanding - afterShakeCues + const Duration(milliseconds: 10),
     );
     expect(_variants(audio), [0, 1, 0, 2]);
-    expect(haptics.last, 'HapticFeedbackType.mediumImpact');
     await tester.pump(coinTossDuration * coinLandingTimes[1] - firstLanding);
-    expect(haptics.last, 'HapticFeedbackType.lightImpact');
+    expect(haptics, ['HapticFeedbackType.mediumImpact']);
     await tester.pumpWidget(page(result, active: false));
     expect(audio.last.method, 'stop');
     await tester.pump(coinTossDuration);

@@ -7,6 +7,7 @@ import '../requests/guide_forecast.dart';
 
 part 'guide_cloudscape.dart';
 part 'guide_cumulus.dart';
+part 'guide_sky_light.dart';
 part 'guide_snowfall.dart';
 part 'guide_thunderstorm.dart';
 
@@ -16,15 +17,32 @@ const _turn = math.pi * 2;
 /// A full-bleed sky. The weather picker reuses a still frame of each scene.
 class GuideWeatherPainter extends CustomPainter {
   GuideWeatherPainter(
-    this.sky, {
+    GuideSky sky, {
+    GuidePeriod? period,
     required this.dark,
     this.clock,
     this.windy = false,
+    this.showGrid = false,
     this.lightningEnabled = true,
-  }) : super(repaint: clock);
+  }) : period =
+           period ??
+           (sky == GuideSky.moon ? GuidePeriod.night : GuidePeriod.day),
+       sky = period == null ? sky : sky.at(period),
+       super(repaint: clock);
+
+  final GuidePeriod period;
+  bool get _dim => dark || period == GuidePeriod.night;
+  bool get usesLightInk =>
+      _dim || sky.deepSky || period == GuidePeriod.afterglow;
+
+  bool get frostComposer =>
+      (sky == GuideSky.sun || sky == GuideSky.clouds) &&
+      (period == GuidePeriod.sunrise ||
+          period == GuidePeriod.day ||
+          period == GuidePeriod.dusk);
 
   final GuideSky sky;
-  final bool dark, windy, lightningEnabled;
+  final bool dark, windy, lightningEnabled, showGrid;
   final Animation<double>? clock;
 
   static final _samples = List.generate(460, (i) {
@@ -36,19 +54,14 @@ class GuideWeatherPainter extends CustomPainter {
     );
   });
 
-  List<Color> get _colors => switch (sky) {
+  List<Color> get _dayColors => switch (sky) {
     GuideSky.sun => const [
       Color(0xff94cef6),
       Color(0xffbde4fb),
       Color(0xffe7f3ff),
       Color(0xfff3eff9),
     ],
-    GuideSky.moon => const [
-      Color(0xff8996b6),
-      Color(0xffb4bed9),
-      Color(0xffe8e2ef),
-      Color(0xffdcdcef),
-    ],
+    GuideSky.moon => _nightColors,
     GuideSky.overcast => const [
       Color(0xff727c90),
       Color(0xff9da8ba),
@@ -95,25 +108,48 @@ class GuideWeatherPainter extends CustomPainter {
         ..shader = ui.Gradient.linear(
           Offset.zero,
           Offset(0, h),
-          [
-            for (final shade in _colors)
-              dark ? Color.lerp(shade, const Color(0xff13182b), .78)! : shade,
-          ],
+          _skyColors,
           const [0, .31, .67, 1],
         ),
     );
+    if (period == GuidePeriod.night) {
+      _moonlight(canvas, size, t);
+    } else if (period != GuidePeriod.day) {
+      _horizon(canvas, size, t);
+    }
     _cloudscape(canvas, size, t * (windy ? 1.6 : 1));
     if (sky == GuideSky.snow) {
       _snowfield(canvas, size);
       _fallingSnow(canvas, size, t);
     } else {
-      if (sky == GuideSky.sun) _sunlight(canvas, size, t);
-      if (sky == GuideSky.moon) _moonlight(canvas, size, t);
+      if (sky == GuideSky.sun && period == GuidePeriod.day)
+        _sunlight(canvas, size, t);
       if (sky == GuideSky.overcast) _breeze(canvas, size, t);
       if (sky == GuideSky.storm && lightningEnabled)
         _lightning(canvas, size, t);
       if (sky == GuideSky.rain || sky == GuideSky.storm) {
         _rain(canvas, size, t);
+      }
+    }
+    if (showGrid) {
+      // Compare curved samples against straight stripes on the same navy
+      // backdrop in both themes. Leave the toolbar and dock on their sky.
+      final end = Offset(0, h);
+      Paint band(Color color) => Paint()
+        ..shader = ui.Gradient.linear(
+          Offset.zero,
+          end,
+          [color.withAlpha(0), color, color, color.withAlpha(0)],
+          const [.07, .16, .52, .84],
+        );
+      canvas.drawRect(bounds, band(const Color(0xff111c2e)));
+      final ink = band(const Color(0xff2b405f))..strokeWidth = 13;
+      final bright = band(const Color(0xadf5faff))..strokeWidth = 3;
+      for (double x = -h; x < size.width; x += 38) {
+        canvas.drawLine(Offset(x, 0), Offset(x + h, h), ink);
+      }
+      for (double x = -h; x < size.width; x += 152) {
+        canvas.drawLine(Offset(x + 10, 0), Offset(x + 10 + h, h), bright);
       }
     }
     canvas.restore();
@@ -165,43 +201,6 @@ class GuideWeatherPainter extends CustomPainter {
     c.restore();
   }
 
-  void _moonlight(Canvas c, Size s, double t) {
-    final r = math.min(s.width * .078, s.height * .046);
-    final center = Offset(s.width * .818, s.height * .135);
-    final halo = r * (3.2 + .15 * math.sin(t));
-    c.drawCircle(
-      center,
-      halo,
-      Paint()
-        ..shader = ui.Gradient.radial(center, halo, const [
-          Color(0xcff3eaff),
-          Color(0x00f3eaff),
-        ]),
-    );
-    c.drawCircle(
-      center,
-      r,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          center - Offset(0, r),
-          center + Offset(0, r),
-          const [_white, Color(0xffeeeaff)],
-        ),
-    );
-    for (var i = 0; i < 60; i++) {
-      final p = _samples[i];
-      final at = Offset(
-        s.width * p.x,
-        s.height * (p.y * .82 + .017 * math.sin(t * .37 + i)),
-      );
-      c.drawCircle(
-        at,
-        1.6 * p.z,
-        Paint()..color = _white.withValues(alpha: .45 + .4 * math.sin(t + i)),
-      );
-    }
-  }
-
   void _rain(Canvas c, Size s, double t) {
     final unit = (math.min(s.width, s.height) / 390).clamp(.23, 1.5);
     final heavy = sky == GuideSky.storm;
@@ -227,7 +226,8 @@ class GuideWeatherPainter extends CustomPainter {
           (.17 + .83 * math.max(side, field)) *
           (.4 + .6 * (y / (s.height * .13)).clamp(0.0, 1.0)) *
           (1 - .74 * ((y / s.height - .78) * 7).clamp(0.0, 1.0));
-      final alpha = (.19 + .63 * depth) * fade;
+      final alpha =
+          (.19 + .63 * depth) * fade * (period == GuidePeriod.night ? .62 : 1);
       final width = (heavy ? .92 + 2.05 * depth : .75 + 1.65 * depth) * unit;
       ink
         ..strokeWidth = width
@@ -265,6 +265,8 @@ class GuideWeatherPainter extends CustomPainter {
   @override
   bool shouldRepaint(GuideWeatherPainter old) =>
       sky != old.sky ||
+      period != old.period ||
+      showGrid != old.showGrid ||
       lightningEnabled != old.lightningEnabled ||
       windy != old.windy ||
       dark != old.dark ||

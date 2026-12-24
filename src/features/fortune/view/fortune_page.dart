@@ -2,6 +2,7 @@ import 'package:jovian_fortune/jovian_fortune.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
+import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/macaron_palette.dart';
 import '../../../ui/report_body.dart';
@@ -604,6 +605,7 @@ class _FortuneSessionState extends State<_FortuneSession> {
               fortune: _fortune,
             ),
             const UiText('已存档'),
+            const InterpretationNotice(),
             Text(
               ReportBody.excerpt(saved.body),
               maxLines: 2,

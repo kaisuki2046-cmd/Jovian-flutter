@@ -462,6 +462,10 @@ void main() {
       expect(assistant.center.dx, closeTo(160, .01));
       expect(assistant.top, greaterThan(tester.getRect(field).bottom));
       expect(assistant.bottom, lessThan(tester.getTopLeft(dock).dy));
+      expect(
+        tester.widget<JellyAssistant>(find.byType(JellyAssistant)).sunlit,
+        isTrue,
+      );
       final painted = find.descendant(
         of: head,
         matching: find.byType(CustomPaint),
@@ -481,7 +485,8 @@ void main() {
           paintsExactlyCountTimes(#drawVertices, 1),
           reason: zone,
         );
-        expect(painted, paintsExactlyCountTimes(#saveLayer, 0), reason: zone);
+        // Sunny daytime isolates the portrait once to clip the sunbeam.
+        expect(painted, paintsExactlyCountTimes(#saveLayer, 1), reason: zone);
         if (zone == '脑门') {
           expect(painted, paintsExactlyCountTimes(#drawArc, 6));
         }

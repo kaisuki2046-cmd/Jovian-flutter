@@ -64,6 +64,20 @@ export function createRelationshipStore(db, transaction) {
       UNIQUE (reporter_id, target_id),
       FOREIGN KEY (reporter_id, target_id) REFERENCES social_reports(reporter_id, target_id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS social_report_history (
+      id TEXT PRIMARY KEY,
+      reporter_id TEXT NOT NULL REFERENCES account_users(id) ON DELETE CASCADE,
+      target_id TEXT NOT NULL REFERENCES account_users(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('resolved', 'dismissed')),
+      created_at INTEGER NOT NULL,
+      reviewed_at INTEGER,
+      reviewer_id TEXT REFERENCES account_users(id) ON DELETE SET NULL,
+      conclusion TEXT
+    );
+    CREATE INDEX IF NOT EXISTS social_report_history_owner ON social_report_history(reporter_id, created_at, id);
+    CREATE INDEX IF NOT EXISTS social_report_history_target ON social_report_history(target_id);
   `);
   db.exec(`INSERT INTO social_report_cases (id, reporter_id, target_id)
     SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-' || hex(randomblob(2))
@@ -83,17 +97,27 @@ export function createRelationshipStore(db, transaction) {
   const removeBlock = db.prepare('DELETE FROM social_blocks WHERE blocker_id = ? AND blocked_id = ?');
   const listBlocks = db.prepare('SELECT blocked_id AS id FROM social_blocks WHERE blocker_id = ? ORDER BY blocked_id');
   const report = db.prepare(`INSERT INTO social_reports (reporter_id, target_id, reason, detail, created_at)
-    VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
+    VALUES (?, ?, ?, ?, ?)`);
   const addCase = db.prepare('INSERT INTO social_report_cases (id, reporter_id, target_id) VALUES (?, ?, ?)');
   const reportRows = `SELECT c.id, r.reporter_id AS reporterId, r.target_id AS targetId, r.reason, r.detail,
     r.status, r.created_at AS createdAt, c.reviewed_at AS reviewedAt, c.reviewer_id AS reviewerId, c.conclusion
     FROM social_reports r JOIN social_report_cases c USING (reporter_id, target_id)`;
   const reportForPair = db.prepare(reportRows + ' WHERE r.reporter_id = ? AND r.target_id = ?');
   const reportById = db.prepare(reportRows + ' WHERE c.id = ?');
-  const reportPage = (condition) => db.prepare(reportRows + ` WHERE ${condition} AND (r.created_at, c.id) < (?, ?)
+  // Preserve the public receipt and its original review before reusing the legacy pair slot.
+  const archiveReport = db.prepare(`INSERT INTO social_report_history
+    (id, reporter_id, target_id, reason, detail, status, created_at, reviewed_at, reviewer_id, conclusion)
+    ${reportRows} WHERE c.id = ?`);
+  const removeCurrent = db.prepare('DELETE FROM social_reports WHERE reporter_id = ? AND target_id = ?');
+  const ownReports = db.prepare(`SELECT * FROM (
+    ${reportRows}
+    UNION ALL
+    SELECT id, reporter_id, target_id, reason, detail, status, created_at, reviewed_at, reviewer_id, conclusion
+      FROM social_report_history
+    ) WHERE reporterId = ? AND (createdAt, id) < (?, ?)
+    ORDER BY createdAt DESC, id DESC LIMIT ${pageSize + 1}`);
+  const pendingReports = db.prepare(reportRows + ` WHERE r.status = 'pending' AND (r.created_at, c.id) < (?, ?)
     ORDER BY r.created_at DESC, c.id DESC LIMIT ${pageSize + 1}`);
-  const ownReports = reportPage('r.reporter_id = ?');
-  const pendingReports = reportPage("r.status = 'pending'");
   const changeReportStatus = db.prepare('UPDATE social_reports SET status = ? WHERE reporter_id = ? AND target_id = ?');
   const reviewReport = db.prepare('UPDATE social_report_cases SET reviewed_at = ?, reviewer_id = ?, conclusion = ? WHERE id = ?');
   const addNotification = db.prepare(`INSERT INTO social_follower_notifications (id, recipient_id, actor_id, created_at)
@@ -171,7 +195,14 @@ export function createRelationshipStore(db, transaction) {
     reportForPair: (viewer, target) => reportForPair.get(viewer, target),
     report(viewer, target, reason, detail, now) {
       return transaction(() => {
-        if (report.run(viewer, target, reason, detail, now).changes) addCase.run(randomUUID(), viewer, target);
+        const current = reportForPair.get(viewer, target);
+        if (current?.status === 'pending') return current;
+        if (current) {
+          archiveReport.run(current.id);
+          removeCurrent.run(viewer, target);
+        }
+        report.run(viewer, target, reason, detail, now);
+        addCase.run(randomUUID(), viewer, target);
         return reportForPair.get(viewer, target);
       });
     },

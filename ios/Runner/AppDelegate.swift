@@ -73,8 +73,9 @@ private final class CoinMotion: NSObject, FlutterStreamHandler {
     manager.startAccelerometerUpdates(to: .main) { data, _ in
       guard let data = data else { return }
       let a = data.acceleration
-      let g = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
-      events([Int64(data.timestamp * 1000), g] as [Any])
+      // Match Android's accelerometer units (m/s²) and axis convention.
+      let scale = -9.80665
+      events([Int64(data.timestamp * 1000), a.x * scale, a.y * scale, a.z * scale] as [Any])
     }
     return nil
   }

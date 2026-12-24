@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart';
+import 'ritual_haptics.dart';
 import 'ritual_dialog.dart';
 import 'ritual_finger.dart';
 import 'tarot_cut_stage.dart';
@@ -138,6 +139,21 @@ class _TarotSequenceState extends State<TarotSequence>
   double _startScale = 1;
 
   bool _guidePending = true;
+  final _shuffleHaptics = ShuffleHaptics();
+  bool _visible = true;
+
+  void _checkShuffle() {
+    if (_visible && widget.active && !widget.blocked) return;
+    _shuffleHaptics.stop();
+    _pointer = null;
+    _previous = null;
+  }
+
+  @override
+  void didUpdateWidget(TarotSequence oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _checkShuffle();
+  }
 
   @override
   void initState() {
@@ -164,6 +180,10 @@ class _TarotSequenceState extends State<TarotSequence>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    _checkShuffle();
     final dark = Theme.of(context).brightness == Brightness.dark;
     if (_dark != dark) {
       _dark = dark;
@@ -185,6 +205,7 @@ class _TarotSequenceState extends State<TarotSequence>
   @override
   void dispose() {
     _wheelGuide.dispose();
+    _shuffleHaptics.stop();
     _lift.dispose();
     _motion.dispose();
     _glide.dispose();
@@ -219,6 +240,7 @@ class _TarotSequenceState extends State<TarotSequence>
 
   void _settle() {
     final finished = _move;
+    if (finished == _Move.mix) _shuffleHaptics.stop();
     _move = _Move.idle;
     if (finished == _Move.gather) {
       s._step = _Step.cut;
@@ -244,7 +266,12 @@ class _TarotSequenceState extends State<TarotSequence>
   }
 
   void _again() {
-    if (!_ready) return;
+    if (!_ready || widget.blocked || !_visible) return;
+    if (_still) {
+      shufflePulse();
+    } else {
+      _shuffleHaptics.start();
+    }
     setState(() {
       _acceptGuide();
       _deck.direction = 1;
@@ -253,6 +280,7 @@ class _TarotSequenceState extends State<TarotSequence>
   }
 
   void _start(int id, Offset p, _Layout l) {
+    if (widget.blocked || !_visible) return;
     if (!_ready && !(_move == _Move.coast && widget.active)) return;
     // Accept contact just outside the cards on the narrower dialog table.
     if (l.toDeck(p).distance > .60) return;
@@ -268,7 +296,13 @@ class _TarotSequenceState extends State<TarotSequence>
   }
 
   void _moveFinger(int id, Offset p, _Layout l) {
-    if (id != _pointer || l.toDeck(p).distance > .61) return;
+    if (id != _pointer) return;
+    if (l.toDeck(p).distance > .61) {
+      _shuffleHaptics.stop();
+      return;
+    }
+    if (p == _previous) return;
+    _shuffleHaptics.stroke();
     _deck.drag(l.toDeck(_previous!), l.toDeck(p));
     _previous = p;
     setState(() {});
@@ -276,6 +310,7 @@ class _TarotSequenceState extends State<TarotSequence>
 
   void _end(int id) {
     if (id != _pointer) return;
+    _shuffleHaptics.stop();
     setState(() {
       _pointer = null;
       _previous = null;
@@ -692,7 +727,10 @@ class _TarotSequenceState extends State<TarotSequence>
       title: title,
       titleOpacity: _headingOpacity,
       closeLabel: '暂停仪式',
-      onClose: widget.pause,
+      onClose: () {
+        _shuffleHaptics.stop();
+        widget.pause();
+      },
       background: TarotParchment(night: night, drawing: s._step == _Step.draw),
       child: LayoutBuilder(
         builder: (context, bounds) {

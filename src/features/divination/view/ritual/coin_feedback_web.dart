@@ -102,19 +102,6 @@ class CoinFeedback {
     }
   }
 
-  void pulse() => _vibrate(12);
-
-  void land({required bool first}) => _vibrate(first ? 26 : 13);
-
-  void _vibrate(int milliseconds) {
-    if (web.document.hidden || _disposed) return;
-    try {
-      web.window.navigator.vibrate(milliseconds.toJS);
-    } catch (_) {
-      // Some browsers do not expose the Vibration API.
-    }
-  }
-
   void _disconnect(_Sound sound) {
     if (!_sounds.remove(sound)) return;
     sound.source.onended = null;
@@ -124,7 +111,6 @@ class CoinFeedback {
 
   void stop() {
     _stopAudio();
-    _vibrate(0);
   }
 
   void _stopAudio() {

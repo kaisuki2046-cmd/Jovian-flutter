@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/interpretation_notice.dart';
 import '../../../ui/report_body.dart';
 
 class DestinyReportText extends StatelessWidget {
@@ -31,5 +32,12 @@ class DestinyReportText extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ReportBody(body, topicHeading: _topic);
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const InterpretationNotice(),
+      ReportBody(body, topicHeading: _topic),
+    ],
+  );
 }

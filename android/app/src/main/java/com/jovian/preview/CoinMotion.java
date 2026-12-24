@@ -57,8 +57,8 @@ final class CoinMotion implements EventChannel.StreamHandler, SensorEventListene
     public void onSensorChanged(SensorEvent event) {
         if (sink == null || paused) return;
         float x = event.values[0], y = event.values[1], z = event.values[2];
-        double g = Math.sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH;
-        sink.success(Arrays.asList(event.timestamp / 1000000L, g));
+        // Keep the direction of each stroke. Android already reports m/s².
+        sink.success(Arrays.asList(event.timestamp / 1000000L, x, y, z));
     }
 
     @Override

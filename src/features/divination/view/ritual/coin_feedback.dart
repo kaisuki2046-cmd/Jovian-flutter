@@ -67,18 +67,4 @@ class CoinFeedback {
       // A frontend host without this channel still supports the casting UI.
     }
   }
-
-  void pulse() {
-    if (_supported) {
-      unawaited(HapticFeedback.selectionClick().catchError((Object _) {}));
-    }
-  }
-
-  void land({required bool first}) {
-    if (!_supported) return;
-    final impact = first
-        ? HapticFeedback.mediumImpact()
-        : HapticFeedback.lightImpact();
-    unawaited(impact.catchError((Object _) {}));
-  }
 }

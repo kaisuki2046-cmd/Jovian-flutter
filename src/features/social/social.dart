@@ -1,3 +1,5 @@
+export 'control/message_workspace_controller.dart'
+    show clearMemberMessageSettings;
 export 'control/social_controller.dart' show SocialController;
 export 'model/social.dart' show SocialCounts, SocialList;
 export 'view/fortune_status_editor.dart' show showFortuneStatusEditor;

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -288,19 +289,20 @@ class AccountSecurityPage extends StatelessWidget {
                         ),
                       ),
                     ],
-                    AccountEntryCard(
-                      icon: Icons.badge_outlined,
-                      color: const Color(0xff9271e1),
-                      title: '实名认证',
-                      onTap: () => AccountSectionLinks.openPage(
-                        context,
-                        AccountSection.identity,
-                        () => IdentityPreviewPage(
-                          account: account,
-                          memberId: memberId,
+                    if (!kReleaseMode)
+                      AccountEntryCard(
+                        icon: Icons.badge_outlined,
+                        color: const Color(0xff9271e1),
+                        title: '实名认证',
+                        onTap: () => AccountSectionLinks.openPage(
+                          context,
+                          AccountSection.identity,
+                          () => IdentityPreviewPage(
+                            account: account,
+                            memberId: memberId,
+                          ),
                         ),
                       ),
-                    ),
                     if (account.deletion != null)
                       AccountEntryCard(
                         icon: Icons.person_remove_outlined,

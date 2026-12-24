@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/interpretation_notice.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/system_bars.dart' show jovianScrollPadding;
 import '../../../../ui/jovian_icon.dart';
@@ -446,6 +447,17 @@ class AccountAboutPage extends StatelessWidget {
               listenable: account,
               builder: (context, _) =>
                   AgreementDirectory(catalog: account.catalog),
+            ),
+            const SizedBox(height: 12),
+            AccountPanel(
+              child: AccountEntryCard(
+                title: context.uiLanguage == InterfaceLanguage.english
+                    ? 'Feedback and reports'
+                    : '反馈与举报',
+                icon: Icons.feedback_outlined,
+                color: const Color(0xff32ac97),
+                onTap: () => showContentFeedback(context),
+              ),
             ),
             const SizedBox(height: 12),
             AccountPanel(

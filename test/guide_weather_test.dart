@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/features/divination/requests/guide_forecast.dart';
 import '../src/features/divination/view/guide_assistant_speech.dart';
+import '../src/features/divination/view/guide_composer_glass.dart';
+import '../src/features/divination/view/guide_glass_lab.dart';
 import '../src/features/divination/view/guide_landing.dart';
 import '../src/features/divination/view/guide_weather.dart';
 import '../src/features/divination/view/guide_weather_painter.dart';
@@ -27,6 +29,69 @@ GuideForecast _sample(int code, {double wind = 3, int day = 1}) =>
     });
 
 void main() {
+  test('automatic frost is limited to the six bright sky combinations', () {
+    for (final period in GuidePeriod.values) {
+      for (final sky in GuideSky.values.where((s) => s != GuideSky.moon)) {
+        final painter = GuideWeatherPainter(sky, period: period, dark: false);
+        expect(
+          painter.frostComposer,
+          const {
+            (GuideSky.sun, GuidePeriod.sunrise),
+            (GuideSky.sun, GuidePeriod.day),
+            (GuideSky.sun, GuidePeriod.dusk),
+            (GuideSky.clouds, GuidePeriod.sunrise),
+            (GuideSky.clouds, GuidePeriod.day),
+            (GuideSky.clouds, GuidePeriod.dusk),
+          }.contains((sky, period)),
+          reason: '$sky at $period',
+        );
+      }
+    }
+    expect(GlassDial.values.map((d) => compactGuideGlass[d]), [
+      6,
+      25,
+      2.72,
+      .04,
+      4.3,
+      1.18,
+      .40,
+      1.73,
+      -140,
+      1.50,
+      100,
+    ]);
+  });
+
+  test('clear sky follows local sunrise, sunset and afterglow', () {
+    for (final (time, period) in const [
+      ('05:29', GuidePeriod.night),
+      ('05:30', GuidePeriod.sunrise),
+      ('06:45', GuidePeriod.day),
+      ('17:05', GuidePeriod.dusk),
+      ('18:00', GuidePeriod.afterglow),
+      ('18:45', GuidePeriod.night),
+    ]) {
+      final forecast = GuideForecast.fromJson({
+        'utc_offset_seconds': 28800,
+        'current': {
+          'time': '2026-12-23T$time',
+          'weather_code': 0,
+          'temperature_2m': 18,
+          'wind_speed_10m': 4,
+        },
+        'daily': {
+          'sunrise': ['2026-12-23T06:00'],
+          'sunset': ['2026-12-23T18:00'],
+        },
+      });
+      expect(forecast.period, period);
+      expect(
+        forecast.sky,
+        period == GuidePeriod.night ? GuideSky.moon : GuideSky.sun,
+      );
+    }
+  });
+
   test('wind moves the clouds without changing the forecast', () {
     expect(_sample(0).sky, GuideSky.sun);
     expect(_sample(1, day: 0).sky, GuideSky.moon);
@@ -63,6 +128,134 @@ void main() {
   final button = find.byKey(const ValueKey('guide-weather-button'));
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  Future<void> followLive(WidgetTester tester, Finder switchButton) async {
+    await tester.tap(switchButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跟随实时天气'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('sunny daytime is the default until live weather is selected', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var requests = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GuideWeatherStage(
+            active: true,
+            compactButton: true,
+            ambientMotion: false,
+            builder: (_, weather, button) => Center(child: button),
+            fetch: (_) async {
+              requests++;
+              return _sample(0, day: 0);
+            },
+          ),
+        ),
+      ),
+    );
+    GuideWeatherPainter sky() =>
+        tester.widget<GuideSkySource>(find.byType(GuideSkySource)).sky;
+    final toggle = find.byKey(const ValueKey('guide-sky-switch'));
+    await tester.pumpAndSettle();
+    expect(sky().sky, GuideSky.sun);
+    expect(sky().period, GuidePeriod.day);
+    expect(sky().frostComposer, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.radio_button_unchecked_rounded), findsOneWidget);
+    await tester.tap(find.text('夜晚'));
+    await tester.pumpAndSettle();
+    expect(find.text('收起后 5 分钟恢复晴天白天'), findsOneWidget);
+    await tester.tap(find.byTooltip('完成'));
+    await tester.pumpAndSettle();
+    expect(sky().sky, GuideSky.moon);
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    expect(sky().sky, GuideSky.sun);
+    expect(sky().period, GuidePeriod.day);
+    expect(requests, 0);
+    await followLive(tester, toggle);
+    expect(requests, 1);
+    expect(sky().sky, GuideSky.moon);
+    expect(sky().period, GuidePeriod.night);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  if (glassLabEnabled) {
+    testWidgets(
+      'glass controls live inside the weather sheet on a small phone',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 568);
+        addTearDown(tester.view.reset);
+        final controller = TextEditingController(text: '保留草稿');
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: GuideLanding(
+                controller: controller,
+                ambientMotion: false,
+                historyButton: const Icon(Icons.menu),
+                backButton: const BackButton(),
+                details: const [Text('每日六爻')],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final weather = find.byKey(const ValueKey('guide-sky-switch'));
+        expect(weather.hitTestable(), findsOneWidget);
+        expect(find.text('每日六爻'), findsOneWidget);
+        expect(find.text('调玻璃'), findsNothing);
+        await tester.tap(weather);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('黄昏'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('调玻璃'));
+        await tester.pumpAndSettle();
+        expect(find.text('液态玻璃'), findsOneWidget);
+        expect(find.byType(Slider), findsNWidgets(11));
+        expect(find.text('6 px'), findsOneWidget);
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+        expect(
+          tester
+              .widget<GuideSkySource>(find.byType(GuideSkySource))
+              .sky
+              .showGrid,
+          isTrue,
+        );
+        await tester.tap(find.text('天气与时段'));
+        await tester.pumpAndSettle();
+        expect(find.text('天气与时段'), findsOneWidget);
+        expect(find.text('液态玻璃'), findsNothing);
+        await tester.tap(find.byTooltip('完成'));
+        await tester.pumpAndSettle();
+        expect(find.text('每日六爻'), findsOneWidget);
+        expect(find.text('调玻璃'), findsNothing);
+        expect(
+          tester
+              .widget<GuideSkySource>(find.byType(GuideSkySource))
+              .sky
+              .showGrid,
+          isFalse,
+        );
+        expect(
+          tester.widget<GuideSkySource>(find.byType(GuideSkySource)).sky.period,
+          GuidePeriod.dusk,
+        );
+        expect(controller.text, '保留草稿');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
   testWidgets(
     'daily tarot keeps static paper through shuffle and cut during a storm',
     (tester) async {
@@ -82,14 +275,26 @@ void main() {
                 requests++;
                 return _sample(95, wind: 29);
               },
-              builder: (_, sky, button) => const Align(
-                alignment: Alignment(-.35, -.3),
-                child: LocalTarotEntry(),
+              builder: (_, sky, button) => Stack(
+                children: [
+                  Align(alignment: Alignment.topCenter, child: button),
+                  const Align(
+                    alignment: Alignment(-.35, -.3),
+                    child: LocalTarotEntry(),
+                  ),
+                ],
               ),
             ),
           ),
         ),
       );
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('跟随实时天气'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
       GuideWeatherPainter sky(Key key) =>
@@ -304,6 +509,7 @@ void main() {
       );
       await tester.pumpWidget(page(true));
       await tester.pumpAndSettle();
+      await followLive(tester, button);
       expect(find.text('上海  小雨  8°'), findsOneWidget);
       await tester.pump(const Duration(minutes: 15));
       await tester.pumpAndSettle();
@@ -329,7 +535,7 @@ void main() {
   );
 
   testWidgets(
-    'weather updates without a toolbar button keep the draft and assistant on a small phone',
+    'weather updates keep the compact switch, glass field and assistant on a small phone',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 568);
@@ -340,13 +546,23 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       var code = 2;
       await http.runWithClient(
-        () => tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: GuideLanding(controller: controller, ambientMotion: false),
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: GuideLanding(
+                  controller: controller,
+                  ambientMotion: false,
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+          await tester.pumpAndSettle();
+          await followLive(
+            tester,
+            find.byKey(const ValueKey('guide-sky-switch')),
+          );
+        },
         () => MockClient(
           (_) async => http.Response(
             '{"utc_offset_seconds":28800,"current":{"weather_code":$code,'
@@ -368,6 +584,11 @@ void main() {
         await tester.pump(const Duration(minutes: 15, seconds: 5));
         await tester.pumpAndSettle();
         expect(button, findsNothing);
+        expect(
+          find.byKey(const ValueKey('guide-sky-switch')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(find.byType(GuideComposerGlass), findsOneWidget);
         expect(
           find.byKey(const ValueKey('guide-wardrobe')).hitTestable(),
           findsOneWidget,
@@ -405,6 +626,25 @@ void main() {
         }
         expect(tester.takeException(), isNull);
       }
+      await tester.tap(find.byKey(const ValueKey('guide-sky-switch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('夜晚'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey(GuideSky.moon)), findsOneWidget);
+      await tester.tap(find.text('雪天'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('完成'));
+      await tester.pumpAndSettle();
+      final sky = tester
+          .widget<GuideSkySource>(find.byType(GuideSkySource))
+          .sky;
+      expect(sky.period, GuidePeriod.night);
+      expect(sky.sky, GuideSky.snow);
+      expect(controller.text, '已经写好的问题');
+      await tester.enterText(find.byType(EditableText), '夜间也能继续编辑');
+      await tester.pumpAndSettle();
+      expect(controller.text, '夜间也能继续编辑');
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -486,13 +726,15 @@ void main() {
             active: true,
             ambientMotion: true,
             fetch: (_) async => _sample(95),
-            builder: (_, sky, button) => const SizedBox.shrink(),
+            builder: (_, sky, button) => Center(child: button),
           ),
         ),
       ),
     );
+    await tester.pumpWidget(page(reduce: true));
+    await tester.pumpAndSettle();
+    await followLive(tester, button);
     await tester.pumpWidget(page());
-    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     GuideWeatherPainter painter() =>
         tester

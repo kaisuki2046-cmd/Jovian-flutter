@@ -9,7 +9,8 @@ import '../src/features/synastry/view/playful_report.dart';
 import 'package:image_picker/image_picker.dart';
 import '../src/features/synastry/view/synastry_object_editor.dart';
 import '../src/features/synastry/view/synastry_object_page.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,6 +64,15 @@ Future<void> showPage(
 }
 
 void main() {
+  test('the pinned vision runtime ships in the application bundle', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final data = await rootBundle.load('web/doodle/vision_wasm_internal.wasm');
+    expect(
+      sha256.convert(Uint8List.sublistView(data)).toString(),
+      'f82a8e6c05e08a44cc9f9e7ec5f845935bcbb1b1500ebe8c2f4812fb4e2917dc',
+    );
+  });
+
   testWidgets('entering the tab always opens the pair with its normal dock', (
     tester,
   ) async {

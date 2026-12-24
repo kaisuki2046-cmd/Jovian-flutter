@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
+import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 import '../../../ui/report_glass_surface.dart';
@@ -338,6 +339,7 @@ class _SavedFortuneReportState extends State<_SavedFortuneReport> {
         ),
         FortuneArchiveDates(report: report, fortune: widget.fortune),
         UiText('已存档', style: theme.bodySmall),
+        const InterpretationNotice(),
         const SizedBox(height: 12),
         _ArchiveCard(
           child: Padding(

@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/tab_dock.dart';
@@ -816,6 +817,8 @@ class _ReportPageState extends State<_ReportPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (current != null && !widget.localDraw)
+            const InterpretationNotice(),
           if (meihua) ...[
             const SizedBox(height: 7),
             LayoutBuilder(

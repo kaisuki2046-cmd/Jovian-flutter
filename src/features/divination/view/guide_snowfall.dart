@@ -26,14 +26,14 @@ extension _Snowfall on GuideWeatherPainter {
   void _snowfield(Canvas c, Size s) {
     final w = s.width, h = s.height;
     final unit = math.min(w / 390, h / 760);
-    final tree = dark ? const Color(0xffb6c8ed) : const Color(0xff96a9d0);
+    final tree = _dim ? const Color(0xffb6c8ed) : const Color(0xff96a9d0);
     final mist = Paint()
       ..shader = ui.Gradient.linear(
         Offset.zero,
         const Offset(0, 1),
         [
-          tree.withValues(alpha: dark ? .09 : .21),
-          tree.withValues(alpha: dark ? .04 : .10),
+          tree.withValues(alpha: _dim ? .09 : .21),
+          tree.withValues(alpha: _dim ? .04 : .10),
           tree.withValues(alpha: 0),
         ],
         const [0, .55, 1],
@@ -51,7 +51,7 @@ extension _Snowfall on GuideWeatherPainter {
       }
     }
 
-    final bank = dark ? const Color(0xff94add7) : _white;
+    final bank = _dim ? const Color(0xff94add7) : _cloudTint;
     for (var i = 0; i < 3; i++) {
       final y = h * (.756 + i * .067);
       c.save();
@@ -68,8 +68,8 @@ extension _Snowfall on GuideWeatherPainter {
           ..close(),
         Paint()
           ..shader = ui.Gradient.linear(Offset(0, y - .04 * h), Offset(0, h), [
-            bank.withValues(alpha: dark ? .32 : .87),
-            bank.withValues(alpha: dark ? .1 : .41),
+            bank.withValues(alpha: _dim ? .32 : .87),
+            bank.withValues(alpha: _dim ? .1 : .41),
           ]),
       );
       c.restore();
@@ -101,7 +101,7 @@ extension _Snowfall on GuideWeatherPainter {
               (w + 36) -
           18;
       paint.color = _white.withValues(
-        alpha: (.43 + .55 * p.z) * (dark ? .74 : 1.0),
+        alpha: (.43 + .55 * p.z) * (_dim ? .74 : 1.0),
       );
       if (i % 11 == 0) {
         c.save();

@@ -67,7 +67,7 @@ extension _Thunderstorm on GuideWeatherPainter {
     // the diffuse illumination of the clouds, leaving only rain between hits.
     final rise = (age / .055).clamp(0.0, 1.0);
     final fall = ((.36 - age) / .26).clamp(0.0, 1.0);
-    final flash = rise * fall * fall * (dark ? .58 : 1);
+    final flash = rise * fall * fall * (_dim ? .58 : 1);
     const skyLight = Color(0xffe4ebff);
     c.drawRect(
       Offset.zero & s,

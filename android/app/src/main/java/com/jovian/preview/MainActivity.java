@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMethodCodec;
 
 public final class MainActivity extends FlutterActivity {
+    private MethodChannel ritualHapticsChannel;
     private CoinAudio coinAudio;
     private CoinMotion coinMotion;
     private MethodChannel coinAudioChannel;
@@ -58,6 +59,8 @@ public final class MainActivity extends FlutterActivity {
         });
         var messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
         coinMotion = new CoinMotion(this, messenger);
+        ritualHapticsChannel = new MethodChannel(messenger, "jovian/ritual_haptics");
+        ritualHapticsChannel.setMethodCallHandler(new RitualHaptics(this));
         noteWidgetChannel = new MethodChannel(messenger, "jovian/note_widget");
         noteWidgetChannel.setMethodCallHandler((call, result) -> {
             if ("requestPin".equals(call.method)) {
@@ -159,6 +162,7 @@ public final class MainActivity extends FlutterActivity {
     @Override
     public void cleanUpFlutterEngine(FlutterEngine flutterEngine) {
         if (coinMotion != null) coinMotion.release();
+        if (ritualHapticsChannel != null) ritualHapticsChannel.setMethodCallHandler(null);
         if (coinAudioChannel != null) coinAudioChannel.setMethodCallHandler(null);
         if (readingReferenceChannel != null) readingReferenceChannel.setMethodCallHandler(null);
         if (attachmentPreviewChannel != null) attachmentPreviewChannel.setMethodCallHandler(null);

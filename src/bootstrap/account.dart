@@ -4,6 +4,7 @@ import '../features/account/account.dart';
 import '../features/destiny/destiny.dart' show clearLocalDestinyBirthProfile;
 import '../features/divination/divination.dart'
     show clearMemberReadingData, memberReadingTokens;
+import '../features/social/social.dart' show clearMemberMessageSettings;
 import '../features/synastry/model/synastry_book_art.dart'
     show clearMemberSynastryBookArt;
 import '../features/synastry/model/synastry_sample_archive.dart'
@@ -42,6 +43,7 @@ AccountController? configureAccount({
           clearLocalDestinyBirthProfile(owner),
           clearMemberProfileAvatar(owner),
           clearMemberProfileDetails(owner),
+          clearMemberMessageSettings(owner),
           clearMemberSynastryBookArt(owner),
           clearMemberSynastrySamples(owner),
         ]);

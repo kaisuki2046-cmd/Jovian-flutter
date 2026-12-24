@@ -3,6 +3,30 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthPlace;
 
+enum GuidePeriod { sunrise, day, dusk, afterglow, night }
+
+GuidePeriod _periodFrom(Map<String, dynamic> current, Object? daily) {
+  // All three timestamps are wall times in the selected city's time zone.
+  DateTime? parse(Object? value) =>
+      value is String ? DateTime.tryParse(value) : null;
+  DateTime? event(String key) {
+    final times = daily is Map ? daily[key] : null;
+    return times is List && times.isNotEmpty ? parse(times.first) : null;
+  }
+
+  final now = parse(current['time']);
+  final rise = event('sunrise'), set = event('sunset');
+  if (now != null && rise != null && set != null && rise.isBefore(set)) {
+    final morning = now.difference(rise).inMinutes;
+    final evening = now.difference(set).inMinutes;
+    if (morning >= -30 && morning < 45) return GuidePeriod.sunrise;
+    if (evening >= -55 && evening < 0) return GuidePeriod.dusk;
+    if (evening >= 0 && evening < 45) return GuidePeriod.afterglow;
+    return morning < 0 || evening >= 0 ? GuidePeriod.night : GuidePeriod.day;
+  }
+  return current['is_day'] == 0 ? GuidePeriod.night : GuidePeriod.day;
+}
+
 enum GuideSky {
   sun,
   overcast,
@@ -11,6 +35,11 @@ enum GuideSky {
   snow,
   clouds,
   moon;
+
+  GuideSky at(GuidePeriod period) {
+    if (this != sun && this != moon) return this;
+    return period == GuidePeriod.night ? moon : sun;
+  }
 
   bool get deepSky => this == overcast || this == storm;
 }
@@ -34,7 +63,12 @@ class GuideForecast {
     this.temperature,
     this.utcOffset, {
     this.windy = false,
-  });
+    GuidePeriod? period,
+  }) : period =
+           period ??
+           (sky == GuideSky.moon ? GuidePeriod.night : GuidePeriod.day);
+
+  final GuidePeriod period;
 
   final GuideSky sky;
   final String label;
@@ -44,6 +78,7 @@ class GuideForecast {
 
   factory GuideForecast.fromJson(Map<String, dynamic> json) {
     final current = json['current'] as Map<String, dynamic>;
+    final period = _periodFrom(current, json['daily']);
     final wind = current['wind_speed_10m'] as num;
     final code = current['weather_code'] as int;
     // Wind drives the animation independently of the WMO sky condition.
@@ -55,7 +90,7 @@ class GuideForecast {
       45 || 48 => (GuideSky.overcast, '有雾'),
       3 => (GuideSky.overcast, '阴天'),
       2 => (GuideSky.clouds, '多云'),
-      0 || 1 => (current['is_day'] == 0 ? GuideSky.moon : GuideSky.sun, '晴'),
+      0 || 1 => (GuideSky.sun.at(period), '晴'),
       _ => throw const FormatException('Unknown weather code'),
     };
     return GuideForecast(
@@ -63,6 +98,7 @@ class GuideForecast {
       label,
       (current['temperature_2m'] as num).round(),
       Duration(seconds: json['utc_offset_seconds'] as int),
+      period: period,
       windy: wind >= 20,
     );
   }
@@ -84,6 +120,8 @@ Future<GuideForecast> fetchGuideForecast(BirthPlace city) async {
     'latitude': city.latitude.toStringAsFixed(2),
     'longitude': city.longitude.toStringAsFixed(2),
     'current': 'weather_code,wind_speed_10m,temperature_2m,is_day',
+    'daily': 'sunrise,sunset',
+    'forecast_days': '1',
     'timezone': 'auto',
   });
   final client = http.Client();

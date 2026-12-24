@@ -15,6 +15,7 @@ import 'coin_shake.dart';
 import 'coin_toss_button.dart';
 import 'coin_toss_motion.dart';
 import 'coin_verse_flow.dart';
+import 'ritual_haptics.dart';
 
 /// Presents coin tosses produced by the caller's existing casting flow.
 class CoinCastRitual extends StatefulWidget {
@@ -41,7 +42,7 @@ class CoinCastRitual extends StatefulWidget {
   final bool? reducedMotion;
   final Future<bool> Function()? claimCoinGuide;
   final int? motionSeed;
-  final Stream<CoinMotionSample>? motionSamples;
+  final Stream<AccelerometerEvent>? motionSamples;
   final double stageHeightLimit;
   final double stageHeadroom;
 
@@ -51,10 +52,11 @@ class CoinCastRitual extends StatefulWidget {
 
 class _CoinCastRitualState extends State<CoinCastRitual>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _flight =
-      AnimationController(vsync: this, duration: coinTossDuration, value: 1)
-        ..addStatusListener(_flightStatus)
-        ..addListener(_landingFeedback);
+  late final AnimationController _flight = AnimationController(
+    vsync: this,
+    duration: coinTossDuration,
+    value: 1,
+  )..addStatusListener(_flightStatus);
   late final _writing = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 520),
@@ -70,8 +72,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       });
   bool _guideRequested = false;
   bool _showGuide = false;
-  StreamSubscription<CoinMotionSample>? _motionSubscription;
-  var _routeCurrent = true;
   late final CoinFeedback _feedback;
   late final _tossStyles = CoinTossStyle.values.toList()
     ..shuffle(math.Random(widget.motionSeed));
@@ -80,9 +80,14 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   late List<List<int>> _visibleTosses;
   var _foreground = true;
   var _tickerEnabled = true;
+  var _routeCurrent = true;
+  StreamSubscription<AccelerometerEvent>? _motion;
+  var _hasMotion = false;
+  var _motionFailed = false;
+  final _detector = CoinShakeDetector();
+  Timer? _shakeCooldown;
   var _systemReduced = false;
   var _moving = false;
-  var _landingPulses = 0;
   var _requestLatch = false;
   var _tappedShell = false;
   double _shellFaceAspect = CoinGround.maxFaceAspect;
@@ -97,6 +102,14 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   }
 
   bool get _available => widget.active && _foreground && _tickerEnabled;
+  bool get _ready =>
+      _available &&
+      _routeCurrent &&
+      !_requestLatch &&
+      !_moving &&
+      !_shake.isAnimating &&
+      !widget.pending &&
+      _recorded.length < coinCastLineNames.length;
   bool get _reduced => widget.reducedMotion ?? _systemReduced;
   bool get _canAnimate => _available && !_reduced;
   bool get _canGuide =>
@@ -152,7 +165,10 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _guideRequested = false;
       _showGuide = false;
     }
-    if (oldWidget.motionSamples != widget.motionSamples) _stopMotion();
+    if (oldWidget.motionSamples != widget.motionSamples) {
+      _stopMotion();
+      _motionFailed = false;
+    }
     _receiveTosses();
     _applyAvailability();
   }
@@ -167,28 +183,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     });
   }
 
-  void _stopMotion() {
-    unawaited(_motionSubscription?.cancel());
-    _motionSubscription = null;
-  }
-
   void _applyAvailability() {
-    if (!_available ||
-        !_routeCurrent ||
-        _recorded.length >= coinCastLineNames.length) {
-      _stopMotion();
-    } else if (_motionSubscription == null) {
-      // Keep detecting the end of a shake during flight. _startToss rejects
-      // all input until the coins have landed, including taps and shakes.
-      final detector = CoinShakeDetector();
-      _motionSubscription = (widget.motionSamples ?? coinMotionSamples).listen(
-        (sample) {
-          if (detector.add(sample)) _startToss();
-        },
-        // A missing or blocked accelerometer must never disable the shell.
-        onError: (Object _) {},
-      );
-    }
     if (!_canAnimate && _moving) _revealRecorded(notify: true);
     if (!_canAnimate && _writing.isAnimating) _writing.value = 1;
     if (!_canAnimate && _shake.isAnimating) {
@@ -197,6 +192,51 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     }
     _checkGuide();
     if (!_available) _feedback.stop();
+    if (!_available ||
+        !_routeCurrent ||
+        _recorded.length >= coinCastLineNames.length) {
+      _stopMotion();
+    } else if (_motion == null && !_motionFailed) {
+      _listenForShake();
+    }
+  }
+
+  void _listenForShake() {
+    _detector.reset();
+    _motion = (widget.motionSamples ?? coinMotionSamples).listen(
+      (sample) {
+        if (!_hasMotion) setState(() => _hasMotion = true);
+        final ready = _ready && _shakeCooldown == null;
+        if (_detector.add(sample, ready: ready)) _startToss();
+      },
+      onError: (Object _) => _motionUnavailable(),
+      onDone: _motionUnavailable,
+      cancelOnError: true,
+    );
+  }
+
+  void _motionUnavailable() {
+    setState(() {
+      _motionFailed = true;
+      _motion = null;
+      _hasMotion = false;
+    });
+  }
+
+  void _stopMotion() {
+    _shakeCooldown?.cancel();
+    _shakeCooldown = null;
+    unawaited(_motion?.cancel());
+    _motion = null;
+    _hasMotion = false;
+  }
+
+  void _pauseShake() {
+    if (_motion == null) return;
+    _shakeCooldown?.cancel();
+    _shakeCooldown = Timer(const Duration(milliseconds: 300), () {
+      _shakeCooldown = null;
+    });
   }
 
   void _receiveTosses() {
@@ -208,7 +248,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     final newCount = _recorded.length;
     if (newCount == previousCount + 1 && !wasMoving && _canAnimate) {
       _moving = true;
-      _landingPulses = 0;
       _flight.forward(from: 0);
       _feedback.play(reducedMotion: false);
     } else {
@@ -218,16 +257,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       if (advanced && _available && _reduced)
         _feedback.play(reducedMotion: true);
     }
-  }
-
-  void _landingFeedback() {
-    if (!_moving || !_canAnimate) return;
-    final landed =
-        coinLandingTimes.lastIndexWhere((time) => time <= _flight.value) + 1;
-    if (landed <= _landingPulses) return;
-    final first = _landingPulses == 0;
-    _landingPulses = landed;
-    _feedback.land(first: first);
   }
 
   void _flightStatus(AnimationStatus status) {
@@ -244,6 +273,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     _feedback.stop();
     if (_writing.isAnimating) _writing.value = 1;
     if (!notify) return;
+    _pauseShake();
     final settled = _recorded;
     void finish() {
       if (mounted && identical(_visibleTosses, settled) && !_moving) {
@@ -263,13 +293,8 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   }
 
   void _startToss() {
-    if (!_available ||
-        _requestLatch ||
-        _moving ||
-        _shake.isAnimating ||
-        widget.pending ||
-        _recorded.length >= coinCastLineNames.length)
-      return;
+    if (!_ready) return;
+    _pauseShake();
     setState(() {
       _requestLatch = true;
       _tappedShell = true;
@@ -277,7 +302,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _showGuide = false;
     });
     _feedback.unlock();
-    _feedback.pulse();
+    ritualImpact();
     if (_canAnimate) _shake.forward(from: 0);
     widget.onToss();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -304,12 +329,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     final theme = Theme.of(context);
     final complete = _visibleTosses.length == coinCastLineNames.length;
     final tossing = _moving || (widget.pending && !complete);
-    final ready =
-        _available &&
-        !_requestLatch &&
-        !tossing &&
-        !_shake.isAnimating &&
-        _recorded.length < coinCastLineNames.length;
     final last = _visibleTosses.lastOrNull;
     final values = _visibleTosses.map(_lineValue).toList(growable: false);
     final buttonText = tossing
@@ -318,6 +337,11 @@ class _CoinCastRitualState extends State<CoinCastRitual>
         ? context.uiLabel('六爻已成')
         : _showGuide
         ? context.uiLabel('一掷一爻，六次成卦')
+        : _hasMotion &&
+              widget.claimCoinGuide == null &&
+              !_tappedShell &&
+              _recorded.isEmpty
+        ? context.uiLabel('轻摇手机或点击龟壳')
         : '${context.uiLabel('投掷第 ')}${values.length + 1}${context.uiLabel(' 次')}';
     final scene = CoinCastScene(
       progress: _flight,
@@ -398,14 +422,14 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                   children: [
                     CoinTossButton(
                       label: buttonText,
-                      onPressed: ready ? _startToss : null,
+                      onPressed: _ready ? _startToss : null,
                       shake: _shake,
                       shakeDirection: _shellStyle.shake,
                       tossing: tossing,
                       shellHeight: shellHeight,
                       faceAspect: _shellFaceAspect,
                     ),
-                    if (_showGuide && ready)
+                    if (_showGuide && _ready)
                       Positioned(
                         top: -guideHeight,
                         width: constraints.maxWidth,

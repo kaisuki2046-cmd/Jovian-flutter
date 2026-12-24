@@ -87,6 +87,10 @@ extension _Cumulus on GuideWeatherPainter {
       _bank.height.toDouble(),
     );
     final ink = Paint()..filterQuality = FilterQuality.low;
+    final day = period == GuidePeriod.day;
+    if (!day) {
+      ink.colorFilter = ui.ColorFilter.mode(_cloudTint, BlendMode.modulate);
+    }
     // Repeat in pairs, so the tall crest and a lower, wider neighbour both
     // roll seamlessly through the edges even on a landscape screen.
     void layer(
@@ -100,7 +104,15 @@ extension _Cumulus on GuideWeatherPainter {
       final w = base * width;
       final step = w * .70;
       final shift = (base * (offset + t * speed)) % (2 * step);
-      ink.color = _white.withValues(alpha: opacity * (dark ? .21 : 1));
+      ink.color = _white.withValues(
+        alpha:
+            opacity *
+            (_dim
+                ? .21
+                : day
+                ? 1
+                : .46),
+      );
       for (var i = -3; i * step + shift - w * .5 < s.width; i++) {
         final x = i * step + shift;
         if (x + w * .5 <= 0) continue;
@@ -119,7 +131,7 @@ extension _Cumulus on GuideWeatherPainter {
     // Keep the upper sky open and the warm cloud crests below the composer.
     layer(.22, 1.04, .23, .033, .04, .29);
     layer(.34, 1.20, .28, .046, .91, .27);
-    layer(.70, 1.84, .92, .077, .18, .97);
+    layer(.70, 1.84, day ? .92 : .46, .077, .18, .97);
     layer(.78, 1.68, .78, .105, .92, .84);
     layer(.86, 1.94, .53, .12, .27, .44);
   }

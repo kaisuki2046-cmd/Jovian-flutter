@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,13 +8,13 @@ import '../view/ritual/ritual_haptics.dart';
 import '../view/ritual/tarot_cut_stage.dart';
 
 const _channel = MethodChannel('jovian/ritual_haptics');
+const _light = 'HapticFeedbackType.lightImpact';
 
-List<String> _record(WidgetTester tester, {Future<bool>? support}) {
+List<String> _record(WidgetTester tester) {
   final events = <String>[];
   final messenger = tester.binding.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(_channel, (call) async {
     events.add(call.method);
-    if (call.method == 'startShuffle' && support != null) return await support;
     return true;
   });
   messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -49,28 +47,32 @@ void main() {
     await tester.pump(const Duration(milliseconds: 90));
     await hand.moveBy(const Offset(-12, 10));
     await tester.pump(const Duration(milliseconds: 90));
-    expect(events, ['startShuffle']);
-    await tester.pump(const Duration(milliseconds: 55));
-    expect(events, ['startShuffle', 'stopShuffle']);
+    expect(events, List.filled(3, _light));
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(events, List.filled(3, _light));
     events.clear();
     await hand.moveBy(const Offset(5, 6));
     await hand.up();
-    expect(events, ['startShuffle', 'stopShuffle']);
     await tester.pumpAndSettle();
+    expect(events, [_light]);
     final repeat = find.byKey(const ValueKey('tarot-repeat'));
     events.clear();
     await tester.tap(repeat);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(events, ['startShuffle']);
+    expect(events, List.filled(8, _light));
     await tester.pumpAndSettle();
-    expect(events, ['startShuffle', 'stopShuffle']);
+    expect(events.length, greaterThan(8));
+    expect(events, everyElement(_light));
+    final completed = events.length;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(events, hasLength(completed));
     events.clear();
     await tester.tap(repeat);
     await tester.pump();
     await tester.tap(find.byTooltip('暂停仪式'));
-    expect(events, ['startShuffle', 'stopShuffle']);
     await tester.pumpAndSettle();
+    expect(events, [_light]);
   });
 
   testWidgets('each split vibrates once, aiming and cancelling are silent', (
@@ -106,47 +108,47 @@ void main() {
     expect(events, ['impact', 'impact']);
   });
 
-  testWidgets('unsupported continuous feedback pulses only in foreground', (
+  testWidgets('shuffle pulses stop in background and stay off on resume', (
     tester,
   ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final events = _record(tester, support: Future.value(false));
+    final events = _record(tester);
     final shuffle = ShuffleHaptics();
     shuffle.start();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
-    expect(events, [
-      'startShuffle',
-      ...List.filled(3, 'HapticFeedbackType.lightImpact'),
-    ]);
+    expect(events, List.filled(3, _light));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump(const Duration(seconds: 1));
-    expect(events.last, 'stopShuffle');
-    expect(events, hasLength(5));
+    expect(events, hasLength(3));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(events, hasLength(5));
+    expect(events, hasLength(3));
   });
 
-  testWidgets('late fallback cannot restart a released gesture', (
+  testWidgets('moving faster never stacks timers or restarts the beat', (
     tester,
   ) async {
-    final response = Completer<bool>();
-    final events = _record(tester, support: response.future);
-    ShuffleHaptics()
-      ..start()
-      ..stop();
-    response.complete(false);
-    await tester.pump();
+    final events = _record(tester);
+    final shuffle = ShuffleHaptics();
+    shuffle.stroke();
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(const Duration(milliseconds: 12));
+      shuffle.stroke();
+    }
+    expect(events, [_light]);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(events, [_light, _light]);
+    shuffle.stop();
     await tester.pump(const Duration(seconds: 1));
-    expect(events, ['startShuffle', 'stopShuffle']);
+    expect(events, [_light, _light]);
   });
 
-  testWidgets('iPhone requests continuous shuffle and single impacts', (
+  testWidgets('iPhone uses light shuffle pulses and distinct single impacts', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -154,14 +156,10 @@ void main() {
     final events = _record(tester);
     final shuffle = ShuffleHaptics();
     shuffle.start();
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 85));
     shuffle.stop();
     ritualImpact();
     await tester.pump();
-    expect(events, [
-      'startShuffle',
-      'stopShuffle',
-      'HapticFeedbackType.mediumImpact',
-    ]);
+    expect(events, [_light, _light, 'HapticFeedbackType.mediumImpact']);
   });
 }

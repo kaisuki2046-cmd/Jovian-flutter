@@ -14,7 +14,6 @@ import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMethodCodec;
 
 public final class MainActivity extends FlutterActivity {
-    private RitualHaptics ritualHaptics;
     private MethodChannel ritualHapticsChannel;
     private CoinAudio coinAudio;
     private MethodChannel coinAudioChannel;
@@ -58,9 +57,8 @@ public final class MainActivity extends FlutterActivity {
             }
         });
         var messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
-        ritualHaptics = new RitualHaptics(this);
         ritualHapticsChannel = new MethodChannel(messenger, "jovian/ritual_haptics");
-        ritualHapticsChannel.setMethodCallHandler(ritualHaptics);
+        ritualHapticsChannel.setMethodCallHandler(new RitualHaptics(this));
         noteWidgetChannel = new MethodChannel(messenger, "jovian/note_widget");
         noteWidgetChannel.setMethodCallHandler((call, result) -> {
             if ("requestPin".equals(call.method)) {
@@ -148,7 +146,6 @@ public final class MainActivity extends FlutterActivity {
 
     @Override
     protected void onPause() {
-        if (ritualHaptics != null) ritualHaptics.stop();
         if (coinAudio != null) coinAudio.stop();
         super.onPause();
     }
@@ -156,7 +153,6 @@ public final class MainActivity extends FlutterActivity {
     @Override
     public void cleanUpFlutterEngine(FlutterEngine flutterEngine) {
         if (ritualHapticsChannel != null) ritualHapticsChannel.setMethodCallHandler(null);
-        if (ritualHaptics != null) ritualHaptics.stop();
         if (coinAudioChannel != null) coinAudioChannel.setMethodCallHandler(null);
         if (readingReferenceChannel != null) readingReferenceChannel.setMethodCallHandler(null);
         if (attachmentPreviewChannel != null) attachmentPreviewChannel.setMethodCallHandler(null);

@@ -8,9 +8,11 @@ import 'ritual_haptics_mobile.dart'
 
 void ritualImpact() => platform.impact();
 
+void shufflePulse() => platform.shufflePulse();
+
 /// Only a moving finger (or the repeat animation) keeps the motor running.
 class ShuffleHaptics {
-  final _motor = platform.ShuffleMotor();
+  Timer? _pulses;
   Timer? _idle;
   AppLifecycleListener? _lifecycle;
 
@@ -18,7 +20,11 @@ class ShuffleHaptics {
     if (_lifecycle != null) return;
     // A paused app may not render another frame to update the dialog.
     _lifecycle = AppLifecycleListener(onInactive: stop, onPause: stop);
-    _motor.start();
+    shufflePulse();
+    _pulses = Timer.periodic(
+      const Duration(milliseconds: 85),
+      (_) => shufflePulse(),
+    );
   }
 
   void stroke() {
@@ -33,6 +39,7 @@ class ShuffleHaptics {
     _lifecycle = null;
     _idle?.cancel();
     _idle = null;
-    _motor.stop();
+    _pulses?.cancel();
+    _pulses = null;
   }
 }

@@ -261,7 +261,7 @@ class _TarotSequenceState extends State<TarotSequence>
   void _again() {
     if (!_ready || widget.blocked || !_visible) return;
     if (_still) {
-      ritualImpact();
+      shufflePulse();
     } else {
       _shuffleHaptics.start();
     }

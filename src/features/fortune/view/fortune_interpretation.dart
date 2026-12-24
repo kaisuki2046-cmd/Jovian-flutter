@@ -1,6 +1,7 @@
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/macaron_palette.dart';
 import '../../../ui/reading_theme.dart' show jovianCardGap;
@@ -258,6 +259,7 @@ class _FortuneInterpretationState extends State<FortuneInterpretation> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: widget.moduleGap,
       children: [
+        const InterpretationNotice(),
         FortuneOverviewReadingCard(
           period: period,
           title: const UiText('运势解读'),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/interpretation_notice.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/jovian_icon.dart';
@@ -362,7 +363,13 @@ class _ReportReader extends StatelessWidget {
                   if (report != null)
                     history.kind == ReportKind.destiny
                         ? DestinyReportText(report.body)
-                        : ReportBody(report.body)
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const InterpretationNotice(),
+                              ReportBody(report.body),
+                            ],
+                          )
                   else if (history.detailError case final error?)
                     ListTile(
                       title: UiText(error),

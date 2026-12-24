@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/interface_language.dart';
@@ -113,10 +114,10 @@ class AccountSectionPage extends StatelessWidget {
           account: account,
           owner: owner,
         ),
-        AccountSection.identity => IdentityPreviewPage(
-          account: account,
-          memberId: owner,
-        ),
+        AccountSection.identity =>
+          kReleaseMode
+              ? AccountSecurityPage(account: account)
+              : IdentityPreviewPage(account: account, memberId: owner),
         AccountSection.deletion =>
           account.deletion == null
               ? _unavailable('账号注销服务暂不可用。')

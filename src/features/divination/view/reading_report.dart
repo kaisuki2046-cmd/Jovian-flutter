@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 
 import '../../../ui/report_body.dart';
@@ -185,6 +186,7 @@ class _GuideFollowUpReplyState extends State<GuideFollowUpReply> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10,
         children: [
+          const InterpretationNotice(),
           if (widget.label case final label?)
             UiText(label, style: theme.textTheme.labelMedium),
           Semantics(

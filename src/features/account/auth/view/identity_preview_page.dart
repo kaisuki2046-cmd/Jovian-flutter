@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -289,21 +290,22 @@ class AccountSecurityPage extends StatelessWidget {
                     ),
                   ),
                 ],
-                Card(
-                  child: ListTile(
-                    leading: const JovianIcon(Icons.badge_outlined),
-                    title: const UiText('实名认证'),
-                    trailing: const JovianIcon(Icons.chevron_right),
-                    onTap: () => AccountSectionLinks.openPage(
-                      context,
-                      AccountSection.identity,
-                      () => IdentityPreviewPage(
-                        account: account,
-                        memberId: memberId,
+                if (!kReleaseMode)
+                  Card(
+                    child: ListTile(
+                      leading: const JovianIcon(Icons.badge_outlined),
+                      title: const UiText('实名认证'),
+                      trailing: const JovianIcon(Icons.chevron_right),
+                      onTap: () => AccountSectionLinks.openPage(
+                        context,
+                        AccountSection.identity,
+                        () => IdentityPreviewPage(
+                          account: account,
+                          memberId: memberId,
+                        ),
                       ),
                     ),
                   ),
-                ),
                 if (account.deletion != null)
                   Card(
                     child: ListTile(

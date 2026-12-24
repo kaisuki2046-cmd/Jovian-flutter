@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/reading_glass.dart';
 
 import '../../../ui/jovian_icon.dart';
+import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
 import '../../account/account.dart';
@@ -388,6 +389,7 @@ class _ReadingPaperState extends State<SynastryReadingPaper> {
           spacing: 11,
           children: [
             UiText('合盘解读', style: theme.textTheme.titleLarge),
+            const InterpretationNotice(),
             Text(
               subtitle,
               style: theme.textTheme.bodySmall?.copyWith(

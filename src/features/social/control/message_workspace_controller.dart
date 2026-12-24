@@ -10,6 +10,31 @@ import 'message_settings_storage.dart'
     if (dart.library.js_interop) 'message_settings_storage_web.dart';
 import 'social_controller.dart';
 
+String _messageKey(String scope) =>
+    'jovian.messages.v1.${Uri.encodeComponent(scope)}';
+
+// A disposed inbox may still be finishing a write when deletion is accepted.
+final _pendingWrites = <String, Future<void>>{};
+
+Future<void> clearMemberMessageSettings(String owner) async {
+  final key = _messageKey(owner);
+  await _pendingWrites[key];
+  await deleteMessageSettings(key);
+}
+
+void _saveSettings(String key, String data) {
+  final previous = _pendingWrites[key] ?? Future<void>.value();
+  final write = previous
+      .then((_) => writeMessageSettings(key, data))
+      .catchError((Object _) {});
+  _pendingWrites[key] = write;
+  unawaited(
+    write.whenComplete(() {
+      if (identical(_pendingWrites[key], write)) _pendingWrites.remove(key);
+    }),
+  );
+}
+
 const messageOrbitVideo = MessageAttachment(
   kind: MessageMediaKind.video,
   name: '星轨片段.mp4',
@@ -19,8 +44,7 @@ const messageOrbitVideo = MessageAttachment(
 
 class MessageWorkspaceController extends ChangeNotifier
     implements MessageHistory {
-  MessageWorkspaceController(String scope)
-    : _storageKey = 'jovian.messages.v1.${Uri.encodeComponent(scope)}' {
+  MessageWorkspaceController(String scope) : _storageKey = _messageKey(scope) {
     final now = DateTime.now();
     _addChat('demo-cen', '岑宁', unread: 2, members: const ['岑宁']);
     _addChat(
@@ -157,7 +181,6 @@ class MessageWorkspaceController extends ChangeNotifier
   final _coupons = {'气泡试用券', '星伴换装券'};
   final _customStickers = <MessageSticker>[];
   final _temporaryFiles = <Future<void> Function()>[];
-  Future<void> _writes = Future.value();
   int _points = 120;
   int _sequence = 0;
   late final int _orbitMessage;
@@ -628,9 +651,7 @@ class MessageWorkspaceController extends ChangeNotifier
           (key, value) => MapEntry(key.name, value.toList()),
         ),
       });
-      _writes = _writes
-          .then((_) => writeMessageSettings(_storageKey, data))
-          .catchError((Object _) {});
+      _saveSettings(_storageKey, data);
     }
     notifyListeners();
   }

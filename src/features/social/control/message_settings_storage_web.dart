@@ -6,3 +6,7 @@ Future<String?> readMessageSettings(String key) async =>
 Future<void> writeMessageSettings(String key, String data) async {
   web.window.localStorage.setItem(key, data);
 }
+
+Future<void> deleteMessageSettings(String key) async {
+  web.window.localStorage.removeItem(key);
+}

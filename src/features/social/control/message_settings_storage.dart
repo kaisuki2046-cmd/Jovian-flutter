@@ -12,6 +12,13 @@ Future<String?> readMessageSettings(String key) async {
   return await file.exists() ? file.readAsString() : null;
 }
 
+Future<void> deleteMessageSettings(String key) async {
+  final file = await _settings(key);
+  for (final target in [file, File('${file.path}.tmp')]) {
+    if (await target.exists()) await target.delete();
+  }
+}
+
 Future<void> writeMessageSettings(String key, String data) async {
   final file = await _settings(key);
   await file.parent.create(recursive: true);

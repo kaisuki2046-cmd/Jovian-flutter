@@ -149,7 +149,7 @@ export function createRelationshipControl({ store, publicFields, findUserByUid, 
     const detail = input.detail ?? '';
     if (!reportReasons.has(input.reason) || typeof detail !== 'string' || [...detail].length > 400) fail(400);
     const existing = store.reportForPair(viewer, target);
-    if (existing) return { accepted: true, report: receipt(existing) };
+    if (existing?.status === 'pending') return { accepted: true, report: receipt(existing) };
     // A user can report someone they blocked, without restoring visibility.
     if (!store.listBlocks(viewer).some(({ id }) => id === target)) card(viewer, target);
     return { accepted: true, report: receipt(store.report(viewer, target, input.reason, detail.trim(), now())) };

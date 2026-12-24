@@ -45,8 +45,28 @@ function fixture(testContext) {
     const route = (input === undefined ? 'GET ' : 'POST ') + url.pathname;
     return handler(route, url, viewer, readInput, () => {});
   };
-  return { call, db };
+  return { call, db, store };
 }
+
+test('repeat reports preserve paged receipts and are removed with the account', t => {
+  const { db, store } = fixture(t);
+  const ids = new Set();
+  for (let i = 0; i < 32; i++) {
+    const item = store.report(alice, bob, 'other', 'incident ' + i, 100);
+    ids.add(item.id);
+    assert.equal(store.review(item.id, other, 'resolved', 'review ' + i, 200).status, 'resolved');
+  }
+  const first = store.reports(alice, Number.MAX_SAFE_INTEGER, '');
+  const [time, id] = first.next.split('.');
+  const second = store.reports(alice, Number(time), id);
+  assert.equal(first.items.length, 30);
+  assert.equal(second.items.length, 2);
+  assert.deepEqual(new Set([...first.items, ...second.items].map(item => item.id)), ids);
+  db.prepare('DELETE FROM account_users WHERE id = ?').run(alice);
+  for (const table of ['social_report_cases', 'social_reports', 'social_report_history']) {
+    assert.equal(db.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
+  }
+});
 
 test('private chats are idempotent and store independent read and pin state', async t => {
   const { call, db } = fixture(t);

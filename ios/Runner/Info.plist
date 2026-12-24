@@ -29,9 +29,9 @@
 	<key>NSMotionUsageDescription</key>
 	<string>仅在六爻投掷页面使用加速度数据识别摇一摇，也可以点击龟壳投掷。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>在聊天中拍摄你选择发送的照片。</string>
+	<string>用于拍摄要发送的聊天照片，或拍摄物品生成趣味合盘插画。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>从相册选择要发送到聊天的图片或视频。</string>
+	<string>用于选择要发送到聊天的图片或视频，或选择照片生成趣味合盘插画。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>在聊天中录制你选择发送的语音。</string>
 	<key>UIApplicationSceneManifest</key>

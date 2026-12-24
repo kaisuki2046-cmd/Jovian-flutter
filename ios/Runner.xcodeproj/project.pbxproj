@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		B191C825ACAB000000000001 /* DailyNoteWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B191C825ACAB000000000004 /* DailyNoteWidget.swift */; };
 		B191C825ACAB000000000002 /* notes in Resources */ = {isa = PBXBuildFile; fileRef = B191C825ACAB000000000005 /* notes */; };
+		B191C825ACAB000000000020 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B191C825ACAB000000000021 /* PrivacyInfo.xcprivacy */; };
 		B191C825ACAB000000000003 /* DailyNoteWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B191C825ACAB000000000006 /* DailyNoteWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -62,6 +63,7 @@
 
 /* Begin PBXFileReference section */
 		B191C825ACAB000000000004 /* DailyNoteWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNoteWidget.swift; sourceTree = "<group>"; };
+		B191C825ACAB000000000021 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B191C825ACAB000000000005 /* notes */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ../widget_art/notes; sourceTree = SOURCE_ROOT; };
 		B191C825ACAB000000000006 /* DailyNoteWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = DailyNoteWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B191C825ACAB00000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 			isa = PBXGroup;
 			children = (
 				B191C825ACAB000000000004 /* DailyNoteWidget.swift */,
+				B191C825ACAB000000000021 /* PrivacyInfo.xcprivacy */,
 				B191C825ACAB00000000000A /* Info.plist */,
 				B191C825ACAB000000000005 /* notes */,
 			);
@@ -268,7 +271,15 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		B191C825ACAB00000000000F /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B191C825ACAB000000000002 /* notes in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		B191C825ACAB00000000000F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B191C825ACAB000000000002 /* notes in Resources */,
+				B191C825ACAB000000000020 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807F294A63A400263BE5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;

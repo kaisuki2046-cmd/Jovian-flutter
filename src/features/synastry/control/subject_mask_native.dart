@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'doodle_runtime.dart';
 
@@ -23,12 +21,9 @@ const _assets = [
   'landmarks.js',
   'vision_bundle.js',
   'vision_wasm_internal.js',
+  'vision_wasm_internal.wasm',
   'face_landmarker.task',
 ];
-
-// Keep the controller, callbacks and image outside the isolate's closure.
-Future<Uint8List> _prepare(Directory dir) =>
-    Isolate.run(() => readRuntime(dir, 'vision_wasm_internal.wasm'));
 
 Future<Uint8List?> _bundled(String name) async {
   if (!_assets.contains(name) &&
@@ -107,7 +102,6 @@ Future<_Result> renderPhoto(Uint8List photo, {bool keepFrame = false}) async {
 class _Session {
   static const channel = 'JovianArt';
   bool loaded = false;
-  final runtimes = <String, Uint8List>{};
   HttpServer? server;
   Uri? start;
   final view = WebViewController();
@@ -124,7 +118,6 @@ class _Session {
   }
 
   Future<void> open() async {
-    final dir = await getApplicationSupportDirectory();
     await view.setJavaScriptMode(JavaScriptMode.unrestricted);
     await view.setNavigationDelegate(
       NavigationDelegate(
@@ -173,7 +166,7 @@ class _Session {
       final key = base64Url.encode(
         List.generate(18, (_) => random.nextInt(256)),
       );
-      server = await serveDoodle(key, runtimes, _bundled);
+      server = await serveDoodle(key, _bundled);
       start = Uri.parse('http://127.0.0.1:${server!.port}/$key/native.html');
       await view.loadRequest(start!);
       await ready.future.timeout(const Duration(seconds: 4));
@@ -189,23 +182,7 @@ class _Session {
       await view.loadFlutterAsset('${_root}native.html');
       await ready.future.timeout(const Duration(seconds: 12));
     }
-    try {
-      runtimes['vision_wasm_internal.wasm'] = await _prepare(dir);
-    } on Exception {
-      throw const FormatException('转绘资源加载失败，请联网重试。');
-    }
     if (server == null) {
-      final unzip = await view.runJavaScriptReturningResult(
-        "typeof DecompressionStream === 'function'",
-      );
-      for (final e in runtimes.entries) {
-        if (unzip == true || unzip == 1) {
-          await send('${e.key}.gz', e.value);
-        } else {
-          await send(e.key, Uint8List.fromList(gzip.decode(e.value)));
-        }
-      }
-      runtimes.clear();
       for (final name in _assets) {
         await send(name, (await _bundled(name))!);
       }

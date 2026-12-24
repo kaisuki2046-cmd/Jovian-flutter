@@ -63,7 +63,7 @@ class DrawingProgress extends StatelessWidget {
       Text('正在识别主体、描边和上色…', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 6),
       Text(
-        '首次使用需联网加载资源，照片只在本机处理。',
+        '照片只在本机处理。',
         style: Theme.of(context).textTheme.bodySmall,
       ),
     ],

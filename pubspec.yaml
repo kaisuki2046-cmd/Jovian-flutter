@@ -136,6 +136,7 @@ flutter:
     - {path: web/doodle/pool.wasm, platforms: [android, ios]}
     - {path: web/doodle/vision_bundle.js, platforms: [android, ios]}
     - {path: web/doodle/vision_wasm_internal.js, platforms: [android, ios]}
+    - {path: web/doodle/vision_wasm_internal.wasm, platforms: [android, ios]}
     - {path: web/doodle/Illustration-LICENSE.txt, platforms: [android, ios]}
     - {path: web/doodle/U2Net-LICENSE.txt, platforms: [android, ios]}
     - tool/legacy_compute/native_assets/

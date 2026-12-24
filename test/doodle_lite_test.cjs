@@ -178,21 +178,21 @@ test('the web runtime has both compact models and both CPU paths',()=>{
   assert.doesNotMatch(script('compose.js'),/contour_fp32|u2netp|ink\.js/);
 });
 
-test('native ships the models and licenses but fetches only pinned runtimes',()=>{
+test('native ships the models, licenses and pinned vision runtime together',()=>{
   const pubspec=script('../../pubspec.yaml');
   const bundled=[...pubspec.matchAll(/path: web\/doodle\/([^,\s]+)/g)].map(m=>m[1]);
   assert.doesNotMatch(pubspec,/path: web\/doodle\/\s/);
   const expected=fs.readdirSync(root,{withFileTypes:true})
-    .filter(f=>f.isFile()&&f.name!=='vision_wasm_internal.wasm').map(f=>f.name);
+    .filter(f=>f.isFile()).map(f=>f.name);
   assert.deepEqual(bundled.sort(),expected.sort());
-  const bytes=bundled.reduce((s,n)=>s+fs.statSync(path.join(root,n)).size,0);
-  assert.ok(bytes<15000000,`mobile doodle assets: ${bytes}`);
-  const runtime=script('../../src/features/synastry/control/doodle_runtime.dart');
-  for(const wasm of ['vision_wasm_internal.wasm']){
-    const binary=fs.readFileSync(path.join(root,wasm));
-    const hash=require('node:crypto').createHash('sha256').update(binary).digest('hex');
-    assert.ok(runtime.includes(hash)&&runtime.includes(String(binary.length)),wasm);
-  }
+  const wasm='vision_wasm_internal.wasm';
+  assert.ok(bundled.includes(wasm));
+  const binary=fs.readFileSync(path.join(root,wasm));
+  assert.equal(binary.length,9423986);
+  assert.equal(require('node:crypto').createHash('sha256').update(binary).digest('hex'),
+    'f82a8e6c05e08a44cc9f9e7ec5f845935bcbb1b1500ebe8c2f4812fb4e2917dc');
+  const bytes=bundled.filter(n=>n!==wasm).reduce((s,n)=>s+fs.statSync(path.join(root,n)).size,0);
+  assert.ok(bytes<15000000,`mobile doodle assets excluding vision runtime: ${bytes}`);
 });
 
 // Check the arena against every long-edge size the renderer can request,

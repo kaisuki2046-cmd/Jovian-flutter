@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/reading_theme.dart';
@@ -20,7 +21,7 @@ Future<SynastryTarget?> editSynastryTarget(
   SynastryTarget? initial,
   PhotoReader pick = pickObjectPhoto,
   Future<LocalCapture> Function(Uint8List)? capture,
-}) => showModalBottomSheet<SynastryTarget>(
+}) => showGlassSheet<SynastryTarget>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
@@ -196,9 +197,15 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
   Future<void> _date() async {
     final now = DateTime.now();
     final value = await showDatePicker(
-      switchToInputEntryModeIcon: const JovianIcon(Icons.edit_outlined),
-      switchToCalendarEntryModeIcon: const JovianIcon(
+      barrierColor: popupBarrierColor,
+      builder: glassPicker,
+      switchToInputEntryModeIcon: const Icon(
+        Icons.edit_rounded,
+        color: Color(0xff8970c8),
+      ),
+      switchToCalendarEntryModeIcon: const Icon(
         Icons.calendar_month_outlined,
+        color: const Color(0xff4979d7),
       ),
       context: context,
       firstDate: DateTime(1900),
@@ -223,6 +230,8 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
   Future<void> _time() async {
     final old = _when!;
     final value = await showTimePicker(
+      barrierColor: popupBarrierColor,
+      builder: glassPicker,
       context: context,
       initialTime: TimeOfDay.fromDateTime(old),
       helpText: context.uiLabel('获取时间'),
@@ -273,12 +282,18 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
       tooltip: context.uiLabel('关闭'),
     );
     final camera = ListTile(
-      leading: const JovianIcon(Icons.photo_camera_outlined),
+      leading: const PopupIcon(
+        Icons.photo_camera_rounded,
+        tone: PopupTone.blue,
+      ),
       title: const UiText('拍照识别'),
       onTap: () => _pick(ImageSource.camera),
     );
     final gallery = ListTile(
-      leading: const JovianIcon(Icons.photo_library_outlined),
+      leading: const PopupIcon(
+        Icons.photo_library_rounded,
+        tone: PopupTone.pink,
+      ),
       title: const UiText('从相册选择'),
       onTap: () => _pick(ImageSource.gallery),
     );
@@ -288,7 +303,7 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
         padding: EdgeInsets.only(bottom: inset),
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,9 +323,10 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                   Align(alignment: Alignment.centerRight, child: close),
                 ],
               ),
+              const SizedBox(height: popupButtonGap),
               if (_reading) ...[
-                const SizedBox(height: 16),
                 const DrawingProgress(),
+                const SizedBox(height: popupButtonGap),
                 TextButton(
                   onPressed: () => setState(() {
                     _job++;
@@ -330,7 +346,10 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                   if (_camera) camera,
                   gallery,
                   ListTile(
-                    leading: const JovianIcon(Icons.edit_outlined),
+                    leading: const PopupIcon(
+                      Icons.edit_rounded,
+                      tone: PopupTone.violet,
+                    ),
                     title: const UiText('手动填写'),
                     onTap: () => setState(() {
                       _notice = null;
@@ -360,7 +379,8 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                   else
                     Wrap(
                       alignment: WrapAlignment.center,
-                      spacing: 10,
+                      spacing: popupButtonGap,
+                      runSpacing: popupButtonGap,
                       children: [
                         if (_camera)
                           TextButton.icon(
@@ -384,8 +404,10 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                   if (_drawing == null) ...[
                     const SizedBox(height: 16),
                     UiText('获取时间（选填）', style: theme.textTheme.labelLarge),
+                    const SizedBox(height: popupButtonGap),
                     Wrap(
-                      spacing: 8,
+                      spacing: popupButtonGap,
+                      runSpacing: popupButtonGap,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         TextButton.icon(

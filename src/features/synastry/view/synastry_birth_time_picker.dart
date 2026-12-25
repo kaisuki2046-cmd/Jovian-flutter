@@ -1,6 +1,7 @@
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthTime;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/reading_glass.dart';
 
 import '../../../ui/interface_language.dart';
@@ -31,7 +32,7 @@ Future<BirthTime?> pickSynastryBirthTime(
   BuildContext context,
   BirthTime? time,
 ) async {
-  final method = await showModalBottomSheet<_BirthTimeMethod>(
+  final method = await showGlassSheet<_BirthTimeMethod>(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
@@ -40,13 +41,17 @@ Future<BirthTime?> pickSynastryBirthTime(
     builder: (context) => SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: jovianPagePadding,
+        padding: const EdgeInsets.symmetric(horizontal: jovianPageGutter),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
-          spacing: 8,
+          spacing: popupButtonGap,
           children: [
-            UiText('选择出生时间', style: Theme.of(context).textTheme.titleLarge),
+            PopupHeading(
+              Icons.schedule_rounded,
+              UiText('选择出生时间', style: Theme.of(context).textTheme.titleLarge),
+              tone: PopupTone.blue,
+            ),
             for (final method in _BirthTimeMethod.values)
               OutlinedButton(
                 onPressed: () => Navigator.pop(context, method),

@@ -39,10 +39,7 @@ typedef _ReadingStyles = ({
 TextStyle readingBodyStyle(BuildContext context) {
   final body = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
   final prose = ReadingTextScope.of(context).prose;
-  return body.copyWith(
-    fontSize: prose.size.toDouble(),
-    height: 1.72,
-  );
+  return body.copyWith(fontSize: prose.size.toDouble(), height: 1.72);
 }
 
 class ReadingReportSection extends StatelessWidget {
@@ -290,7 +287,81 @@ class _EvidenceSource extends StatelessWidget {
 String _plainReadingText(String text) =>
     splitProText(text).map((part) => part.text).join();
 
-List<Text> _readingParagraph(
+class _ReportTip extends StatelessWidget {
+  const _ReportTip({
+    required this.heading,
+    required this.tint,
+    required this.marker,
+    required this.child,
+  });
+
+  final String heading;
+  final Color tint;
+  final Color marker;
+  final Text child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final style = DefaultTextStyle.of(context).style.merge(child.style);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: dark ? .18 : .10),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: CustomPaint(
+          painter: _HeadingMarker(
+            TextSpan(text: heading, style: style),
+            MediaQuery.textScalerOf(context),
+            marker.withValues(alpha: dark ? .38 : .72),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+// Keep the paragraph selectable as one run. Measure just the title, excluding
+// the space and separator, with the same face and scaling as the body.
+class _HeadingMarker extends CustomPainter {
+  const _HeadingMarker(this.heading, this.scaler, this.color);
+
+  final TextSpan heading;
+  final TextScaler scaler;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final text = TextPainter(
+      text: heading,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: size.width);
+    final paint = Paint()..color = color;
+    for (final line in text.computeLineMetrics()) {
+      final w = line.width;
+      final h = line.height;
+      final top = line.baseline - line.ascent;
+      final stroke = Path()
+        ..moveTo(0, top + h * .55)
+        ..quadraticBezierTo(w * .45, top + h * .51, w, top + h * .49)
+        ..lineTo(w - 1.5, top + h * .79)
+        ..quadraticBezierTo(w * .55, top + h * .77, -1, top + h * .84)
+        ..close();
+      canvas.drawPath(stroke, paint);
+    }
+    text.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_HeadingMarker old) =>
+      heading != old.heading || scaler != old.scaler || color != old.color;
+}
+
+List<Widget> _readingParagraph(
   String plain, {
   required ReadingReportMethod method,
   required _ReadingStyles typography,
@@ -316,9 +387,15 @@ List<Text> _readingParagraph(
       : 0;
   return [
     if (overview != null)
-      Text(
-        overview[0]! + _plainOverview(summary.substring(overview.end), method),
-        style: typography.overview,
+      _ReportTip(
+        heading: overview[1]!,
+        tint: const Color(0xff8a80d8),
+        marker: const Color(0xffffdf63),
+        child: Text(
+          overview[0]! +
+              _plainOverview(summary.substring(overview.end), method),
+          style: typography.overview,
+        ),
       )
     else if (summary.isNotEmpty)
       Text.rich(
@@ -334,7 +411,12 @@ List<Text> _readingParagraph(
         ),
       ),
     if (action != null)
-      Text(plain.substring(actionStart), style: typography.overview),
+      _ReportTip(
+        heading: '行动建议',
+        tint: const Color(0xff439f92),
+        marker: const Color(0xffffa590),
+        child: Text(plain.substring(actionStart), style: typography.overview),
+      ),
   ];
 }
 

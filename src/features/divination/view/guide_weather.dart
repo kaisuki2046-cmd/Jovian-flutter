@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthPlace;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../bootstrap/destiny.dart' show loadBirthPlaces;
 import '../../../ui/interface_language.dart';
 import '../../destiny/view/birth_place_picker.dart';
@@ -210,15 +211,13 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
     final lab = widget.glassLab;
     _previewTimer?.cancel();
     _choosing = true;
-    final action = await showModalBottomSheet<String>(
+    final action = await showGlassSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       barrierColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 480),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+
       builder: (context) => StatefulBuilder(
         builder: (context, refreshSheet) {
           void tune(bool value) {
@@ -234,13 +233,15 @@ class _GuideWeatherStageState extends State<GuideWeatherStage>
                 child: Column(
                   children: [
                     Row(
+                      spacing: popupButtonGap,
                       children: [
-                        TextButton.icon(
-                          onPressed: () => tune(false),
-                          icon: const Icon(Icons.chevron_left_rounded),
-                          label: const UiText('天气与时段'),
+                        Expanded(
+                          child: TextButton.icon(
+                            onPressed: () => tune(false),
+                            icon: const Icon(Icons.chevron_left_rounded),
+                            label: const UiText('天气与时段'),
+                          ),
                         ),
-                        const Spacer(),
                         IconButton(
                           onPressed: () => Navigator.pop(context),
                           tooltip: context.uiLabel('完成'),
@@ -495,35 +496,50 @@ class _WeatherSheet extends StatelessWidget {
       required String label,
     }) {
       const corners = BorderRadius.all(Radius.circular(14));
-      return Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Semantics(
-            selected: active,
-            button: true,
-            label: context.uiLabel(label),
-            child: Material(
-              color: active
-                  ? accent.withValues(alpha: .12)
-                  : ink.withValues(alpha: .045),
-              shape: RoundedRectangleBorder(
-                borderRadius: corners,
-                side: BorderSide(
-                  color: active ? accent : Colors.transparent,
-                  width: 1.6,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              borderOnForeground: true,
-              child: InkWell(
-                onTap: onTap,
-                child: ExcludeSemantics(child: child),
-              ),
+      return Semantics(
+        selected: active,
+        button: true,
+        label: context.uiLabel(label),
+        child: Material(
+          color: active
+              ? accent.withValues(alpha: .12)
+              : ink.withValues(alpha: .045),
+          shape: RoundedRectangleBorder(
+            borderRadius: corners,
+            side: BorderSide(
+              color: active ? accent : Colors.transparent,
+              width: 1.6,
             ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          borderOnForeground: true,
+          child: InkWell(
+            onTap: onTap,
+            child: ExcludeSemantics(child: child),
           ),
         ),
       );
     }
+
+    Widget options(List<Widget> choices) => LayoutBuilder(
+      builder: (context, box) {
+        final minWidth = MediaQuery.textScalerOf(context).scale(28) + 12;
+        final count = choices.length;
+        final columns =
+            count * minWidth + (count - 1) * popupButtonGap <= box.maxWidth
+            ? count
+            : (count / 2).ceil();
+        final width = (box.maxWidth - (columns - 1) * popupButtonGap) / columns;
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: popupButtonGap,
+          runSpacing: popupButtonGap,
+          children: [
+            for (final item in choices) SizedBox(width: width, child: item),
+          ],
+        );
+      },
+    );
 
     Widget weather(GuideSky sky) {
       final current = sky.at(scene.period);
@@ -605,7 +621,7 @@ class _WeatherSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -617,69 +633,85 @@ class _WeatherSheet extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
-            Row(
-              children: [
-                const SizedBox(width: 6),
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: UiText(
-                      '天气与时段',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                TextButton.icon(
+            const SizedBox(height: popupButtonGap),
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final stack =
+                    bounds.maxWidth <
+                    145 + MediaQuery.textScalerOf(context).scale(144);
+                final city = TextButton.icon(
                   onPressed: () => Navigator.pop(context, 'city'),
                   icon: const Icon(Icons.place_outlined, size: 16),
                   label: const UiText('切换城市'),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  tooltip: context.uiLabel('完成'),
-                  icon: const Icon(Icons.check_rounded, size: 22),
-                ),
-              ],
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: popupButtonGap,
+                  children: [
+                    Row(
+                      spacing: popupButtonGap,
+                      children: [
+                        Expanded(
+                          child: PopupHeading(
+                            Icons.wb_sunny_rounded,
+                            UiText(
+                              '天气与时段',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            tone: PopupTone.gold,
+                          ),
+                        ),
+                        if (!stack) city,
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          tooltip: context.uiLabel('完成'),
+                          icon: const Icon(Icons.check_rounded, size: 22),
+                        ),
+                      ],
+                    ),
+                    if (stack) city,
+                  ],
+                );
+              },
             ),
-            Row(
-              children: [
-                for (final sky in const [
-                  GuideSky.sun,
-                  GuideSky.clouds,
-                  GuideSky.overcast,
-                  GuideSky.rain,
-                  GuideSky.storm,
-                  GuideSky.snow,
-                  GuideSky.moon,
-                ])
-                  weather(sky),
-              ],
-            ),
+            const SizedBox(height: popupButtonGap),
+            options([
+              for (final sky in const [
+                GuideSky.sun,
+                GuideSky.clouds,
+                GuideSky.overcast,
+                GuideSky.rain,
+                GuideSky.storm,
+                GuideSky.snow,
+                GuideSky.moon,
+              ])
+                weather(sky),
+            ]),
             const SizedBox(height: 10),
-            Row(
-              children: [for (final period in GuidePeriod.values) time(period)],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.pop(context, 'live'),
-                  icon: Icon(
-                    !followLive || preview
-                        ? Icons.radio_button_unchecked_rounded
-                        : Icons.radio_button_checked_rounded,
-                    size: 17,
+            options([for (final period in GuidePeriod.values) time(period)]),
+            const SizedBox(height: popupButtonGap),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: popupButtonGap,
+                runSpacing: popupButtonGap,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(context, 'live'),
+                    icon: Icon(
+                      !followLive || preview
+                          ? Icons.radio_button_unchecked_rounded
+                          : Icons.radio_button_checked_rounded,
+                      size: 17,
+                    ),
+                    label: const UiText('跟随实时天气'),
                   ),
-                  label: const UiText('跟随实时天气'),
-                ),
-                if (onTune != null) ...[
-                  const Spacer(),
-                  Flexible(
-                    flex: 3,
-                    child: TextButton(
+                  if (onTune != null)
+                    TextButton(
                       onPressed: onTune,
                       child: const FittedBox(
                         fit: BoxFit.scaleDown,
@@ -692,20 +724,17 @@ class _WeatherSheet extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ),
-                  ),
-                ] else
-                  Expanded(
-                    child: Text(
+                    )
+                  else
+                    Text(
                       status,
-                      maxLines: 1,
                       textAlign: TextAlign.end,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(height: popupButtonGap),
             Row(
               children: [
                 const SizedBox(width: 6),

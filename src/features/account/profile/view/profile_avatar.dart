@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/jovian_icon.dart';
@@ -53,6 +54,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     _editing = true;
     try {
       final saved = await showDialog<bool>(
+        barrierColor: popupBarrierColor,
         context: context,
         barrierDismissible: false,
         builder: (_) =>
@@ -246,7 +248,10 @@ class _PhotoEditorState extends State<_PhotoEditor> {
   @override
   Widget build(BuildContext context) {
     if (!_valid) {
-      return AlertDialog(
+      return GlassAlert(
+        icon: Icons.manage_accounts_rounded,
+        tone: PopupTone.gold,
+        wide: true,
         title: const UiText('当前会话已变更'),
         actions: [
           TextButton(
@@ -257,12 +262,16 @@ class _PhotoEditorState extends State<_PhotoEditor> {
       );
     }
     final source = _source;
-    final colors = Theme.of(context).colorScheme;
+
     final readyToSave =
         source != null || (_restoringDefault && widget.photo != null);
     return PopScope(
       canPop: !_pending,
-      child: AlertDialog(
+      child: GlassAlert(
+        bottom: true,
+        icon: Icons.add_a_photo_rounded,
+        tone: PopupTone.pink,
+        wide: true,
         title: const UiText('更换头像'),
         scrollable: true,
         content: Column(
@@ -344,10 +353,7 @@ class _PhotoEditorState extends State<_PhotoEditor> {
           ),
           FilledButton(
             onPressed: _pending || !readyToSave ? null : _save,
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.primary,
-              foregroundColor: colors.onPrimary,
-            ),
+
             child: const UiText('保存头像'),
           ),
         ],

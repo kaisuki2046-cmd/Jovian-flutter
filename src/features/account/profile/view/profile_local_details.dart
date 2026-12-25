@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../auth/control/account_controller.dart';
@@ -58,6 +59,7 @@ class _ProfileLocalDetailsState extends State<ProfileLocalDetails> {
     _editing = true;
     try {
       final updated = await showDialog<LocalProfileDetails>(
+        barrierColor: popupBarrierColor,
         context: context,
         barrierDismissible: false,
         builder: (_) => _DetailsEditor(
@@ -195,7 +197,9 @@ class _DetailsEditorState extends State<_DetailsEditor> {
   @override
   Widget build(BuildContext context) {
     if (!_current) {
-      return AlertDialog(
+      return GlassAlert(
+        icon: Icons.manage_accounts_rounded,
+        tone: PopupTone.gold,
         title: const UiText('当前会话已变更'),
         actions: [
           TextButton(
@@ -207,13 +211,16 @@ class _DetailsEditorState extends State<_DetailsEditor> {
     }
     return PopScope(
       canPop: !_saving,
-      child: AlertDialog(
+      child: GlassAlert(
+        bottom: true,
+        icon: Icons.edit_rounded,
+        tone: PopupTone.violet,
         title: UiText(_isSignature ? '编辑个性签名' : '我的标签'),
         scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
+          spacing: popupButtonGap,
           children: [
             if (_isSignature)
               _field(_signature, '个性签名', profileSignatureLimit, multiline: true)

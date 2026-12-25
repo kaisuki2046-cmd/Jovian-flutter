@@ -27,8 +27,6 @@ class CoinCastRitual extends StatefulWidget {
     this.pending = false,
     this.active = true,
     this.reducedMotion,
-    this.claimCoinGuide,
-    this.keepGuideUntilToss = false,
     this.motionSeed,
     this.motionSamples,
     this.stageHeightLimit = double.infinity,
@@ -41,8 +39,6 @@ class CoinCastRitual extends StatefulWidget {
   final bool pending;
   final bool active;
   final bool? reducedMotion;
-  final Future<bool> Function()? claimCoinGuide;
-  final bool keepGuideUntilToss;
   final int? motionSeed;
   final Stream<AccelerometerEvent>? motionSamples;
   final double stageHeightLimit;
@@ -72,8 +68,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) setState(() {});
       });
-  bool _guideRequested = false;
-  bool _showGuide = false;
   late final CoinFeedback _feedback;
   late final _tossStyles = CoinTossStyle.values.toList()
     ..shuffle(math.Random(widget.motionSeed));
@@ -84,7 +78,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   var _tickerEnabled = true;
   var _routeCurrent = true;
   StreamSubscription<AccelerometerEvent>? _motion;
-  var _hasMotion = false;
   var _motionFailed = false;
   final _detector = CoinShakeDetector();
   Timer? _shakeCooldown;
@@ -114,35 +107,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _recorded.length < coinCastLineNames.length;
   bool get _reduced => widget.reducedMotion ?? _systemReduced;
   bool get _canAnimate => _available && !_reduced;
-  bool get _canGuide =>
-      _available &&
-      _routeCurrent &&
-      !widget.pending &&
-      !_tappedShell &&
-      _recorded.isEmpty;
-
-  void _checkGuide() {
-    // Test builds follow the empty stage, including when focus returns.
-    // Never claim the account's one-time guide in this mode.
-    if (widget.keepGuideUntilToss) {
-      _showGuide = _canGuide;
-      return;
-    }
-    if (!_canGuide) {
-      _showGuide = false;
-      return;
-    }
-    final claim = widget.claimCoinGuide;
-    if (claim == null || _guideRequested) return;
-    _guideRequested = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || !_canGuide || widget.claimCoinGuide != claim) return;
-      final show = await claim();
-      if (mounted && show && _canGuide && widget.claimCoinGuide == claim) {
-        setState(() => _showGuide = true);
-      }
-    });
-  }
 
   @override
   void initState() {
@@ -169,10 +133,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   @override
   void didUpdateWidget(covariant CoinCastRitual oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.claimCoinGuide != widget.claimCoinGuide) {
-      _guideRequested = false;
-      _showGuide = false;
-    }
     if (oldWidget.motionSamples != widget.motionSamples) {
       _stopMotion();
       _motionFailed = false;
@@ -198,7 +158,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _shake.stop();
       _shake.value = 1;
     }
-    _checkGuide();
     if (!_available) _feedback.stop();
     if (!_available ||
         !_routeCurrent ||
@@ -213,7 +172,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     _detector.reset();
     _motion = (widget.motionSamples ?? coinMotionSamples).listen(
       (sample) {
-        if (!_hasMotion) setState(() => _hasMotion = true);
         final ready = _ready && _shakeCooldown == null;
         if (_detector.add(sample, ready: ready)) _startToss();
       },
@@ -224,11 +182,8 @@ class _CoinCastRitualState extends State<CoinCastRitual>
   }
 
   void _motionUnavailable() {
-    setState(() {
-      _motionFailed = true;
-      _motion = null;
-      _hasMotion = false;
-    });
+    _motionFailed = true;
+    _motion = null;
   }
 
   void _stopMotion() {
@@ -236,7 +191,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     _shakeCooldown = null;
     unawaited(_motion?.cancel());
     _motion = null;
-    _hasMotion = false;
   }
 
   void _pauseShake() {
@@ -307,7 +261,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _requestLatch = true;
       _tappedShell = true;
       _shellStyle = _tossStyles[_recorded.length];
-      _showGuide = false;
     });
     _feedback.unlock();
     ritualImpact();
@@ -339,17 +292,13 @@ class _CoinCastRitualState extends State<CoinCastRitual>
     final tossing = _moving || (widget.pending && !complete);
     final last = _visibleTosses.lastOrNull;
     final values = _visibleTosses.map(_lineValue).toList(growable: false);
+    final showGuide = _ready && !_tappedShell && _recorded.isEmpty;
     final buttonText = tossing
         ? context.uiLabel('正在投掷…')
         : complete
         ? context.uiLabel('六爻已成')
-        : _showGuide
+        : showGuide
         ? context.uiLabel('一掷一爻，六次成卦')
-        : _hasMotion &&
-              widget.claimCoinGuide == null &&
-              !_tappedShell &&
-              _recorded.isEmpty
-        ? context.uiLabel('轻摇手机或点击龟壳')
         : '${context.uiLabel('投掷第 ')}${values.length + 1}${context.uiLabel(' 次')}';
     final scene = CoinCastScene(
       progress: _flight,
@@ -437,7 +386,7 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                       shellHeight: shellHeight,
                       faceAspect: _shellFaceAspect,
                     ),
-                    if (_showGuide && _ready)
+                    if (showGuide)
                       Positioned(
                         top: -guideHeight,
                         width: constraints.maxWidth,
@@ -445,9 +394,6 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                         child: CoinCastGuide(
                           reducedMotion: _reduced,
                           shellHeight: shellHeight,
-                          onEnd: widget.keepGuideUntilToss
-                              ? null
-                              : () => setState(() => _showGuide = false),
                         ),
                       ),
                   ],

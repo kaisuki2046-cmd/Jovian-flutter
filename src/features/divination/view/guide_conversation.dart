@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/reading_glass.dart';
 import '../../../ui/report_body.dart';
 
 import 'composer_attachment.dart';
@@ -314,24 +315,31 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
                   ),
                 ],
               ),
-              TextField(
-                controller: _search,
-                focusNode: _searchFocus,
-                autocorrect: false,
-                textInputAction: TextInputAction.search,
-                onChanged: _filter,
-                decoration: InputDecoration(
-                  labelText: context.uiLabel('搜索对话'),
-                  hintText: context.uiLabel('搜索对话内容…'),
-                  prefixIcon: const JovianIcon(Icons.search),
-                  isDense: true,
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: context.uiLabel('清空搜索'),
-                          icon: const JovianIcon(Icons.close),
-                          onPressed: _clearSearch,
-                        ),
+              FrostedGlass.control(
+                child: TextField(
+                  controller: _search,
+                  focusNode: _searchFocus,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _filter,
+                  decoration: InputDecoration(
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    labelText: context.uiLabel('搜索对话'),
+                    hintText: context.uiLabel('搜索对话内容…'),
+                    prefixIcon: const JovianIcon(Icons.search),
+                    isDense: true,
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: context.uiLabel('清空搜索'),
+                            icon: const JovianIcon(Icons.close),
+                            style: bareIconStyle,
+                            onPressed: _clearSearch,
+                          ),
+                  ),
                 ),
               ),
               if (groups.isEmpty)
@@ -359,22 +367,7 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
                             ),
                           ),
                         ),
-                        for (final entry in group.value)
-                          ListTile(
-                            dense: true,
-                            selected: entry.id == widget.activeId,
-                            selectedTileColor:
-                                theme.colorScheme.primaryContainer,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            title: Text(
-                              entry.question,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onTap: entry.open,
-                          ),
+                        for (final entry in group.value) _historyTile(entry),
                       ],
                     ],
                   ),
@@ -383,6 +376,28 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _historyTile(_GuideHistoryRow entry) {
+    final selected = entry.id == widget.activeId;
+    final tile = ListTile(
+      dense: true,
+      selected: selected,
+      selectedTileColor: Colors.transparent,
+      selectedColor: Theme.of(context).colorScheme.onSurface,
+      shape: const StadiumBorder(),
+      title: Text(
+        entry.question,
+        style: selected ? const TextStyle(fontWeight: FontWeight.w600) : null,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: entry.open,
+    );
+    if (!selected) return tile;
+    return FrostedGlass.control(
+      child: Material(type: MaterialType.transparency, child: tile),
     );
   }
 

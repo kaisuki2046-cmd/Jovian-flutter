@@ -18,7 +18,6 @@ class CoinCastDialog extends StatelessWidget {
     this.notices = const [],
     this.pending = false,
     this.active = true,
-    this.claimCoinGuide,
     this.motionSeed,
   });
 
@@ -28,7 +27,6 @@ class CoinCastDialog extends StatelessWidget {
   final String closeLabel;
   final List<Widget> notices;
   final bool pending, active;
-  final Future<bool> Function()? claimCoinGuide;
   final int? motionSeed;
 
   @override
@@ -42,10 +40,6 @@ class CoinCastDialog extends StatelessWidget {
             pending: pending,
             active: active,
             reducedMotion: MediaQuery.disableAnimationsOf(context),
-            claimCoinGuide: claimCoinGuide,
-            keepGuideUntilToss: const bool.fromEnvironment(
-              'JOVIAN_REPEAT_COIN_GUIDE',
-            ),
             motionSeed: motionSeed,
             stageHeightLimit: math.max(144, viewportHeight * .37),
             stageHeadroom: math.min(96.0, viewportHeight * .09),

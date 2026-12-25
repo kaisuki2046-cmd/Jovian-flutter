@@ -3,6 +3,7 @@ package com.jovian.preview;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -13,7 +14,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.os.Build;
-import android.os.Bundle;
 import android.widget.RemoteViews;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,16 +29,35 @@ public final class DailyNoteWidget extends AppWidgetProvider {
     private static final String[] TOPICS = {"出行建议", "幸运色", "财运", "桃花运"};
     private static final int[] INKS = {0xd628624b, 0xd65b4d65, 0xd644556a, 0xd68b405b};
 
+    // Registration, a launcher accepting pin requests, and a bound instance
+    // are three different states. Only count IDs belonging to this provider.
+    static String status(Context context) {
+        try {
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            ComponentName component = new ComponentName(context, DailyNoteWidget.class);
+            if (manager.getAppWidgetIds(component).length > 0) return "added";
+            boolean modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O;
+            for (AppWidgetProviderInfo info : modern
+                    ? manager.getInstalledProvidersForPackage(context.getPackageName(), null)
+                    : manager.getInstalledProviders()) {
+                if (component.equals(info.provider)) {
+                    return modern && manager.isRequestPinAppWidgetSupported() ? "ready" : "manual";
+                }
+            }
+            return "missing";
+        } catch (RuntimeException unavailable) {
+            return "unknown";
+        }
+    }
+
     static boolean requestPin(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         try {
             if (!manager.isRequestPinAppWidgetSupported()) return false;
-            Bundle extras = new Bundle();
-            extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW,
-                views(context, Calendar.getInstance(), 0, AppWidgetManager.INVALID_APPWIDGET_ID));
+            // Let the launcher load the XML preview or its drawable fallback.
             return manager.requestPinAppWidget(
-                new ComponentName(context, DailyNoteWidget.class), extras, null);
+                new ComponentName(context, DailyNoteWidget.class), null, null);
         } catch (RuntimeException unsupportedLauncher) {
             return false;
         }

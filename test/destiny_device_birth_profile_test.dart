@@ -13,6 +13,8 @@ import '../src/features/account/settings/model/agreements.dart';
 import '../src/features/destiny/destiny.dart';
 import '../src/features/destiny/frontend/control/destiny_device_birth_profile.dart';
 import '../src/shared/http/json_client.dart';
+import '../src/ui/frosted_glass.dart';
+import '../src/ui/glass_popup.dart';
 import 'support/birth_picker_fixture.dart';
 
 const _member = 'device-fixture-member';
@@ -61,6 +63,24 @@ Future<void> _openBirthEditor(WidgetTester tester) async {
   await tester.ensureVisible(edit);
   await tester.tap(edit);
   await tester.pumpAndSettle();
+  final dialog = find.byType(GlassAlert);
+  expect(dialog, findsOneWidget);
+  final glass = find.descendant(
+    of: dialog,
+    matching: find.byType(FrostedGlass),
+  );
+  expect(tester.widget<FrostedGlass>(glass).tintOpacity, .85);
+  expect(
+    find.descendant(of: dialog, matching: find.text('修改信息')),
+    findsOneWidget,
+  );
+  expect(
+    tester.getCenter(find.byType(PopupSurface)).dy,
+    closeTo(
+      tester.view.physicalSize.height / tester.view.devicePixelRatio / 2,
+      1,
+    ),
+  );
 }
 
 // Visible report illustrations loop indefinitely. These tests wait for the
@@ -75,6 +95,63 @@ void _reduceReportMotion(WidgetTester tester) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'the compact edit dialog keeps actions inside the glass and cancels without submitting',
+    (tester) async {
+      _reduceReportMotion(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(padding: const EdgeInsets.only(bottom: 80)),
+            child: child!,
+          ),
+          home: DestinyPage(
+            loadPlaces: _places,
+            openFortune: (_) {},
+            calculateReading: (_, _, _) =>
+                throw StateError('Unexpected calculation'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openBirthEditor(tester);
+      final bounds = tester.getRect(find.byType(PopupSurface));
+      final submit = find.widgetWithText(FilledButton, '核对出生资料');
+      final cancel = find.widgetWithText(TextButton, '取消');
+      expect(bounds.center.dx, closeTo(160, 1));
+      expect(
+        tester.getRect(cancel).right,
+        lessThan(tester.getRect(submit).left),
+      );
+      expect(
+        bounds.bottom - tester.getRect(submit).bottom,
+        greaterThanOrEqualTo(19),
+      );
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('请核对出生日期和时间，并选择出生地和性别。'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassAlert), findsNothing);
+      final edit = find.widgetWithText(TextButton, '修改信息');
+      expect(edit, findsOneWidget);
+      await tester.ensureVisible(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(4, 300));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassAlert), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test(
     'serializes a write and deletion, keeping each member profile separate',
@@ -541,7 +618,7 @@ void main() {
         find.widgetWithText(OutlinedButton, '2000 年 1 月 2 日'),
         findsOneWidget,
       );
-      await tester.tap(find.text('返回入口'));
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await openSavedReading();

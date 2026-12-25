@@ -4,9 +4,11 @@ import 'dart:typed_data';
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/reading_glass.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/minimal_form.dart';
 import '../../../ui/reading_theme.dart';
 import '../../../ui/tab_dock.dart' show tabDockHeightWithSafeArea;
 import '../../../ui/theme.dart'
@@ -401,12 +403,16 @@ class _SynastryPageState extends State<SynastryPage>
 
   Future<void> _showInviteOptions() async {
     final action = await showDialog<_PersonAction>(
+      barrierColor: popupBarrierColor,
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.favorite_rounded,
+        tone: PopupTone.pink,
         scrollable: true,
         title: const UiText('邀请好友合盘'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: popupButtonGap,
           children: _inviteOptions((action) => Navigator.pop(context, action)),
         ),
         actions: [
@@ -437,12 +443,15 @@ class _SynastryPageState extends State<SynastryPage>
     final unavailable = _externalInviteUnavailable;
     return [
       ListTile(
-        leading: const JovianIcon(Icons.people_outline_rounded),
+        leading: const PopupIcon(
+          Icons.people_alt_rounded,
+          tone: PopupTone.blue,
+        ),
         title: const UiText('邀请互相关注的好友'),
         onTap: () => select(_PersonAction.inviteFriend),
       ),
       ListTile(
-        leading: JovianIcon(synastryShareIcon(context)),
+        leading: PopupIcon(synastryShareIcon(context), tone: PopupTone.mint),
         title: const UiText('发送到第三方平台邀请'),
         subtitle: unavailable == null ? null : UiText(unavailable),
         enabled: unavailable == null,
@@ -452,7 +461,10 @@ class _SynastryPageState extends State<SynastryPage>
       ),
       if (widget.inviteBindings != null)
         ListTile(
-          leading: const JovianIcon(Icons.history_rounded),
+          leading: const PopupIcon(
+            Icons.history_rounded,
+            tone: PopupTone.violet,
+          ),
           title: const UiText('邀请记录'),
           onTap: () => select(_PersonAction.invites),
         ),
@@ -497,149 +509,157 @@ class _SynastryPageState extends State<SynastryPage>
     final selectingA = side == SynastrySide.a;
     final navigator = Navigator.of(context);
     final route = ModalBottomSheetRoute<_PersonAction>(
+      modalBarrierColor: popupBarrierColor,
       capturedThemes: InheritedTheme.capture(
         from: context,
         to: navigator.context,
       ),
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: popupShape,
       showDragHandle: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: jovianPageWidth),
-      builder: (sheetContext) => ListenableBuilder(
-        listenable: profiles,
-        builder: (context, _) {
-          final current = profiles.manualProfile(side);
-          final isOwner = selectingA && profiles.aIsOwner;
-          final chart = selectingA ? profiles.a : profiles.b;
-          final canEdit =
-              (selectingA || profiles.allowed) &&
-              profiles.canCalculate &&
-              !profiles.busy;
-          return SafeArea(
-            top: false,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(sheetContext).height * .78,
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  jovianPageGutter,
-                  0,
-                  jovianPageGutter,
-                  jovianSectionGap,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 10,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: UiText(
-                        selectingA ? '选择 A 方' : '选择 B 方',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    if (selectingA)
-                      _personOption(
-                        context,
-                        selected: isOwner,
-                        title: Text(
-                          profiles.ownerName.isEmpty
-                              ? context.uiLabel('本人')
-                              : profiles.ownerName,
+      builder: (sheetContext) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * .78,
+        ),
+        child: GlassSheet(
+          child: ListenableBuilder(
+            listenable: profiles,
+            builder: (context, _) {
+              final current = profiles.manualProfile(side);
+              final isOwner = selectingA && profiles.aIsOwner;
+              final chart = selectingA ? profiles.a : profiles.b;
+              final canEdit =
+                  (selectingA || profiles.allowed) &&
+                  profiles.canCalculate &&
+                  !profiles.busy;
+              return SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: jovianPageGutter,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: popupButtonGap,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: PopupHeading(
+                          Icons.people_alt_rounded,
+                          UiText(
+                            selectingA ? '选择 A 方' : '选择 B 方',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          tone: PopupTone.pink,
                         ),
-                        onTap: isOwner || profiles.busy
-                            ? null
-                            : () {
-                                profiles.selectOwner();
-                                if (profiles.a != null) navigator.pop();
-                              },
                       ),
-                    for (final person in profiles.people(side))
-                      _personOption(
-                        context,
-                        selected: identical(person, current),
-                        title: Text(
-                          _personName(context, side, person, profiles),
-                        ),
-                        subtitle: _ManualProfileSummary(person),
-                        onTap:
-                            canEdit ||
-                                (!profiles.busy &&
-                                    profiles.isSampleProfile(person))
-                            ? () {
-                                profiles.selectPerson(side, person);
-                                navigator.pop();
-                              }
-                            : null,
-                      ),
-                    if (!selectingA) ...[
-                      const UiText('盘面在本机计算。生成在线解读时，会发送双方的盘面对照结果。'),
-                      CheckboxListTile(
-                        value: profiles.allowed,
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        title: const UiText('我已获准使用 B 方资料进行本次合盘'),
-                        onChanged: (value) =>
-                            profiles.confirmConsent(value == true),
-                      ),
-                    ],
-                    if (isOwner) ...[
-                      if (profiles.member) _ownChartStatus(context, profiles),
-                      if (current != null) _ManualProfileSummary(current),
-                      if (profiles.member)
-                        OutlinedButton(
-                          onPressed: profiles.busy
+                      if (selectingA)
+                        _personOption(
+                          context,
+                          selected: isOwner,
+                          title: Text(
+                            profiles.ownerName.isEmpty
+                                ? context.uiLabel('本人')
+                                : profiles.ownerName,
+                          ),
+                          onTap: isOwner || profiles.busy
                               ? null
-                              : profiles.readOwnChart,
+                              : () {
+                                  profiles.selectOwner();
+                                  if (profiles.a != null) navigator.pop();
+                                },
+                        ),
+                      for (final person in profiles.people(side))
+                        _personOption(
+                          context,
+                          selected: identical(person, current),
+                          title: Text(
+                            _personName(context, side, person, profiles),
+                          ),
+                          subtitle: _ManualProfileSummary(person),
+                          onTap:
+                              canEdit ||
+                                  (!profiles.busy &&
+                                      profiles.isSampleProfile(person))
+                              ? () {
+                                  profiles.selectPerson(side, person);
+                                  navigator.pop();
+                                }
+                              : null,
+                        ),
+                      if (!selectingA) ...[
+                        const UiText('盘面在本机计算。生成在线解读时，会发送双方的盘面对照结果。'),
+                        CheckboxListTile(
+                          value: profiles.allowed,
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: const UiText('我已获准使用 B 方资料进行本次合盘'),
+                          onChanged: (value) =>
+                              profiles.confirmConsent(value == true),
+                        ),
+                      ],
+                      if (isOwner) ...[
+                        if (profiles.member) _ownChartStatus(context, profiles),
+                        if (current != null) _ManualProfileSummary(current),
+                        if (profiles.member)
+                          OutlinedButton(
+                            onPressed: profiles.busy
+                                ? null
+                                : profiles.readOwnChart,
+                            child: UiText(
+                              profiles.aFromArchive ? '重新读取本人盘面' : '读取本人盘面',
+                            ),
+                          ),
+                        if (profiles.member &&
+                            _offersDestiny(profiles) &&
+                            widget.openDestiny != null)
+                          TextButton(
+                            onPressed: () =>
+                                navigator.pop(_PersonAction.destiny),
+                            child: const UiText('前往命理'),
+                          ),
+                        OutlinedButton(
+                          onPressed: canEdit
+                              ? () => navigator.pop(_PersonAction.own)
+                              : null,
                           child: UiText(
-                            profiles.aFromArchive ? '重新读取本人盘面' : '读取本人盘面',
+                            current == null ? '手动填写 A 方资料' : '修改 A 方资料',
                           ),
                         ),
-                      if (profiles.member &&
-                          _offersDestiny(profiles) &&
-                          widget.openDestiny != null)
+                      ],
+                      if (!selectingA && widget.inviteBindings != null)
+                        ..._inviteOptions(navigator.pop),
+                      if (chart != null) _ChartSummary(chart),
+                      FilledButton.icon(
+                        onPressed: canEdit
+                            ? () => navigator.pop(_PersonAction.add)
+                            : null,
+                        icon: const JovianIcon(
+                          Icons.person_add_alt_1_outlined,
+                          size: 18,
+                        ),
+                        label: UiText(selectingA ? '添加其他人' : '添加对象'),
+                      ),
+                      if (!isOwner && current != null)
                         TextButton(
-                          onPressed: () => navigator.pop(_PersonAction.destiny),
-                          child: const UiText('前往命理'),
+                          onPressed: canEdit
+                              ? () => navigator.pop(_PersonAction.edit)
+                              : null,
+                          child: UiText(selectingA ? '修改 A 方资料' : '修改 B 方资料'),
                         ),
-                      OutlinedButton(
-                        onPressed: canEdit
-                            ? () => navigator.pop(_PersonAction.own)
-                            : null,
-                        child: UiText(
-                          current == null ? '手动填写 A 方资料' : '修改 A 方资料',
-                        ),
-                      ),
                     ],
-                    if (!selectingA && widget.inviteBindings != null)
-                      ..._inviteOptions(navigator.pop),
-                    if (chart != null) _ChartSummary(chart),
-                    FilledButton.icon(
-                      onPressed: canEdit
-                          ? () => navigator.pop(_PersonAction.add)
-                          : null,
-                      icon: const JovianIcon(
-                        Icons.person_add_alt_1_outlined,
-                        size: 18,
-                      ),
-                      label: UiText(selectingA ? '添加其他人' : '添加对象'),
-                    ),
-                    if (!isOwner && current != null)
-                      TextButton(
-                        onPressed: canEdit
-                            ? () => navigator.pop(_PersonAction.edit)
-                            : null,
-                        child: UiText(selectingA ? '修改 A 方资料' : '修改 B 方资料'),
-                      ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
     _entryRoute = route;
@@ -672,7 +692,7 @@ class _SynastryPageState extends State<SynastryPage>
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     selected: selected,
     selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
-    leading: const JovianIcon(Icons.person_outline_rounded),
+    leading: const PopupIcon(Icons.person_rounded, tone: PopupTone.blue),
     title: title,
     subtitle: subtitle,
     trailing: JovianIcon(
@@ -745,27 +765,30 @@ class _SynastryPageState extends State<SynastryPage>
       builder: (context) => ListenableBuilder(
         listenable: profiles,
         builder: (context, _) => Scaffold(
-          appBar: AppBar(title: UiText(isA ? 'A 方出生资料' : 'B 方出生资料')),
+          backgroundColor: formBackground(context),
+          appBar: AppBar(
+            backgroundColor: formBackground(context),
+            title: UiText(isA ? 'A 方出生资料' : 'B 方出生资料'),
+          ),
           body: SafeArea(
             top: false,
             child: ListView(
-              padding: jovianPagePadding,
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               children: [
-                const UiText('资料在本机排盘，用于本次合盘。'),
+                UiText('资料在本机排盘，用于本次合盘。', style: formNoteStyle(context)),
                 if (isA && !owner) const UiText('请确认已获准使用对方资料。'),
                 const SizedBox(height: 12),
                 TextFormField(
                   initialValue: name,
                   maxLength: 24,
                   enabled: !profiles.busy,
-                  decoration: InputDecoration(
-                    labelText: context.uiLabel('称呼（选填）'),
-                    counterText: '',
-                  ),
+                  decoration: formInput(
+                    context,
+                    context.uiLabel('称呼（选填）'),
+                  ).copyWith(counterText: ''),
                   onChanged: (value) => name = value,
                 ),
-                const SizedBox(height: 12),
                 BirthProfileEditor(
                   loadPlaces: widget.loadPlaces,
                   initialDraft: initial,

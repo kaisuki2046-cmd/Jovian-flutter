@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/system_bars.dart' show jovianScrollPadding;
 
@@ -107,19 +108,22 @@ Future<bool> confirmAccountAgreements(
   AgreementCatalog catalog,
 ) async =>
     await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.description_rounded,
+        tone: PopupTone.violet,
         title: const Text('请确认登录协议'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('请阅读并同意以下协议后继续。'),
-              AgreementLink(document: catalog.terms),
-              AgreementLink(document: catalog.privacy),
-            ],
-          ),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: popupButtonGap,
+          children: [
+            const Text('请阅读并同意以下协议后继续。', textAlign: TextAlign.center),
+            AgreementLink(document: catalog.terms),
+            AgreementLink(document: catalog.privacy),
+          ],
         ),
         actions: [
           TextButton(

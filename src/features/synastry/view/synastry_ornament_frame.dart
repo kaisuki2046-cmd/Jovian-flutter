@@ -234,11 +234,24 @@ class _OrnamentPainter extends CustomPainter {
       Paint()..color = Colors.white.withValues(alpha: opacity),
     );
     _paintFrame(canvas, profile, art);
-    if (progress > 0) {
-      paintSynastryVines(canvas, size, progress, brightness);
-    }
     paintOrnamentTint(canvas, bounds, ink, glow, selected: selected);
     canvas.restore();
+    if (progress > 0 && selected) {
+      // Keep the moving spectrum inside the growing stems and leaves.
+      // The stationary frame has its own matte tint.
+      canvas.saveLayer(bounds, Paint());
+      paintSynastryVines(canvas, size, progress, brightness);
+      paintSynastryLight(
+        canvas,
+        bounds,
+        ink,
+        glow,
+        selected: true,
+        time: light.value,
+        merge: progress,
+      );
+      canvas.restore();
+    }
     if (selected) {
       final radius = size.width * .105;
       paintSynastrySun(

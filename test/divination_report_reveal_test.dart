@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../src/features/divination/view/daily_entry_icon.dart';
 import '../src/features/divination/view/reading_background.dart';
 import '../src/features/divination/view/reading_journal.dart';
 import '../src/features/divination/view/reading_report.dart';
@@ -9,6 +8,7 @@ import '../src/features/divination/view/reading_report_dialog.dart';
 import '../src/features/divination/view/ritual/tarot_deck.dart';
 import '../src/features/divination/view/ritual/tarot_parchment.dart';
 import '../src/features/divination/view/tarot_cards.dart';
+import '../src/ui/glyph_style.dart';
 import '../src/ui/tab_dock.dart';
 import '../src/ui/tab_glyph.dart';
 import '../src/ui/tab_lens_glass.dart';
@@ -86,12 +86,25 @@ void main() {
       }
 
       checkSurface();
-      final icons = dock().destinations.map((tab) => tab.icon);
-      expect(icons, everyElement(isA<DailyEntryIcon>()));
-      expect(icons.cast<DailyEntryIcon>().map((icon) => icon.shape), [
+      expect(tester.getSize(strip).height, 56);
+      expect(dock().destinations.map((tab) => (tab.icon as TabGlyph).shape), [
         TabGlyphShape.oracle,
         TabGlyphShape.liuyao,
       ]);
+      for (final tab in dock().destinations) {
+        final icon = tab.icon as TabGlyph;
+        final selected = tab.selectedIcon as TabGlyph;
+        expect(icon.flat, isTrue);
+        expect(icon.selected, isFalse);
+        final color = icon.shape == TabGlyphShape.oracle
+            ? JovianPastels.lilac
+            : const Color(0xffedb622);
+        expect(icon.color, color);
+        expect(icon.selectedColor, color);
+        expect(selected.shape, icon.shape);
+        expect(selected.flat && selected.selected, isTrue);
+        expect(selected.selectedColor, icon.selectedColor);
+      }
       Offset center(String label) => tester.getCenter(
         find.descendant(of: strip, matching: find.text(label)),
       );

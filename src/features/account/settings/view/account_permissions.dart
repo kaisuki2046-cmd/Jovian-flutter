@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../auth/control/account_controller.dart';
+import '../../view/account_entry_card.dart';
+import '../../view/permission_style.dart';
 import '../model/agreements.dart';
 import 'agreement_document_page.dart';
 
@@ -24,62 +27,107 @@ class AccountPermissions extends StatelessWidget {
         account.session?.scope == scope &&
         identical(account.catalog, catalog);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        UiText('隐私与授权', style: Theme.of(context).textTheme.titleMedium),
-        Wrap(
+        AccountPanel(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(17, 16, 17, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const PermissionHeading(
+                  '隐私与授权',
+                  Icons.shield_outlined,
+                  permissionMint,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    AgreementLink(document: catalog.terms, compact: true),
+                    AgreementLink(document: catalog.privacy, compact: true),
+                    AgreementLink(document: catalog.ai, compact: true),
+                  ],
+                ),
+                if (!state.requiredAccepted || !state.allAiGranted)
+                  const SizedBox(height: 6),
+                if (!state.requiredAccepted)
+                  TextButton(
+                    style: permissionAction(context),
+                    onPressed: account.busy
+                        ? null
+                        : () async {
+                            if (await confirmAccountAgreements(
+                                  context,
+                                  catalog,
+                                ) &&
+                                isCurrent()) {
+                              await account.acceptRequired(catalog);
+                            }
+                          },
+                    child: const UiText('确认新版登录协议'),
+                  ),
+                if (state.requiredAccepted && !state.allAiGranted)
+                  TextButton(
+                    style: permissionAction(context),
+                    onPressed: account.busy
+                        ? null
+                        : () async {
+                            if (await _confirmAi(
+                                  context,
+                                  catalog.ai,
+                                  '全部 AI 在线解读',
+                                ) &&
+                                isCurrent()) {
+                              await account.grantAll(catalog.ai);
+                            }
+                          },
+                    child: const UiText('查看告知并授权全部'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        AccountEntryGroup(
           children: [
-            AgreementLink(document: catalog.terms),
-            AgreementLink(document: catalog.privacy),
-            AgreementLink(document: catalog.ai),
+            for (final MapEntry(:key, :value) in aiPurposes.entries)
+              PermissionSwitch(
+                icon: _purposeIcon(key).$1,
+                color: _purposeIcon(key).$2,
+                title: UiText(value),
+
+                value: state.permissions[key] == true,
+                onChanged:
+                    account.busy ||
+                        (!state.requiredAccepted &&
+                            state.permissions[key] != true)
+                    ? null
+                    : (agreed) async {
+                        if (agreed &&
+                            !await _confirmAi(context, catalog.ai, value)) {
+                          return;
+                        }
+                        if (isCurrent())
+                          await account.choose(catalog.ai, key, agreed);
+                      },
+              ),
           ],
         ),
-        if (!state.requiredAccepted)
-          TextButton(
-            onPressed: account.busy
-                ? null
-                : () async {
-                    if (await confirmAccountAgreements(context, catalog) &&
-                        isCurrent()) {
-                      await account.acceptRequired(catalog);
-                    }
-                  },
-            child: const UiText('确认新版登录协议'),
-          ),
-        if (state.requiredAccepted && !state.allAiGranted)
-          TextButton(
-            onPressed: account.busy
-                ? null
-                : () async {
-                    if (await _confirmAi(context, catalog.ai, '全部 AI 在线解读') &&
-                        isCurrent()) {
-                      await account.grantAll(catalog.ai);
-                    }
-                  },
-            child: const UiText('查看告知并授权全部'),
-          ),
-        for (final MapEntry(:key, :value) in aiPurposes.entries)
-          SwitchListTile(
-            title: UiText(value),
-            contentPadding: EdgeInsets.zero,
-            value: state.permissions[key] == true,
-            onChanged:
-                account.busy ||
-                    (!state.requiredAccepted && state.permissions[key] != true)
-                ? null
-                : (agreed) async {
-                    if (agreed &&
-                        !await _confirmAi(context, catalog.ai, value)) {
-                      return;
-                    }
-                    if (isCurrent())
-                      await account.choose(catalog.ai, key, agreed);
-                  },
-          ),
       ],
     );
   }
 
+  (IconData, Color) _purposeIcon(String key) => switch (key) {
+    'destiny.cloud_interpretation' => (
+      Icons.auto_awesome_outlined,
+      permissionViolet,
+    ),
+    'fortune.cloud_interpretation' => (Icons.wb_sunny_outlined, permissionGold),
+    'synastry.cloud_interpretation' => (Icons.favorite_outline, permissionRose),
+    _ => (Icons.explore_outlined, permissionBlue),
+  };
   Future<bool> _confirmAi(
     BuildContext context,
     AgreementDocument document,
@@ -87,12 +135,17 @@ class AccountPermissions extends StatelessWidget {
   ) async {
     final purposeLabel = context.uiLabel(purpose);
     return await showDialog<bool>(
+          barrierColor: popupBarrierColor,
           context: context,
-          builder: (context) => AlertDialog(
+          builder: (context) => GlassAlert(
+            icon: Icons.verified_user_rounded,
+            tone: PopupTone.violet,
             scrollable: true,
             title: const UiText('确认 AI 授权'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: popupButtonGap,
               children: [
                 Text(
                   context.uiLanguage == InterfaceLanguage.english

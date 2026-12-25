@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:jovian_fortune/jovian_fortune.dart' show FortunePeriod;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/minimal_form.dart';
 
 import '../../../ui/theme.dart';
+import '../../../ui/tab_glyph.dart';
 import '../../account/account.dart';
 import '../../account/history/view/personal_report_page.dart'
     show PersonalReportPage;
@@ -66,6 +70,7 @@ class _DestinyPageState extends State<DestinyPage> {
   BirthProfile? _draft;
   BirthProfileDraft _prefill = const BirthProfileDraft();
   AccountBirthFields? _baseline;
+  DialogRoute<void>? _infoDialog;
   DialogRoute<BirthProfile>? _confirmation;
   bool _editing = false;
 
@@ -88,7 +93,10 @@ class _DestinyPageState extends State<DestinyPage> {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
       unawaited(_birth.refresh());
-      if (!_editing && !_controller.busy && _controller.reading == null) {
+      if (!_editing &&
+          _infoDialog == null &&
+          !_controller.busy &&
+          _controller.reading == null) {
         unawaited(_controller.restoreReport());
       }
     }
@@ -96,7 +104,10 @@ class _DestinyPageState extends State<DestinyPage> {
 
   @override
   void dispose() {
-    if (_confirmation case final route?) {
+    for (final route in <Route<dynamic>?>[
+      _confirmation,
+      _infoDialog,
+    ].nonNulls) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (route.isActive) route.navigator?.removeRoute(route);
       });
@@ -133,101 +144,125 @@ class _DestinyPageState extends State<DestinyPage> {
               _controller.returnToArchive,
             _ => null,
           };
+          final editing = _editing && stage == null;
           return PopScope<void>(
             canPop: back == null,
             onPopInvokedWithResult: (didPop, _) {
               if (!didPop) back?.call();
             },
-            child: ListView(
-              controller: _scroll,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: jovianPagePadding.copyWith(
-                bottom:
-                    jovianPagePadding.bottom +
-                    MediaQuery.paddingOf(context).bottom,
+            child: Material(
+              color: editing ? formBackground(context) : Colors.transparent,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final side =
+                      ((box.maxWidth - jovianPageWidth) / 2).clamp(
+                        0.0,
+                        double.infinity,
+                      ) +
+                      24;
+                  return ListView(
+                    controller: _scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: editing
+                        ? EdgeInsets.fromLTRB(
+                            side,
+                            10,
+                            side,
+                            12 + MediaQuery.paddingOf(context).bottom,
+                          )
+                        : jovianPagePadding.copyWith(
+                            bottom:
+                                jovianPagePadding.bottom +
+                                MediaQuery.paddingOf(context).bottom,
+                          ),
+                    children: [
+                      if (_viewingSavedReading && !_editing && stage == null)
+                        TextButton(
+                          onPressed: _closeSavedReading,
+                          child: const UiText('返回入口'),
+                        ),
+                      if (editing)
+                        _formHeader(context)
+                      else if (widget.openFortune case final open?) ...[
+                        Card(
+                          child: ListTile(
+                            onTap: () => open(null),
+                            leading: const Icon(Icons.calendar_month_outlined),
+                            title: const UiText('周期运势'),
+                            subtitle: const UiText('日、周、月、年'),
+                            trailing: const Icon(Icons.chevron_right),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+                      if (_controller.archiveError)
+                        TextButton(
+                          onPressed: _controller.restoreReport,
+                          child: const UiText('已存报告读取失败，点此重试'),
+                        ),
+                      if (stage != null)
+                        _progress(context, stage)
+                      else if (_editing)
+                        _editor(context, box.maxHeight)
+                      else if (_controller.report case final body?)
+                        ..._report(context, body)
+                      else if (_controller.reading != null) ...[
+                        TextButton(
+                          onPressed: () =>
+                              _showCharts(context, _controller.reading!.charts),
+                          child: const UiText('查看命盘'),
+                        ),
+                        ..._reportActions(context),
+                        TextButton(
+                          onPressed: _canEdit
+                              ? () => _openEditor(useCurrentDraft: true)
+                              : null,
+                          child: const UiText('修改出生资料'),
+                        ),
+                        TextButton(
+                          onPressed: _controller.returnToArchive,
+                          child: const UiText('返回入口'),
+                        ),
+                      ],
+                      if (_birth.isCurrent &&
+                          !_editing &&
+                          !_controller.busy &&
+                          _controller.reading == null)
+                        if (_birth.localProfile case final profile?)
+                          _localProfileSummary(context, profile),
+                      if (_birth.readError case final error?) ...[
+                        _status(context, error),
+                        TextButton(
+                          onPressed: _birth.refresh,
+                          child: const UiText('重试读取账户出生资料'),
+                        ),
+                      ],
+                      if (_controller.calculationError case final error?)
+                        _status(context, error),
+                      if (_controller.calculationError != null &&
+                          !_editing &&
+                          !_controller.busy)
+                        if (_draft case final draft?)
+                          FilledButton.tonal(
+                            onPressed: () => _controller.submit(draft),
+                            child: const UiText('重试测算'),
+                          ),
+                      if (_controller.reportError case final error?)
+                        _status(context, error),
+                      if (_controller.needsSave)
+                        TextButton(
+                          onPressed: _controller.saving
+                              ? null
+                              : _controller.saveReport,
+                          child: UiText(_controller.saving ? '正在存档…' : '重试存档'),
+                        ),
+                      if (_birth.localNotice case final notice?)
+                        Semantics(liveRegion: true, child: UiText(notice)),
+                    ],
+                  );
+                },
               ),
-              children: [
-                if (_viewingSavedReading && !_editing && stage == null)
-                  TextButton(
-                    onPressed: _closeSavedReading,
-                    child: const UiText('返回入口'),
-                  ),
-                if (widget.openFortune case final open?) ...[
-                  Card(
-                    child: ListTile(
-                      onTap: () => open(null),
-                      leading: const Icon(Icons.calendar_month_outlined),
-                      title: const UiText('周期运势'),
-                      subtitle: const UiText('日、周、月、年'),
-                      trailing: const Icon(Icons.chevron_right),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                if (_controller.archiveError)
-                  TextButton(
-                    onPressed: _controller.restoreReport,
-                    child: const UiText('已存报告读取失败，点此重试'),
-                  ),
-                if (stage != null)
-                  _progress(context, stage)
-                else if (_editing)
-                  _editor(context)
-                else if (_controller.report case final body?)
-                  ..._report(context, body)
-                else if (_controller.reading != null) ...[
-                  TextButton(
-                    onPressed: () =>
-                        _showCharts(context, _controller.reading!.charts),
-                    child: const UiText('查看命盘'),
-                  ),
-                  ..._reportActions(context),
-                  TextButton(
-                    onPressed: _canEdit
-                        ? () => _openEditor(useCurrentDraft: true)
-                        : null,
-                    child: const UiText('修改出生资料'),
-                  ),
-                  TextButton(
-                    onPressed: _controller.returnToArchive,
-                    child: const UiText('返回入口'),
-                  ),
-                ],
-                if (_birth.isCurrent &&
-                    !_editing &&
-                    !_controller.busy &&
-                    _controller.reading == null)
-                  if (_birth.localProfile case final profile?)
-                    _localProfileSummary(context, profile),
-                if (_birth.readError case final error?) ...[
-                  _status(context, error),
-                  TextButton(
-                    onPressed: _birth.refresh,
-                    child: const UiText('重试读取账户出生资料'),
-                  ),
-                ],
-                if (_controller.calculationError case final error?)
-                  _status(context, error),
-                if (_controller.calculationError != null &&
-                    !_editing &&
-                    !_controller.busy)
-                  if (_draft case final draft?)
-                    FilledButton.tonal(
-                      onPressed: () => _controller.submit(draft),
-                      child: const UiText('重试测算'),
-                    ),
-                if (_controller.reportError case final error?)
-                  _status(context, error),
-                if (_controller.needsSave)
-                  TextButton(
-                    onPressed: _controller.saving
-                        ? null
-                        : _controller.saveReport,
-                    child: UiText(_controller.saving ? '正在存档…' : '重试存档'),
-                  ),
-                if (_birth.localNotice case final notice?)
-                  Semantics(liveRegion: true, child: UiText(notice)),
-              ],
             ),
           );
         },
@@ -279,9 +314,7 @@ class _DestinyPageState extends State<DestinyPage> {
       report: PersonalReportPage(
         account: widget.account,
         embedded: true,
-        onPrepareChart: _canEdit
-            ? () => _openEditor(useCurrentDraft: true)
-            : null,
+        onPrepareChart: _canEdit ? _openInfoDialog : null,
         onOpenSavedReading: hasSavedReading
             ? () => setState(() => _viewingSavedReading = true)
             : null,
@@ -293,28 +326,60 @@ class _DestinyPageState extends State<DestinyPage> {
     );
   }
 
-  Widget _editor(BuildContext context) => Column(
+  Widget _formHeader(BuildContext context) => Row(
+    children: [
+      const TabGlyph(TabGlyphShape.chart, selected: true, size: 25),
+      const SizedBox(width: 6),
+      UiText('命理', style: Theme.of(context).textTheme.titleMedium),
+      if (widget.openFortune case final open?)
+        Expanded(
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: UiText(
+              '周期运势',
+              textAlign: TextAlign.end,
+              style: formNoteStyle(context),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+            onTap: () => open(null),
+          ),
+        ),
+    ],
+  );
+
+  Widget _editor(BuildContext context, double height) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      UiText('填写出生资料', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 12),
+      const SizedBox(height: 22),
+      UiText(
+        '填写出生资料',
+        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          fontSize: 27,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: 24),
       BirthProfileEditor(
         loadPlaces: widget.loadPlaces,
         initialDraft: _prefill,
         submitLabel: '核对出生资料',
+        showTimeHint: true,
+        minimumHeight: (height - 225 - MediaQuery.paddingOf(context).bottom)
+            .clamp(0.0, 650.0),
         requireKnownTime: true,
         busy: _controller.busy,
         onSubmit: (profile) => _confirm(context, profile),
       ),
-      if (_baseline case final fields?
-          when fields.birthPlace.isNotEmpty && _prefill.place == null)
-        _status(
-          context,
-          context
-              .uiLabel('账户出生地点「{place}」无法唯一匹配，请重新选择。')
-              .replaceFirst('{place}', fields.birthPlace),
+      ..._placeNotice(context),
+      const SizedBox(height: 6),
+      TextButton(
+        onPressed: _closeEditor,
+        child: UiText(
+          '返回入口',
+          style: formNoteStyle(context).copyWith(fontSize: 14),
         ),
-      TextButton(onPressed: _closeEditor, child: const UiText('返回入口')),
+      ),
     ],
   );
 
@@ -323,21 +388,105 @@ class _DestinyPageState extends State<DestinyPage> {
       !_birth.localReading &&
       (!_birth.member || (_birth.current != null && !_birth.loading));
 
-  void _openEditor({bool useCurrentDraft = false}) {
+  Iterable<Widget> _placeNotice(BuildContext context) => [
+    if (_baseline case final fields?
+        when fields.birthPlace.isNotEmpty && _prefill.place == null)
+      _status(
+        context,
+        context
+            .uiLabel('账户出生地点「{place}」无法唯一匹配，请重新选择。')
+            .replaceFirst('{place}', fields.birthPlace),
+      ),
+  ];
+
+  void _prepareEditor({required bool useCurrentDraft}) {
     final current = _birth.current;
     final fallback = _birth.localProfile;
+    _baseline = current?.fields;
+    _prefill = useCurrentDraft && _draft != null
+        ? BirthProfileDraft.fromProfile(_draft!)
+        : current?.fields.hasData == true
+        ? current!.draft
+        : fallback == null
+        ? const BirthProfileDraft()
+        : BirthProfileDraft.fromProfile(fallback);
+  }
+
+  void _openEditor({bool useCurrentDraft = false}) {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
-      _baseline = current?.fields;
-      _prefill = useCurrentDraft && _draft != null
-          ? BirthProfileDraft.fromProfile(_draft!)
-          : current?.fields.hasData == true
-          ? current!.draft
-          : fallback == null
-          ? const BirthProfileDraft()
-          : BirthProfileDraft.fromProfile(fallback);
+      _prepareEditor(useCurrentDraft: useCurrentDraft);
       _editing = true;
     });
+  }
+
+  Future<void> _openInfoDialog() async {
+    if (_infoDialog != null || !_canEdit || !_birth.isCurrent) return;
+    _prepareEditor(useCurrentDraft: true);
+    // Keep the draft on the destiny tab when another tab is opened.
+    final navigator = Navigator.of(context);
+    final route = DialogRoute<void>(
+      context: context,
+      useSafeArea: false,
+      barrierColor: popupBarrierColor,
+      builder: (context) => ListenableBuilder(
+        listenable: Listenable.merge([_controller, _birth]),
+        builder: (context, _) {
+          if (!_birth.isCurrent) return const SizedBox.shrink();
+          // Mirror the dock inset above the dialog to keep it centered on screen.
+          final padding = MediaQuery.paddingOf(context);
+          final edge = math.max(24.0, math.max(padding.top, padding.bottom));
+          return BirthProfileEditor(
+            loadPlaces: widget.loadPlaces,
+            initialDraft: _prefill,
+            requireKnownTime: true,
+            busy: _controller.busy,
+            showTimeHint: true,
+            submitLabel: '核对出生资料',
+            onSubmit: (profile) => _confirm(context, profile),
+            dialogBuilder: (fields, submit) => GlassAlert(
+              icon: Icons.edit_calendar_rounded,
+              tintOpacity: .85,
+              insetPadding: EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: edge,
+              ),
+              title: const UiText('修改信息'),
+              scrollable: true,
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  fields,
+                  ..._placeNotice(context),
+                  if (widget.openFortune case final open?)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: UiText('周期运势', style: formNoteStyle(context)),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                      ),
+                      onTap: () => open(null),
+                    ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => navigator.pop(),
+                  child: const UiText('取消'),
+                ),
+                submit,
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    _infoDialog = route;
+    await navigator.push(route);
+    _infoDialog = null;
   }
 
   Widget _localProfileSummary(BuildContext context, BirthProfile profile) {
@@ -375,8 +524,12 @@ class _DestinyPageState extends State<DestinyPage> {
 
   Future<void> _confirmLocalDeletion() async {
     final accepted = await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.delete_rounded,
+        tone: PopupTone.red,
+        danger: true,
         title: const UiText('删除本机出生资料？'),
         content: const UiText('这里只删除此设备上的副本。账户出生资料和已归档报告仍可使用。'),
         actions: [
@@ -400,6 +553,7 @@ class _DestinyPageState extends State<DestinyPage> {
     final entered = accountFieldsFor(profile);
     late final DialogRoute<BirthProfile> route;
     route = DialogRoute<BirthProfile>(
+      barrierColor: popupBarrierColor,
       context: context,
       barrierDismissible: false,
       builder: (_) => ListenableBuilder(
@@ -437,6 +591,9 @@ class _DestinyPageState extends State<DestinyPage> {
     if (!mounted || !_birth.isCurrent) return;
     _birth.clearConfirmation();
     if (confirmed == null) return;
+    if (_infoDialog case final dialog? when dialog.isActive) {
+      dialog.navigator?.removeRoute(dialog);
+    }
     setState(() {
       _draft = confirmed;
       _editing = false;

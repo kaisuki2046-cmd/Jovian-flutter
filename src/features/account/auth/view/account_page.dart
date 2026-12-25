@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account_form_style.dart';
+
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/jovian_icon.dart';
@@ -127,7 +130,12 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ),
         if (renewAgreement)
-          ..._renewAgreementForm(session)
+          AccountFormCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _renewAgreementForm(session),
+            ),
+          )
         else if (showDashboard)
           ProfileDashboard(
             account: _account,
@@ -137,7 +145,7 @@ class _AccountPageState extends State<AccountPage> {
             onUpgrade: widget.openWelcome ?? _beginUpgrade,
           )
         else if (landing)
-          ..._landingActions(session != null)
+          ..._landingActions()
         else
           ..._form(session != null),
         if (widget.standalone &&
@@ -151,18 +159,15 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ),
       ];
-      return PopScope<void>(
+      final page = PopScope<void>(
         canPop: !innerWelcome,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && innerWelcome) _returnToLanding();
         },
         child: Scaffold(
-          backgroundColor:
-              landing && Theme.of(context).brightness == Brightness.light
-              ? Colors.white
-              : widget.standalone
-              ? null
-              : Colors.transparent,
+          backgroundColor: showDashboard
+              ? Colors.transparent
+              : accountCanvas(context),
           appBar: widget.standalone
               ? null
               : showDashboard
@@ -180,11 +185,11 @@ class _AccountPageState extends State<AccountPage> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: widget.standalone ? 480 : double.infinity,
+                  maxWidth: showDashboard ? double.infinity : 480,
                 ),
                 child: AutofillGroup(
                   child: landing
-                      ? _landing(content)
+                      ? _landing(content, session != null)
                       : ListView(
                           key: ValueKey(widget.standalone ? _pane : null),
                           padding: widget.standalone
@@ -204,6 +209,7 @@ class _AccountPageState extends State<AccountPage> {
           ),
         ),
       );
+      return showDashboard ? page : AccountFormTheme(child: page);
     },
   );
 
@@ -280,6 +286,16 @@ class _AccountPageState extends State<AccountPage> {
     final phoneEntry =
         phoneCode || (widget.standalone && _pane == _WelcomePane.phone);
     final emailEntry = widget.standalone && _pane == _WelcomePane.email;
+    final compact = MediaQuery.sizeOf(context).height < 710;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
+    final inlineCode =
+        !largeText &&
+        MediaQuery.sizeOf(context).width >= 320 &&
+        context.uiLanguage == InterfaceLanguage.chinese;
+    final sendCode = TextButton(
+      onPressed: disabled || codeDisabled ? null : _sendCode,
+      child: UiText(_challenge == null ? '发送验证码' : '重新发送'),
+    );
     return [
       if (widget.standalone) ...[
         Wrap(
@@ -301,272 +317,343 @@ class _AccountPageState extends State<AccountPage> {
               ),
           ],
         ),
-        UiText(switch (_pane) {
-          _WelcomePane.phone => '手机号登录',
-          _WelcomePane.email => '邮箱登录',
-          _ => '注册',
-        }, style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 12),
-      ],
-      if (upgrading && !widget.standalone)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: disabled ? null : widget.onWelcomeExit ?? _clearForm,
-            child: const UiText('返回游客资料'),
-          ),
-        ),
-      if (!upgrading && !widget.standalone) ...[
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 23,
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
-              child: const JovianIcon(Icons.person_outline),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: UiText(
-                '登录或注册',
-                style: Theme.of(context).textTheme.titleLarge,
+        if (!largeText && (!compact || !registering))
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: compact ? 4 : 14),
+            child: Center(
+              child: Image.asset(
+                'src/ui/assets/login-assistant-four-feet.png',
+                width: compact ? 60 : 88,
+                height: compact ? 60 : 88,
+                excludeFromSemantics: true,
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 16),
-      ],
-      if (!widget.standalone ||
-          (_pane == _WelcomePane.phone &&
-              capabilities?.phoneCodesAvailable == true))
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (method, label) in [
-              (AuthMethod.password, '密码登录'),
-              if (!widget.standalone) (AuthMethod.register, '注册'),
-              if (capabilities?.phoneCodesAvailable == true)
-                (AuthMethod.phoneCode, '短信验证码登录'),
-            ])
-              ChoiceChip(
-                label: UiText(label),
-                selected: _method == method,
-                onSelected: disabled ? null : (_) => _selectMethod(method),
-              ),
-          ],
-        ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _address,
-        enabled: !disabled,
-        autofillHints: phoneEntry
-            ? const [AutofillHints.telephoneNumber]
-            : const [AutofillHints.username],
-        autocorrect: false,
-        textInputAction: verifyPhone
-            ? TextInputAction.go
-            : TextInputAction.next,
-        onSubmitted: verifyPhone && !disabled ? (_) => _submit(_method) : null,
-        keyboardType: phoneEntry
-            ? TextInputType.phone
-            : registering
-            ? TextInputType.text
-            : TextInputType.emailAddress,
-        decoration: InputDecoration(
-          labelText: context.uiLabel(
-            phoneEntry
-                ? '手机号'
-                : emailEntry
-                ? '邮箱'
-                : '手机号或邮箱',
           ),
-        ),
-        onChanged: (_) => setState(() {
-          _challenge = null;
-          _code.clear();
-          _validation = null;
-        }),
-      ),
-      const SizedBox(height: 8),
-      if (verifyPhone || phoneCode) ...[
-        UiText('未注册的手机号验证后会自动创建账号。', style: small),
-        const SizedBox(height: 8),
       ],
-      if (unavailable != null) ...[
-        Semantics(liveRegion: true, child: UiText(unavailable, style: small)),
-        const SizedBox(height: 8),
-      ],
-      if (registering && showCredentials) ...[
-        TextField(
-          controller: _name,
-          enabled: !disabled,
-          autofillHints: const [AutofillHints.nickname],
-          textInputAction: TextInputAction.next,
-          maxLength: 40,
-          decoration: InputDecoration(labelText: context.uiLabel('昵称')),
-        ),
-        const SizedBox(height: 8),
-      ],
-      if (!phoneCode && showCredentials)
-        TextField(
-          controller: _password,
-          enabled: !disabled,
-          obscureText: !_passwordVisible,
-          autocorrect: false,
-          enableSuggestions: false,
-          textInputAction: registering
-              ? TextInputAction.next
-              : TextInputAction.done,
-          onSubmitted: !registering && !disabled
-              ? (_) => _submit(_method)
-              : null,
-          autofillHints: [
-            registering ? AutofillHints.newPassword : AutofillHints.password,
-          ],
-          decoration: InputDecoration(
-            labelText: context.uiLabel('密码'),
-            helperText: registering
-                ? context.uiLanguage.minimumCharacters(minimumPasswordLength)
-                : null,
-            suffixIcon: IconButton(
-              tooltip: context.uiLabel(_passwordVisible ? '隐藏密码' : '显示密码'),
-              onPressed: disabled
+      AccountFormCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.standalone) ...[
+              UiText(
+                switch (_pane) {
+                  _WelcomePane.phone => '手机号登录',
+                  _WelcomePane.email => '邮箱登录',
+                  _ => '注册',
+                },
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (upgrading && !widget.standalone)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: disabled
+                      ? null
+                      : widget.onWelcomeExit ?? _clearForm,
+                  child: const UiText('返回游客资料'),
+                ),
+              ),
+            if (!upgrading && !widget.standalone) ...[
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 23,
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer,
+                    foregroundColor: Theme.of(
+                      context,
+                    ).colorScheme.onPrimaryContainer,
+                    child: const JovianIcon(Icons.person_outline),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: UiText(
+                      '登录或注册',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (!widget.standalone ||
+                (_pane == _WelcomePane.phone &&
+                    capabilities?.phoneCodesAvailable == true))
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (method, label) in [
+                    (AuthMethod.password, '密码登录'),
+                    if (!widget.standalone) (AuthMethod.register, '注册'),
+                    if (capabilities?.phoneCodesAvailable == true)
+                      (AuthMethod.phoneCode, '短信验证码登录'),
+                  ])
+                    ChoiceChip(
+                      label: UiText(label),
+                      selected: _method == method,
+                      onSelected: disabled
+                          ? null
+                          : (_) => _selectMethod(method),
+                    ),
+                ],
+              ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _address,
+              enabled: !disabled,
+              autofillHints: phoneEntry
+                  ? const [AutofillHints.telephoneNumber]
+                  : const [AutofillHints.username],
+              autocorrect: false,
+              textInputAction: verifyPhone
+                  ? TextInputAction.go
+                  : TextInputAction.next,
+              onSubmitted: verifyPhone && !disabled
+                  ? (_) => _submit(_method)
+                  : null,
+              keyboardType: phoneEntry
+                  ? TextInputType.phone
+                  : registering
+                  ? TextInputType.text
+                  : TextInputType.emailAddress,
+              decoration: InputDecoration(
+                prefixIcon:
+                    (phoneEntry
+                            ? AccountField.phone
+                            : emailEntry
+                            ? AccountField.email
+                            : AccountField.person)
+                        .leading(context),
+                labelText: context.uiLabel(
+                  phoneEntry
+                      ? '手机号'
+                      : emailEntry
+                      ? '邮箱'
+                      : '手机号或邮箱',
+                ),
+              ),
+              onChanged: (_) => setState(() {
+                _challenge = null;
+                _code.clear();
+                _validation = null;
+              }),
+            ),
+            const SizedBox(height: 8),
+            if (verifyPhone || phoneCode) ...[
+              UiText('未注册的手机号验证后会自动创建账号。', style: small),
+              const SizedBox(height: 8),
+            ],
+            if (unavailable != null) ...[
+              Semantics(
+                liveRegion: true,
+                child: UiText(unavailable, style: small),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (registering && showCredentials) ...[
+              TextField(
+                controller: _name,
+                enabled: !disabled,
+                autofillHints: const [AutofillHints.nickname],
+                textInputAction: TextInputAction.next,
+                maxLength: 40,
+                decoration: InputDecoration(
+                  prefixIcon: AccountField.person.leading(context),
+                  labelText: context.uiLabel('昵称'),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (!phoneCode && showCredentials)
+              TextField(
+                controller: _password,
+                enabled: !disabled,
+                obscureText: !_passwordVisible,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: registering
+                    ? TextInputAction.next
+                    : TextInputAction.done,
+                onSubmitted: !registering && !disabled
+                    ? (_) => _submit(_method)
+                    : null,
+                autofillHints: [
+                  registering
+                      ? AutofillHints.newPassword
+                      : AutofillHints.password,
+                ],
+                decoration: InputDecoration(
+                  prefixIcon: AccountField.password.leading(context),
+                  labelText: context.uiLabel('密码'),
+                  helperText: registering
+                      ? context.uiLanguage.minimumCharacters(
+                          minimumPasswordLength,
+                        )
+                      : null,
+                  suffixIcon: IconButton(
+                    tooltip: context.uiLabel(
+                      _passwordVisible ? '隐藏密码' : '显示密码',
+                    ),
+                    onPressed: disabled
+                        ? null
+                        : () => setState(
+                            () => _passwordVisible = !_passwordVisible,
+                          ),
+                    icon: JovianIcon(
+                      _passwordVisible
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
+                  ),
+                ),
+              ),
+            if (registering && showCredentials) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _confirmation,
+                enabled: !disabled,
+                obscureText: !_passwordVisible,
+                autocorrect: false,
+                enableSuggestions: false,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: needsCode
+                    ? TextInputAction.next
+                    : TextInputAction.done,
+                onSubmitted: !needsCode && !disabled
+                    ? (_) => _submit(_method)
+                    : null,
+                decoration: InputDecoration(
+                  prefixIcon: AccountField.password.leading(context),
+                  labelText: context.uiLabel('确认密码'),
+                ),
+              ),
+            ],
+            if (needsCode) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _code,
+                enabled: !disabled && !codeDisabled,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                onSubmitted: disabled || codeDisabled
+                    ? null
+                    : (_) => _submit(_method),
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  suffixIcon: inlineCode ? sendCode : null,
+                  prefixIcon: AccountField.code.leading(context),
+                  labelText: context.uiLabel('验证码'),
+                  counterText: '',
+                ),
+              ),
+              if (!inlineCode)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: sendCode,
+                ),
+              if (_challenge case final challenge?)
+                Semantics(
+                  liveRegion: true,
+                  child: UiText(
+                    challenge.issued.localInbox
+                        ? '请在本机模拟认证服务的收件箱查找最新验证码。'
+                        : '验证码已发送，请查收。',
+                    style: small,
+                  ),
+                ),
+            ],
+            const SizedBox(height: 12),
+            if (!registering &&
+                !phoneCode &&
+                _recoveredPhone == parsed?.value &&
+                _recoveredPhone != null) ...[
+              Semantics(
+                liveRegion: true,
+                child: const UiText('密码已重置，请使用新密码登录。'),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if ((_validation ?? _account.notice) case final message?
+                when message != unavailable) ...[
+              Semantics(
+                liveRegion: true,
+                child: UiText(
+                  message,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            FilledButton(
+              onPressed: disabled || codeDisabled || unavailable != null
                   ? null
-                  : () => setState(() => _passwordVisible = !_passwordVisible),
-              icon: JovianIcon(
-                _passwordVisible
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
+                  : () => _submit(_method),
+              child: UiText(
+                verifyPhone
+                    ? '继续验证手机号'
+                    : registering
+                    ? '创建账号'
+                    : '登录',
               ),
             ),
-          ),
-        ),
-      if (registering && showCredentials) ...[
-        const SizedBox(height: 8),
-        TextField(
-          controller: _confirmation,
-          enabled: !disabled,
-          obscureText: !_passwordVisible,
-          autocorrect: false,
-          enableSuggestions: false,
-          autofillHints: const [AutofillHints.newPassword],
-          textInputAction: needsCode
-              ? TextInputAction.next
-              : TextInputAction.done,
-          onSubmitted: !needsCode && !disabled ? (_) => _submit(_method) : null,
-          decoration: InputDecoration(labelText: context.uiLabel('确认密码')),
-        ),
-      ],
-      if (needsCode) ...[
-        const SizedBox(height: 8),
-        TextField(
-          controller: _code,
-          enabled: !disabled && !codeDisabled,
-          autofillHints: const [AutofillHints.oneTimeCode],
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
-          onSubmitted: disabled || codeDisabled
-              ? null
-              : (_) => _submit(_method),
-          maxLength: 6,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            labelText: context.uiLabel('验证码'),
-            counterText: '',
-          ),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TextButton(
-            onPressed: disabled || codeDisabled ? null : _sendCode,
-            child: UiText(_challenge == null ? '发送验证码' : '重新发送'),
-          ),
-        ),
-        if (_challenge case final challenge?)
-          Semantics(
-            liveRegion: true,
-            child: UiText(
-              challenge.issued.localInbox
-                  ? '请在本机模拟认证服务的收件箱查找最新验证码。'
-                  : '验证码已发送，请查收。',
-              style: small,
+            if (widget.standalone && registering)
+              TextButton(
+                onPressed: disabled
+                    ? null
+                    : () => _openWelcomePane(_WelcomePane.email),
+                child: const UiText('已有邮箱账户'),
+              ),
+            if (!widget.standalone && capabilities != null)
+              UiText(
+                capabilities.localSocialProviders.isEmpty
+                    ? '微信和 QQ 登录暂不可用。'
+                    : '第三方登录使用本机模拟身份。',
+                style: small,
+                textAlign: TextAlign.center,
+              ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                if (!widget.standalone)
+                  TextButton(
+                    onPressed: disabled
+                        ? null
+                        : () => _submit(AuthMethod.wechat),
+                    child: const UiText('微信登录'),
+                  ),
+                if (!widget.standalone)
+                  TextButton(
+                    onPressed: disabled ? null : () => _submit(AuthMethod.qq),
+                    child: const UiText('QQ 登录'),
+                  ),
+                if (!registering &&
+                    (!widget.standalone || _pane == _WelcomePane.phone) &&
+                    capabilities?.phoneCodesAvailable == true)
+                  TextButton(
+                    onPressed: disabled ? null : _openRecovery,
+                    child: const UiText('找回账号'),
+                  ),
+                if (!upgrading && !widget.standalone)
+                  TextButton(
+                    onPressed: disabled
+                        ? null
+                        : () => _submit(AuthMethod.guest),
+                    child: const UiText('游客体验'),
+                  ),
+              ],
             ),
-          ),
-      ],
-      const SizedBox(height: 12),
-      if (!registering &&
-          !phoneCode &&
-          _recoveredPhone == parsed?.value &&
-          _recoveredPhone != null) ...[
-        Semantics(liveRegion: true, child: const UiText('密码已重置，请使用新密码登录。')),
-        const SizedBox(height: 8),
-      ],
-      if ((_validation ?? _account.notice) case final message?
-          when message != unavailable) ...[
-        Semantics(
-          liveRegion: true,
-          child: UiText(
-            message,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-      FilledButton(
-        onPressed: disabled || codeDisabled || unavailable != null
-            ? null
-            : () => _submit(_method),
-        child: UiText(
-          verifyPhone
-              ? '继续验证手机号'
-              : registering
-              ? '创建账号'
-              : '登录',
+          ],
         ),
       ),
-      if (widget.standalone && registering)
-        TextButton(
-          onPressed: disabled
-              ? null
-              : () => _openWelcomePane(_WelcomePane.email),
-          child: const UiText('已有邮箱账户'),
-        ),
-      if (!widget.standalone && capabilities != null)
-        UiText(
-          capabilities.localSocialProviders.isEmpty
-              ? '微信和 QQ 登录暂不可用。'
-              : '第三方登录使用本机模拟身份。',
-          style: small,
-          textAlign: TextAlign.center,
-        ),
-      Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
-        children: [
-          if (!widget.standalone)
-            TextButton(
-              onPressed: disabled ? null : () => _submit(AuthMethod.wechat),
-              child: const UiText('微信登录'),
-            ),
-          if (!widget.standalone)
-            TextButton(
-              onPressed: disabled ? null : () => _submit(AuthMethod.qq),
-              child: const UiText('QQ 登录'),
-            ),
-          if (!registering &&
-              (!widget.standalone || _pane == _WelcomePane.phone) &&
-              capabilities?.phoneCodesAvailable == true)
-            TextButton(
-              onPressed: disabled ? null : _openRecovery,
-              child: const UiText('找回账号'),
-            ),
-          if (!upgrading && !widget.standalone)
-            TextButton(
-              onPressed: disabled ? null : () => _submit(AuthMethod.guest),
-              child: const UiText('游客体验'),
-            ),
-        ],
-      ),
+      const SizedBox(height: 16),
       _consentControls(disabled: disabled),
     ];
   }
@@ -678,7 +765,48 @@ class _AccountPageState extends State<AccountPage> {
     );
   }
 
-  Widget _landing(List<Widget> content) {
+  Widget _welcomeHeader(double height, bool upgrading) {
+    final disabled = _account.busy || !_account.restored;
+    final guest = TextButton.icon(
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xffbdc9df)
+            : const Color(0xff56647c),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        textStyle: Theme.of(context).textTheme.bodyMedium,
+      ),
+      onPressed: disabled
+          ? null
+          : upgrading
+          ? widget.onWelcomeExit ?? _clearForm
+          : () => _submit(AuthMethod.guest),
+      iconAlignment: IconAlignment.end,
+      icon: const Icon(Icons.chevron_right_rounded, size: 17),
+      label: UiText(upgrading ? '返回游客资料' : '游客体验'),
+    );
+    final brand = SizedBox(
+      width: double.infinity,
+      child: _WelcomeBrand(landingHeight: height),
+    );
+    if (MediaQuery.textScalerOf(context).scale(14) > 18 ||
+        (upgrading && context.uiLanguage != InterfaceLanguage.chinese)) {
+      return Column(
+        children: [
+          Align(alignment: AlignmentDirectional.topEnd, child: guest),
+          brand,
+        ],
+      );
+    }
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        brand,
+        PositionedDirectional(end: 12, top: 6, child: guest),
+      ],
+    );
+  }
+
+  Widget _landing(List<Widget> content, bool upgrading) {
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         key: const ValueKey(_WelcomePane.landing),
@@ -687,14 +815,24 @@ class _AccountPageState extends State<AccountPage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _WelcomeBrand(landingHeight: constraints.maxHeight),
-              Padding(
-                padding: EdgeInsets.only(
-                  bottom: (constraints.maxHeight * .035).clamp(16.0, 36.0),
+              _welcomeHeader(constraints.maxHeight, upgrading),
+              const SizedBox(height: 12),
+              Material(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xff222b3c)
+                    : Colors.white,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(36),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: content,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: constraints.maxHeight < 735 ? 26 : 36,
+                    bottom: (constraints.maxHeight * .029).clamp(16.0, 32.0),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: content,
+                  ),
                 ),
               ),
             ],
@@ -704,51 +842,35 @@ class _AccountPageState extends State<AccountPage> {
     );
   }
 
-  List<Widget> _landingActions(bool upgrading) {
+  List<Widget> _landingActions() {
     final capabilities = _account.capabilities;
     final disabled = _account.busy || !_account.restored;
     final unavailable = disabled || capabilities == null;
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final link = dark ? const Color(0xffb5d4ef) : const Color(0xff20384f);
-    final muted = dark ? const Color(0xffb6b6b6) : const Color(0xff858585);
+    final link = dark ? const Color(0xffb5d4ef) : const Color(0xff335caa);
+    final muted = dark ? const Color(0xffb6b6b6) : const Color(0xff596983);
     final small = theme.textTheme.bodySmall?.copyWith(color: muted);
     ButtonStyle pill(Color background, Color foreground) =>
         FilledButton.styleFrom(
           backgroundColor: background,
           foregroundColor: foreground,
-          minimumSize: const Size(0, 52),
+          minimumSize: const Size(0, 54),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           shape: const StadiumBorder(),
           textStyle: theme.textTheme.bodyLarge?.copyWith(
-            fontSize: 17,
-            fontWeight: FontWeight.w400,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
           ),
         );
     return [
-      Center(
-        child: TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: muted,
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            textStyle: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
-          ),
-          onPressed: disabled
-              ? null
-              : upgrading
-              ? widget.onWelcomeExit ?? _clearForm
-              : () => _submit(AuthMethod.guest),
-          child: UiText(upgrading ? '返回游客资料' : '游客体验'),
-        ),
-      ),
-      if (!upgrading) const SizedBox(height: 8),
       FractionallySizedBox(
-        widthFactor: .8,
+        widthFactor: .83,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FilledButton.icon(
-              style: pill(const Color(0xff07c160), Colors.white),
+              style: pill(const Color(0xff0bb760), Colors.white),
               onPressed:
                   unavailable ||
                       !capabilities.localSocialProviders.contains('wechat')
@@ -760,8 +882,8 @@ class _AccountPageState extends State<AccountPage> {
             const SizedBox(height: 16),
             FilledButton.tonalIcon(
               style: pill(
-                dark ? const Color(0xff303030) : const Color(0xfff4f4f4),
-                dark ? Colors.white : const Color(0xff333333),
+                dark ? const Color(0xff303c52) : const Color(0xffebf1fe),
+                dark ? Colors.white : const Color(0xff335caa),
               ),
               onPressed: unavailable
                   ? null
@@ -797,11 +919,12 @@ class _AccountPageState extends State<AccountPage> {
             style: TextStyle(color: theme.colorScheme.error),
           ),
         ),
+      const SizedBox(height: 14),
       Theme(
         data: theme.copyWith(
           checkboxTheme: CheckboxThemeData(
             side: BorderSide(
-              color: dark ? const Color(0xff868686) : const Color(0xffcdcdcd),
+              color: dark ? const Color(0xff868686) : const Color(0xff97a1b3),
               width: 1.2,
             ),
             visualDensity: VisualDensity.compact,
@@ -838,19 +961,26 @@ class _AccountPageState extends State<AccountPage> {
 
   Future<void> _chooseSignInMethod() async {
     final capabilities = _account.capabilities;
-    final method = await showModalBottomSheet<AuthMethod>(
+    final method = await showGlassSheet<AuthMethod>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: popupButtonGap,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
+                  const PopupIcon(
+                    Icons.login_rounded,
+                    tone: PopupTone.blue,
+                    size: 36,
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Semantics(
                       header: true,
@@ -883,6 +1013,27 @@ class _AccountPageState extends State<AccountPage> {
                 if (_registrationAvailable) (AuthMethod.register, '注册', true),
               ])
                 ListTile(
+                  leading: switch (method) {
+                    AuthMethod.phoneCode => const PopupIcon(
+                      Icons.phone_iphone_rounded,
+                    ),
+                    AuthMethod.qq => const PopupIcon(
+                      Icons.chat_rounded,
+                      tone: PopupTone.violet,
+                    ),
+                    AuthMethod.wechat => const PopupIcon(
+                      Icons.forum_rounded,
+                      tone: PopupTone.mint,
+                    ),
+                    AuthMethod.password => const PopupIcon(
+                      Icons.email_rounded,
+                      tone: PopupTone.gold,
+                    ),
+                    _ => const PopupIcon(
+                      Icons.person_add_alt_rounded,
+                      tone: PopupTone.pink,
+                    ),
+                  },
                   enabled: available,
                   title: UiText(label),
                   onTap: available
@@ -1167,6 +1318,7 @@ class _AccountPageState extends State<AccountPage> {
     if (_validation != null) setState(() => _validation = null);
     final phone = identifier.value;
     final saved = await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
       barrierDismissible: false,
       builder: (_) => PasswordRecoveryDialog(account: _account, phone: phone),

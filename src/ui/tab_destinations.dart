@@ -21,21 +21,37 @@ enum JovianTab {
 
 List<NavigationDestination> jovianTabDestinations(BuildContext context) => [
   for (final tab in JovianTab.values)
-    NavigationDestination(
+    dockDestination(
+      tab.glyph,
       key: ValueKey(tab),
       label: context.uiLanguage == InterfaceLanguage.english
           ? tab.englishCaption
           : tab.label,
       tooltip: context.uiLabel(tab.label),
-      icon: _dockGlyph(tab),
-      selectedIcon: _dockGlyph(tab, selected: true),
     ),
 ];
 
-// The moving selection also fills the resting glyph as it crosses a tab.
-TabGlyph _dockGlyph(JovianTab tab, {bool selected = false}) => TabGlyph(
-  tab.glyph,
-  selected: selected,
-  flat: true,
-  selectedColor: JovianPastels.dockBlue,
-);
+NavigationDestination dockDestination(
+  TabGlyphShape shape, {
+  Key? key,
+  required String label,
+  String? tooltip,
+  Color? outlineColor,
+  Color selectedColor = JovianPastels.dockBlue,
+}) {
+  // The sliding lens fills the resting icon before the selection settles.
+  TabGlyph glyph({bool selected = false}) => TabGlyph(
+    shape,
+    flat: true,
+    selected: selected,
+    color: outlineColor,
+    selectedColor: selectedColor,
+  );
+  return NavigationDestination(
+    key: key,
+    label: label,
+    tooltip: tooltip,
+    icon: glyph(),
+    selectedIcon: glyph(selected: true),
+  );
+}

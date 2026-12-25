@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../control/message_workspace_controller.dart';
@@ -153,10 +154,14 @@ class _MessageDiscoveryPageState extends State<MessageDiscoveryPage> {
 
   Future<void> _join(MessageExperienceGroup group) async {
     final joined = await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
       useRootNavigator: false,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.groups_rounded,
+        tone: PopupTone.mint,
         title: UiText(group.name),
+        scrollable: true,
         content: UiText(group.description),
         actions: [
           TextButton(

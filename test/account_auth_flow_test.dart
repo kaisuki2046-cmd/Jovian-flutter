@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/features/account/account.dart';
 import '../src/features/account/settings/model/agreements.dart';
 import '../src/shared/http/json_client.dart';
+import '../src/ui/glass_popup.dart';
 import '../src/ui/interface_language.dart';
 import '../src/ui/theme.dart';
 
@@ -42,8 +43,10 @@ void main() {
     final phone = find.widgetWithText(FilledButton, '手机号登录');
     final first = tester.getRect(wechat);
     final second = tester.getRect(phone);
-    expect(guest.center.dx, closeTo(first.center.dx, 1));
-    expect(first.top - guest.bottom, inInclusiveRange(0.0, 20.0));
+    expect(guest.left, greaterThan(tester.getRect(portrait).right));
+    expect(guest.bottom, lessThan(first.top));
+    expect(tester.getSize(portrait), const Size.square(844 * .13));
+    expect(tester.getTopLeft(portrait).dy, closeTo((844 - 520) * .22, .01));
     expect(first.top, greaterThan(tester.view.physicalSize.height / 2));
     expect(first.bottom, lessThan(second.top));
     expect(first.left, second.left);
@@ -72,6 +75,23 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, '手机号登录');
     expect(find.text('请确认登录协议'), findsOneWidget);
+    final pane = find.byType(PopupSurface);
+    Rect button(String label) => tester.getRect(
+      find.ancestor(
+        of: find.descendant(of: pane, matching: find.text(label)),
+        matching: find.byType(TextButton),
+      ),
+    );
+    final terms = button('《软件许可及用户服务协议》');
+    final privacy = button('《隐私政策》');
+    final cancel = button('取消');
+    expect(terms.width, privacy.width);
+    expect(privacy.top - terms.bottom, greaterThanOrEqualTo(10));
+    expect(cancel.top - privacy.bottom, greaterThanOrEqualTo(16));
+    expect(
+      tester.getRect(pane).bottom - cancel.bottom,
+      greaterThanOrEqualTo(18),
+    );
     expect(service.submitted, isEmpty);
   });
 
@@ -92,6 +112,7 @@ void main() {
     for (final width in [390.0, 320.0]) {
       tester.view.physicalSize = Size(width, 640);
       await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(Image)), const Size.square(640 * .13));
       for (final (check, labels) in [
         (checks.first, ['我已阅读并同意', terms, privacy]),
         (checks.last, ['同时开启全部 AI 在线解读（可选）', ai]),
@@ -452,8 +473,9 @@ Future<void> _openRegistration(WidgetTester tester) async {
 
 Future<void> _tap(WidgetTester tester, String label) async {
   final target = find.text(label);
-  await tester.ensureVisible(target);
-  await tester.tap(target);
+  await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+  await tester.pumpAndSettle();
+  await tester.tap(target.hitTestable());
   await tester.pumpAndSettle();
 }
 

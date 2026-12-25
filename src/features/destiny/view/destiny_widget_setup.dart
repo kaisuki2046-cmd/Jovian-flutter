@@ -125,16 +125,66 @@ class _WidgetSetup extends StatefulWidget {
   State<_WidgetSetup> createState() => _WidgetSetupState();
 }
 
-class _WidgetSetupState extends State<_WidgetSetup> {
+class _WidgetSetupState extends State<_WidgetSetup>
+    with WidgetsBindingObserver {
   static const _channel = MethodChannel('jovian/note_widget');
   bool _busy = false;
   bool _requested = false;
   bool _guide = false;
   bool _apple = defaultTargetPlatform == TargetPlatform.iOS;
 
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  String? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_android) {
+      WidgetsBinding.instance.addObserver(this);
+      _checkStatus();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkStatus();
+  }
+
+  Future<void> _checkStatus() async {
+    String? status;
+    try {
+      status = await _channel.invokeMethod<String>('status');
+    } on MissingPluginException {
+      status = 'unknown';
+    } on PlatformException {
+      status = 'unknown';
+    }
+    if (!mounted) return;
+    setState(() {
+      _status = status;
+      if (status == 'added') _requested = false;
+    });
+  }
+
+  String get _hint => switch (_status) {
+    'added' => '已检测到桌面便签，轻点可换一张。',
+    'missing' => '系统暂未列出便签。请确认在主空间打开木星环，重启手机后再检查。',
+    'manual' => '系统已识别便签，请从桌面的小组件列表添加。',
+    'ready' => '系统已识别“木星环 · 每日便签”，可直接请求添加。',
+    'unknown' => '暂时无法读取系统组件列表，可尝试手动添加。',
+    _ => '轻点便签换一张，四张便签每小时轮换',
+  };
+
   Future<void> _add() async {
     if (_busy) return;
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_android || _status == 'manual') {
       setState(() => _guide = true);
       return;
     }
@@ -221,7 +271,7 @@ class _WidgetSetupState extends State<_WidgetSetup> {
                   ),
                   const SizedBox(height: 16),
                   UiText(
-                    _requested ? '请在系统弹窗中确认添加' : '轻点便签换一张，四张便签每小时轮换',
+                    _requested ? '请在系统弹窗中确认添加' : _hint,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -229,6 +279,13 @@ class _WidgetSetupState extends State<_WidgetSetup> {
                   ),
                 ],
                 const SizedBox(height: 16),
+                if (_guide && _android) ...[
+                  UiText(_hint, textAlign: TextAlign.center),
+                  TextButton(
+                    onPressed: _checkStatus,
+                    child: const UiText('重新检查'),
+                  ),
+                ],
                 FilledButton(
                   key: const ValueKey('note-widget-primary'),
                   onPressed: _busy
@@ -253,13 +310,19 @@ class _WidgetSetupState extends State<_WidgetSetup> {
                         ? '返回预览'
                         : _requested
                         ? '再次请求添加'
+                        : _status == 'manual'
+                        ? '查看手动添加步骤'
+                        : _status == 'added'
+                        ? '再添加一个'
                         : '添加到桌面',
                   ),
                 ),
-                if (_requested && !_guide)
+                if (!_guide && _android && _status != 'manual')
                   TextButton(
                     onPressed: () => setState(() => _guide = true),
-                    child: const UiText('没有弹窗？查看手动添加步骤'),
+                    child: UiText(
+                      _requested ? '没有弹窗？查看手动添加步骤' : '找不到小组件？查看添加步骤',
+                    ),
                   ),
               ],
             ),
@@ -286,8 +349,9 @@ class _WidgetGuide extends StatelessWidget {
           ]
         : const [
             '回到手机桌面，长按空白处或双指捏合。',
-            '打开“小组件”或“桌面插件”，搜索“木星环”。',
-            '长按“每日便签”，拖到桌面空白处，松手即可。',
+            '打开“小组件”或“桌面插件”，进入“全部”或“安卓小部件”。',
+            '在应用列表找到“木星环（测试）”，长按“木星环 · 每日便签”拖到桌面，留出 2×2 格，可再拉大。',
+            '只看到推荐卡片？小米可找“安卓小部件”，华为可在“服务卡片”底部找“窗口小工具”。',
           ];
     return Column(
       children: [

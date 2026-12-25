@@ -335,9 +335,13 @@ class GuideHistoryEntry {
   final List<GuideReadingAttachment> localAttachments;
 
   String get title {
-    final cards = reading.snapshot.chart?.tarot.cards;
-    if (!tarotOnly || cards == null) return reading.snapshot.question;
-    return '塔罗解读 · ${cards.map((card) => card.face.card.name).join('、')}';
+    final chart = reading.snapshot.chart;
+    if (!tarotOnly || chart == null) return reading.snapshot.question;
+    final date = chart.castStartedAt.toLocal();
+    final names = chart.tarot.cards
+        .map((card) => card.face.card.name)
+        .join('、');
+    return '${date.month}.${date.day}塔罗 · $names';
   }
 }
 

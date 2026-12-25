@@ -19,8 +19,6 @@ const _lines = ValueKey('coin-ritual-lines');
 const _guide = ValueKey('coin-ritual-gesture');
 const _audioChannel = MethodChannel('jovian/coin_audio');
 
-Future<bool> _firstVisit() async => true;
-
 AccelerometerEvent _sample(int ms, double x) => AccelerometerEvent(
   x,
   0,
@@ -42,7 +40,6 @@ Widget _rig({
   bool reducedMotion = false,
   bool pending = false,
   bool english = false,
-  Future<bool> Function()? claimCoinGuide,
   Stream<AccelerometerEvent>? motionSamples,
   double width = 310,
 }) => MaterialApp(
@@ -59,7 +56,6 @@ Widget _rig({
             onSettled: settled,
             active: active,
             reducedMotion: reducedMotion,
-            claimCoinGuide: claimCoinGuide,
             motionSamples: motionSamples,
             pending: pending,
           ),
@@ -198,12 +194,7 @@ void main() {
     'assistant targets the actual shell without moving or blocking it',
     (tester) async {
       var presses = 0;
-      final rig = _rig(
-        tosses: [],
-        toss: () => presses++,
-        settled: (_) {},
-        claimCoinGuide: _firstVisit,
-      );
+      final rig = _rig(tosses: [], toss: () => presses++, settled: (_) {});
       await tester.pumpWidget(rig);
       final button = find.byKey(_tossButton);
       final shell = find.descendant(of: button, matching: find.byType(Image));
@@ -230,16 +221,11 @@ void main() {
   );
 
   testWidgets(
-    'the phone moves vertically, then the guide leaves without casting',
+    'the phone moves vertically, then the guide holds without casting',
     (tester) async {
       var presses = 0;
       await tester.pumpWidget(
-        _rig(
-          tosses: [],
-          toss: () => presses++,
-          settled: (_) {},
-          claimCoinGuide: _firstVisit,
-        ),
+        _rig(tosses: [], toss: () => presses++, settled: (_) {}),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 2920));
@@ -253,51 +239,32 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(presses, 0);
-      expect(find.byKey(_guide), findsNothing);
-      expect(find.text('投掷第 1 次'), findsOneWidget);
+      expect(find.byKey(_guide), findsOneWidget);
+      expect(find.text('一掷一爻，六次成卦'), findsOneWidget);
       expect(find.byKey(_tossButton).hitTestable(), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'a late first-use response cannot cover a toss or a closed screen',
-    (tester) async {
-      for (final close in [false, true]) {
-        final claim = Completer<bool>();
-        var requests = 0;
-        Future<bool> check() {
-          requests++;
-          return claim.future;
-        }
-
-        Widget page({bool active = true, bool pending = false}) => _rig(
-          tosses: [],
-          toss: () {},
-          settled: (_) {},
-          claimCoinGuide: check,
-          active: active,
-          pending: pending,
-        );
-        await tester.pumpWidget(page(active: false));
-        await tester.pumpWidget(page(pending: true));
-        expect(requests, 0);
-        await tester.pumpWidget(page());
-        await tester.pumpWidget(page());
-        expect(requests, 1);
-        if (close) {
-          await tester.pumpWidget(const SizedBox());
-        } else {
-          await tester.tap(find.byKey(_tossButton));
-        }
-        claim.complete(true);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 900));
-        expect(find.byKey(_guide), findsNothing);
-        await tester.pumpWidget(const SizedBox());
-        expect(tester.takeException(), isNull);
-      }
-    },
-  );
+  testWidgets('only an interactive empty cast shows the guide', (tester) async {
+    Widget page({bool active = true, bool pending = false}) => _rig(
+      tosses: [],
+      toss: () {},
+      settled: (_) {},
+      active: active,
+      pending: pending,
+    );
+    await tester.pumpWidget(page(active: false));
+    expect(find.byKey(_guide), findsNothing);
+    await tester.pumpWidget(page(pending: true));
+    expect(find.byKey(_guide), findsNothing);
+    await tester.pumpWidget(page());
+    expect(find.byKey(_guide), findsOneWidget);
+    await tester.tap(find.byKey(_tossButton));
+    await tester.pumpWidget(page(pending: true));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpWidget(page());
+    expect(find.byKey(_guide), findsNothing);
+  });
 
   testWidgets('a shake dismisses the still guide and counts exactly once', (
     tester,
@@ -312,7 +279,6 @@ void main() {
         settled: (_) {},
         motionSamples: motion.stream,
         reducedMotion: true,
-        claimCoinGuide: _firstVisit,
       ),
     );
     await tester.pump();
@@ -832,8 +798,8 @@ void main() {
       Widget page() =>
           _rig(tosses: tosses, toss: () => presses++, settled: (_) {});
       await tester.pumpWidget(page());
-      final prompt = find.text('投掷第 1 次');
-      expect(find.byKey(_guide), findsNothing);
+      final prompt = find.text('一掷一爻，六次成卦');
+      expect(find.byKey(_guide), findsOneWidget);
       expect(prompt, findsOneWidget);
       final visible = _paintedLines(tester);
       expect(visible, hasLength(6));
@@ -947,7 +913,6 @@ void main() {
       settled: (_) {},
       pending: pending,
       english: true,
-      claimCoinGuide: _firstVisit,
       width: 286,
     );
 

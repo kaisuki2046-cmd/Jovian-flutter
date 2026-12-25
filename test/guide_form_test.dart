@@ -69,10 +69,13 @@ void main() {
       }
       expect(find.text('翻开三张塔罗牌'), findsNothing);
       final toss = find.byKey(const ValueKey('coin-ritual-toss-button'));
+      final guide = find.byKey(const ValueKey('coin-ritual-gesture'));
+      expect(guide, findsOneWidget);
       await tester.ensureVisible(toss);
       await tester.tap(toss);
       await tester.pumpAndSettle();
       expect(find.text('投掷第 2 次'), findsOneWidget);
+      expect(guide, findsNothing);
       expect(service.calls, [
         'POST /reading/understand',
         'POST /reading',
@@ -93,6 +96,7 @@ void main() {
       await tester.tap(resume);
       await tester.pumpAndSettle();
       expect(find.text('投掷第 2 次'), findsOneWidget);
+      expect(guide, findsNothing);
 
       await tester.tap(find.byTooltip('暂停仪式'));
       await tester.pumpAndSettle();

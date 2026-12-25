@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../account/history/model/report_history.dart';
@@ -149,7 +150,6 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
     key: ValueKey((widget.scope, widget.entry.id)),
     future: _photos,
     builder: (context, snapshot) {
-      final colors = Theme.of(context).colorScheme;
       final art = widget.isCurrent() ? snapshot.data : null;
       final cover = art?.style == null
           ? art?.photos[SynastryBookArt.cover]
@@ -221,10 +221,10 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
                     end: 2,
                     child: SizedBox.square(
                       dimension: 44,
-                      child: PopupMenuButton<_BookAction>(
+                      child: GlassMenuButton<_BookAction>(
                         enabled: actionsEnabled,
                         tooltip: context.uiLabel('合盘记录选项'),
-                        color: colors.surface,
+
                         padding: EdgeInsets.zero,
                         icon: actionIcon,
                         onSelected: (action) =>
@@ -232,28 +232,48 @@ class _SynastryHistoryBookState extends State<SynastryHistoryBook> {
                         itemBuilder: (_) => [
                           const PopupMenuItem(
                             value: _BookAction.style,
-                            child: UiText('封面样式'),
+                            child: PopupHeading(
+                              Icons.palette_rounded,
+                              UiText('封面样式'),
+                              tone: PopupTone.pink,
+                            ),
                           ),
                           const PopupMenuItem(
                             value: _BookAction.photo,
-                            child: UiText('选择封面照片'),
+                            child: PopupHeading(
+                              Icons.photo_library_rounded,
+                              UiText('选择封面照片'),
+                              tone: PopupTone.blue,
+                            ),
                           ),
                           if (art?.style != null &&
                               art?.photos[SynastryBookArt.cover] != null)
                             const PopupMenuItem(
                               value: _BookAction.clearStyle,
-                              child: UiText('使用原封面照片'),
+                              child: PopupHeading(
+                                Icons.photo_rounded,
+                                UiText('使用原封面照片'),
+                                tone: PopupTone.mint,
+                              ),
                             ),
                           if (cover != null || art?.style != null)
                             PopupMenuItem(
                               value: art?.photos[SynastryBookArt.cover] == null
                                   ? _BookAction.clearStyle
                                   : _BookAction.restore,
-                              child: const UiText('恢复默认封面'),
+                              child: const PopupHeading(
+                                Icons.restore_rounded,
+                                UiText('恢复默认封面'),
+                                tone: PopupTone.violet,
+                              ),
                             ),
                           const PopupMenuItem(
                             value: _BookAction.delete,
-                            child: UiText('删除合盘记录'),
+                            child: PopupHeading(
+                              Icons.delete_rounded,
+                              UiText('删除合盘记录'),
+                              tone: PopupTone.red,
+                            ),
                           ),
                         ],
                       ),

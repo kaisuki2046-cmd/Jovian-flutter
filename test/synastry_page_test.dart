@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/bootstrap/destiny.dart' show loadBirthPlaces;
 import '../src/bootstrap/synastry.dart';
+import '../src/ui/glass_popup.dart';
 import '../src/ui/tab_glyph.dart';
 import '../src/ui/tab_lens_glass.dart';
 import '../src/features/synastry/view/synastry_relationship_rim.dart';
@@ -2412,9 +2413,26 @@ void main() {
     }
 
     const consent = '我已获准使用 B 方资料进行本次合盘';
+    void checkPersonSheetInsets() {
+      final surface = find.descendant(
+        of: find.byType(GlassSheet),
+        matching: find.byType(PopupSurface),
+      );
+      final pane = tester.getRect(surface);
+      final viewport = tester.getRect(
+        find.descendant(
+          of: surface,
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      expect(viewport.top - pane.top, greaterThanOrEqualTo(20));
+      expect(pane.bottom - viewport.bottom, greaterThanOrEqualTo(20));
+    }
+
     const first = '1992-07-02 09:20 · 杭州市';
     const second = '1994-03-06 09:20 · 杭州市';
     await openPartner();
+    checkPersonSheetInsets();
     final add = find.ancestor(
       of: inSheet('添加对象'),
       matching: find.byWidgetPredicate((widget) => widget is FilledButton),
@@ -2464,6 +2482,7 @@ void main() {
     expect(find.text('小林'), findsOneWidget);
     expect(pair().ownerAvatar, isNull);
     await _tapAvatar(tester, SynastrySide.a);
+    checkPersonSheetInsets();
     await tapSheet('本人');
     expect(find.text('未命名用户3'), findsOneWidget);
     await expectOwnerPhoto(changedPhoto);

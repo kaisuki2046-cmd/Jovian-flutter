@@ -6,6 +6,8 @@ import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/jovian_icon.dart';
 import '../../../../ui/theme.dart';
+import '../../view/account_entry_card.dart';
+import '../../view/permission_style.dart';
 import '../../auth/control/account_controller.dart';
 import '../../reading-profile/model/account_reading_profile.dart';
 import '../model/profile_preview.dart';
@@ -39,7 +41,7 @@ class _ProfilePreviewPageState extends State<ProfilePreviewPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const UiText('他人视角预览')),
+    appBar: accountToolbar(context, '他人视角预览'),
     body: SafeArea(
       top: false,
       bottom: false,
@@ -60,22 +62,43 @@ class _ProfilePreviewPageState extends State<ProfilePreviewPage> {
               final preview = snapshot.data;
               if (preview == null)
                 return ListView(
-                  padding: jovianScrollPadding(context, jovianPagePadding),
+                  padding: jovianScrollPadding(
+                    context,
+                    permissionInsets(context),
+                  ),
                   children: [
-                    const Text('暂时无法加载资料预览。'),
+                    const SizedBox(height: 16),
+                    const Center(child: Text('暂时无法加载资料预览。')),
+                    const SizedBox(height: 12),
                     TextButton(
+                      style: permissionAction(context),
                       onPressed: () => setState(() => _preview = _read()),
                       child: const UiText('重新加载预览'),
                     ),
                   ],
                 );
               return ListView(
-                padding: jovianScrollPadding(context, jovianPagePadding),
+                padding: jovianScrollPadding(
+                  context,
+                  permissionInsets(context),
+                ),
                 children: [
-                  const Text('按已保存的设置显示其他已登录用户能看到的资料。'),
-                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 14),
+                    child: Text(
+                      '按已保存的设置显示其他已登录用户能看到的资料。',
+                      style: permissionHint(context),
+                    ),
+                  ),
                   _IdentityPreview(preview.profile),
-                  PublicBirthDetails(profile: preview.profile),
+                  if (preview.profile.reading.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    PublicBirthDetails(
+                      profile: preview.profile,
+                      settings: true,
+                    ),
+                  ],
+                  const SizedBox(height: 18),
                   _VisibilityDetails(preview),
                 ],
               );
@@ -92,14 +115,20 @@ class _IdentityPreview extends StatelessWidget {
   final VisitorProfile profile;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => AccountPanel(
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          const CircleAvatar(
+          CircleAvatar(
+            backgroundColor: permissionBlue.withValues(alpha: .13),
             radius: 32,
-            child: JovianIcon(Icons.person_outline, size: 30),
+            child: const JovianIcon(
+              Icons.person_outline,
+              size: 30,
+              color: permissionBlue,
+              outlineColor: permissionBlue,
+            ),
           ),
           const SizedBox(height: 10),
           Text(
@@ -133,20 +162,22 @@ class _VisibilityDetails extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => AccountPanel(
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: UiText(
-              '可见性明细',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+          const PermissionHeading(
+            '可见性明细',
+            Icons.visibility_outlined,
+            permissionMint,
           ),
-          const Text('此处仅本人可见。'),
+          Padding(
+            padding: const EdgeInsets.only(left: 44, bottom: 12),
+            child: Text('此处仅本人可见。', style: permissionHint(context)),
+          ),
+          const Divider(height: 1, thickness: .7),
           ProfileDetailRow(
             '昵称',
             _status('displayName', preview.profile.displayName),

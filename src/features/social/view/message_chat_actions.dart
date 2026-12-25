@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/system_bars.dart';
 import '../../../ui/jovian_icon.dart';
@@ -14,21 +15,27 @@ Future<void> openMessageCall(
   String name, {
   String? avatar,
 }) async {
-  final video = await showModalBottomSheet<bool>(
+  final video = await showGlassSheet<bool>(
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: ListView(
+        shrinkWrap: true,
         children: [
-          const MessageSectionHeading('发起通话'),
+          const MessageSectionHeading(
+            '发起通话',
+            padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+          ),
           ListTile(
-            leading: const JovianIcon(Icons.call_outlined),
+            leading: const PopupIcon(Icons.call_rounded, tone: PopupTone.mint),
             title: const UiText('语音通话'),
             onTap: () => Navigator.pop(context, false),
           ),
           ListTile(
-            leading: const JovianIcon(Icons.videocam_outlined),
+            leading: const PopupIcon(
+              Icons.videocam_rounded,
+              tone: PopupTone.blue,
+            ),
             title: const UiText('视频通话'),
             onTap: () => Navigator.pop(context, true),
           ),
@@ -182,9 +189,12 @@ class _MessageCallDemoState extends State<_MessageCallDemo> {
 Future<String?> promptMessageLocation(BuildContext context) {
   var place = '';
   return showDialog<String>(
+    barrierColor: popupBarrierColor,
     context: context,
     useRootNavigator: false,
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlert(
+      icon: Icons.location_on_rounded,
+      tone: PopupTone.mint,
       title: const UiText('发送位置'),
       content: TextField(
         autofocus: true,
@@ -218,13 +228,17 @@ Future<int?> promptMessagePoints(
 }) {
   String amount = '';
   return showDialog<int>(
+    barrierColor: popupBarrierColor,
     context: context,
     useRootNavigator: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
         final number = int.tryParse(amount);
-        return AlertDialog(
+        return GlassAlert(
+          icon: Icons.redeem_rounded,
+          tone: PopupTone.pink,
           title: UiText(gift ? '星点红包' : '星点转账'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,37 +279,48 @@ Future<String?> promptDemoContact(
   String? uid,
 }) {
   return showDialog<String>(
+    barrierColor: popupBarrierColor,
     context: context,
     useRootNavigator: false,
-    builder: (context) => SimpleDialog(
+    builder: (context) => GlassAlert(
+      icon: Icons.contact_page_rounded,
       title: const UiText('分享联系人'),
-      children: [
-        if (uid != null)
-          SimpleDialogOption(
-            onPressed: () =>
-                Navigator.pop(context, '名片 · jovian://contact/$uid'),
-            child: const UiText('我的消息名片'),
-          ),
-        for (final thread in workspace.conversations())
-          if (workspace.isFriend(thread.id))
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (uid != null)
             SimpleDialogOption(
-              onPressed: () => Navigator.pop(
-                context,
-                '名片 · ${thread.title} · jovian://demo/${thread.id}',
-              ),
-              child: Text(thread.title ?? ''),
+              onPressed: () =>
+                  Navigator.pop(context, '名片 · jovian://contact/$uid'),
+              child: const UiText('我的消息名片'),
             ),
-      ],
+          for (final thread in workspace.conversations())
+            if (workspace.isFriend(thread.id))
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(
+                  context,
+                  '名片 · ${thread.title} · jovian://demo/${thread.id}',
+                ),
+                child: Text(thread.title ?? ''),
+              ),
+        ],
+      ),
     ),
   );
 }
 
 Future<void> showLocationMessage(BuildContext context, String place) =>
     showDialog<void>(
+      barrierColor: popupBarrierColor,
       context: context,
       useRootNavigator: false,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.share_location_rounded,
+        tone: PopupTone.mint,
         title: const UiText('共享位置'),
+        scrollable: true,
         content: Row(
           children: [
             const JovianIcon(Icons.place_outlined, color: messageAccent),

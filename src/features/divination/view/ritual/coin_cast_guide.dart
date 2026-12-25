@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -15,14 +14,10 @@ class CoinCastGuide extends StatefulWidget {
     super.key,
     required this.shellHeight,
     required this.reducedMotion,
-    required this.onEnd,
   });
 
   final double shellHeight;
   final bool reducedMotion;
-
-  /// With no callback the guide holds its final frame until the first toss.
-  final VoidCallback? onEnd;
 
   @override
   State<CoinCastGuide> createState() => _CoinCastGuideState();
@@ -32,25 +27,16 @@ class _CoinCastGuideState extends State<CoinCastGuide>
     with SingleTickerProviderStateMixin {
   static const _duration = Duration(milliseconds: 5100);
   late final _motion = AnimationController(vsync: this, duration: _duration);
-  Timer? _stillTimer;
 
   @override
   void initState() {
     super.initState();
-    if (widget.reducedMotion) {
-      if (widget.onEnd != null) _stillTimer = Timer(_duration, _finish);
-    } else {
-      _motion.forward().then((_) => _finish());
-    }
-  }
-
-  void _finish() {
-    if (mounted) widget.onEnd?.call();
+    // Hold the last frame until the first tap or shake removes this guide.
+    if (!widget.reducedMotion) _motion.forward();
   }
 
   @override
   void dispose() {
-    _stillTimer?.cancel();
     _motion.dispose();
     super.dispose();
   }
@@ -78,9 +64,6 @@ class _CoinCastGuideState extends State<CoinCastGuide>
               final t = _motion.value;
               double ease(double begin, double end) =>
                   Interval(begin, end, curve: Curves.easeInOut).transform(t);
-              final reveal = still || widget.onEnd == null
-                  ? 1.0
-                  : ease(0, .075) * (1 - ease(.9, 1));
               final phone = still ? 1.0 : ease(.36, .5);
               final tapAlpha = still ? 1.0 : 1 - ease(.36, .46);
               final press = still ? .88 : (1 - math.cos(10 * math.pi * t)) / 2;
@@ -91,139 +74,133 @@ class _CoinCastGuideState extends State<CoinCastGuide>
                   : math.sin((t - .48) * math.pi * 16) *
                         ease(.47, .55) *
                         (1 - ease(.83, .92));
-              return Opacity(
-                opacity: reveal,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned.fill(
-                      bottom: widget.shellHeight + 4,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            radius: .5,
-                            colors: [
-                              wash,
-                              wash.withValues(alpha: .93),
-                              wash.withValues(alpha: 0),
-                            ],
-                            stops: const [0, .6, 1],
-                          ),
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    bottom: widget.shellHeight + 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          radius: .5,
+                          colors: [
+                            wash,
+                            wash.withValues(alpha: .93),
+                            wash.withValues(alpha: 0),
+                          ],
+                          stops: const [0, .6, 1],
                         ),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final compact = constraints.maxHeight < 225;
-                            final bubbleHeight = compact ? 61.0 : 81.0;
-                            final size = math.min(
-                              constraints.maxWidth * .58,
-                              math.min(
-                                168.0,
-                                (constraints.maxHeight - bubbleHeight) * .79,
-                              ),
-                            );
-                            return Column(
-                              children: [
-                                SizedBox(
-                                  height: bubbleHeight,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Transform.translate(
-                                      offset: Offset(0, 8 * (1 - reveal)),
-                                      child: _Speech(
-                                        tap: tap,
-                                        shake: shake,
-                                        compact: compact,
-                                        phone: phone,
-                                        accent: ink,
-                                      ),
-                                    ),
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact = constraints.maxHeight < 225;
+                          final bubbleHeight = compact ? 61.0 : 81.0;
+                          final size = math.min(
+                            constraints.maxWidth * .58,
+                            math.min(
+                              168.0,
+                              (constraints.maxHeight - bubbleHeight) * .79,
+                            ),
+                          );
+                          return Column(
+                            children: [
+                              SizedBox(
+                                height: bubbleHeight,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _Speech(
+                                    tap: tap,
+                                    shake: shake,
+                                    compact: compact,
+                                    phone: phone,
+                                    accent: ink,
                                   ),
                                 ),
-                                Expanded(
-                                  child: SizedBox(
-                                    width: size * 1.64,
-                                    height: size,
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        Transform.translate(
-                                          offset: Offset(
-                                            -size * .16 * phone,
-                                            -rise * 3.5,
-                                          ),
-                                          child: SizedBox.square(
-                                            dimension: size,
-                                            child: assistant,
-                                          ),
+                              ),
+                              Expanded(
+                                child: SizedBox(
+                                  width: size * 1.64,
+                                  height: size,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Transform.translate(
+                                        offset: Offset(
+                                          -size * .16 * phone,
+                                          -rise * 3.5,
                                         ),
-                                        if (phone > 0)
-                                          Positioned(
-                                            left: size * 1.00,
-                                            child: Opacity(
-                                              opacity: phone,
-                                              child: Transform.translate(
-                                                offset: Offset(
-                                                  0,
-                                                  size *
-                                                      (.09 * lift +
-                                                          .06 * (1 - phone)),
-                                                ),
-                                                child: Transform.scale(
-                                                  scale: .82 + .18 * phone,
-                                                  child: CustomPaint(
-                                                    key: const ValueKey(
-                                                      'coin-guide-phone',
-                                                    ),
-                                                    size: Size(
-                                                      size * .54,
-                                                      size * .78,
-                                                    ),
-                                                    painter: _Phone(ink),
+                                        child: SizedBox.square(
+                                          dimension: size,
+                                          child: assistant,
+                                        ),
+                                      ),
+                                      if (phone > 0)
+                                        Positioned(
+                                          left: size * 1.00,
+                                          child: Opacity(
+                                            opacity: phone,
+                                            child: Transform.translate(
+                                              offset: Offset(
+                                                0,
+                                                size *
+                                                    (.09 * lift +
+                                                        .06 * (1 - phone)),
+                                              ),
+                                              child: Transform.scale(
+                                                scale: .82 + .18 * phone,
+                                                child: CustomPaint(
+                                                  key: const ValueKey(
+                                                    'coin-guide-phone',
                                                   ),
+                                                  size: Size(
+                                                    size * .54,
+                                                    size * .78,
+                                                  ),
+                                                  painter: _Phone(ink),
                                                 ),
                                               ),
                                             ),
                                           ),
-                                      ],
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                height: compact ? 16 : 29,
+                                child: Opacity(
+                                  opacity: .42 + tapAlpha * .58,
+                                  child: Transform.translate(
+                                    offset: Offset(0, press * 4),
+                                    child: CustomPaint(
+                                      size: const Size(24, 18),
+                                      painter: _PointDown(ink),
                                     ),
                                   ),
                                 ),
-                                SizedBox(
-                                  height: compact ? 16 : 29,
-                                  child: Opacity(
-                                    opacity: .42 + tapAlpha * .58,
-                                    child: Transform.translate(
-                                      offset: Offset(0, press * 4),
-                                      child: CustomPaint(
-                                        size: const Size(24, 18),
-                                        painter: _PointDown(ink),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  if (tapAlpha > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      height: widget.shellHeight,
+                      bottom: 0,
+                      child: Opacity(
+                        opacity: tapAlpha,
+                        child: CustomPaint(
+                          key: const ValueKey('coin-guide-fingertip'),
+                          painter: _TapShell(press),
                         ),
                       ),
                     ),
-                    if (tapAlpha > 0)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        height: widget.shellHeight,
-                        bottom: 0,
-                        child: Opacity(
-                          opacity: tapAlpha,
-                          child: CustomPaint(
-                            key: const ValueKey('coin-guide-fingertip'),
-                            painter: _TapShell(press),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               );
             },
           ),

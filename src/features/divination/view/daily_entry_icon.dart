@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../ui/glass_glyph.dart';
 import '../../../ui/glyph_style.dart';
 import '../../../ui/reading_glass.dart';
-import '../../../ui/tab_glyph.dart';
 
 // Match the synastry switch's glass face, preserving the full tap target.
 final dailyEntryButtonStyle =
@@ -28,28 +26,26 @@ final dailyEntryButtonStyle =
       },
     );
 
-/// The landing buttons use the outlines. The report dock reveals the colour
-/// through its sliding lens, using the same paths for both states.
-class DailyEntryIcon extends TabGlyph {
-  const DailyEntryIcon.tarot({super.key, super.size = 18})
-    : super(TabGlyphShape.oracle);
-  const DailyEntryIcon.liuyao({super.key, super.size = 18})
-    : super(TabGlyphShape.liuyao);
+/// Outline icons for the daily draw buttons on the landing page.
+class DailyEntryIcon extends StatelessWidget {
+  const DailyEntryIcon.tarot({super.key, this.size = 18}) : tarot = true;
+  const DailyEntryIcon.liuyao({super.key, this.size = 18}) : tarot = false;
+
+  final double size;
+  final bool tarot;
 
   @override
-  CustomPainter artwork(Brightness brightness, {bool? filled}) => _DailyPainter(
-    shape == TabGlyphShape.oracle,
-    brightness,
-    filled ?? selected,
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _DailyPainter(tarot, Theme.of(context).brightness),
   );
 }
 
 class _DailyPainter extends CustomPainter {
-  const _DailyPainter(this.tarot, this.brightness, this.filled);
+  const _DailyPainter(this.tarot, this.brightness);
 
   final bool tarot;
   final Brightness brightness;
-  final bool filled;
 
   static final _fan = Path()
     ..moveTo(7.4, 6.1)
@@ -103,34 +99,14 @@ class _DailyPainter extends CustomPainter {
     final mark = tarot ? _diamond : _lines;
     canvas.save();
     canvas.scale(size.width / 24, size.height / 24);
-    if (filled) {
-      final (top, shade) = tarot
-          ? (const Color(0xffab98e4), const Color(0xff7157b1))
-          : (const Color(0xff79bdce), const Color(0xff367b9b));
-      final dark = brightness == Brightness.dark;
-      final edge = dark ? Color.lerp(top, JovianPastels.pearl, .34)! : shade;
-      if (tarot) {
-        canvas.glassFill(_fan, top.withValues(alpha: dark ? .55 : .36));
-        canvas.drawPath(_fan, jovianGlyphOutline(edge));
-      }
-      canvas.glassWash(face, [top, shade]);
-      canvas.drawPath(face, jovianGlyphOutline(edge, width: 1.15));
-      canvas.drawPath(
-        mark,
-        jovianGlyphOutline(JovianPastels.pearl, width: tarot ? 1.45 : 1.85),
-      );
-    } else {
-      final ink = jovianGlyphOutline(jovianGlyphColor(brightness));
-      if (tarot) canvas.drawPath(_fan, ink);
-      canvas.drawPath(face, ink);
-      canvas.drawPath(mark, ink);
-    }
+    final ink = jovianGlyphOutline(jovianGlyphColor(brightness));
+    if (tarot) canvas.drawPath(_fan, ink);
+    canvas.drawPath(face, ink);
+    canvas.drawPath(mark, ink);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_DailyPainter old) =>
-      old.tarot != tarot ||
-      old.brightness != brightness ||
-      old.filled != filled;
+      old.tarot != tarot || old.brightness != brightness;
 }

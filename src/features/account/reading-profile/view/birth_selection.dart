@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/choice_wheel.dart';
 import '../../../../ui/interface_language.dart';
 
@@ -23,19 +24,26 @@ class BirthSelection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
+    return GlassDialog(
       alignment: Alignment.bottomCenter,
       insetPadding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: popupButtonGap,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
+                  PopupIcon(switch (field) {
+                    ReadingField.birthPlace => Icons.place_rounded,
+                    ReadingField.birthTime => Icons.schedule_rounded,
+                    _ => Icons.calendar_month_rounded,
+                  }, size: 36),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Semantics(
                       header: true,
@@ -271,6 +279,7 @@ class _PlaceSelectionState extends State<_PlaceSelection> {
     if (_manual)
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: popupButtonGap,
         children: [
           TextField(
             controller: _custom,
@@ -369,6 +378,7 @@ class _SelectionArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: popupButtonGap,
     children: [
       Row(
         children: [
@@ -382,7 +392,6 @@ class _SelectionArea extends StatelessWidget {
         ],
       ),
       if (extra case final button?) button,
-      const SizedBox(height: 8),
       FilledButton(onPressed: onSubmit, child: Text(submit)),
     ],
   );

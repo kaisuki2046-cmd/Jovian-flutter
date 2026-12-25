@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account_form_style.dart';
+
 import '../../../../shared/http/json_client.dart';
 import '../../../../ui/theme.dart';
 import '../control/account_controller.dart';
@@ -23,7 +25,7 @@ class PasswordSecurityPage extends StatelessWidget {
       final member = account.memberId == owner ? account.session : null;
       final available = member != null && member.socialProvider == null;
       final hasPassword = member?.hasPassword == true;
-      return Scaffold(
+      return AccountFormScaffold(
         appBar: AppBar(title: Text(hasPassword ? '修改密码' : '设置密码')),
         body: SafeArea(
           top: false,
@@ -192,7 +194,11 @@ class _PasswordFormState extends State<_PasswordForm> {
     autocorrect: false,
     enableSuggestions: false,
     autofillHints: hint == null ? null : [hint],
-    decoration: InputDecoration(labelText: label, helperText: help),
+    decoration: InputDecoration(
+      prefixIcon: AccountField.password.leading(context),
+      labelText: label,
+      helperText: help,
+    ),
   );
 
   @override
@@ -241,7 +247,8 @@ class _PasswordFormState extends State<_PasswordForm> {
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     keyboardType: TextInputType.number,
                     autofillHints: const [AutofillHints.oneTimeCode],
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
+                      prefixIcon: AccountField.code.leading(context),
                       labelText: '手机号验证码',
                       counterText: '',
                     ),

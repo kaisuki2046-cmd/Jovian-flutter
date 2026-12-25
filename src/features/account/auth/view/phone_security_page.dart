@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account_form_style.dart';
+
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/theme.dart';
@@ -20,7 +22,7 @@ class PhoneSecurityPage extends StatelessWidget {
   final String owner;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AccountFormScaffold(
     appBar: AppBar(title: const UiText('手机号')),
     body: SafeArea(
       top: false,
@@ -161,7 +163,11 @@ class _PhoneBindingPanelState extends State<_PhoneBindingPanel> {
         keyboardType: TextInputType.number,
         autofillHints: const [AutofillHints.oneTimeCode],
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: InputDecoration(labelText: label, counterText: ''),
+        decoration: InputDecoration(
+          prefixIcon: AccountField.code.leading(context),
+          labelText: label,
+          counterText: '',
+        ),
       ),
     ],
   );
@@ -191,7 +197,8 @@ class _PhoneBindingPanelState extends State<_PhoneBindingPanel> {
           if (_controller.nextChallenge != null) _nextCode.clear();
           _controller.invalidateNext();
         },
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
+          prefixIcon: AccountField.phone.leading(context),
           labelText: '待绑定手机号',
           hintText: '大陆号码或 + 国际区号',
           counterText: '',
@@ -212,7 +219,10 @@ class _PhoneBindingPanelState extends State<_PhoneBindingPanel> {
             obscureText: true,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: const InputDecoration(labelText: '用于确认的账户密码'),
+            decoration: InputDecoration(
+              prefixIcon: AccountField.password.leading(context),
+              labelText: '用于确认的账户密码',
+            ),
           ),
         ],
         const SizedBox(height: 12),

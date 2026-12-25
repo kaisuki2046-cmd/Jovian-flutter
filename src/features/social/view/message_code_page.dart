@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../control/message_experience_media.dart';
@@ -75,10 +76,13 @@ class _MessageCodePageState extends State<MessageCodePage> {
       if (!mounted) return;
       final person = contacts.first;
       final ok = await showDialog<bool>(
+        barrierColor: popupBarrierColor,
         context: context,
         useRootNavigator: false,
-        builder: (context) => AlertDialog(
+        builder: (context) => GlassAlert(
+          icon: Icons.badge_rounded,
           title: const UiText('打开名片'),
+          scrollable: true,
           content: Text(person.displayName ?? 'UID $uid'),
           actions: [
             TextButton(

@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account_form_style.dart';
+
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../../../shared/http/json_client.dart';
@@ -114,8 +117,12 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
   }
 
   Future<void> _readNotice() => showDialog<void>(
+    barrierColor: popupBarrierColor,
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlert(
+      icon: Icons.person_remove_rounded,
+      tone: PopupTone.red,
+      wide: true,
       title: const UiText('账号注销与数据删除说明'),
       scrollable: true,
       content: const Text(
@@ -141,7 +148,7 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
     final changed = !_busy && widget.account.memberId != widget.owner;
     return PopScope(
       canPop: !_busy,
-      child: Scaffold(
+      child: AccountFormScaffold(
         appBar: AppBar(title: const UiText('注销账号')),
         body: SafeArea(
           top: false,
@@ -150,87 +157,109 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
             padding: jovianScrollPadding(context, jovianPagePadding),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
-              const Text('注销会结束该账号在所有设备上的登录。注销完成后无法恢复。'),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: _readNotice,
-                  child: const Text('阅读《账号注销与数据删除说明》'),
-                ),
-              ),
-              if (_busy) const LinearProgressIndicator(),
-              if (changed)
-                const Text('登录状态已变更，请重新登录后重试。')
-              else ...[
-                if (method == DeletionMethod.password)
-                  TextField(
-                    controller: _password,
-                    enabled: !_busy,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    autofillHints: const [AutofillHints.password],
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(labelText: '当前密码'),
-                  ),
-                if (method == DeletionMethod.phone) ...[
-                  OutlinedButton(
-                    onPressed: _busy ? null : _sendCode,
-                    child: const Text('向绑定手机号发送验证码'),
-                  ),
-                  if (_challenge case final challenge?) ...[
-                    Text(
-                      challenge.localInbox ? '请在本机虚拟服务商收件箱查看验证码。' : '验证码已发送。',
-                    ),
-                    TextField(
-                      controller: _code,
-                      enabled: !_busy,
-                      autofillHints: const [AutofillHints.oneTimeCode],
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: '注销验证码',
-                        counterText: '',
+              AccountFormCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('注销会结束该账号在所有设备上的登录。注销完成后无法恢复。'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _readNotice,
+                        child: const Text('阅读《账号注销与数据删除说明》'),
                       ),
                     ),
+                    if (_busy) const LinearProgressIndicator(),
+                    if (changed)
+                      const Text('登录状态已变更，请重新登录后重试。')
+                    else ...[
+                      if (method == DeletionMethod.password)
+                        TextField(
+                          controller: _password,
+                          enabled: !_busy,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          autofillHints: const [AutofillHints.password],
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            prefixIcon: AccountField.password.leading(context),
+                            labelText: '当前密码',
+                          ),
+                        ),
+                      if (method == DeletionMethod.phone) ...[
+                        OutlinedButton(
+                          onPressed: _busy ? null : _sendCode,
+                          child: const Text('向绑定手机号发送验证码'),
+                        ),
+                        if (_challenge case final challenge?) ...[
+                          Text(
+                            challenge.localInbox
+                                ? '请在本机虚拟服务商收件箱查看验证码。'
+                                : '验证码已发送。',
+                          ),
+                          TextField(
+                            controller: _code,
+                            enabled: !_busy,
+                            autofillHints: const [AutofillHints.oneTimeCode],
+                            keyboardType: TextInputType.number,
+                            maxLength: 6,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              prefixIcon: AccountField.code.leading(context),
+                              labelText: '注销验证码',
+                              counterText: '',
+                            ),
+                          ),
+                        ],
+                      ],
+                      if (method == DeletionMethod.localSocial)
+                        const Text('本机第三方登录演示将在提交时再次验证身份。'),
+                      if (method == DeletionMethod.unsupported)
+                        const Text('此登录方式的注销身份验证暂不可用。'),
+                      if (supported) ...[
+                        CheckboxListTile(
+                          value: _confirmed,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('我了解注销影响并确认申请'),
+                          onChanged: _busy
+                              ? null
+                              : (checked) => setState(
+                                  () => _confirmed = checked == true,
+                                ),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: colors.error,
+                            foregroundColor: colors.onError,
+                          ),
+                          onPressed: !_busy && _confirmed && _proof != null
+                              ? _submit
+                              : null,
+                          child: const UiText('确认注销账号'),
+                        ),
+                      ],
+                      if (_setup == null && !_busy)
+                        TextButton(
+                          onPressed: _load,
+                          child: const UiText('重新加载'),
+                        ),
+                      if (_error case final error?)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error,
+                            style: TextStyle(color: colors.error),
+                          ),
+                        ),
+                    ],
                   ],
-                ],
-                if (method == DeletionMethod.localSocial)
-                  const Text('本机第三方登录演示将在提交时再次验证身份。'),
-                if (method == DeletionMethod.unsupported)
-                  const Text('此登录方式的注销身份验证暂不可用。'),
-                if (supported) ...[
-                  CheckboxListTile(
-                    value: _confirmed,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('我了解注销影响并确认申请'),
-                    onChanged: _busy
-                        ? null
-                        : (checked) =>
-                              setState(() => _confirmed = checked == true),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colors.error,
-                      foregroundColor: colors.onError,
-                    ),
-                    onPressed: !_busy && _confirmed && _proof != null
-                        ? _submit
-                        : null,
-                    child: const UiText('确认注销账号'),
-                  ),
-                ],
-                if (_setup == null && !_busy)
-                  TextButton(onPressed: _load, child: const UiText('重新加载')),
-                if (_error case final error?)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(error, style: TextStyle(color: colors.error)),
-                  ),
-              ],
+                ),
+              ),
             ],
           ),
         ),

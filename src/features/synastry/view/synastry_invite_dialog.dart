@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../account/account.dart';
@@ -16,8 +17,11 @@ Future<void> showSynastryInvite(
   final memberId = account?.socialMemberId;
   if (account == null || memberId == null) {
     final login = await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.favorite_rounded,
+        tone: PopupTone.pink,
         title: const UiText('邀请好友合盘'),
         content: const UiText('登录后可向互相关注的好友发送合盘邀请。'),
         actions: [
@@ -37,6 +41,7 @@ Future<void> showSynastryInvite(
     return;
   }
   final sent = await showDialog<bool>(
+    barrierColor: popupBarrierColor,
     context: context,
     barrierDismissible: false,
     builder: (context) => _SynastryInviteDialog(
@@ -115,11 +120,14 @@ class _SynastryInviteDialogState extends State<_SynastryInviteDialog> {
           .firstOrNull;
       return PopScope(
         canPop: !_sending,
-        child: AlertDialog(
+        child: GlassAlert(
+          icon: Icons.favorite_rounded,
+          tone: PopupTone.pink,
           scrollable: true,
           title: const UiText('邀请好友合盘'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: popupButtonGap,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!active)

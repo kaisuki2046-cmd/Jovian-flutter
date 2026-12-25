@@ -4,6 +4,7 @@ import 'package:jovian_destiny/jovian_destiny.dart'
     show BirthDate, BirthTime, firstBirthYear;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/choice_wheel.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/theme.dart';
@@ -158,12 +159,12 @@ Future<T?> _pick<T extends Object>(
   String? note,
 }) {
   var draft = initial;
-  return showModalBottomSheet<T>(
+  return showGlassSheet<T>(
     context: context,
     constraints: const BoxConstraints(maxWidth: jovianPageWidth),
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+
     barrierLabel: context.uiLabel('关闭选择面板'),
     sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
@@ -172,7 +173,7 @@ Future<T?> _pick<T extends Object>(
       builder: (context, setState) => SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -180,9 +181,11 @@ Future<T?> _pick<T extends Object>(
             children: [
               Semantics(
                 header: true,
-                child: UiText(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge,
+                child: PopupHeading(
+                  draft is BirthDate
+                      ? Icons.calendar_month_rounded
+                      : Icons.schedule_rounded,
+                  UiText(title, style: Theme.of(context).textTheme.titleLarge),
                 ),
               ),
               Row(
@@ -200,7 +203,8 @@ Future<T?> _pick<T extends Object>(
               if (note != null) UiText(note),
               Wrap(
                 alignment: WrapAlignment.end,
-                spacing: 8,
+                spacing: popupButtonGap,
+                runSpacing: popupButtonGap,
                 children: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),

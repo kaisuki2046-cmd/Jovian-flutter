@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/system_bars.dart' show jovianScrollPadding;
 
@@ -188,6 +189,7 @@ class _SocialReportsPageState extends State<SocialReportsPage> {
       _notice = null;
     });
     final saved = await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
       useRootNavigator: false,
       barrierDismissible: false,
@@ -308,11 +310,14 @@ class _ReviewDialogState extends State<_ReviewDialog> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
-    child: AlertDialog(
+    child: GlassAlert(
+      icon: Icons.fact_check_rounded,
+      tone: PopupTone.gold,
       scrollable: true,
       title: const UiText('处理举报'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        spacing: popupButtonGap,
         children: [
           TextField(
             decoration: InputDecoration(

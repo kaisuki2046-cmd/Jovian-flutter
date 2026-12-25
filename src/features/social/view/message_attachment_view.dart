@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../control/message_files.dart'
@@ -126,7 +127,10 @@ class _MessageAttachmentViewState extends State<MessageAttachmentView> {
     final metadata = widget.attachment;
     return FutureBuilder<Uint8List>(
       future: _bytes,
-      builder: (context, snapshot) => AlertDialog(
+      builder: (context, snapshot) => GlassAlert(
+        icon: Icons.attach_file_rounded,
+        tone: PopupTone.violet,
+        wide: true,
         title: Text(
           metadata.name,
           maxLines: 2,
@@ -202,6 +206,7 @@ class _MessageAttachmentViewState extends State<MessageAttachmentView> {
                               player,
                               allowScrubbing: true,
                             ),
+                            const SizedBox(height: popupButtonGap),
                             TextButton.icon(
                               onPressed: _busy ? null : () => _playVideo(bytes),
                               icon: JovianIcon(

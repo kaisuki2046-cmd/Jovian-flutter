@@ -1,6 +1,7 @@
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
@@ -55,7 +56,10 @@ class LegacyReadingArchiveView extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
                   onPressed: busy ? null : close,
-                  icon: const JovianIcon(Icons.arrow_back),
+                  icon: const PopupIcon(
+                    Icons.arrow_back_rounded,
+                    tone: PopupTone.blue,
+                  ),
                   label: UiText(backLabel),
                 ),
               ),

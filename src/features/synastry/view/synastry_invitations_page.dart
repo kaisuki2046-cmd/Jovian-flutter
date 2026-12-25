@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/minimal_form.dart';
 import '../../../ui/reading_theme.dart';
 import '../../destiny/destiny.dart';
 import '../control/synastry_invitation_controller.dart';
@@ -90,6 +92,7 @@ class _SynastryInvitationsPageState extends State<SynastryInvitationsPage> {
                   TextButton(
                     onPressed: () async {
                       final target = await showDialog<SynastryInviteLink>(
+                        barrierColor: popupBarrierColor,
                         context: context,
                         builder: (_) =>
                             _PasteInvite(origin: bindings.externalOrigin),
@@ -198,8 +201,11 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
 
   Future<bool> _confirm(String title, String text, String label) async =>
       await showDialog<bool>(
+        barrierColor: popupBarrierColor,
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => GlassAlert(
+          icon: Icons.favorite_rounded,
+          tone: PopupTone.pink,
           title: Text(title),
           content: Text(text),
           actions: [
@@ -284,21 +290,33 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
     await _controller.loadArchives();
     if (!_sameIdentity) return;
     final archives = _controller.archives;
-    final archive = await showModalBottomSheet<SynastryInviteArchive?>(
+    final archive = await showGlassSheet<SynastryInviteArchive?>(
       context: context,
       isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: .72,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .72,
+          ),
           child: ListView(
+            shrinkWrap: true,
             children: [
-              const ListTile(title: Text('选择本次使用的命盘')),
+              const ListTile(
+                leading: PopupIcon(
+                  Icons.auto_awesome_rounded,
+                  tone: PopupTone.violet,
+                ),
+                title: Text('选择本次使用的命盘'),
+              ),
               if (archives == null) const ListTile(title: Text('暂时无法读取命盘归档。')),
               if (archives != null && archives.isEmpty)
                 const ListTile(title: Text('没有可用的完整命盘归档。')),
               if (widget.calculate != null)
                 ListTile(
-                  leading: const JovianIcon(Icons.edit_outlined),
+                  leading: const PopupIcon(
+                    Icons.edit_rounded,
+                    tone: PopupTone.mint,
+                  ),
                   title: const UiText('直接填写出生资料'),
                   onTap: () => Navigator.pop(
                     context,
@@ -311,7 +329,10 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
                 ),
               for (final item in archives ?? const <SynastryInviteArchive>[])
                 ListTile(
-                  leading: const JovianIcon(Icons.folder_outlined),
+                  leading: const PopupIcon(
+                    Icons.folder_rounded,
+                    tone: PopupTone.gold,
+                  ),
                   title: Text(item.label),
                   onTap: () => Navigator.pop(context, item),
                 ),
@@ -351,6 +372,7 @@ class _SignedInInvitationsState extends State<_SignedInInvitations>
 
   Future<void> _paste() async {
     final pasted = await showDialog<SynastryInviteLink>(
+      barrierColor: popupBarrierColor,
       context: context,
       builder: (context) =>
           _PasteInvite(origin: widget.bindings.externalOrigin),
@@ -889,7 +911,8 @@ class _PasteInviteState extends State<_PasteInvite> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => GlassAlert(
+    icon: Icons.link_rounded,
     title: const UiText('粘贴邀请链接'),
     content: TextField(
       autofocus: true,
@@ -967,7 +990,9 @@ class _InviteBirthFormState extends State<_InviteBirthForm> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.bindings.sessionChanges,
     builder: (_, _) => Scaffold(
+      backgroundColor: formBackground(context),
       appBar: AppBar(
+        backgroundColor: formBackground(context),
         title: Text(widget.captureNickname ? '游客合盘资料' : '填写我的出生资料'),
       ),
       body: _InviteContent(
@@ -978,7 +1003,7 @@ class _InviteBirthFormState extends State<_InviteBirthForm> {
               TextField(
                 enabled: !_busy,
                 maxLength: 40,
-                decoration: const InputDecoration(labelText: '本次昵称'),
+                decoration: formInput(context, '本次昵称'),
                 onChanged: (value) => _nickname = value,
               ),
             BirthProfileEditor(

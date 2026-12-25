@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account_form_style.dart';
+
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../control/account_controller.dart';
@@ -68,7 +71,10 @@ class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
     autofillHints: identical(field, _password)
         ? const [AutofillHints.newPassword]
         : null,
-    decoration: InputDecoration(labelText: label),
+    decoration: InputDecoration(
+      prefixIcon: AccountField.password.leading(context),
+      labelText: label,
+    ),
   );
 
   @override
@@ -81,7 +87,9 @@ class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
       final theme = Theme.of(context);
       return PopScope(
         canPop: !busy,
-        child: AlertDialog(
+        child: GlassAlert(
+          icon: Icons.lock_reset_rounded,
+          wide: true,
           scrollable: true,
           insetPadding: const EdgeInsets.symmetric(
             horizontal: 16,
@@ -120,7 +128,8 @@ class _PasswordRecoveryDialogState extends State<PasswordRecoveryDialog> {
                       keyboardType: TextInputType.number,
                       maxLength: 6,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
+                        prefixIcon: AccountField.code.leading(context),
                         labelText: '恢复验证码',
                         counterText: '',
                       ),

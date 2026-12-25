@@ -5,12 +5,13 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glyph_style.dart';
 import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
+import '../../../ui/tab_destinations.dart';
 import '../../../ui/tab_dock.dart';
 import '../../../ui/tab_glyph.dart';
-import 'daily_entry_icon.dart';
 import 'hexagram_card.dart';
 import 'liuyao_form.dart';
 import 'meihua_page.dart';
@@ -284,11 +285,28 @@ class _ReadingReportRoute extends DialogRoute<void> {
 // Older snapshots can also contain a Meihua section. Keep it in storage only.
 const _reportMethods = [ReadingReportMethod.tarot, ReadingReportMethod.liuyao];
 
-TabGlyph _methodGlyph(ReadingReportMethod method) => switch (method) {
-  ReadingReportMethod.tarot => const DailyEntryIcon.tarot(size: 24),
-  ReadingReportMethod.liuyao => const DailyEntryIcon.liuyao(size: 24),
-  ReadingReportMethod.meihua => const TabGlyph(TabGlyphShape.meihua),
-};
+NavigationDestination _methodTab(
+  BuildContext context,
+  ReadingReportMethod method,
+) {
+  final (shape, color) = switch (method) {
+    ReadingReportMethod.tarot => (TabGlyphShape.oracle, JovianPastels.lilac),
+    ReadingReportMethod.liuyao => (
+      TabGlyphShape.liuyao,
+      const Color(0xffedb622),
+    ),
+    ReadingReportMethod.meihua => (
+      TabGlyphShape.meihua,
+      JovianPastels.dockBlue,
+    ),
+  };
+  return dockDestination(
+    shape,
+    label: context.uiLabel(method.label),
+    outlineColor: color,
+    selectedColor: color,
+  );
+}
 
 class ReadingReportEntry extends StatelessWidget {
   const ReadingReportEntry({
@@ -657,11 +675,7 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
               previewPage: _preview,
               select: _select,
               destinations: [
-                for (final page in pages)
-                  NavigationDestination(
-                    label: context.uiLabel(page.method.label),
-                    icon: _methodGlyph(page.method),
-                  ),
+                for (final page in pages) _methodTab(context, page.method),
               ],
             ),
           ),

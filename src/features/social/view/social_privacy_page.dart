@@ -4,6 +4,9 @@ import '../../../ui/interface_language.dart';
 
 import '../../../ui/theme.dart';
 import '../../../ui/uid_copy_button.dart';
+import '../../account/view/account_entry_card.dart';
+import '../../account/view/permission_style.dart';
+import '../../../ui/jovian_icon.dart';
 import '../control/social_controller.dart';
 import '../model/social.dart';
 
@@ -42,7 +45,7 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const UiText('社交隐私')),
+    appBar: accountToolbar(context, '社交隐私'),
     body: SafeArea(
       top: false,
       bottom: false,
@@ -62,10 +65,16 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
               final state = snapshot.data;
               if (state == null)
                 return ListView(
-                  padding: jovianScrollPadding(context, jovianPagePadding),
+                  padding: jovianScrollPadding(
+                    context,
+                    permissionInsets(context),
+                  ),
                   children: [
-                    const UiText('暂时无法加载社交隐私设置。'),
+                    const SizedBox(height: 16),
+                    const Center(child: UiText('暂时无法加载社交隐私设置。')),
+                    const SizedBox(height: 12),
                     TextButton(
+                      style: permissionAction(context),
                       onPressed: () => setState(
                         () => _privacy = widget.controller.privacy(),
                       ),
@@ -74,14 +83,18 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
                   ],
                 );
               return ListView(
-                padding: jovianScrollPadding(context, jovianPagePadding),
+                padding: jovianScrollPadding(
+                  context,
+                  permissionInsets(context),
+                ),
                 children: [
-                  Card(
-                    child: SwitchListTile(
+                  AccountPanel(
+                    child: PermissionSwitch(
+                      icon: Icons.person_search_outlined,
+                      color: permissionBlue,
                       title: const UiText('允许其他用户找到我'),
-                      subtitle: const UiText(
-                        '开启后，其他登录用户可按 UID 找到你。昵称设为公开时，也可按昵称搜索。',
-                      ),
+                      description: '开启后，其他登录用户可按 UID 找到你。昵称设为公开时，也可按昵称搜索。',
+
                       value: state.discoverable,
                       onChanged: _saving
                           ? null
@@ -94,55 +107,70 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
                             ),
                     ),
                   ),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Semantics(
-                            header: true,
+                  const SizedBox(height: 18),
+                  AccountPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(17, 16, 17, 13),
+                          child: PermissionHeading(
+                            '已拉黑用户',
+                            Icons.person_off_outlined,
+                            permissionRose,
+                            count: state.blocks.length,
+                          ),
+                        ),
+                        if (state.blocks.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(61, 4, 17, 22),
                             child: UiText(
-                              '已拉黑用户',
-                              style: Theme.of(context).textTheme.titleMedium,
+                              '暂无拉黑用户。',
+                              style: permissionHint(context),
                             ),
                           ),
-                          if (state.blocks.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 8),
-                              child: UiText('暂无拉黑用户。'),
+                        for (final (index, item) in state.blocks.indexed) ...[
+                          const Divider(
+                            indent: 61,
+                            endIndent: 17,
+                            height: 1,
+                            thickness: .7,
+                          ),
+                          _BlockedRow(
+                            index: index,
+                            title: item.uid == null
+                                ? const UiText('已拉黑用户')
+                                : UidCopyButton(uid: item.uid!),
+                            trailing: TextButton(
+                              style: permissionAction(context),
+                              onPressed: _saving
+                                  ? null
+                                  : () => _change(() async {
+                                      await widget.controller.unblock(item.id);
+                                      return (
+                                        discoverable: state.discoverable,
+                                        blocks: state.blocks
+                                            .where(
+                                              (entry) => entry.id != item.id,
+                                            )
+                                            .toList(),
+                                      );
+                                    }),
+                              child: const UiText('解除拉黑'),
                             ),
-                          for (final item in state.blocks)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: item.uid == null
-                                  ? const UiText('已拉黑用户')
-                                  : UidCopyButton(uid: item.uid!),
-                              trailing: TextButton(
-                                onPressed: _saving
-                                    ? null
-                                    : () => _change(() async {
-                                        await widget.controller.unblock(
-                                          item.id,
-                                        );
-                                        return (
-                                          discoverable: state.discoverable,
-                                          blocks: state.blocks
-                                              .where(
-                                                (entry) => entry.id != item.id,
-                                              )
-                                              .toList(),
-                                        );
-                                      }),
-                                child: const UiText('解除拉黑'),
-                              ),
-                            ),
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                   if (_notice case final message?)
-                    Semantics(liveRegion: true, child: UiText(message)),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: UiText(message),
+                      ),
+                    ),
                 ],
               );
             },
@@ -151,4 +179,69 @@ class _SocialPrivacyPageState extends State<SocialPrivacyPage> {
       ),
     ),
   );
+}
+
+class _BlockedRow extends StatelessWidget {
+  const _BlockedRow({
+    required this.index,
+    required this.title,
+    required this.trailing,
+  });
+  final int index;
+  final Widget title;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    const tones = [
+      permissionBlue,
+      permissionMint,
+      permissionGold,
+      permissionViolet,
+    ];
+    final tone = tones[index % tones.length];
+    final small = MediaQuery.sizeOf(context).width < 360;
+    final stacked =
+        MediaQuery.textScalerOf(context).scale(14) > 18 ||
+        MediaQuery.sizeOf(context).width < 325;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: small ? 13 : 17, vertical: 9),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: tone.withValues(alpha: .13),
+            child: JovianIcon(
+              Icons.person_rounded,
+              size: 19,
+              color: tone,
+              outlineColor: tone,
+            ),
+          ),
+          SizedBox(width: small ? 8 : 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Theme(
+                  data: theme.copyWith(
+                    textTheme: theme.textTheme.copyWith(
+                      bodySmall: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: small ? 13 : 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  child: title,
+                ),
+                if (stacked) trailing,
+              ],
+            ),
+          ),
+          if (!stacked) ...[const SizedBox(width: 5), trailing],
+        ],
+      ),
+    );
+  }
 }

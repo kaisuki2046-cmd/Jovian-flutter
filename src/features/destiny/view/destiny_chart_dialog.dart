@@ -5,6 +5,7 @@ import 'package:jovian_destiny/jovian_destiny.dart'
     show RestoredBaZiRow, restoreArchivedBaZiRows;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 
 import '../frontend/control/destiny_chart_presentation.dart';
@@ -19,6 +20,7 @@ Future<void> showDestinyCharts(
   RestoreDestinyPresentation restore = restoreDestinyPresentation,
   ({Listenable listenable, bool Function() isCurrent})? access,
 }) => showDialog<void>(
+  barrierColor: popupBarrierColor,
   context: context,
   builder: (context) {
     final dialog = _ChartDialog(charts, restore);
@@ -28,7 +30,9 @@ Future<void> showDestinyCharts(
       child: dialog,
       builder: (context, child) => access.isCurrent()
           ? child!
-          : AlertDialog(
+          : GlassAlert(
+              icon: Icons.manage_accounts_rounded,
+              tone: PopupTone.gold,
               content: const UiText('会话已变化，请返回后重新读取。'),
               actions: [
                 TextButton(
@@ -78,19 +82,29 @@ class _ChartDialogState extends State<_ChartDialog> {
     final charts = widget.charts;
     final presentation = charts.presentation ?? restored.data;
     final preview = charts.previews[_active];
-    final scheme = Theme.of(context).colorScheme;
-    return Dialog(
+
+    final compactHeader =
+        MediaQuery.sizeOf(context).width < 370 ||
+        MediaQuery.textScalerOf(context).scale(16) > 20;
+    return GlassDialog(
       insetPadding: const EdgeInsets.all(12),
-      backgroundColor: scheme.surface,
+      constraints: const BoxConstraints(maxHeight: 820),
       child: SizedBox(
         width: 500,
-        height: math.min(MediaQuery.sizeOf(context).height - 48, 820),
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
               child: Row(
                 children: [
+                  if (!compactHeader) ...[
+                    const PopupIcon(
+                      Icons.auto_awesome_rounded,
+                      tone: PopupTone.violet,
+                      size: 36,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,7 +124,12 @@ class _ChartDialogState extends State<_ChartDialog> {
                   IconButton(
                     tooltip: context.uiLabel('关闭命盘'),
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
+                    icon: compactHeader
+                        ? const PopupIcon(
+                            Icons.close_rounded,
+                            tone: PopupTone.violet,
+                          )
+                        : const Icon(Icons.close),
                   ),
                 ],
               ),
@@ -120,8 +139,8 @@ class _ChartDialogState extends State<_ChartDialog> {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Wrap(
-                  spacing: 6,
-                  runSpacing: 2,
+                  spacing: popupButtonGap,
+                  runSpacing: popupButtonGap,
                   children: [
                     for (final method in DestinyChartMethod.values)
                       ChoiceChip(
@@ -147,7 +166,7 @@ class _ChartDialogState extends State<_ChartDialog> {
             Expanded(
               child: ListView(
                 key: ValueKey(_active),
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                 children: [
                   if (preview?.note case final note?)
                     _Note(note, localize: false),

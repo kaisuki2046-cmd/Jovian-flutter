@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'glass_popup.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'interface_language.dart';
@@ -8,8 +9,11 @@ const _feedbackAddress = 'info@jovianring.com';
 Future<void> showContentFeedback(BuildContext context) {
   final english = context.uiLanguage == InterfaceLanguage.english;
   return showDialog<void>(
+    barrierColor: popupBarrierColor,
     context: context,
-    builder: (dialog) => AlertDialog(
+    builder: (dialog) => GlassAlert(
+      icon: Icons.feedback_rounded,
+      tone: PopupTone.violet,
       scrollable: true,
       title: Text(english ? 'Feedback and reports' : '反馈与举报'),
       content: Column(

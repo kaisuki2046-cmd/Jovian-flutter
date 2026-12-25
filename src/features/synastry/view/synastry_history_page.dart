@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/glyph_style.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
@@ -155,8 +156,12 @@ class _SynastryHistoryPageState extends State<SynastryHistoryPage> {
   }
 
   Future<bool?> _confirmDelete() => showDialog<bool>(
+    barrierColor: popupBarrierColor,
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlert(
+      icon: Icons.delete_rounded,
+      tone: PopupTone.red,
+      danger: true,
       title: const UiText('删除合盘记录'),
       content: const UiText('删除后无法恢复。'),
       actions: [

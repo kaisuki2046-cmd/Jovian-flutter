@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../account/account.dart';
@@ -12,7 +13,7 @@ Future<void> showSynastryShareSheet(
   required Listenable changes,
 }) {
   final scope = account?.authorizedSession?.scope;
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
@@ -53,7 +54,7 @@ class _ShareSheet extends StatelessWidget {
       children: [
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
             child: LayoutBuilder(
               builder: (context, bounds) => ListenableBuilder(
                 listenable: changes,
@@ -78,11 +79,10 @@ class _ShareSheet extends StatelessWidget {
         ),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
             border: Border(top: BorderSide(color: colors.outlineVariant)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 7, 14, 20),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
             child: Column(
               spacing: 12,
               children: [
@@ -90,10 +90,13 @@ class _ShareSheet extends StatelessWidget {
                   children: [
                     const SizedBox(width: 48),
                     Expanded(
-                      child: UiText(
-                        '分享至',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleMedium,
+                      child: PopupHeading(
+                        Icons.ios_share_rounded,
+                        UiText(
+                          '分享至',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium,
+                        ),
                       ),
                     ),
                     IconButton(

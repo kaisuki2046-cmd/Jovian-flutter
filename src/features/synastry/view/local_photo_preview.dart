@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/reading_glass.dart';
 import '../../../ui/interface_language.dart';
 import '../model/local_art.dart';
@@ -38,8 +39,11 @@ class LocalPhotoPreview extends StatelessWidget {
           ),
         ),
       ),
+      const SizedBox(height: popupButtonGap),
       Wrap(
         alignment: WrapAlignment.center,
+        spacing: popupButtonGap,
+        runSpacing: popupButtonGap,
         children: [
           if (retake != null) _action('重拍', retake!),
           _action('换张照片', replace),
@@ -62,10 +66,7 @@ class DrawingProgress extends StatelessWidget {
       const SizedBox(height: 14),
       Text('正在识别主体、描边和上色…', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 6),
-      Text(
-        '照片只在本机处理。',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
+      Text('照片只在本机处理。', style: Theme.of(context).textTheme.bodySmall),
     ],
   );
 }

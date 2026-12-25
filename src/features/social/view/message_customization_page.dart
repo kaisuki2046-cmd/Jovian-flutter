@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../control/message_experience_media.dart';
@@ -59,7 +60,7 @@ class MessageCustomizationPage extends StatelessWidget {
   }
 
   void _inventory(BuildContext context) {
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -71,24 +72,39 @@ class MessageCustomizationPage extends StatelessWidget {
             return ListView(
               shrinkWrap: true,
               children: [
-                const MessageSectionHeading('我的背包'),
+                const MessageSectionHeading(
+                  '我的背包',
+                  padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+                ),
                 ListTile(
-                  leading: const JovianIcon(Icons.color_lens_outlined),
+                  leading: const PopupIcon(
+                    Icons.palette_rounded,
+                    tone: PopupTone.pink,
+                  ),
                   title: const UiText('已应用主题'),
                   subtitle: UiText(messageThemeName(appearance.theme)),
                 ),
                 ListTile(
-                  leading: const JovianIcon(Icons.chat_bubble_outline),
+                  leading: const PopupIcon(
+                    Icons.chat_bubble_rounded,
+                    tone: PopupTone.blue,
+                  ),
                   title: const UiText('已应用气泡'),
                   subtitle: UiText(bubbleName(appearance.bubble)),
                 ),
                 ListTile(
-                  leading: const JovianIcon(Icons.auto_awesome_outlined),
+                  leading: const PopupIcon(
+                    Icons.auto_awesome_rounded,
+                    tone: PopupTone.violet,
+                  ),
                   title: const UiText('当前星伴'),
                   subtitle: UiText(workspace.companion),
                 ),
                 ListTile(
-                  leading: const JovianIcon(Icons.local_activity_outlined),
+                  leading: const PopupIcon(
+                    Icons.local_activity_rounded,
+                    tone: PopupTone.gold,
+                  ),
                   title: const UiText('主题兑换券'),
                   subtitle: Text(workspace.coupons.length.toString()),
                 ),

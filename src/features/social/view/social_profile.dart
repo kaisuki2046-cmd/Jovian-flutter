@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/system_bars.dart' show jovianScrollPadding;
 import '../../../ui/jovian_icon.dart';
@@ -306,9 +307,13 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
 
   Future<void> _block() async {
     final accepted = await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
       useRootNavigator: false,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.block_rounded,
+        tone: PopupTone.red,
+        danger: true,
         title: const UiText('拉黑该用户'),
         content: const UiText('拉黑会解除双方已有的关注，并限制互相查看和关注。'),
         actions: [
@@ -333,6 +338,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   Future<void> _report() async {
     final input =
         await showDialog<({SocialReportReason reason, String detail})>(
+          barrierColor: popupBarrierColor,
           context: context,
           useRootNavigator: false,
           builder: (context) => const _ReportDialog(),
@@ -404,15 +410,29 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                         ),
                       ),
                       if (!_own)
-                        PopupMenuButton<String>(
+                        GlassMenuButton<String>(
                           enabled: !_busy,
                           icon: const JovianIcon(Icons.more_horiz_rounded),
                           tooltip: context.uiLabel('更多操作'),
                           onSelected: (action) =>
                               action == 'block' ? _block() : _report(),
                           itemBuilder: (context) => const [
-                            PopupMenuItem(value: 'block', child: UiText('拉黑')),
-                            PopupMenuItem(value: 'report', child: UiText('举报')),
+                            PopupMenuItem(
+                              value: 'block',
+                              child: PopupHeading(
+                                Icons.block_rounded,
+                                UiText('拉黑'),
+                                tone: PopupTone.red,
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'report',
+                              child: PopupHeading(
+                                Icons.flag_rounded,
+                                UiText('举报'),
+                                tone: PopupTone.gold,
+                              ),
+                            ),
                           ],
                         ),
                     ],
@@ -568,19 +588,33 @@ class _ReportDialogState extends State<_ReportDialog> {
   String _detail = '';
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => GlassAlert(
+    icon: Icons.flag_rounded,
+    tone: PopupTone.gold,
     title: const UiText('举报用户'),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           DropdownButtonFormField<SocialReportReason>(
+            itemHeight: null,
+            dropdownColor: popupPickerColor(context),
+            borderRadius: popupRadius,
+            elevation: 0,
             icon: const JovianIcon(Icons.expand_more),
             isExpanded: true,
             decoration: InputDecoration(labelText: context.uiLabel('举报原因')),
             items: [
               for (final reason in SocialReportReason.values)
-                DropdownMenuItem(value: reason, child: UiText(reason.label)),
+                DropdownMenuItem(
+                  value: reason,
+                  child: PopupHeading(
+                    Icons.flag_rounded,
+                    UiText(reason.label),
+                    tone: PopupTone
+                        .values[reason.index % PopupTone.values.length],
+                  ),
+                ),
             ],
             onChanged: (value) => setState(() => _reason = value),
           ),

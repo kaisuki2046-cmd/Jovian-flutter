@@ -14,15 +14,11 @@ import 'ritual/coin_cast_ritual.dart';
 const _lineNames = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
 
 class LiuYaoForm extends StatefulWidget {
-  const LiuYaoForm({super.key, this.active = true, this.claimCoinGuide})
-    : _daily = false;
+  const LiuYaoForm({super.key, this.active = true}) : _daily = false;
 
-  const LiuYaoForm.daily({super.key, this.claimCoinGuide})
-    : active = true,
-      _daily = true;
+  const LiuYaoForm.daily({super.key}) : active = true, _daily = true;
 
   final bool active;
-  final Future<bool> Function()? claimCoinGuide;
   final bool _daily;
 
   @override
@@ -73,7 +69,6 @@ class _LiuYaoFormState extends State<LiuYaoForm>
         child: reading == null
             ? CoinCastDialog(
                 tosses: _tosses,
-                claimCoinGuide: widget.claimCoinGuide,
                 onToss: _toss,
                 onSettled: _settle,
                 onClose: () => Navigator.of(context).pop(),
@@ -99,7 +94,6 @@ class _LiuYaoFormState extends State<LiuYaoForm>
             margin: EdgeInsets.zero,
             child: CoinCastRitual(
               tosses: _tosses,
-              claimCoinGuide: widget.claimCoinGuide,
               onToss: _toss,
               onSettled: _settle,
               active: widget.active,

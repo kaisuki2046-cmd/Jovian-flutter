@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../auth/view/account_form_style.dart';
+
 import '../../../../ui/interface_language.dart';
 
-import '../../../../ui/jovian_icon.dart';
+import '../../view/account_entry_card.dart';
+import '../../view/permission_style.dart';
 import '../../../../ui/theme.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
@@ -27,7 +30,7 @@ class PrivacyRightsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const UiText('个人信息权利')),
+    appBar: accountToolbar(context, '个人信息权利'),
     body: SafeArea(
       top: false,
       bottom: false,
@@ -127,73 +130,86 @@ class _PrivacyRightsPanelState extends State<_PrivacyRightsPanel> {
     if (mounted) setState(() => _copyNotice = message);
   }
 
-  Widget _form(String label, String submit) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: _detail,
-        enabled: !_controller.busy,
-        maxLength: privacyRequestLimit,
-        minLines: 3,
-        maxLines: 5,
-        decoration: InputDecoration(labelText: label),
-      ),
-      const Text('请勿填写密码、验证码或完整身份证号码。'),
-      const SizedBox(height: 12),
-      FilledButton(
-        onPressed: _controller.busy ? null : _submit,
-        child: Text(_controller.saving ? '正在保存…' : submit),
-      ),
-      TextButton(
-        onPressed: _controller.saving ? null : _select,
-        child: const UiText('取消'),
-      ),
-    ],
+  Widget _form(String label, String submit) => AccountFormTheme(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _detail,
+          enabled: !_controller.busy,
+          maxLength: privacyRequestLimit,
+          minLines: 3,
+          maxLines: 5,
+          decoration: InputDecoration(
+            prefixIcon: AccountField.person.leading(context),
+            labelText: label,
+          ),
+        ),
+        Text('请勿填写密码、验证码或完整身份证号码。', style: permissionHint(context)),
+        const SizedBox(height: 12),
+        FilledButton(
+          style: permissionSave,
+          onPressed: _controller.busy ? null : _submit,
+          child: Text(_controller.saving ? '正在保存…' : submit),
+        ),
+        const SizedBox(height: 6),
+        TextButton(
+          onPressed: _controller.saving ? null : _select,
+          child: const UiText('取消'),
+        ),
+      ],
+    ),
   );
 
   Widget _receipt(PrivacyReceipt receipt) {
     final theme = Theme.of(context);
     final date = receipt.createdAt.toLocal();
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '${receipt.kind.label} · ${receipt.reviewed ? '已处理' : '待处理'}',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${date.year}年${date.month}月${date.day}日',
-              style: theme.textTheme.bodySmall,
-            ),
-            if (receipt.ownerId case final id?)
-              Text('申请账户 $id', style: theme.textTheme.bodySmall),
-            if (receipt.detail.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(receipt.detail),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AccountPanel(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PermissionHeading(
+                '${receipt.kind.label} · ${receipt.reviewed ? '已处理' : '待处理'}',
+                receipt.reviewed
+                    ? Icons.check_circle_outline
+                    : Icons.schedule_outlined,
+                receipt.reviewed ? permissionMint : permissionGold,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${date.year}年${date.month}月${date.day}日',
+                style: theme.textTheme.bodySmall,
+              ),
+              if (receipt.ownerId case final id?)
+                Text('申请账户 $id', style: theme.textTheme.bodySmall),
+              if (receipt.detail.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(receipt.detail),
+              ],
+              if (receipt.conclusion case final conclusion?) ...[
+                const SizedBox(height: 8),
+                Text('处理结论', style: theme.textTheme.labelLarge),
+                Text(conclusion),
+              ],
+              if (_controller.queue && receipt.ownerId != widget.member.id) ...[
+                const SizedBox(height: 8),
+                if (_reviewing?.id == receipt.id)
+                  _form('处理说明（申请人可见）', '确认处理')
+                else
+                  TextButton(
+                    style: permissionAction(context),
+                    onPressed: _controller.busy || _reviewing != null
+                        ? null
+                        : () => _select(receipt: receipt),
+                    child: const Text('处理申请'),
+                  ),
+              ],
             ],
-            if (receipt.conclusion case final conclusion?) ...[
-              const SizedBox(height: 8),
-              Text('处理结论', style: theme.textTheme.labelLarge),
-              Text(conclusion),
-            ],
-            if (_controller.queue && receipt.ownerId != widget.member.id) ...[
-              const SizedBox(height: 8),
-              if (_reviewing?.id == receipt.id)
-                _form('处理说明（申请人可见）', '确认处理')
-              else
-                OutlinedButton(
-                  onPressed: _controller.busy || _reviewing != null
-                      ? null
-                      : () => _select(receipt: receipt),
-                  child: const Text('处理申请'),
-                ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -205,54 +221,65 @@ class _PrivacyRightsPanelState extends State<_PrivacyRightsPanel> {
     builder: (context, _) {
       final theme = Theme.of(context);
       return ListView(
-        padding: jovianScrollPadding(context, jovianPagePadding),
+        padding: jovianScrollPadding(context, permissionInsets(context)),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           if (_controller.queue)
             TextButton(
+              style: permissionAction(context),
               onPressed: _controller.busy ? null : () => _showQueue(false),
               child: const Text('返回我的申请'),
             )
           else ...[
-            Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: const JovianIcon(Icons.person_outline),
-                title: const Text('查看或更正基础资料'),
-                subtitle: const Text('昵称、简介和出生资料'),
-                trailing: const JovianIcon(Icons.chevron_right),
-                onTap: () => AccountSectionLinks.openPage(
-                  context,
-                  AccountSection.profile,
-                  () => ProfileEditorPage(
-                    account: widget.account,
-                    member: widget.member,
+            AccountEntryGroup(
+              children: [
+                AccountEntryCard(
+                  icon: Icons.person_outline,
+                  color: permissionBlue,
+                  title: '查看或更正基础资料',
+                  subtitle: '昵称、简介和出生资料',
+                  onTap: () => AccountSectionLinks.openPage(
+                    context,
+                    AccountSection.profile,
+                    () => ProfileEditorPage(
+                      account: widget.account,
+                      member: widget.member,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-            Card(
-              margin: const EdgeInsets.only(bottom: 12),
+            const SizedBox(height: 18),
+            AccountPanel(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(17),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    OutlinedButton(
+                    TextButton.icon(
+                      style: permissionAction(context),
+                      icon: const Icon(Icons.copy_outlined, size: 18),
                       onPressed: _copy,
-                      child: const Text('复制基础资料'),
+                      label: const Text('复制基础资料'),
                     ),
                     for (final kind in PrivacyRequestKind.values) ...[
                       const SizedBox(height: 6),
-                      OutlinedButton(
+                      TextButton.icon(
+                        style: permissionAction(context),
+                        icon: Icon(
+                          kind == PrivacyRequestKind.correction
+                              ? Icons.edit_outlined
+                              : Icons.description_outlined,
+                          size: 18,
+                        ),
                         onPressed: _controller.busy
                             ? null
                             : () => _select(kind: kind),
-                        child: Text(kind.label),
+                        label: Text(kind.label),
                       ),
                     ],
                     if (_applying case final kind?) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 18),
                       _form(
                         kind == PrivacyRequestKind.correction
                             ? '说明需要更正的资料'
@@ -265,24 +292,32 @@ class _PrivacyRightsPanelState extends State<_PrivacyRightsPanel> {
               ),
             ),
             if (_controller.canReview)
-              OutlinedButton(
+              TextButton(
+                style: permissionAction(context),
                 onPressed: _controller.busy ? null : () => _showQueue(true),
                 child: const Text('处理用户申请'),
               ),
           ],
-          const SizedBox(height: 12),
-          Semantics(
-            header: true,
-            child: Text(
+          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+            child: PermissionHeading(
               _controller.queue ? '待处理申请' : '我的申请',
-              style: theme.textTheme.titleMedium,
+              Icons.assignment_outlined,
+              permissionViolet,
             ),
           ),
-          const SizedBox(height: 8),
           if (_controller.loading) const LinearProgressIndicator(),
           if (_controller.receipts case final receipts?)
             if (receipts.isEmpty)
-              const Text('暂无记录。')
+              AccountPanel(
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Center(
+                    child: Text('暂无记录。', style: permissionHint(context)),
+                  ),
+                ),
+              )
             else
               for (final receipt in receipts) _receipt(receipt),
           if (_copyNotice ?? _controller.notice case final notice?)
@@ -296,10 +331,12 @@ class _PrivacyRightsPanelState extends State<_PrivacyRightsPanel> {
               ),
             ),
           if (_controller.next != null)
-            OutlinedButton(
+            TextButton(
+              style: permissionAction(context),
               onPressed: _controller.busy ? null : _controller.more,
               child: const UiText('加载更多'),
             ),
+          const SizedBox(height: 8),
           TextButton(
             onPressed: _controller.busy ? null : _controller.refresh,
             child: const Text('刷新'),

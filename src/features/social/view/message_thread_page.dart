@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../shared/http/json_client.dart';
 import '../../../ui/chat_time_label.dart';
 import '../../../ui/interface_language.dart';
@@ -248,7 +249,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
   Future<void> _members() {
     final people = _controller.conversationMembers(_id);
     if (_isGroup) setState(() => _groupMembers = people);
-    return showModalBottomSheet<void>(
+    return showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -257,14 +258,22 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
         builder: (context, snapshot) => SafeArea(
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             children: [
-              UiText('会话成员', style: Theme.of(context).textTheme.titleLarge),
+              PopupHeading(
+                Icons.groups_rounded,
+                UiText('会话成员', style: Theme.of(context).textTheme.titleLarge),
+                tone: PopupTone.blue,
+              ),
               if (snapshot.hasError)
                 MessageStatus(describeSocialError(snapshot.error!, '暂时无法查看成员。'))
               else if (snapshot.data case final members?)
                 for (final member in members)
                   ListTile(
+                    leading: const PopupIcon(
+                      Icons.person_rounded,
+                      tone: PopupTone.mint,
+                    ),
                     contentPadding: EdgeInsets.zero,
                     title: Text(member.name ?? context.uiLabel('木星环用户')),
                     trailing: member.id == _controller.memberId
@@ -291,30 +300,35 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
     final isSaved = workspace
         .groupMessageIds(_id, GroupMessageMark.saved)
         .contains(message.id);
-    final action = await showModalBottomSheet<_BubbleAction>(
+    final action = await showGlassSheet<_BubbleAction>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: ListView(
+          shrinkWrap: true,
           children: [
             ListTile(
-              leading: const JovianIcon(Icons.reply_rounded),
+              leading: const PopupIcon(
+                Icons.reply_rounded,
+                tone: PopupTone.blue,
+              ),
               title: const UiText('引用回复'),
               onTap: () => Navigator.pop(context, _BubbleAction.reply),
             ),
             if (_isGroup) ...[
               ListTile(
-                leading: JovianIcon(
+                leading: PopupIcon(
                   isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  tone: PopupTone.violet,
                 ),
                 title: UiText(isPinned ? '取消置顶消息' : '置顶消息'),
                 onTap: () => Navigator.pop(context, _BubbleAction.pin),
               ),
               ListTile(
-                leading: JovianIcon(
+                leading: PopupIcon(
                   isSaved ? Icons.bookmark : Icons.bookmark_border,
+                  tone: PopupTone.gold,
                 ),
                 title: UiText(isSaved ? '取消收藏消息' : '收藏消息'),
                 onTap: () => Navigator.pop(context, _BubbleAction.save),
@@ -322,7 +336,10 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
             ],
             if (message.body.isNotEmpty)
               ListTile(
-                leading: const JovianIcon(Icons.copy_outlined),
+                leading: const PopupIcon(
+                  Icons.copy_rounded,
+                  tone: PopupTone.mint,
+                ),
                 title: const UiText('复制文字'),
                 onTap: () => Navigator.pop(context, _BubbleAction.copy),
               ),
@@ -367,6 +384,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
     }
     unawaited(
       showDialog<void>(
+        barrierColor: popupBarrierColor,
         context: context,
         useRootNavigator: false,
         builder: (_) => MessageAttachmentView(
@@ -522,7 +540,7 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
               ),
             )
           else
-            PopupMenuButton<_ThreadAction>(
+            GlassMenuButton<_ThreadAction>(
               tooltip: context.uiLabel('会话设置'),
               icon: JovianIcon(Icons.more_horiz_rounded, size: layout.px(34)),
               onSelected: (action) => switch (action) {
@@ -540,24 +558,44 @@ class _MessageThreadPageState extends State<MessageThreadPage> {
                 PopupMenuItem(
                   value: _ThreadAction.pin,
                   enabled: !_accessLost && !_pinning,
-                  child: UiText(_pinned ? '取消置顶' : '置顶会话'),
+                  child: PopupHeading(
+                    Icons.push_pin_rounded,
+                    UiText(_pinned ? '取消置顶' : '置顶会话'),
+                    tone: PopupTone.blue,
+                  ),
                 ),
                 const PopupMenuItem(
                   value: _ThreadAction.appearance,
-                  child: UiText('聊天装扮'),
+                  child: PopupHeading(
+                    Icons.palette_rounded,
+                    UiText('聊天装扮'),
+                    tone: PopupTone.pink,
+                  ),
                 ),
                 const PopupMenuItem(
                   value: _ThreadAction.companion,
-                  child: UiText('星伴关系'),
+                  child: PopupHeading(
+                    Icons.auto_awesome_rounded,
+                    UiText('星伴关系'),
+                    tone: PopupTone.gold,
+                  ),
                 ),
                 PopupMenuItem(
                   value: _ThreadAction.members,
                   enabled: !_accessLost,
-                  child: const UiText('会话成员'),
+                  child: const PopupHeading(
+                    Icons.group_rounded,
+                    UiText('会话成员'),
+                    tone: PopupTone.mint,
+                  ),
                 ),
                 const PopupMenuItem(
                   value: _ThreadAction.refresh,
-                  child: UiText('刷新聊天'),
+                  child: PopupHeading(
+                    Icons.refresh_rounded,
+                    UiText('刷新聊天'),
+                    tone: PopupTone.blue,
+                  ),
                 ),
               ],
             ),

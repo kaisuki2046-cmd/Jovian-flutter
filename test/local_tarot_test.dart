@@ -74,6 +74,15 @@ void main() {
       final search = find.byWidgetPredicate(
         (w) => w is TextField && w.decoration?.labelText == '搜索对话',
       );
+      final castDate = original.reading.snapshot.chart!.castStartedAt.toLocal();
+      final prefix = '${castDate.month}.${castDate.day}塔罗';
+      expect(
+        entry.title,
+        '$prefix · ${cards.map((card) => card.face.card.name).join('、')}',
+      );
+      await tester.enterText(search, prefix);
+      await tester.pumpAndSettle();
+      expect(find.text(entry.title), findsOneWidget);
       await tester.enterText(search, cards.first.face.card.name);
       await tester.pumpAndSettle();
       await tester.tap(find.text(entry.title));

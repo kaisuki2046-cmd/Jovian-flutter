@@ -3,13 +3,16 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
+import '../../../../ui/minimal_form.dart';
 import '../../../../ui/theme.dart';
 import '../../auth/control/account_controller.dart';
 import '../../auth/model/session.dart';
 import '../../reading-profile/control/reading_profile_controller.dart';
 import '../../reading-profile/view/reading_profile_panel.dart';
 import '../../view/account_entry_card.dart';
+import '../../view/permission_style.dart';
 import '../../view/account_section_links.dart';
 
 class ProfileEditorPage extends StatefulWidget {
@@ -151,8 +154,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     FocusManager.instance.primaryFocus?.unfocus();
     final dialogNavigator = Navigator.of(context, rootNavigator: true);
     final route = DialogRoute<_LeaveChoice>(
+      barrierColor: popupBarrierColor,
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.edit_note_rounded,
+        tone: PopupTone.violet,
         title: const UiText('尚未保存修改'),
         actions: [
           TextButton(
@@ -190,6 +196,53 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     return true;
   }
 
+  Widget _visibility(BuildContext context) {
+    Widget tile(
+      String title,
+      IconData icon,
+      Color color,
+      bool value,
+      ValueChanged<bool> change,
+    ) {
+      final onChanged = _busy ? null : change;
+      return widget.privacy
+          ? PermissionSwitch(
+              icon: icon,
+              color: color,
+              title: UiText(title),
+              value: value,
+              onChanged: onChanged,
+            )
+          : SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: UiText(title),
+              value: value,
+              onChanged: onChanged,
+            );
+    }
+
+    final children = [
+      tile(
+        '公开昵称',
+        Icons.person_outline,
+        permissionBlue,
+        _namePublic,
+        (value) => setState(() => _namePublic = value),
+      ),
+      if (!widget.privacy) const FormRule(),
+      tile(
+        '公开个人简介',
+        Icons.notes_rounded,
+        permissionMint,
+        _bioPublic,
+        (value) => setState(() => _bioPublic = value),
+      ),
+    ];
+    return widget.privacy
+        ? AccountEntryGroup(children: children)
+        : Column(children: children);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _changes,
@@ -199,6 +252,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         if (!didPop) unawaited(_confirmLeave());
       },
       child: Scaffold(
+        backgroundColor: widget.privacy ? null : formBackground(context),
         appBar: accountToolbar(context, widget.privacy ? '隐私设置' : '基础个人资料'),
         body: SafeArea(
           top: false,
@@ -216,8 +270,8 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         padding: jovianScrollPadding(
                           context,
                           widget.privacy
-                              ? const EdgeInsets.all(16)
-                              : jovianPagePadding,
+                              ? permissionInsets(context)
+                              : const EdgeInsets.fromLTRB(24, 12, 24, 24),
                         ),
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
@@ -230,9 +284,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                               maxLength: 40,
                               maxLengthEnforcement:
                                   MaxLengthEnforcement.enforced,
-                              decoration: const InputDecoration(
-                                labelText: '昵称',
-                              ),
+                              decoration: formInput(context, '昵称'),
                             ),
                             const SizedBox(height: 8),
                             TextField(
@@ -243,42 +295,18 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                               maxLines: 5,
                               maxLengthEnforcement:
                                   MaxLengthEnforcement.enforced,
-                              decoration: const InputDecoration(
-                                labelText: '个人简介',
-                              ),
+                              decoration: formInput(context, '个人简介'),
                             ),
                           ],
-                          AccountPanel(
-                            child: Column(
-                              children: [
-                                SwitchListTile(
-                                  title: const UiText('公开昵称'),
-                                  value: _namePublic,
-                                  onChanged: _busy
-                                      ? null
-                                      : (value) =>
-                                            setState(() => _namePublic = value),
-                                ),
-                                const Divider(
-                                  height: 1,
-                                  indent: 16,
-                                  endIndent: 16,
-                                ),
-                                SwitchListTile(
-                                  title: const UiText('公开个人简介'),
-                                  value: _bioPublic,
-                                  onChanged: _busy
-                                      ? null
-                                      : (value) =>
-                                            setState(() => _bioPublic = value),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 16),
+                          _visibility(context),
+                          if (!widget.privacy) const FormRule(),
+                          SizedBox(height: widget.privacy ? 12 : 20),
                           if (_feedback case final message?)
                             Semantics(liveRegion: true, child: UiText(message)),
                           FilledButton(
+                            style: widget.privacy
+                                ? permissionSave
+                                : formActionStyle(context),
                             onPressed: _busy ? null : _save,
                             child: UiText(
                               _saving
@@ -288,7 +316,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                   : '保存资料',
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: widget.privacy ? 24 : 32),
                           ReadingProfilePanel(
                             profile: _reading,
                             privacy: widget.privacy,

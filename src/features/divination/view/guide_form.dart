@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/reading_glass.dart';
 
 import '../../../ui/jovian_icon.dart';
@@ -375,7 +376,6 @@ class _GuideFormState extends State<GuideForm>
     _presentRitual(
       (route, navigator) => GuideRitualDialog(
         presentation: presentation,
-        claimCoinGuide: online.claimCoinGuide,
         changes: _ritualChanges,
         snapshot: () => mounted ? _snapshot : null,
         preparedTarot: () => mounted ? online.preparedTarotSlots : null,
@@ -679,7 +679,8 @@ class _GuideFormState extends State<GuideForm>
     String? detail,
   }) {
     _showHistoryDialog(
-      (context) => AlertDialog(
+      (context) => GlassAlert(
+        icon: Icons.forum_rounded,
         title: question.isEmpty ? const UiText('会话历史') : Text(question),
         content: detail == null || detail.isEmpty
             ? const UiText('这条记录没有可查看的报告。')
@@ -690,7 +691,7 @@ class _GuideFormState extends State<GuideForm>
             onPressed: () => Navigator.of(context).pop(),
             child: const UiText('关闭'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               final route = _historyPreviewRoute;
               if (route == null || !route.isCurrent) return;
@@ -715,7 +716,7 @@ class _GuideFormState extends State<GuideForm>
 
   void _openLegacyArchive(LegacyGuideConversation conversation) {
     _showHistoryDialog(
-      (context) => Dialog(
+      (context) => GlassDialog(
         insetPadding: const EdgeInsets.all(10),
         constraints: const BoxConstraints(maxWidth: 620, maxHeight: 900),
         child: LegacyReadingArchiveView(
@@ -744,7 +745,11 @@ class _GuideFormState extends State<GuideForm>
     }
     FocusManager.instance.primaryFocus?.unfocus();
     final navigator = Navigator.of(context, rootNavigator: true);
-    final route = DialogRoute<void>(context: context, builder: builder);
+    final route = DialogRoute<void>(
+      context: context,
+      barrierColor: popupBarrierColor,
+      builder: builder,
+    );
     _historyPreviewRoute = route;
     unawaited(
       navigator.push(route).then((_) async {
@@ -1057,9 +1062,7 @@ class _GuideFormState extends State<GuideForm>
                     context: context,
                     barrierDismissible: false,
                     useSafeArea: false,
-                    builder: (_) => LiuYaoForm.daily(
-                      claimCoinGuide: online?.claimCoinGuide,
-                    ),
+                    builder: (_) => const LiuYaoForm.daily(),
                   );
                 },
               ),

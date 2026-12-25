@@ -1,7 +1,9 @@
 import 'package:jovian_destiny/jovian_destiny.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
+import '../../../ui/minimal_form.dart';
 import '../model/birth_profile_draft.dart';
 import 'birth_display_labels.dart';
 import 'birth_place_picker.dart';
@@ -14,17 +16,23 @@ class BirthProfileEditor extends StatefulWidget {
     required this.submitLabel,
     required this.onSubmit,
     this.busy = false,
+    this.showTimeHint = false,
+    this.minimumHeight = 0,
     this.requireKnownTime = false,
     this.initialDraft = const BirthProfileDraft(),
     this.countryCode,
     this.timePicker,
     this.timeLabel,
+    this.dialogBuilder,
   });
 
   final Future<List<BirthPlace>> Function() loadPlaces;
   final String submitLabel;
+  final Widget Function(Widget fields, Widget submit)? dialogBuilder;
   final ValueChanged<BirthProfile> onSubmit;
   final bool busy;
+  final bool showTimeHint;
+  final double minimumHeight;
   final bool requireKnownTime;
   final BirthProfileDraft initialDraft;
   final String? countryCode;
@@ -52,85 +60,117 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
+    final dialog = widget.dialogBuilder;
+    final genders = [
+      for (final (gender, label) in const [
+        (BirthGender.female, '女'),
+        (BirthGender.male, '男'),
+      ])
+        (
+          label: context.uiLabel(label),
+          selected: _gender == gender,
+          onTap: widget.busy ? null : () => _update(() => _gender = gender),
+        ),
+    ];
+    final fields = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
       children: [
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
+        _choice(
+          icon: Icons.calendar_today_rounded,
+          tone: PopupTone.blue,
+          label: '出生日期',
+          action: '选择出生日期',
+          value: _date == null ? null : _dateLabel(context, _date!),
+          hint: '选择出生年月日',
+          pick: _pickDate,
+        ),
+        _choice(
+          icon: Icons.schedule_rounded,
+          tone: PopupTone.violet,
+          label: '出生时间',
+          action: '选择出生时间',
+          value: _time == null
+              ? null
+              : (widget.timeLabel ?? birthTimeLabel)(context, _time!),
+          hint: '选择出生时间',
+          pick: _pickTime,
+        ),
+        FutureBuilder<List<BirthPlace>>(
+          future: _places,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return TextButton(
+                onPressed: () => setState(() => _places = widget.loadPlaces()),
+                child: const UiText('出生地目录加载失败，点击重试'),
+              );
+            }
+            final places = snapshot.data;
+            return _choice(
+              icon: Icons.location_on_rounded,
+              tone: PopupTone.mint,
+              label: '出生地点',
+              action: '选择出生地点',
+              value: _place?.name,
+              hint: '选择出生城市',
+              pick: places == null ? null : () => _pickPlace(places),
+            );
+          },
+        ),
+
+        if (dialog == null)
+          FormSegments(label: context.uiLabel('性别'), children: genders)
+        else
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface.withValues(alpha: .5),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Row(
               children: [
-                _field(
-                  '出生日期',
-                  _choice(
-                    action: '选择出生日期',
-                    value: _date == null ? null : _dateLabel(context, _date!),
-                    hint: '选择出生年月日',
-                    pick: _pickDate,
-                  ),
+                const PopupIcon(
+                  Icons.person_rounded,
+                  tone: PopupTone.pink,
+                  size: 28,
                 ),
-                _field(
-                  '出生时间',
-                  _choice(
-                    action: '选择出生时间',
-                    value: _time == null
-                        ? null
-                        : (widget.timeLabel ?? birthTimeLabel)(context, _time!),
-                    hint: '选择出生时间',
-                    pick: _pickTime,
-                  ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: UiText('性别', style: theme.textTheme.bodyMedium),
                 ),
-                _field(
-                  '出生地点',
-                  FutureBuilder<List<BirthPlace>>(
-                    future: _places,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return TextButton(
-                          onPressed: () =>
-                              setState(() => _places = widget.loadPlaces()),
-                          child: const UiText('出生地目录加载失败，点击重试'),
-                        );
-                      }
-                      final places = snapshot.data;
-                      return _choice(
-                        action: '选择出生地点',
-                        value: _place?.name,
-                        hint: '选择出生城市',
-                        pick: places == null ? null : () => _pickPlace(places),
-                      );
-                    },
-                  ),
-                ),
-                _field(
-                  '性别',
-                  Row(
-                    spacing: 8,
-                    children: [
-                      for (final (gender, label) in const [
-                        (BirthGender.female, '女'),
-                        (BirthGender.male, '男'),
-                      ])
-                        Expanded(
-                          child: ChoiceChip(
-                            label: UiText(label),
-                            selected: _gender == gender,
-                            onSelected: widget.busy
-                                ? null
-                                : (_) => _update(() => _gender = gender),
+                for (final option in genders)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 5),
+                      child: ChoiceChip(
+                        selected: option.selected,
+                        onSelected: option.onTap == null
+                            ? null
+                            : (_) => option.onTap!(),
+                        label: Center(
+                          child: Text(
+                            option.label,
+                            textAlign: TextAlign.center,
                           ),
                         ),
-                    ],
+                        showCheckmark: false,
+                        shape: const StadiumBorder(),
+                        side: BorderSide.none,
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
-        ),
+        if (widget.showTimeHint)
+          Padding(
+            padding: EdgeInsets.only(top: dialog == null ? 16 : 8),
+            child: UiText('请按出生地的当地时间填写', style: formNoteStyle(context)),
+          ),
+        if (dialog == null) const SizedBox(height: 22),
         if (_error case final error?)
           Semantics(
             liveRegion: true,
@@ -139,24 +179,28 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        FilledButton(
-          onPressed: widget.busy ? null : _submit,
-          child: UiText(widget.submitLabel),
-        ),
       ],
+    );
+    final submit = FilledButton(
+      style: dialog == null ? formActionStyle(context) : null,
+      onPressed: widget.busy ? null : _submit,
+      child: UiText(widget.submitLabel),
+    );
+    if (dialog != null) return dialog(fields, submit);
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: widget.minimumHeight),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [fields, submit],
+      ),
     );
   }
 
-  Widget _field(String label, Widget child) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 6,
-    children: [
-      UiText(label, style: Theme.of(context).textTheme.labelLarge),
-      child,
-    ],
-  );
-
   Widget _choice({
+    required IconData icon,
+    required PopupTone tone,
+    required String label,
     required String action,
     required String hint,
     required String? value,
@@ -166,21 +210,66 @@ class _BirthProfileEditorState extends State<BirthProfileEditor> {
     excludeFromSemantics: true,
     child: Semantics(
       label: context.uiLabel(action),
-      child: OutlinedButton(
-        key: ValueKey(action),
-        onPressed: widget.busy ? null : pick,
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          alignment: AlignmentDirectional.centerStart,
-        ),
-        child: Row(
-          spacing: 4,
-          children: [
-            Expanded(child: Text(value ?? context.uiLabel(hint))),
-            const Icon(Icons.chevron_right, size: 18),
-          ],
-        ),
-      ),
+      child: widget.dialogBuilder != null
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: OutlinedButton(
+                key: ValueKey(action),
+                onPressed: widget.busy ? null : pick,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  minimumSize: const Size(48, 54),
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.surface.withValues(alpha: .5),
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    PopupIcon(icon, tone: tone, size: 28),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          UiText(
+                            label,
+                            style: formNoteStyle(
+                              context,
+                            ).copyWith(fontSize: 12),
+                          ),
+                          Text(
+                            value ?? context.uiLabel(hint),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 19,
+                      color: formNoteStyle(context).color,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : FormChoiceRow(
+              buttonKey: ValueKey(action),
+              label: context.uiLabel(label),
+              hint: context.uiLabel(hint),
+              value: value,
+              onPressed: widget.busy ? null : pick,
+            ),
     ),
   );
 

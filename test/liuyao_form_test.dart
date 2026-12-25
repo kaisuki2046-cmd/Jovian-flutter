@@ -49,8 +49,8 @@ void main() {
     await tester.ensureVisible(restart);
     await tester.tap(restart);
     await tester.pumpAndSettle();
-    expect(find.text('投掷第 1 次'), findsOneWidget);
-    expect(find.byKey(const ValueKey('coin-ritual-gesture')), findsNothing);
+    expect(find.text('一掷一爻，六次成卦'), findsOneWidget);
+    expect(find.byKey(const ValueKey('coin-ritual-gesture')), findsOneWidget);
     expect(find.text('六爻结果'), findsNothing);
     expect(toss, findsOneWidget);
     expect(tester.takeException(), isNull);

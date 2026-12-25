@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:jovian_fortune/jovian_fortune.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_theme.dart';
@@ -87,6 +88,16 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
     final reference = DateTime.tryParse(widget.reference.date);
     final input = DateTime.tryParse(_date.text.trim()) ?? reference ?? first;
     final date = await showDatePicker(
+      barrierColor: popupBarrierColor,
+      builder: glassPicker,
+      switchToInputEntryModeIcon: const Icon(
+        Icons.edit_rounded,
+        color: Color(0xff8970c8),
+      ),
+      switchToCalendarEntryModeIcon: const Icon(
+        Icons.calendar_month_rounded,
+        color: Color(0xff4979d7),
+      ),
       context: context,
       initialDate: input.isBefore(first)
           ? first
@@ -108,6 +119,7 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
   Future<void> _pickTime() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final time = await showTimePicker(
+      barrierColor: popupBarrierColor,
       context: context,
       initialTime:
           _timeOfDay(_time.text.trim()) ??
@@ -118,7 +130,7 @@ class _FortuneCalendarPageState extends State<FortuneCalendarPage> {
       confirmText: context.uiLabel('确定'),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
+        child: glassPicker(context, child),
       ),
     );
     if (time == null || !mounted) return;

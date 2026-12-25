@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interface_language.dart';
 
 import '../../auth/control/account_controller.dart';
@@ -107,6 +108,7 @@ class _AppUpdateHostState extends State<AppUpdateHost>
       return;
     }
     await showDialog<void>(
+      barrierColor: popupBarrierColor,
       context: context,
       builder: (_) => _UpdateDialog(release: offer, updates: updates),
     );
@@ -162,7 +164,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => GlassAlert(
+    icon: Icons.system_update_rounded,
     title: const UiText('发现新版'),
     scrollable: true,
     content: Column(

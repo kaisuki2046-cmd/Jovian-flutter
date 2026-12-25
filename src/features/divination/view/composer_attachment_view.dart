@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 
@@ -110,6 +111,7 @@ class _ComposerAttachmentTileState extends State<ComposerAttachmentTile> {
     final image = attachment.kind == ComposerAttachmentKind.image;
     Future<Uint8List>? picture;
     final route = DialogRoute<void>(
+      barrierColor: popupBarrierColor,
       context: context,
       builder: (_) => _AttachmentDialog(
         attachment: attachment,
@@ -242,12 +244,16 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
     final attachment = widget.attachment;
     final size = attachment.size;
     final picture = widget.picture;
-    return AlertDialog(
+    return GlassAlert(
+      icon: Icons.attach_file_rounded,
+      tone: PopupTone.violet,
+      wide: true,
       title: Text(
         attachment.name,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
+      scrollable: true,
       content: picture != null
           ? SizedBox(
               width: 480,

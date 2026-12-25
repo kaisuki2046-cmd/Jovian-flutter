@@ -22,6 +22,7 @@ const _trayPadding = 5.0;
 const _verticalMargin = 12.0;
 const _bottomMargin = 4.0;
 const _rowHeight = 56.0;
+const _inlineRowHeight = 48.0;
 const _trayHeight = _rowHeight + 2 * _trayPadding;
 const _minSlotWidth = 48.0;
 const _lensAspectRatio = 1.36;
@@ -415,7 +416,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                 borderRadius: _capsule,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 4,
+                  spacing: 2,
                   children: [
                     SizedBox.square(key: _anchors[i], dimension: 24),
                     Text(
@@ -477,6 +478,8 @@ class _JovianTabDockState extends State<JovianTabDock>
     final tint = widget.lensColor ?? appearance.fillFor(brightness);
     final reduced = _reducedMotion;
     final length = widget.destinations.length;
+    final rowHeight = widget.inline ? _inlineRowHeight : _rowHeight;
+    final trayHeight = widget.inline ? rowHeight + 8 : _trayHeight;
     final dock = _trayFrame(
       context,
       child: LayoutBuilder(
@@ -488,11 +491,11 @@ class _JovianTabDockState extends State<JovianTabDock>
           final slotWidth = (dockWidth - 2 * _trayPadding) / length;
           final baseWidth = (slotWidth - 8).clamp(
             1.0,
-            _rowHeight * _lensAspectRatio,
+            rowHeight * _lensAspectRatio,
           );
           final resting = Size(
             baseWidth,
-            (baseWidth / _lensAspectRatio).clamp(22.0, _rowHeight),
+            (baseWidth / _lensAspectRatio).clamp(22.0, rowHeight),
           );
           double slotCenter(num index) =>
               _trayPadding + (index + .5) * slotWidth;
@@ -501,7 +504,7 @@ class _JovianTabDockState extends State<JovianTabDock>
           double pageAt(double x) =>
               ((x - _trayPadding) / slotWidth - .5).clamp(0.0, length - 1.0);
           return SizedBox(
-            height: _trayHeight,
+            height: trayHeight,
             child: Align(
               alignment: Alignment.bottomCenter,
               child: Listener(
@@ -512,18 +515,21 @@ class _JovianTabDockState extends State<JovianTabDock>
                 onPointerCancel: (event) => _end(event, slotAt),
                 child: SizedBox(
                   width: dockWidth,
-                  height: _trayHeight,
+                  height: trayHeight,
                   child: AnimatedBuilder(
                     animation: Listenable.merge([_contact, widget.bodyPage]),
                     child: Positioned.fill(
                       child: Padding(
-                        padding: const EdgeInsets.all(_trayPadding),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: _trayPadding,
+                          vertical: (trayHeight - rowHeight) / 2,
+                        ),
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: _maxLabelScale(context, slotWidth),
                           child: widget.inline
                               ? _inlineTabs(context)
                               : NavigationBar(
-                                  height: _rowHeight,
+                                  height: rowHeight,
                                   backgroundColor: Colors.transparent,
                                   surfaceTintColor: Colors.transparent,
                                   indicatorColor: Colors.transparent,
@@ -577,7 +583,7 @@ class _JovianTabDockState extends State<JovianTabDock>
                         builder: (context, pose, navigation) {
                           final outline = tabLensOutline(
                             pose: pose,
-                            tray: Size(dockWidth, _trayHeight),
+                            tray: Size(dockWidth, trayHeight),
                             resting: resting,
                           );
                           final inTransit =

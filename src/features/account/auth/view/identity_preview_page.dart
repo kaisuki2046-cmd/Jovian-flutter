@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account_form_style.dart';
+
 import '../../../../ui/interface_language.dart';
 
 import '../../model/account_section.dart';
@@ -122,7 +124,7 @@ class _IdentityPreviewPageState extends State<IdentityPreviewPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AccountFormScaffold(
     appBar: accountToolbar(context, '实名认证'),
     body: SafeArea(
       top: false,
@@ -145,44 +147,61 @@ class _IdentityPreviewPageState extends State<IdentityPreviewPage> {
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      Text(
-                        '请输入真实姓名及身份证号码',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        '内测预览，输入内容仅用于本页提交流程。',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _name,
-                        enabled: !_busy,
-                        maxLength: 80,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        onChanged: (_) => setState(() => _feedback = null),
-                        decoration: const InputDecoration(
-                          labelText: '真实姓名',
-                          counterText: '',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _number,
-                        enabled: !_busy,
-                        maxLength: 18,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textCapitalization: TextCapitalization.characters,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9Xx]')),
-                        ],
-                        onChanged: (_) => setState(() => _feedback = null),
-                        decoration: const InputDecoration(
-                          labelText: '身份证号码',
-                          hintText: '18 位，末位可为 X',
-                          counterText: '',
+                      AccountFormCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '请输入真实姓名及身份证号码',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              '内测预览，输入内容仅用于本页提交流程。',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: _name,
+                              enabled: !_busy,
+                              maxLength: 80,
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              onChanged: (_) =>
+                                  setState(() => _feedback = null),
+                              decoration: InputDecoration(
+                                prefixIcon: AccountField.person.leading(
+                                  context,
+                                ),
+                                labelText: '真实姓名',
+                                counterText: '',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _number,
+                              enabled: !_busy,
+                              maxLength: 18,
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              textCapitalization: TextCapitalization.characters,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9Xx]'),
+                                ),
+                              ],
+                              onChanged: (_) =>
+                                  setState(() => _feedback = null),
+                              decoration: InputDecoration(
+                                prefixIcon: AccountField.identity.leading(
+                                  context,
+                                ),
+                                labelText: '身份证号码',
+                                hintText: '18 位，末位可为 X',
+                                counterText: '',
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],

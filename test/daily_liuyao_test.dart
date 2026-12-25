@@ -60,6 +60,12 @@ void main() {
       await tester.pump(coinTossDuration * .55);
       await tester.pump();
     }
+    // A moving sixth line finishes its brush stroke after the coins land.
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 50),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
     expect(find.text('卦象解读'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -98,11 +104,13 @@ void main() {
       find.descendant(of: surface, matching: find.byType(Divider)),
       findsNothing,
     );
+    final guide = find.byKey(const ValueKey('coin-ritual-gesture'));
     final tosses = <List<int>>[];
     for (var count = 0; count < 6; count++) {
       expect(result, findsNothing);
       final stage = tester.widget<CoinCastRitual>(find.byType(CoinCastRitual));
       expect(stage.tosses, hasLength(count));
+      expect(guide, count == 0 ? findsOneWidget : findsNothing);
       await tester.tap(toss);
       await tester.pump();
       tosses.add(stage.tosses.last);
@@ -153,6 +161,7 @@ void main() {
       tester.widget<CoinCastRitual>(find.byType(CoinCastRitual)).tosses,
       isEmpty,
     );
+    expect(guide, findsOneWidget);
     expect(service.calls, isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

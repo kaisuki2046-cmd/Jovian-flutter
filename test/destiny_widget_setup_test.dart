@@ -143,6 +143,7 @@ void main() {
     ) async {
       var calls = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'status') return 'ready';
         expect(call.method, 'requestPin');
         calls++;
         return supported;
@@ -161,12 +162,50 @@ void main() {
       }
       expect(find.text('添加步骤'), findsOneWidget);
       expect(find.textContaining('桌面插件'), findsOneWidget);
+      await tester.ensureVisible(primary);
       await tester.tap(primary);
       await tester.pumpAndSettle();
       expect(face, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('missing provider can be checked again from the manual guide', (
+    tester,
+  ) async {
+    var status = 'missing';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'status');
+      return status;
+    });
+    await openPreview(tester, scale: 1.2);
+    expect(find.textContaining('系统暂未列出'), findsOneWidget);
+    final manual = find.text('找不到小组件？查看添加步骤');
+    await tester.ensureVisible(manual);
+    await tester.tap(manual);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2×2'), findsOneWidget);
+    status = 'added';
+    final check = find.text('重新检查');
+    await tester.ensureVisible(check);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已检测到桌面便签'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('manual-only launcher does not attempt pinning', (tester) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'status');
+      return 'manual';
+    });
+    await openPreview(tester);
+    await tester.ensureVisible(primary);
+    await tester.tap(primary);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('安卓小部件'), findsNWidgets(2));
+    expect(find.textContaining('请从桌面'), findsOneWidget);
+  });
 
   testWidgets('iPhone setup uses the widget gallery even with large text', (
     tester,

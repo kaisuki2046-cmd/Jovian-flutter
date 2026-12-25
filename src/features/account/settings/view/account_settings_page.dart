@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/glass_popup.dart';
 import '../../../../ui/interpretation_notice.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/system_bars.dart' show jovianScrollPadding;
@@ -12,6 +13,7 @@ import '../../model/account_section.dart';
 import '../../profile/view/profile_editor_page.dart';
 import '../../profile/view/profile_preview_page.dart';
 import '../../view/account_entry_card.dart';
+import '../../view/permission_style.dart';
 import '../../view/account_section_links.dart';
 import '../control/app_update_controller.dart';
 import 'account_permissions.dart';
@@ -68,8 +70,11 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     if (session == null || account.busy) return;
     final guest = session.kind == AccountKind.guest;
     final accepted = await showDialog<bool>(
+      barrierColor: popupBarrierColor,
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
+        icon: Icons.logout_rounded,
+        tone: PopupTone.pink,
         title: UiText(guest ? '结束游客体验' : '退出登录'),
         content: UiText(
           guest ? '结束后将无法访问本次游客会话中的档案和报告。' : '退出后，可重新登录查看已保存的档案和报告。',
@@ -311,19 +316,15 @@ class AccountPrivacyPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
         ],
         if (account.session == null || account.sessionChanging)
           const UiText('登录或进入游客体验后可查看和管理授权。')
         else if (account.catalog != null && account.agreementState != null)
-          AccountPanel(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: AccountPermissions(account: account),
-            ),
-          )
+          AccountPermissions(account: account)
         else if (!account.busy)
           TextButton(
+            style: permissionAction(context),
             onPressed: account.initialize,
             child: const UiText('重新加载授权状态'),
           ),
@@ -334,7 +335,7 @@ class AccountPrivacyPage extends StatelessWidget {
           account: account,
           member: member,
           privacy: true,
-          intro: [...entries, const SizedBox(height: 12)],
+          intro: [...entries, const SizedBox(height: 18)],
           status: status,
         );
       }
@@ -353,7 +354,7 @@ class AccountPrivacyPage extends StatelessWidget {
                 child: ListView(
                   padding: jovianScrollPadding(
                     context,
-                    const EdgeInsets.all(16),
+                    permissionInsets(context),
                   ),
                   children: entries,
                 ),

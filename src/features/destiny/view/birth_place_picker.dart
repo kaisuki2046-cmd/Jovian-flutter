@@ -1,6 +1,7 @@
 import 'package:jovian_destiny/jovian_destiny.dart' show BirthPlace;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 
 Future<BirthPlace?> pickBirthPlace(
@@ -18,6 +19,7 @@ Future<BirthPlace?> pickBirthPlace(
       )
       .toList();
   return showDialog<BirthPlace>(
+    barrierColor: popupBarrierColor,
     context: context,
     builder: (_) => _BirthPlacePicker(
       title: title,
@@ -144,7 +146,8 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
           ];
     final actions = Wrap(
       alignment: WrapAlignment.end,
-      spacing: 8,
+      spacing: popupButtonGap,
+      runSpacing: popupButtonGap,
       children: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -163,7 +166,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && canBrowseBack) _browse(null);
       },
-      child: Dialog(
+      child: GlassDialog(
         alignment: Alignment.bottomCenter,
         insetPadding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
         child: ConstrainedBox(
@@ -171,7 +174,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
           child: SizedBox(
             height: 480,
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final rowHeight = MediaQuery.textScalerOf(
@@ -179,7 +182,7 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                   ).scale(kMinInteractiveDimension);
                   final pinActions =
                       constraints.maxHeight >=
-                      rowHeight + kMinInteractiveDimension;
+                      rowHeight + kMinInteractiveDimension + popupButtonGap;
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -191,21 +194,30 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                           children: [
                             Semantics(
                               header: true,
-                              child: UiText(
-                                widget.title,
-                                style: Theme.of(context).textTheme.titleMedium,
+                              child: PopupHeading(
+                                Icons.location_on_rounded,
+                                UiText(
+                                  widget.title,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                                tone: PopupTone.mint,
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 12),
                             TextField(
                               decoration: InputDecoration(
                                 labelText: context.uiLabel('搜索城市'),
-                                prefixIcon: const Icon(Icons.search),
+                                prefixIcon: const Icon(
+                                  Icons.search,
+                                  color: Color(0xff4979d7),
+                                ),
                               ),
                               onChanged: (value) =>
                                   setState(() => _query = value),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: popupButtonGap),
                             if (canBrowseBack)
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
@@ -215,6 +227,8 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                                   onPressed: () => _browse(null),
                                 ),
                               ),
+                            if (canBrowseBack)
+                              const SizedBox(height: popupButtonGap),
                             if (!searching) UiText(_labels[depth]),
                             if (list.isEmpty)
                               const Padding(
@@ -225,11 +239,17 @@ class _BirthPlacePickerState extends State<_BirthPlacePicker> {
                               ...list,
                             if (_selected case final selected?)
                               Text(selected.name),
-                            if (!pinActions) actions,
+                            if (!pinActions) ...[
+                              const SizedBox(height: popupButtonGap),
+                              actions,
+                            ],
                           ],
                         ),
                       ),
-                      if (pinActions) actions,
+                      if (pinActions) ...[
+                        const SizedBox(height: popupButtonGap),
+                        actions,
+                      ],
                     ],
                   );
                 },

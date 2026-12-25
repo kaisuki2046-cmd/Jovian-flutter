@@ -24,6 +24,7 @@ void main() {
     Future<void> select(
       SynastryRelationship? relationship, {
       bool reduced = false,
+      double progress = 0,
     }) => tester.pumpWidget(
       MaterialApp(
         home: MediaQuery(
@@ -35,7 +36,7 @@ void main() {
                 width: 240,
                 height: 480,
                 child: SynastryOrnamentFrame(
-                  merge: const AlwaysStoppedAnimation(0),
+                  merge: AlwaysStoppedAnimation(progress),
                   relationship: relationship,
                 ),
               ),
@@ -91,6 +92,33 @@ void main() {
     for (final x in [0, 216]) {
       expect(peakAlpha(finished, x, 210), greaterThan(240));
     }
+    // Sample the vine leaves inside the rails, away from the two crests.
+    // Friendship should include both yellow-green and blue reflections.
+    await select(SynastryRelationship.friendship, progress: .93);
+    final grown = await capture();
+    final leaves = <int>[];
+    for (var y = 100; y < 380; y++) {
+      for (var x = 13; x < 70; x++) {
+        final i = (y * 240 + x) * 4;
+        if (grown[i + 3] > 120 && finished[i + 3] == 0) leaves.add(i);
+      }
+    }
+    expect(
+      leaves.where((i) => grown[i] > grown[i + 2] + 30).length,
+      greaterThan(15),
+    );
+    expect(
+      leaves.where((i) => grown[i + 2] > grown[i] + 35).length,
+      greaterThan(15),
+    );
+    await select(SynastryRelationship.friendship, progress: 1);
+    final end = await capture();
+    expect(
+      leaves.where((i) => (grown[i] - end[i]).abs() > 15).length,
+      greaterThan(20),
+    );
+    await select(SynastryRelationship.friendship);
+    expect(await capture(), orderedEquals(finished));
     await select(null, reduced: true);
     expect(await capture(), orderedEquals(neutral));
   });

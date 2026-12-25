@@ -65,6 +65,8 @@ public final class MainActivity extends FlutterActivity {
         noteWidgetChannel.setMethodCallHandler((call, result) -> {
             if ("requestPin".equals(call.method)) {
                 result.success(DailyNoteWidget.requestPin(this));
+            } else if ("status".equals(call.method)) {
+                result.success(DailyNoteWidget.status(this));
             } else {
                 result.notImplemented();
             }

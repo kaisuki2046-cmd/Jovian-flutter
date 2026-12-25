@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 
 import '../../account/account.dart';
@@ -28,7 +29,9 @@ class BirthProfileConfirmation extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !saving,
-    child: AlertDialog(
+    child: GlassAlert(
+      icon: Icons.calendar_month_rounded,
+      wide: true,
       title: UiText(latest == null ? '核对出生资料' : '账户出生资料已更新'),
       scrollable: true,
       content: Column(

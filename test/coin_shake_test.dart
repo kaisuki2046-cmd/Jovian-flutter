@@ -119,7 +119,7 @@ void main() {
     );
     phone.rest();
     await tester.pump();
-    expect(find.text('轻摇手机或点击龟壳'), findsOneWidget);
+    expect(find.text('也可以上下摇一摇手机'), findsOneWidget);
     final button = find.byKey(const ValueKey('coin-ritual-toss-button'));
     await tester.ensureVisible(button);
     phone.shake();

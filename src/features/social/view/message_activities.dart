@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../control/message_experience_media.dart';
@@ -40,27 +41,25 @@ Future<String?> showMessageActivities(
   String? title,
 }) async {
   final layout = MessageLayout.of(context);
-  final selected = await showModalBottomSheet<MessageActivity>(
+  final selected = await showGlassSheet<MessageActivity>(
     context: context,
     showDragHandle: true,
     useSafeArea: true,
     isScrollControlled: true,
     builder: (context) => SafeArea(
-      child: SizedBox(
-        height: math.min(
-          layout.px(762),
-          MediaQuery.sizeOf(context).height * .70,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: math.min(
+            layout.px(762),
+            MediaQuery.sizeOf(context).height * .70,
+          ),
         ),
         child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            layout.px(20),
-            layout.px(8),
-            layout.px(20),
-            layout.px(25),
-          ),
+          shrinkWrap: true,
+          padding: EdgeInsets.symmetric(horizontal: layout.px(20)),
           children: [
             Material(
-              color: messageInk,
+              color: PopupTone.violet.color(context).withValues(alpha: .10),
               borderRadius: BorderRadius.circular(17),
               child: ListTile(
                 minTileHeight: layout.px(208),
@@ -68,26 +67,17 @@ Future<String?> showMessageActivities(
                   horizontal: 17,
                   vertical: 10,
                 ),
-                leading: JovianIcon(
-                  Icons.nights_stay_outlined,
-                  size: layout.px(58),
-                  color: const Color(0xfff4d6a6),
+                leading: const PopupIcon(
+                  Icons.nights_stay_rounded,
+                  tone: PopupTone.violet,
+                  size: 44,
                 ),
                 title: const UiText(
                   '星空放映室',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: const UiText(
-                  '打开星轨短片',
-                  style: TextStyle(color: Colors.white70),
-                ),
-                trailing: const JovianIcon(
-                  Icons.arrow_forward_rounded,
-                  color: Colors.white,
-                ),
+                subtitle: const UiText('打开星轨短片'),
+                trailing: const JovianIcon(Icons.arrow_forward_rounded),
                 onTap: () => Navigator.pop(context, MessageActivity.watch),
               ),
             ),

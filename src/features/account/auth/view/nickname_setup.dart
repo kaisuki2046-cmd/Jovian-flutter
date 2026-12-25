@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'account_form_style.dart';
+
 import '../../../../ui/interface_language.dart';
 
 import '../../../../ui/theme.dart';
@@ -84,7 +86,7 @@ class _NicknamePageState extends State<_NicknamePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
+    return AccountFormScaffold(
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -94,71 +96,76 @@ class _NicknamePageState extends State<_NicknamePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: UiText(
-                      '设置昵称',
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const UiText('设置一个专属昵称后开始使用木星环。'),
-                  const SizedBox(height: 18),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          Semantics(
-                            container: true,
-                            child: TextField(
-                              controller: _nickname,
-                              enabled: !widget.account.busy,
-                              maxLength: 40,
-                              textInputAction: TextInputAction.done,
-                              autofillHints: const [AutofillHints.nickname],
-                              onChanged: (_) =>
-                                  setState(() => _showNotice = false),
-                              onSubmitted: (_) => _save(),
-                              decoration: InputDecoration(
-                                labelText: '昵称',
-                                errorText:
-                                    _nickname.text.trim().runes.length > 40
-                                    ? '昵称最多 40 个字符。'
-                                    : null,
-                              ),
-                            ),
+                  AccountFormCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: UiText(
+                            '设置昵称',
+                            style: theme.textTheme.headlineMedium,
                           ),
-                          if (_showNotice && widget.account.notice != null)
+                        ),
+                        const SizedBox(height: 6),
+                        const UiText('设置一个专属昵称后开始使用木星环。'),
+                        const SizedBox(height: 18),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
                             Semantics(
                               container: true,
-                              liveRegion: true,
-                              child: Text(
-                                widget.account.notice!,
-                                style: TextStyle(
-                                  color: theme.colorScheme.error,
+                              child: TextField(
+                                controller: _nickname,
+                                enabled: !widget.account.busy,
+                                maxLength: 40,
+                                textInputAction: TextInputAction.done,
+                                autofillHints: const [AutofillHints.nickname],
+                                onChanged: (_) =>
+                                    setState(() => _showNotice = false),
+                                onSubmitted: (_) => _save(),
+                                decoration: InputDecoration(
+                                  prefixIcon: AccountField.person.leading(
+                                    context,
+                                  ),
+                                  labelText: '昵称',
+                                  errorText:
+                                      _nickname.text.trim().runes.length > 40
+                                      ? '昵称最多 40 个字符。'
+                                      : null,
                                 ),
                               ),
                             ),
-                          FilledButton(
-                            onPressed: _canSave ? _save : null,
-                            child: Text(
-                              widget.account.busy ? '处理中…' : '保存昵称并继续',
+                            if (_showNotice && widget.account.notice != null)
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                child: Text(
+                                  widget.account.notice!,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
+                                ),
+                              ),
+                            FilledButton(
+                              onPressed: _canSave ? _save : null,
+                              child: Text(
+                                widget.account.busy ? '处理中…' : '保存昵称并继续',
+                              ),
                             ),
-                          ),
-                          OutlinedButton(
-                            onPressed: widget.account.busy
-                                ? null
-                                : () {
-                                    setState(() => _showNotice = true);
-                                    widget.account.signOut();
-                                  },
-                            child: const UiText('退出登录'),
-                          ),
-                        ],
-                      ),
+                            OutlinedButton(
+                              onPressed: widget.account.busy
+                                  ? null
+                                  : () {
+                                      setState(() => _showNotice = true);
+                                      widget.account.signOut();
+                                    },
+                              child: const UiText('退出登录'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ],

@@ -138,8 +138,9 @@ void main() {
       for (final card in cards) {
         expect(find.text(card.face.plainMeaning), findsWidgets);
         final prose = styleOf(find.text(card.face.plainMeaning))!;
-        expect(prose.fontFamily, 'JovianSansSC');
-        expect(prose.fontWeight, FontWeight.w400);
+        expect(prose.fontFamily, 'JovianReadingSC');
+        expect(prose.fontWeight, const FontWeight(550));
+        expect(prose.foreground, isNull);
       }
       expect(restored.reading, isNull);
       expect(service.calls, isEmpty);

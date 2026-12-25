@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:material_ui/material_ui.dart';
 
 // Prose sits inside the journal's themed paragraphs. Clear the decorative
@@ -107,21 +105,12 @@ class ReadingLettering {
       5 => FontWeight.w600,
       _ => FontWeight.values[weight + 1],
     };
-    final thin = weight < 3;
-    final sigma = switch (weight) {
-      0 => .55,
-      1 => .38,
-      _ => (.35 / MediaQuery.devicePixelRatioOf(context)).clamp(.22, .35),
-    };
+    // Inner blur on text can crash Impeller's raster thread on Android.
+    // Keep the selected weight and opacity on the glyphs themselves.
     return TextStyle(
       fontSize: fontSize,
       fontWeight: fontWeight,
-      color: thin ? null : color,
-      foreground: thin
-          ? (Paint()
-              ..color = color
-              ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.inner, sigma))
-          : null,
+      color: color,
       shadows: weight == 5
           ? [
               for (final dx in [-.14, .14])

@@ -49,7 +49,7 @@ void main() {
       final above = topics.top - tester.getRect(find.text('今日运势')).bottom;
       final below = paper.top - topics.bottom;
       expect(above, closeTo(below, .01));
-      expect(below, closeTo(26, .01));
+      expect(below, closeTo(19.5, .01));
       final setup = find.byKey(const ValueKey('destiny-widget-setup'));
       final sheets = find.byType(FortuneNotePaper);
       final lowestCorner = [
@@ -63,7 +63,7 @@ void main() {
         find.byKey(const ValueKey('destiny-set-status')),
       );
       final widgetSetup = tester.getRect(setup);
-      expect(status.top - lowestCorner, closeTo(below, .01));
+      expect(status.top - lowestCorner, closeTo(26, .01));
       expect(status.size, widgetSetup.size);
       expect(status.top, widgetSetup.top);
       expect(status.right, lessThan(widgetSetup.left));
@@ -73,7 +73,7 @@ void main() {
       );
       expect(
         tester.getRect(strip).top - widgetSetup.bottom,
-        closeTo(below, .01),
+        closeTo(26, .01),
       );
       final buttons = find.descendant(
         of: strip,

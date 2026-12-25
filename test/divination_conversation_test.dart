@@ -20,6 +20,7 @@ import '../src/features/divination/view/guide_form.dart';
 import '../src/features/divination/view/liuyao_form.dart';
 import '../src/features/divination/view/reading_report.dart';
 import '../src/features/divination/view/reading_report_dialog.dart';
+import '../src/features/divination/view/reading_typography.dart';
 import '../src/features/divination/view/tarot_cards.dart';
 import '../src/ui/chat_time_label.dart';
 import '../src/ui/interface_language.dart';
@@ -1442,31 +1443,31 @@ void main() {
         final first = span.children!.first as TextSpan;
         expect(first.toPlainText(), basis);
         final context = tester.element(paragraph);
+        final mode = Theme.of(context).brightness;
+        expect(first.style!.foreground, isNull);
         expect(
           first.style!.color,
-          Theme.of(context).colorScheme.onSurfaceVariant,
+          ReadingInk.black.color(mode).withValues(alpha: .67),
         );
-        expect(
-          first.style!.fontSize,
-          DefaultTextStyle.of(context).style.fontSize! - 1,
-        );
+        expect(first.style!.fontSize, 13);
         expect(DefaultTextStyle.of(context).style.height, 1.72);
         expect(
           DefaultTextStyle.of(context).style.fontFamily,
           Theme.of(context).textTheme.bodyMedium!.fontFamily,
         );
         for (final run in span.children!.skip(1)) {
-          expect(run.style?.color, isNull);
+          expect(run.style?.foreground, isNull);
+          expect(
+            run.style?.color,
+            mode == Brightness.dark ? Colors.white : Colors.black,
+          );
           expect(run.style?.backgroundColor, isNull);
-          expect(run.style?.fontWeight, FontWeight.w500);
-          expect(run.style?.shadows, isNotEmpty);
+          expect(run.style?.fontWeight, const FontWeight(550));
+          expect(run.style?.shadows, isNull);
         }
-        expect(first.style?.fontWeight, isNull);
+        expect(first.style?.fontWeight, FontWeight.w300);
         expect(first.style?.shadows, isNull);
-        expect(
-          DefaultTextStyle.of(context).style.fontSize,
-          Theme.of(context).textTheme.bodyMedium!.fontSize! + 1,
-        );
+        expect(DefaultTextStyle.of(context).style.fontSize, 15);
         expect(
           tester.getTopLeft(paragraph).dx,
           greaterThan(tester.getTopRight(entry).dx),
@@ -1485,8 +1486,8 @@ void main() {
             block.style?.fontSize,
             DefaultTextStyle.of(context).style.fontSize! + 2,
           );
-          expect(block.style?.fontWeight, FontWeight.w500);
-          expect(block.style?.shadows, isNotEmpty);
+          expect(block.style?.fontWeight, const FontWeight(550));
+          expect(block.style?.shadows, isNull);
           expect(block.style?.decoration, isNull);
         }
         if (index == 0) {
@@ -1546,7 +1547,8 @@ void main() {
           for (final cell in tester.widgetList<Text>(
             find.descendant(of: technical, matching: find.byType(Text)),
           )) {
-            expect(cell.style?.fontWeight, FontWeight.w500);
+            expect(cell.style?.fontWeight, FontWeight.w400);
+            expect(cell.style?.foreground, isNull);
           }
           switch (method) {
             case ReadingReportMethod.tarot:

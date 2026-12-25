@@ -94,7 +94,8 @@ void main() {
       first + more.replaceFirst('青龙', '**青龙**') + '说明双方**仍需协调时间**。',
     );
     expect(spans.first.text, first);
-    expect(spans.first.style!.foreground?.color, isNotNull);
+    expect(spans.first.style!.foreground, isNull);
+    expect(spans.first.style!.color!.toARGB32(), 0xab14161b);
     expect(spans[1].text, more);
     expect(spans[1].style, spans.first.style);
     expect(spans[2].text, '说明双方仍需协调时间。');

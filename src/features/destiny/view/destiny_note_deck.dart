@@ -19,6 +19,7 @@ class _NoteDeck extends StatefulWidget {
 }
 
 class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
+  static const _topicGap = FortuneNoteLayout.stageInset * .75;
   static const _rearDrop = 9.0;
   static const _rearTilt = .066;
   static const _rearShrink = .034;
@@ -253,10 +254,7 @@ class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.only(
-                top: 10,
-                bottom: FortuneNoteLayout.stageInset,
-              ),
+              padding: const EdgeInsets.only(top: 10, bottom: _topicGap),
               child: Semantics(
                 header: true,
                 child: UiText(
@@ -302,9 +300,13 @@ class _NoteDeckState extends State<_NoteDeck> with TickerProviderStateMixin {
                       : null,
                 );
                 return Container(
-                  margin: EdgeInsets.only(bottom: overhang),
+                  // The centered stack uses the same inset on both sides.
+                  // Keep the original clearance below the rotated sheets.
+                  margin: EdgeInsets.only(
+                    bottom: overhang + FortuneNoteLayout.stageInset - _topicGap,
+                  ),
                   width: double.infinity,
-                  height: layout.stageHeight,
+                  height: height + 2 * _topicGap,
                   child: ClipRect(
                     clipper: const _NoteDeckClipper(),
                     child: MouseRegion(

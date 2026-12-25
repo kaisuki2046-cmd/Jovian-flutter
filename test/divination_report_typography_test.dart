@@ -13,6 +13,36 @@ import '../src/ui/interface_language.dart';
 import '../src/ui/reading_theme.dart';
 
 void main() {
+  testWidgets('解读各档字重直接绘制文字并保留透明度', (tester) async {
+    for (final mode in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: jovianTheme(mode),
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+      final context = tester.element(find.byType(Scaffold));
+      for (final part in ReadingTextPart.values) {
+        final lettering = defaultReadingText.forPart(part);
+        for (
+          var weight = 0;
+          weight < ReadingLettering.weights.length;
+          weight++
+        ) {
+          final style = lettering
+              .copyWith(weight: weight, transparency: 33)
+              .style(context);
+          expect(style.foreground, isNull);
+          expect(style.color!.a, closeTo(.67, .001));
+          expect(
+            style.fontWeight,
+            FontWeight([200, 300, 400, 500, 550, 600][weight]),
+          );
+        }
+      }
+    }
+  });
+
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   testWidgets('正文独立调节，切页保留当次设置，重开报告恢复默认', (tester) async {

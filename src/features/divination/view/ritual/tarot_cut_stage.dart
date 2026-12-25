@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HapticFeedback, KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/interface_language.dart';
@@ -14,6 +16,7 @@ part 'tarot_cut_scene.dart';
 const _minimum = 6;
 const _dragPerCard = 2.5;
 const _minimumTravel = 120.0;
+const _tickInterval = Duration(milliseconds: 50);
 const _autoAimMs = 220;
 const _flashMs = 60;
 const _liftMs = _flashMs + 50;
@@ -116,6 +119,7 @@ class TarotCutStageState extends State<TarotCutStage>
   int _bottom = 0, _middle = 0;
   int? _pointer;
   double? _touchStartY;
+  Duration? _lastTick;
   bool _awaitingLift = false;
   bool _visible = true;
   int? _blade;
@@ -410,11 +414,25 @@ class TarotCutStageState extends State<TarotCutStage>
                 _touchStartY = e.kind == ui.PointerDeviceKind.mouse
                     ? null
                     : e.localPosition.dy;
+                _lastTick = null;
                 show(dragCut(e.localPosition));
               },
               onPointerMove: (e) {
                 if (_pointer != e.pointer) return;
-                show(dragCut(e.localPosition));
+                final cut = dragCut(e.localPosition);
+                if (_touchStartY != null &&
+                    _visible &&
+                    !_reduced &&
+                    cut != null &&
+                    cut != _blade &&
+                    (_lastTick == null ||
+                        e.timeStamp - _lastTick! >= _tickInterval)) {
+                  _lastTick = e.timeStamp;
+                  unawaited(
+                    HapticFeedback.selectionClick().catchError((Object _) {}),
+                  );
+                }
+                show(cut);
               },
               onPointerCancel: (e) {
                 if (_pointer != e.pointer) return;

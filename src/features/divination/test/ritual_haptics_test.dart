@@ -75,7 +75,7 @@ void main() {
     expect(events, [_light]);
   });
 
-  testWidgets('each split vibrates once, aiming and cancelling are silent', (
+  testWidgets('drag ticks are throttled and each split vibrates once', (
     tester,
   ) async {
     final events = _record(tester);
@@ -88,9 +88,22 @@ void main() {
     await tester.pumpAndSettle();
     final pile = find.byKey(const ValueKey('tarot-cut-pile'));
     final hand = await tester.startGesture(tester.getCenter(pile));
-    await hand.moveBy(const Offset(0, 24));
-    await hand.cancel();
     expect(events, isEmpty);
+    const tick = 'HapticFeedbackType.selectionClick';
+    await hand.moveBy(const Offset(0, 12));
+    await hand.moveBy(
+      const Offset(0, 12),
+      timeStamp: const Duration(milliseconds: 30),
+    );
+    expect(events, [tick]);
+    await hand.moveBy(
+      const Offset(0, -12),
+      timeStamp: const Duration(milliseconds: 50),
+    );
+    await hand.cancel();
+    expect(events, [tick, tick]);
+    events.clear();
+    await tester.pump();
     await tester.tap(pile);
     expect(events, ['impact']);
     await tester.pumpAndSettle();

@@ -5,6 +5,7 @@ import 'frosted_glass.dart';
 // Keep the inset outside scrolling content so the glass always frames it.
 const popupVerticalInset = 20.0;
 const popupSheetInsets = EdgeInsets.symmetric(vertical: popupVerticalInset);
+const popupHeaderInsets = EdgeInsets.only(top: 4, bottom: popupVerticalInset);
 const popupButtonGap = 10.0;
 const popupRadius = BorderRadius.all(Radius.circular(24));
 const popupShape = RoundedRectangleBorder(borderRadius: popupRadius);
@@ -335,7 +336,9 @@ class GlassDialog extends StatelessWidget {
     this.insetPadding,
     this.constraints,
     this.alignment,
+    this.contentPadding = popupSheetInsets,
   });
+  final EdgeInsets contentPadding;
   final Widget child;
   final EdgeInsets? insetPadding;
   final BoxConstraints? constraints;
@@ -350,13 +353,18 @@ class GlassDialog extends StatelessWidget {
     constraints: constraints,
     alignment: alignment,
     child: PopupSurface(
-      child: Padding(padding: popupSheetInsets, child: child),
+      child: Padding(padding: contentPadding, child: child),
     ),
   );
 }
 
 class GlassSheet extends StatelessWidget {
-  const GlassSheet({super.key, required this.child});
+  const GlassSheet({
+    super.key,
+    required this.child,
+    this.contentPadding = popupSheetInsets,
+  });
+  final EdgeInsets contentPadding;
   final Widget child;
   @override
   Widget build(BuildContext context) => Padding(
@@ -366,7 +374,7 @@ class GlassSheet extends StatelessWidget {
         top: false,
         left: false,
         right: false,
-        minimum: popupSheetInsets,
+        minimum: contentPadding,
         child: child,
       ),
     ),
@@ -376,6 +384,7 @@ class GlassSheet extends StatelessWidget {
 Future<T?> showGlassSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  EdgeInsets contentPadding = popupSheetInsets,
   bool isScrollControlled = false,
   bool useSafeArea = false,
   bool? showDragHandle,
@@ -396,7 +405,10 @@ Future<T?> showGlassSheet<T>({
   backgroundColor: Colors.transparent,
   shape: popupShape,
   elevation: 0,
-  builder: (_) => GlassSheet(child: Builder(builder: builder)),
+  builder: (_) => GlassSheet(
+    contentPadding: contentPadding,
+    child: Builder(builder: builder),
+  ),
 );
 
 /// Keep all entries inside one blur region, including dividers.

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/interface_language.dart';
 import '../../fortune/model/fortune_daily_note_archive.dart';
 import '../../fortune/view/fortune_note_sheet.dart';
@@ -260,10 +261,10 @@ class _MessageStoryPageState extends State<MessageStoryPage> {
             ],
           ),
         ),
-        IconButton(
-          onPressed: () => Navigator.pop(context),
+        PopupCloseButton(
+          color: Colors.white,
           tooltip: context.uiLabel('关闭'),
-          icon: const Icon(Icons.close_rounded, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
         ),
       ],
     ),

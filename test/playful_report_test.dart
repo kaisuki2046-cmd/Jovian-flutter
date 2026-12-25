@@ -561,10 +561,12 @@ void main() {
     await tap(start);
     expect(find.byType(PlayfulReport), findsNothing);
     expect(find.text('从相册选择'), findsOneWidget);
-    expect(
-      tester.getBottomRight(find.byTooltip('关闭')).dy,
-      lessThan(tester.getTopRight(find.text('拍照识别')).dy),
-    );
+    final closeRect = tester.getRect(find.byTooltip('关闭'));
+    final cameraRect = tester.getRect(find.widgetWithText(ListTile, '拍照识别'));
+    expect(closeRect.size, const Size.square(48));
+    expect(closeRect.right, greaterThan(cameraRect.right));
+    expect(closeRect.bottom, lessThanOrEqualTo(cameraRect.top));
+    expect(cameraRect.top - closeRect.bottom, lessThan(8));
     await tap(find.byTooltip('关闭'));
     await tap(find.byKey(const ValueKey('synastry-add-object')));
     returnPhoto(tester);

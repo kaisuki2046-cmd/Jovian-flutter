@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/interface_language.dart';
 import 'jelly_assistant.dart';
 import 'jelly_outfit.dart';
@@ -211,7 +212,7 @@ class _FittingRoomState extends State<_FittingRoom> {
                           gift: widget.gift,
                           onTap: () => setState(() => gallery = true),
                         ),
-                        const CloseButton(),
+                        CloseButton(style: PopupCloseButton.style),
                       ],
                     ),
                   ),

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../account/profile/model/profile_details_storage_native.dart'
     if (dart.library.js_interop) '../../account/profile/model/profile_details_storage_web.dart';
@@ -274,17 +275,16 @@ class _PlayfulReportState extends State<PlayfulReport> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
                       children: [
-                        IconButton(
-                          tooltip: widget.fromHistory ? '返回合盘记录' : '关闭',
-                          onPressed: () => Navigator.pop(context),
-                          icon: JovianIcon(
-                            widget.fromHistory
-                                ? Icons.arrow_back_ios_new_rounded
-                                : Icons.close_rounded,
-                            size: 19,
-                            color: _white,
+                        if (widget.fromHistory)
+                          IconButton(
+                            tooltip: '返回合盘记录',
+                            onPressed: () => Navigator.pop(context),
+                            icon: const JovianIcon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 19,
+                              color: _white,
+                            ),
                           ),
-                        ),
                         Expanded(
                           child: FittedBox(
                             alignment: Alignment.centerLeft,
@@ -316,6 +316,12 @@ class _PlayfulReportState extends State<PlayfulReport> {
                               : null,
                           label: Text('分享', style: _type(14, color: _white)),
                         ),
+                        if (!widget.fromHistory)
+                          PopupCloseButton(
+                            tooltip: '关闭',
+                            color: _white,
+                            onPressed: () => Navigator.pop(context),
+                          ),
                       ],
                     ),
                   ),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_glass.dart';
 import '../../account/account.dart' show AccountController;
@@ -256,14 +257,9 @@ class _StatusEditorState extends State<_StatusEditor> {
           flex: 3,
           child: Align(
             alignment: Alignment.centerRight,
-            child: IconButton(
+            child: PopupCloseButton(
               tooltip: context.uiLabel('关闭'),
               onPressed: _saving ? null : () => Navigator.pop(context),
-              icon: Icon(
-                Icons.close_rounded,
-                color: colors.onSurface,
-                size: 21,
-              ),
             ),
           ),
         ),

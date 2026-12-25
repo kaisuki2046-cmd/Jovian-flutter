@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_glass.dart';
 import '../../../ui/report_glass_surface.dart';
@@ -222,7 +223,7 @@ class _WidgetSetupState extends State<_WidgetSetup>
             ),
           );
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 9, 20, 16),
+            padding: const EdgeInsets.fromLTRB(0, 9, 0, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -250,80 +251,87 @@ class _WidgetSetupState extends State<_WidgetSetup>
                     ),
                     Align(
                       alignment: Alignment.centerRight,
-                      child: IconButton(
+                      child: PopupCloseButton(
                         tooltip: context.uiLabel('关闭'),
-                        icon: const Icon(Icons.close_rounded, size: 20),
                         onPressed: () => Navigator.pop(context),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                if (_guide)
-                  _WidgetGuide(
-                    apple: _apple,
-                    onSelect: (apple) => setState(() => _apple = apple),
-                  )
-                else ...[
-                  SizedBox(
-                    width: previewWidth,
-                    child: _DesktopPreview(note: widget.note),
-                  ),
-                  const SizedBox(height: 16),
-                  UiText(
-                    _requested ? '请在系统弹窗中确认添加' : _hint,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                if (_guide && _android) ...[
-                  UiText(_hint, textAlign: TextAlign.center),
-                  TextButton(
-                    onPressed: _checkStatus,
-                    child: const UiText('重新检查'),
-                  ),
-                ],
-                FilledButton(
-                  key: const ValueKey('note-widget-primary'),
-                  onPressed: _busy
-                      ? null
-                      : _guide
-                      ? () => setState(() => _guide = false)
-                      : _add,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: dark
-                        ? const Color(0xff172836)
-                        : Colors.white,
-                    shape: const StadiumBorder(),
-                    minimumSize: const Size(double.infinity, 48),
-                    textStyle: theme.textTheme.labelLarge?.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ).copyWith(backgroundBuilder: useParentGlass),
-                  child: UiText(
-                    _guide
-                        ? '返回预览'
-                        : _requested
-                        ? '再次请求添加'
-                        : _status == 'manual'
-                        ? '查看手动添加步骤'
-                        : _status == 'added'
-                        ? '再添加一个'
-                        : '添加到桌面',
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 8),
+                      if (_guide)
+                        _WidgetGuide(
+                          apple: _apple,
+                          onSelect: (apple) => setState(() => _apple = apple),
+                        )
+                      else ...[
+                        SizedBox(
+                          width: previewWidth,
+                          child: _DesktopPreview(note: widget.note),
+                        ),
+                        const SizedBox(height: 16),
+                        UiText(
+                          _requested ? '请在系统弹窗中确认添加' : _hint,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      if (_guide && _android) ...[
+                        UiText(_hint, textAlign: TextAlign.center),
+                        TextButton(
+                          onPressed: _checkStatus,
+                          child: const UiText('重新检查'),
+                        ),
+                      ],
+                      FilledButton(
+                        key: const ValueKey('note-widget-primary'),
+                        onPressed: _busy
+                            ? null
+                            : _guide
+                            ? () => setState(() => _guide = false)
+                            : _add,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: dark
+                              ? const Color(0xff172836)
+                              : Colors.white,
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(double.infinity, 48),
+                          textStyle: theme.textTheme.labelLarge?.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ).copyWith(backgroundBuilder: useParentGlass),
+                        child: UiText(
+                          _guide
+                              ? '返回预览'
+                              : _requested
+                              ? '再次请求添加'
+                              : _status == 'manual'
+                              ? '查看手动添加步骤'
+                              : _status == 'added'
+                              ? '再添加一个'
+                              : '添加到桌面',
+                        ),
+                      ),
+                      if (!_guide && _android && _status != 'manual')
+                        TextButton(
+                          onPressed: () => setState(() => _guide = true),
+                          child: UiText(
+                            _requested ? '没有弹窗？查看手动添加步骤' : '找不到小组件？查看添加步骤',
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                if (!_guide && _android && _status != 'manual')
-                  TextButton(
-                    onPressed: () => setState(() => _guide = true),
-                    child: UiText(
-                      _requested ? '没有弹窗？查看手动添加步骤' : '找不到小组件？查看添加步骤',
-                    ),
-                  ),
               ],
             ),
           );

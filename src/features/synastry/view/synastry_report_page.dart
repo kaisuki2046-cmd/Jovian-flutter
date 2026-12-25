@@ -2,9 +2,9 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/reading_glass.dart';
 
-import '../../../ui/jovian_icon.dart';
 import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/report_body.dart';
@@ -137,10 +137,9 @@ class _ReportDialog extends StatelessWidget {
                         ),
                       ),
                     ),
-                    IconButton(
+                    PopupCloseButton(
                       tooltip: context.uiLabel('关闭合盘报告'),
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const JovianIcon(Icons.close_rounded),
+                      onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),

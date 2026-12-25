@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/glass_popup.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
@@ -14,6 +15,7 @@ Future<void> showSynastryShareSheet(
 }) {
   final scope = account?.authorizedSession?.scope;
   return showGlassSheet<void>(
+    contentPadding: popupHeaderInsets,
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
@@ -59,19 +61,47 @@ class _ShareSheet extends StatelessWidget {
               builder: (context, bounds) => ListenableBuilder(
                 listenable: changes,
                 builder: (context, _) => SingleChildScrollView(
-                  child: switch (readPair()) {
-                    final String pair => ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: bounds.maxHeight),
-                      child: _PreviewCard(
-                        pair: pair,
-                        imageSize: (bounds.maxHeight * .46).clamp(130.0, 256.0),
+                  child: Stack(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: switch (readPair()) {
+                          final String pair => ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: (bounds.maxHeight - 8).clamp(
+                                0.0,
+                                double.infinity,
+                              ),
+                            ),
+                            child: _PreviewCard(
+                              pair: pair,
+                              imageSize: (bounds.maxHeight * .46).clamp(
+                                130.0,
+                                256.0,
+                              ),
+                            ),
+                          ),
+                          null => const Padding(
+                            padding: EdgeInsets.all(48),
+                            child: UiText(
+                              '合盘报告暂不可用。',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        },
                       ),
-                    ),
-                    null => const UiText(
-                      '合盘报告暂不可用。',
-                      textAlign: TextAlign.center,
-                    ),
-                  },
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: PopupCloseButton(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).closeButtonTooltip,
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -86,27 +116,13 @@ class _ShareSheet extends StatelessWidget {
             child: Column(
               spacing: 12,
               children: [
-                Row(
-                  children: [
-                    const SizedBox(width: 48),
-                    Expanded(
-                      child: PopupHeading(
-                        Icons.ios_share_rounded,
-                        UiText(
-                          '分享至',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
-                      onPressed: () => Navigator.pop(context),
-                      icon: const JovianIcon(Icons.close_rounded),
-                    ),
-                  ],
+                PopupHeading(
+                  Icons.ios_share_rounded,
+                  UiText(
+                    '分享至',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
                 const _ShareTargets(),
               ],
@@ -222,12 +238,15 @@ class _PreviewCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           spacing: 14,
           children: [
-            Text(
-              pair,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: ink,
-                fontWeight: FontWeight.w800,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                pair,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: ink,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             Center(

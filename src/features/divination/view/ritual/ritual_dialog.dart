@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/popup_close_button.dart';
 import '../../../../ui/interface_language.dart';
-import '../../../../ui/jovian_icon.dart';
 
 /// A fixed header and a bounded work area, shared by both ritual stages.
 class RitualDialog extends StatelessWidget {
@@ -48,14 +48,9 @@ class RitualDialog extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(
-                width: 48,
-                child: IconButton(
-                  tooltip: context.uiLabel(closeLabel),
-                  style: IconButton.styleFrom(overlayColor: Colors.transparent),
-                  icon: const JovianIcon(Icons.close),
-                  onPressed: onClose,
-                ),
+              PopupCloseButton(
+                tooltip: context.uiLabel(closeLabel),
+                onPressed: onClose,
               ),
             ],
           ),

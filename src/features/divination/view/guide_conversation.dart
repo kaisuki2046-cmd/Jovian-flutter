@@ -1,6 +1,7 @@
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/reading_glass.dart';
@@ -308,10 +309,9 @@ class _GuideConversationHistoryState extends State<GuideConversationHistory> {
                       child: UiText('会话历史', style: theme.textTheme.titleMedium),
                     ),
                   ),
-                  IconButton(
+                  PopupCloseButton(
                     tooltip: context.uiLabel('关闭会话历史'),
                     onPressed: widget.back,
-                    icon: const JovianIcon(Icons.close),
                   ),
                 ],
               ),

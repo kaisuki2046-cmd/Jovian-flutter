@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
@@ -23,6 +24,7 @@ Future<SynastryTarget?> editSynastryTarget(
   Future<LocalCapture> Function(Uint8List)? capture,
 }) => showGlassSheet<SynastryTarget>(
   context: context,
+  contentPadding: popupHeaderInsets,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: false,
@@ -276,10 +278,9 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
     final theme = Theme.of(context);
     final when = _when;
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    final close = IconButton(
-      onPressed: () => Navigator.pop(context),
-      icon: const JovianIcon(Icons.close_rounded),
+    final close = PopupCloseButton(
       tooltip: context.uiLabel('关闭'),
+      onPressed: () => Navigator.pop(context),
     );
     final camera = ListTile(
       leading: const PopupIcon(
@@ -303,7 +304,6 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
         padding: EdgeInsets.only(bottom: inset),
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -313,152 +313,170 @@ class _ObjectDetailsEditorState extends State<ObjectDetailsEditor> {
                 children: [
                   if (_details)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 52),
                       child: UiText(
                         _photo != null ? '识别信息' : '手动填写',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.titleLarge,
                       ),
                     ),
-                  Align(alignment: Alignment.centerRight, child: close),
+                  Align(alignment: Alignment.topRight, child: close),
                 ],
               ),
-              const SizedBox(height: popupButtonGap),
-              if (_reading) ...[
-                const DrawingProgress(),
-                const SizedBox(height: popupButtonGap),
-                TextButton(
-                  onPressed: () => setState(() {
-                    _job++;
-                    _reading = false;
-                    if (_drawing == null) _photo = null;
-                    _details = true;
-                  }),
-                  child: const UiText('手动填写'),
-                ),
-              ] else ...[
-                if (_notice case final message?)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Semantics(liveRegion: true, child: UiText(message)),
-                  ),
-                if (!_details) ...[
-                  if (_camera) camera,
-                  gallery,
-                  ListTile(
-                    leading: const PopupIcon(
-                      Icons.edit_rounded,
-                      tone: PopupTone.violet,
-                    ),
-                    title: const UiText('手动填写'),
-                    onTap: () => setState(() {
-                      _notice = null;
-                      _details = true;
-                    }),
-                  ),
-                ] else ...[
-                  if (_drawing case final drawing?)
-                    LocalPhotoPreview(
-                      drawing: drawing,
-                      onToggleFrame:
-                          _photo != null &&
-                              (drawing.segmented || _previousCrop != null)
-                          ? _toggleFrame
-                          : null,
-                      retake: _camera ? () => _pick(ImageSource.camera) : null,
-                      replace: () => _pick(ImageSource.gallery),
-                      remove: () => setState(() {
-                        _drawing = null;
-                        _suggestedName = null;
-                        _photo = null;
-                        _previousCrop = null;
-                        _notice = null;
-                        _color.clear();
-                      }),
-                    )
-                  else
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: popupButtonGap,
-                      runSpacing: popupButtonGap,
-                      children: [
-                        if (_camera)
-                          TextButton.icon(
-                            icon: const JovianIcon(Icons.photo_camera_outlined),
-                            onPressed: () => _pick(ImageSource.camera),
-                            label: const UiText('拍照识别'),
-                          ),
-                        TextButton.icon(
-                          icon: const JovianIcon(Icons.photo_library_outlined),
-                          onPressed: () => _pick(ImageSource.gallery),
-                          label: const UiText('从相册选择'),
-                        ),
-                      ],
-                    ),
-                  const SizedBox(height: 12),
-                  _field(
-                    _name,
-                    _drawing == null ? '给它起个名字' : '给它起个名字（选填）',
-                    name: true,
-                  ),
-                  if (_drawing == null) ...[
-                    const SizedBox(height: 16),
-                    UiText('获取时间（选填）', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: popupButtonGap),
-                    Wrap(
-                      spacing: popupButtonGap,
-                      runSpacing: popupButtonGap,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        TextButton.icon(
-                          icon: const JovianIcon(
-                            Icons.calendar_today_outlined,
-                            size: 18,
-                          ),
-                          onPressed: _date,
-                          label: Text(
-                            when == null
-                                ? context.uiLabel('选择日期')
-                                : when.toIso8601String().substring(0, 10),
+              if (_details) const SizedBox(height: popupButtonGap),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_reading) ...[
+                      const DrawingProgress(),
+                      const SizedBox(height: popupButtonGap),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _job++;
+                          _reading = false;
+                          if (_drawing == null) _photo = null;
+                          _details = true;
+                        }),
+                        child: const UiText('手动填写'),
+                      ),
+                    ] else ...[
+                      if (_notice case final message?)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: UiText(message),
                           ),
                         ),
-                        if (when != null) ...[
-                          TextButton(
-                            onPressed: _time,
-                            child: Text(
-                              when.toIso8601String().substring(11, 16),
-                            ),
+                      if (!_details) ...[
+                        if (_camera) camera,
+                        gallery,
+                        ListTile(
+                          leading: const PopupIcon(
+                            Icons.edit_rounded,
+                            tone: PopupTone.violet,
                           ),
-                          IconButton(
-                            tooltip: context.uiLabel('清除时间'),
-                            icon: const JovianIcon(Icons.close_rounded),
-                            onPressed: () => setState(() => _when = null),
+                          title: const UiText('手动填写'),
+                          onTap: () => setState(() {
+                            _notice = null;
+                            _details = true;
+                          }),
+                        ),
+                      ] else ...[
+                        if (_drawing case final drawing?)
+                          LocalPhotoPreview(
+                            drawing: drawing,
+                            onToggleFrame:
+                                _photo != null &&
+                                    (drawing.segmented || _previousCrop != null)
+                                ? _toggleFrame
+                                : null,
+                            retake: _camera
+                                ? () => _pick(ImageSource.camera)
+                                : null,
+                            replace: () => _pick(ImageSource.gallery),
+                            remove: () => setState(() {
+                              _drawing = null;
+                              _suggestedName = null;
+                              _photo = null;
+                              _previousCrop = null;
+                              _notice = null;
+                              _color.clear();
+                            }),
+                          )
+                        else
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: popupButtonGap,
+                            runSpacing: popupButtonGap,
+                            children: [
+                              if (_camera)
+                                TextButton.icon(
+                                  icon: const JovianIcon(
+                                    Icons.photo_camera_outlined,
+                                  ),
+                                  onPressed: () => _pick(ImageSource.camera),
+                                  label: const UiText('拍照识别'),
+                                ),
+                              TextButton.icon(
+                                icon: const JovianIcon(
+                                  Icons.photo_library_outlined,
+                                ),
+                                onPressed: () => _pick(ImageSource.gallery),
+                                label: const UiText('从相册选择'),
+                              ),
+                            ],
                           ),
+                        const SizedBox(height: 12),
+                        _field(
+                          _name,
+                          _drawing == null ? '给它起个名字' : '给它起个名字（选填）',
+                          name: true,
+                        ),
+                        if (_drawing == null) ...[
+                          const SizedBox(height: 16),
+                          UiText('获取时间（选填）', style: theme.textTheme.labelLarge),
+                          const SizedBox(height: popupButtonGap),
+                          Wrap(
+                            spacing: popupButtonGap,
+                            runSpacing: popupButtonGap,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              TextButton.icon(
+                                icon: const JovianIcon(
+                                  Icons.calendar_today_outlined,
+                                  size: 18,
+                                ),
+                                onPressed: _date,
+                                label: Text(
+                                  when == null
+                                      ? context.uiLabel('选择日期')
+                                      : when.toIso8601String().substring(0, 10),
+                                ),
+                              ),
+                              if (when != null) ...[
+                                TextButton(
+                                  onPressed: _time,
+                                  child: Text(
+                                    when.toIso8601String().substring(11, 16),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: context.uiLabel('清除时间'),
+                                  icon: const JovianIcon(Icons.close_rounded),
+                                  onPressed: () => setState(() => _when = null),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          _field(_color, '颜色（选填）'),
+                          const SizedBox(height: 14),
+                          _field(_material, '材质（选填）'),
+                          const SizedBox(height: 14),
+                          _field(_brand, '品牌（选填）'),
                         ],
+                        const SizedBox(height: 18),
+                        ValueListenableBuilder(
+                          valueListenable: _name,
+                          builder: (_, value, _) => FilledButton(
+                            onPressed:
+                                _reading ||
+                                    (value.text.trim().isEmpty &&
+                                        _suggestedName == null)
+                                ? null
+                                : _save,
+                            child: UiText(_drawing == null ? '确认物品' : '生成趣味合盘'),
+                          ),
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    _field(_color, '颜色（选填）'),
-                    const SizedBox(height: 14),
-                    _field(_material, '材质（选填）'),
-                    const SizedBox(height: 14),
-                    _field(_brand, '品牌（选填）'),
+                    ],
                   ],
-                  const SizedBox(height: 18),
-                  ValueListenableBuilder(
-                    valueListenable: _name,
-                    builder: (_, value, _) => FilledButton(
-                      onPressed:
-                          _reading ||
-                              (value.text.trim().isEmpty &&
-                                  _suggestedName == null)
-                          ? null
-                          : _save,
-                      child: UiText(_drawing == null ? '确认物品' : '生成趣味合盘'),
-                    ),
-                  ),
-                ],
-              ],
+                ),
+              ),
             ],
           ),
         ),

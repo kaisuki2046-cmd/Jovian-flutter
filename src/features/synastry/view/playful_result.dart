@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/interface_language.dart';
-import '../../../ui/jovian_icon.dart';
 import '../../../ui/reading_glass.dart'
     show reportPopupBarrier, reportPopupShape;
 import '../model/playful_archive.dart';
@@ -150,7 +150,7 @@ class _ManualResult extends StatelessWidget {
                   child: ColoredBox(
                     color: theme.colorScheme.surface.withValues(alpha: .72),
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 22),
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 22),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,10 +165,9 @@ class _ManualResult extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              IconButton(
-                                onPressed: () => Navigator.pop(sheet),
-                                icon: const JovianIcon(Icons.close_rounded),
+                              PopupCloseButton(
                                 tooltip: sheet.uiLabel('关闭'),
+                                onPressed: () => Navigator.pop(sheet),
                               ),
                             ],
                           ),

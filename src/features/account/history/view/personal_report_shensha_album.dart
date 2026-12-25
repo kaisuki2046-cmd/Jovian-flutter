@@ -125,12 +125,12 @@ class _ShenGalleryState extends State<_ShenGallery> {
                           ],
                         ),
                       ),
-                      IconButton(
+                      PopupCloseButton(
                         key: const ValueKey('shen-gallery-close'),
+                        color: fg,
                         tooltip: MaterialLocalizations.of(
                           context,
                         ).closeButtonTooltip,
-                        icon: Icon(Icons.close_rounded, color: fg),
                         onPressed: () => Navigator.pop(context),
                       ),
                     ],

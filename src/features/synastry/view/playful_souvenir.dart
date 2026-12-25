@@ -86,7 +86,7 @@ Widget _sheetPaper(BuildContext context, String? title, Widget child) =>
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+          padding: const EdgeInsets.fromLTRB(22, 6, 4, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -100,16 +100,16 @@ Widget _sheetPaper(BuildContext context, String? title, Widget child) =>
                         style: _type(20, weight: FontWeight.w800),
                       ),
                     ),
-                    IconButton(
+                    PopupCloseButton(
+                      color: _ink,
                       tooltip: '关闭',
-                      icon: const JovianIcon(Icons.close_rounded, color: _ink),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
               ],
-              child,
+              Padding(padding: const EdgeInsets.only(right: 18), child: child),
             ],
           ),
         ),
@@ -369,14 +369,18 @@ class _SouvenirState extends State<_Souvenir>
             children: [
               _BadgeEntrance(flight: _flight, design: _design!, child: artwork),
               Positioned(
-                right: 16,
+                right: 4,
                 top: 4,
                 child: IconButton.filled(
                   tooltip: '关闭',
                   style: IconButton.styleFrom(
                     backgroundColor: const Color(0x8c211f30),
                   ),
-                  icon: const JovianIcon(Icons.close_rounded, color: _white),
+                  icon: const JovianIcon(
+                    Icons.close_rounded,
+                    color: _white,
+                    size: 18,
+                  ),
                   onPressed: () => Navigator.pop(context),
                 ),
               ),

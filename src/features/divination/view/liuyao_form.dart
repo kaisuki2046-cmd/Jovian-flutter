@@ -1,6 +1,7 @@
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/interface_language.dart';
 import '../../../ui/jovian_icon.dart';
 import '../../../ui/swipe_back.dart';
@@ -147,10 +148,9 @@ class _DailyLiuYaoReport extends StatelessWidget {
                       ),
                     ),
                   ),
-                  IconButton(
+                  PopupCloseButton(
                     tooltip: context.uiLabel('关闭报告'),
-                    icon: const JovianIcon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),

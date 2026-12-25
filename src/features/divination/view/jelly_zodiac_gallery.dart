@@ -131,7 +131,7 @@ class _ZodiacGalleryState extends State<_ZodiacGallery> {
                                 ),
                               ),
                             ),
-                            const CloseButton(),
+                            CloseButton(style: PopupCloseButton.style),
                           ],
                         ),
                         SizedBox(

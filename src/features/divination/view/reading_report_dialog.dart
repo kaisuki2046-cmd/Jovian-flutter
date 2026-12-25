@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:jovian_divination/jovian_divination.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/glyph_style.dart';
 import '../../../ui/interpretation_notice.dart';
 import '../../../ui/interface_language.dart';
@@ -442,13 +443,9 @@ class _ReadingReportDialogState extends State<ReadingReportDialog> {
                 ] else
                   const Spacer(),
                 ReadingTextButton(controller: _text, typeface: typeface),
-                IconButton(
+                PopupCloseButton(
                   tooltip: context.uiLabel('关闭报告'),
-                  style: ButtonStyle(
-                    backgroundBuilder: (_, _, child) => child!,
-                  ),
-                  icon: const JovianIcon(Icons.close_rounded),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),

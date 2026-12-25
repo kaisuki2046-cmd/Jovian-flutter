@@ -5,6 +5,7 @@ import 'package:jovian_destiny/jovian_destiny.dart'
     show RestoredBaZiRow, restoreArchivedBaZiRows;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/popup_close_button.dart';
 import '../../../ui/glass_popup.dart';
 import '../../../ui/interface_language.dart';
 
@@ -87,6 +88,10 @@ class _ChartDialogState extends State<_ChartDialog> {
         MediaQuery.sizeOf(context).width < 370 ||
         MediaQuery.textScalerOf(context).scale(16) > 20;
     return GlassDialog(
+      contentPadding: const EdgeInsets.only(
+        top: 12,
+        bottom: popupVerticalInset,
+      ),
       insetPadding: const EdgeInsets.all(12),
       constraints: const BoxConstraints(maxHeight: 820),
       child: SizedBox(
@@ -94,8 +99,9 @@ class _ChartDialogState extends State<_ChartDialog> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 0, 10),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (!compactHeader) ...[
                     const PopupIcon(
@@ -121,15 +127,9 @@ class _ChartDialogState extends State<_ChartDialog> {
                       ],
                     ),
                   ),
-                  IconButton(
+                  PopupCloseButton(
                     tooltip: context.uiLabel('关闭命盘'),
                     onPressed: () => Navigator.pop(context),
-                    icon: compactHeader
-                        ? const PopupIcon(
-                            Icons.close_rounded,
-                            tone: PopupTone.violet,
-                          )
-                        : const Icon(Icons.close),
                   ),
                 ],
               ),

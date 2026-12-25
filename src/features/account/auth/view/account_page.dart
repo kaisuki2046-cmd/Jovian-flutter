@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/popup_close_button.dart';
 import 'account_form_style.dart';
 
 import '../../../../ui/glass_popup.dart';
@@ -962,12 +963,13 @@ class _AccountPageState extends State<AccountPage> {
   Future<void> _chooseSignInMethod() async {
     final capabilities = _account.capabilities;
     final method = await showGlassSheet<AuthMethod>(
+      contentPadding: popupHeaderInsets,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.only(left: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             spacing: popupButtonGap,
@@ -990,10 +992,9 @@ class _AccountPageState extends State<AccountPage> {
                       ),
                     ),
                   ),
-                  IconButton(
+                  PopupCloseButton(
                     tooltip: context.uiLabel('关闭'),
                     onPressed: () => Navigator.pop(context),
-                    icon: const JovianIcon(Icons.close_rounded),
                   ),
                 ],
               ),
@@ -1013,6 +1014,7 @@ class _AccountPageState extends State<AccountPage> {
                 if (_registrationAvailable) (AuthMethod.register, '注册', true),
               ])
                 ListTile(
+                  contentPadding: const EdgeInsets.only(left: 16, right: 32),
                   leading: switch (method) {
                     AuthMethod.phoneCode => const PopupIcon(
                       Icons.phone_iphone_rounded,

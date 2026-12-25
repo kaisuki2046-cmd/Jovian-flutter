@@ -231,13 +231,13 @@ class _ShenAlbumState extends State<_ShenAlbum> {
                         ),
                       ),
                     ),
-                    IconButton(
+                    PopupCloseButton(
+                      key: const ValueKey('shen-album-close'),
+                      color: Colors.white,
                       tooltip: MaterialLocalizations.of(
                         context,
                       ).closeButtonTooltip,
-                      key: const ValueKey('shen-album-close'),
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close, color: Colors.white),
                     ),
                   ],
                 ),

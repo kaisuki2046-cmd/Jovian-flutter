@@ -9,6 +9,7 @@ import 'package:jovian_destiny/jovian_destiny.dart'
     show Pillar, baziAnnualPillar, detailsFromKnownBaZiPillars;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../ui/popup_close_button.dart';
 import '../../../../ui/interface_language.dart';
 import '../../../../ui/jovian_icon.dart' show JovianIcon;
 import '../../../../ui/liquid_glass.dart' show LiquidSegments;
@@ -374,9 +375,8 @@ class _PersonalReportSheetState extends State<_PersonalReportSheet> {
                                 PositionedDirectional(
                                   end: 8,
                                   top: 3,
-                                  child: _ReportSheetAction(
-                                    label: '关闭报告',
-                                    icon: Icons.close_rounded,
+                                  child: PopupCloseButton(
+                                    tooltip: context.uiLabel('关闭报告'),
                                     onPressed: _close,
                                   ),
                                 ),

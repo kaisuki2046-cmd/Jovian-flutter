@@ -8,7 +8,7 @@ import '../guide_assistant_sprite.dart';
 import '../reading_background.dart';
 import 'ritual_finger.dart';
 
-/// A transient layer anchored to the real shell. It has no gesture handlers and
+/// A layer anchored to the real shell. It has no gesture handlers and
 /// never generates a toss. The underlying button and sensor remain live.
 class CoinCastGuide extends StatefulWidget {
   const CoinCastGuide({
@@ -20,7 +20,9 @@ class CoinCastGuide extends StatefulWidget {
 
   final double shellHeight;
   final bool reducedMotion;
-  final VoidCallback onEnd;
+
+  /// With no callback the guide holds its final frame until the first toss.
+  final VoidCallback? onEnd;
 
   @override
   State<CoinCastGuide> createState() => _CoinCastGuideState();
@@ -36,14 +38,14 @@ class _CoinCastGuideState extends State<CoinCastGuide>
   void initState() {
     super.initState();
     if (widget.reducedMotion) {
-      _stillTimer = Timer(_duration, _finish);
+      if (widget.onEnd != null) _stillTimer = Timer(_duration, _finish);
     } else {
       _motion.forward().then((_) => _finish());
     }
   }
 
   void _finish() {
-    if (mounted) widget.onEnd();
+    if (mounted) widget.onEnd?.call();
   }
 
   @override
@@ -76,7 +78,9 @@ class _CoinCastGuideState extends State<CoinCastGuide>
               final t = _motion.value;
               double ease(double begin, double end) =>
                   Interval(begin, end, curve: Curves.easeInOut).transform(t);
-              final reveal = still ? 1.0 : ease(0, .075) * (1 - ease(.9, 1));
+              final reveal = still || widget.onEnd == null
+                  ? 1.0
+                  : ease(0, .075) * (1 - ease(.9, 1));
               final phone = still ? 1.0 : ease(.36, .5);
               final tapAlpha = still ? 1.0 : 1 - ease(.36, .46);
               final press = still ? .88 : (1 - math.cos(10 * math.pi * t)) / 2;

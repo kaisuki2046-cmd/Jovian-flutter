@@ -28,6 +28,7 @@ class CoinCastRitual extends StatefulWidget {
     this.active = true,
     this.reducedMotion,
     this.claimCoinGuide,
+    this.keepGuideUntilToss = false,
     this.motionSeed,
     this.motionSamples,
     this.stageHeightLimit = double.infinity,
@@ -41,6 +42,7 @@ class CoinCastRitual extends StatefulWidget {
   final bool active;
   final bool? reducedMotion;
   final Future<bool> Function()? claimCoinGuide;
+  final bool keepGuideUntilToss;
   final int? motionSeed;
   final Stream<AccelerometerEvent>? motionSamples;
   final double stageHeightLimit;
@@ -120,6 +122,12 @@ class _CoinCastRitualState extends State<CoinCastRitual>
       _recorded.isEmpty;
 
   void _checkGuide() {
+    // Test builds follow the empty stage, including when focus returns.
+    // Never claim the account's one-time guide in this mode.
+    if (widget.keepGuideUntilToss) {
+      _showGuide = _canGuide;
+      return;
+    }
     if (!_canGuide) {
       _showGuide = false;
       return;
@@ -437,7 +445,9 @@ class _CoinCastRitualState extends State<CoinCastRitual>
                         child: CoinCastGuide(
                           reducedMotion: _reduced,
                           shellHeight: shellHeight,
-                          onEnd: () => setState(() => _showGuide = false),
+                          onEnd: widget.keepGuideUntilToss
+                              ? null
+                              : () => setState(() => _showGuide = false),
                         ),
                       ),
                   ],

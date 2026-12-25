@@ -31,10 +31,6 @@ class CoinCastDialog extends StatelessWidget {
   final Future<bool> Function()? claimCoinGuide;
   final int? motionSeed;
 
-  // Test builds replay the gesture without consuming the member's receipt.
-  static const _repeatGuide = bool.fromEnvironment('JOVIAN_REPEAT_COIN_GUIDE');
-  static Future<bool> _showGuide() async => true;
-
   @override
   Widget build(BuildContext context) {
     final viewportHeight = MediaQuery.sizeOf(context).height;
@@ -46,7 +42,10 @@ class CoinCastDialog extends StatelessWidget {
             pending: pending,
             active: active,
             reducedMotion: MediaQuery.disableAnimationsOf(context),
-            claimCoinGuide: _repeatGuide ? _showGuide : claimCoinGuide,
+            claimCoinGuide: claimCoinGuide,
+            keepGuideUntilToss: const bool.fromEnvironment(
+              'JOVIAN_REPEAT_COIN_GUIDE',
+            ),
             motionSeed: motionSeed,
             stageHeightLimit: math.max(144, viewportHeight * .37),
             stageHeadroom: math.min(96.0, viewportHeight * .09),
